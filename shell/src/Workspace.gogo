@@ -3,6 +3,9 @@ extends Control
 const Element = preload("../../addons/estragon/runtime/composition/element.gd")
 const Files = preload("ProjectFiles.gd")
 const Projects = preload("Projects.gd")
+const SourceTree = preload("SourceTree.gd")
+const Documents = preload("Documents.gd")
+const EditorPane = preload("EditorPane.gd")
 const Catalog = preload("ReleaseCatalog.gd")
 const ReleaseClient = preload("ReleaseClient.gd")
 const OUTPUT_LIMIT = 10000
@@ -20,6 +23,7 @@ const BUILD_TIMEOUT_MS = 120000
 @bindable var running: bool = false
 @bindable var transferring: bool = false
 @bindable var offline: bool = false
+@bindable var editing: bool = false
 
 var paint: Theme
 var heading: LabelSettings
@@ -35,7 +39,8 @@ var deadline: int
 var log_path: String
 var request_dir: String
 var transcript: String
-var source_digest: String
+var source_digests: Dictionary
+var retired: Array
 var snapshot: Dictionary
 var has_snapshot: bool
 var owns_lock: bool
@@ -84,6 +89,18 @@ func panel(color: String, radius: int, padding: int) -> StyleBoxFlat:
 func build_view() -> Element:
     return <MarginContainer name="Workspace" anchor_right={1.0} anchor_bottom={1.0} offset_left={32.0} offset_top={20.0} offset_right={-32.0} offset_bottom={-20.0} theme={paint}>
         <VBoxContainer>
+          <HBoxContainer visible={self.editing}>
+            <Button text="Project manager" pressed={show_manager} />
+            <Label text={self.project_label} size_flags_horizontal={Control.SIZE_EXPAND_FILL} />
+            <Button text="Build" pressed={build_project} disabled={self.busy or self.running} />
+            <Button text="Run" pressed={run_project} disabled={self.busy or self.running} />
+            <Button text="Stop" pressed={stop_project} disabled={not self.busy and not self.running} />
+          </HBoxContainer>
+          <Label visible={self.editing} text={self.status} modulate={Color("#80ddc1")} />
+          <PanelContainer visible={self.editing} size_flags_vertical={Control.SIZE_EXPAND_FILL}>
+            <EditorPane id="editor" locked={self.busy or self.running} log_text={self.output} message={editor_message} />
+          </PanelContainer>
+          <VBoxContainer visible={not self.editing} size_flags_vertical={Control.SIZE_EXPAND_FILL}>
             <Label text="ESTRAGON" modulate={Color("#63dab3")} />
             <Label text="Project manager" label_settings={heading} />
             <Label text={self.project_label} modulate={Color("#a6bbd1")} />
@@ -115,6 +132,7 @@ func build_view() -> Element:
                 <Button text="Create" pressed={create_project} disabled={self.busy or self.running} />
                 <Button text="Change toolchain" pressed={change_toolchain} disabled={self.project_path.is_empty() or self.busy or self.running} />
                 <Button text="Cancel" pressed={cancel_transfer} disabled={not self.transferring} />
+                <Button text="Editor" pressed={show_editor} disabled={self.project_path.is_empty() or self.busy or self.running} />
                 <Label size_flags_horizontal={Control.SIZE_EXPAND_FILL} />
                 <Button text="Build" pressed={build_project} disabled={self.project_path.is_empty() or self.busy or self.running} />
                 <Button text="Run" pressed={run_project} disabled={self.project_path.is_empty() or self.busy or self.running} />
@@ -122,6 +140,7 @@ func build_view() -> Element:
             </HBoxContainer>
             <Label text={self.status} modulate={Color("#8ce4c8")} autowrap_mode={TextServer.AUTOWRAP_WORD_SMART} />
             <TextEdit text={self.output} editable={false} wrap_mode={TextEdit.LINE_WRAPPING_BOUNDARY} size_flags_vertical={Control.SIZE_EXPAND_FILL} custom_minimum_size={Vector2(0, 100)} />
+          </VBoxContainer>
             <ConfirmationDialog id="trust_dialog" dialog_autowrap={true} confirmed={confirm_action} canceled={cancel_confirmation} />
             <FileDialog id="picker" access={FileDialog.ACCESS_FILESYSTEM} dir_selected={directory_selected} file_selected={file_selected} />
         </VBoxContainer>
@@ -132,6 +151,7 @@ func _ready() -> void:
     get_window().min_size = Vector2i(915, 640)
     get_tree().auto_accept_quit = false
     get_window().close_requested.connect(close_workspace)
+    get_window().focus_entered.connect(refresh_editor)
     timer = Timer.new()
     timer.wait_time = 0.15
     timer.timeout.connect(check_child)
@@ -175,6 +195,11 @@ func setup_manager() -> void:
         refresh_catalog()
 
 func close_workspace() -> void:
+    if editor != null and not editor.flush():
+        status = "Could not preserve recovery drafts. Save them before closing."
+        return
+    if editor != null and editor.language != null:
+        editor.language.close()
     if transferring:
         client.cancel()
     if pid > 0 and OS.is_process_running(pid) and OS.kill(pid) != OK:
@@ -316,6 +341,28 @@ func show_project(location: String) -> void:
     output = ""
     remember(location, opened.name)
 
+func editor_message(text: String) -> void:
+    status = text
+
+func show_editor() -> void:
+    if project_path.is_empty() or not selected_path_matches():
+        return
+    editing = true
+    editor.configure(project_path, payload, client.cache, engine_input.text.strip_edges())
+
+func show_manager() -> void:
+    if editor.flush():
+        editing = false
+    else:
+        status = "Could not persist the recovery draft."
+
+func refresh_editor() -> void:
+    if editing and not busy and not running:
+        editor.refresh()
+
+func unsaved(project: String) -> bool:
+    return editor.has_unsaved(project) if editor != null else Documents.has_recovery(project)
+
 func use_engine() -> bool:
     var path := engine_input.text.strip_edges().simplify_path()
     if not Projects.verify_engine(path):
@@ -355,6 +402,9 @@ func create_project() -> void:
     start_transfer()
 
 func change_toolchain() -> void:
+    if unsaved(project_path):
+        status = "Save or resolve all recovery drafts before changing toolchain."
+        return
     if client == null or busy or running or not selected_path_matches() or not install_inputs():
         return
     var selected := Projects.manifest(project_path)
@@ -414,6 +464,9 @@ func run_project() -> void:
 func ask_trust(play: bool) -> void:
     if busy or running or project_path.is_empty() or not selected_path_matches() or not use_engine():
         return
+    if unsaved(project_path):
+        status = "Save or resolve all recovery drafts before Build or Run."
+        return
     pending_root = project_path
     pending_action = "build"
     play_after_build = play
@@ -433,6 +486,9 @@ func confirm_action() -> void:
 
 func start_build() -> void:
     root = pending_root
+    if unsaved(root):
+        reset_operation("Save or resolve all recovery drafts before Build or Run.")
+        return
     record = Projects.manifest(root)
     if record.is_empty():
         reset_operation("The project path or lock changed.")
@@ -455,7 +511,6 @@ func start_build() -> void:
         finish_build(false, preparation if not preparation.is_empty() else "Could not snapshot generated artifacts.")
         return
     has_snapshot = true
-    source_digest = FileAccess.get_sha256(root.path_join(record.entry))
     if not replacement.is_empty() and not Projects.stage_switch(root, replacement.data, replacement.sdk.files, switch_state):
         finish_build(false, "Could not stage the toolchain. Restoring the previous installation.")
         return
@@ -474,52 +529,39 @@ func reset_operation(message: String) -> void:
 func restore_toolchain() -> bool:
     return switch_state.is_empty() or Projects.restore_switch(root, switch_state)
 
-func artifact_names() -> PackedStringArray:
-    var script_name := str(record.entry).get_file().get_basename() + ".gd"
-    return PackedStringArray([script_name, script_name + ".map.json", script_name + ".uid",
-        "launch.tscn", script_name + ".uid.tmp", "launch.tscn.tmp"])
-
 func save_snapshot() -> bool:
-    snapshot = {}
-    var generated := root.path_join(Projects.GENERATED)
-    if not DirAccess.dir_exists_absolute(generated):
-        return true
-    var directory := DirAccess.open(generated)
-    if directory == null or not directory.get_directories().is_empty():
+    var state := SourceTree.inventory(root)
+    if state.has("error"):
         return false
-    directory.include_hidden = true
-    for name in directory.get_files():
-        if name not in artifact_names() or directory.is_link(name):
-            return false
-        var file := FileAccess.open(generated.path_join(name), FileAccess.READ)
-        if file == null:
-            return false
-        snapshot[name] = file.get_buffer(file.get_length())
+    var bytes: Variant = SourceTree.capture(root, state.artifacts)
+    if bytes == null:
+        return false
+    snapshot = bytes
+    source_digests = state.sources
+    retired = []
+    for path in state.artifacts:
+        if not state.artifacts[path].is_empty() and not source_digests.has(state.artifacts[path]):
+            retired.append(path)
     return true
 
 func rollback() -> bool:
     if not has_snapshot:
         return true
-    var ok := true
-    for name in artifact_names():
-        var target := root.path_join(Projects.GENERATED).path_join(name)
-        if snapshot.has(name):
-            if FileAccess.get_file_as_bytes(target) == snapshot[name]:
-                continue
-            var backup := root.path_join(".estragon-ide-lock/restore")
-            if not Files.write_bytes(backup, snapshot[name]) or DirAccess.rename_absolute(backup, target) != OK:
-                ok = false
-        elif FileAccess.file_exists(target) and DirAccess.remove_absolute(target) != OK:
-            ok = false
     has_snapshot = false
-    return ok
+    var state := SourceTree.inventory(root)
+    return not state.has("error") and SourceTree.restore(root, snapshot, state.artifacts)
 
 func release_lock() -> void:
     Files.remove_tree(root.path_join(Projects.LOCK))
     owns_lock = false
 
 func start_worker() -> void:
-    start_child("Build", ["--headless", "--script", payload.path_join("build-worker.gd"), "--", record.entry, request_dir.path_join("build.json")])
+    var retirement := request_dir.path_join("retired.json")
+    if not Files.write_json(retirement, retired):
+        finish_build(false, "Could not stage the artifact inventory.")
+        return
+    start_child("Build", ["--headless", "--script", payload.path_join("build-worker.gd"), "--",
+        record.entry, request_dir.path_join("build.json"), retirement])
 
 func start_child(next_phase: String, flags: PackedStringArray) -> void:
     phase = next_phase
@@ -573,7 +615,10 @@ func check_child() -> void:
         var receipt := request_dir.path_join("build.json")
         var report: Variant = JSON.parse_string(FileAccess.get_file_as_string(receipt)) if FileAccess.file_exists(receipt) else null
         var ok: bool = exit_code == 0 and report is Dictionary and report.get("protocol") == 1 and report.get("ok") == true
-        if ok and (not Files.safe_path(root.path_join(record.entry)) or FileAccess.get_sha256(root.path_join(record.entry)) != source_digest):
+        if editor != null and editor.documents != null and editor.documents.root == root and report is Dictionary:
+            editor.build_report(report, source_digests)
+        var after := SourceTree.inventory(root)
+        if ok and (after.has("error") or after.sources != source_digests or Projects.manifest(root) != record):
             finish_build(false, "Source changed during Build. Run withheld.")
         else:
             finish_build(ok, "Build passed." if ok else "Build rejected (status %d). Run withheld." % exit_code)

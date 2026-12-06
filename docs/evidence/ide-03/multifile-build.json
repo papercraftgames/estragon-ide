@@ -1,0 +1,45 @@
+{
+	"background_artifacts": {
+		"res://src/generated/Counter.gd": "20236aeb4caf35e636f2bd94a19a40bddf694eea3725633b71b13119cb39bb48",
+		"res://src/generated/Counter.gd.map.json": "d55123dc2cf8b7d152ca00f100866750d13d5c6894140ac11b19047eac1dce0c",
+		"res://src/ui/generated/Panel.gd": "fb24a992d470ccd898b8676d96c550bc1dddac83395c9065e1eb09479b9124fc",
+		"res://src/ui/generated/Panel.gd.map.json": "f1015aa966d8715bee1c9771fe5851ff2d256f23619e3dd3715271c06117ceb6"
+	},
+	"changed": [
+		"src/ui/generated/Panel.gd",
+		"src/ui/generated/Panel.gd.map.json",
+		"src/generated/Counter.gd",
+		"src/generated/Counter.gd.map.json"
+	],
+	"diagnostics": [],
+	"isolated_preflight": {
+		"reason": "",
+		"status": "PASS"
+	},
+	"ok": true,
+	"outputs": [
+		"src/ui/generated/Panel.gd",
+		"src/generated/Counter.gd"
+	],
+	"protocol": 1,
+	"source_diagnostics": [],
+	"symlink_checks": {
+		"reason": "Symlink-free source/output paths are required; older engines cannot introspect links. Lexical path containment remains enforced.",
+		"status": "PASS"
+	},
+	"timing": {
+		"actual_path_us": 115164,
+		"compile_us": 445792,
+		"discovery_snapshot_us": 3424,
+		"graph_us": 2216802,
+		"stage_us": 21886
+	},
+	"work": {
+		"compiled": 2,
+		"import_cutoffs": 0,
+		"read": 2,
+		"reused": 0,
+		"validated": 2,
+		"written": 4
+	}
+}

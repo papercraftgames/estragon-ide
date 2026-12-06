@@ -22,3 +22,7 @@ install and toolchain rollback. The scoped evidence uses the one currently
 published compatible ZIP and the pinned Linux engine, plus rejected
 unavailable and malformed inputs. Automatic engine acquisition is queued
 with IDE-06.
+
+IDE-03 gates are the native editor workspace, document recovery and path
+operations, target-version language capabilities, authored diagnostics,
+and multi-file build isolation and rollback.

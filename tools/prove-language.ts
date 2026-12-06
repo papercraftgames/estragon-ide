@@ -1,0 +1,61 @@
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { isAbsolute, join } from "node:path";
+
+const [engine, bootstrap, fixture] = process.argv.slice(2);
+assert([engine, bootstrap, fixture].every(path => path && isAbsolute(path)),
+  "Usage: prove-language.ts ABSOLUTE_ENGINE ABSOLUTE_BOOTSTRAP NEW_FIXTURE");
+mkdirSync(fixture);
+mkdirSync(join(fixture, "src"));
+writeFileSync(join(fixture, "project.godot"), "config_version=5\n[application]\nconfig/name=\"Language proof\"\n");
+copyFileSync(join(bootstrap, "gogo.config.json"), join(fixture, "gogo.config.json"));
+execFileSync("unzip", ["-q", join(bootstrap, "estragon.zip"), "-d", fixture]);
+const env = { ...process.env, XDG_DATA_HOME: join(fixture, "data"),
+  XDG_CONFIG_HOME: join(fixture, "config"), XDG_CACHE_HOME: join(fixture, "cache") };
+for (const path of [env.XDG_DATA_HOME, env.XDG_CONFIG_HOME, env.XDG_CACHE_HOME]) mkdirSync(path);
+
+function ask(name: string, authored: string, prefix: string, operation = "completion", symbol = "") {
+  const row = authored.split("\n").findIndex(line => line.includes(prefix));
+  const line = authored.split("\n")[row];
+  assert(line);
+  const column = [...line.slice(0, line.indexOf(prefix) + prefix.length)].length;
+  const request = join(fixture, name + "-request.json");
+  const reply = join(fixture, name + "-reply.json");
+  writeFileSync(join(fixture, "src/View.gogo"), authored);
+  writeFileSync(request, JSON.stringify({ source: "src/View.gogo", operation, symbol, row, column }));
+  execFileSync(engine, ["--headless", "--path", fixture, "--script", join(bootstrap, "language-worker.gd"),
+    "--log-file", join(fixture, name + ".log"), "--", request, reply], { env, timeout: 15000 });
+  const data = JSON.parse(readFileSync(reply, "utf8"));
+  assert.equal(data.protocol, 1);
+  assert.equal(data.sdk, "0.1.0-beta.61");
+  assert.equal(data.engine, "5b4e0cb0f");
+  assert.deepEqual(data.capabilities, ["completion", "imports", "definition"]);
+  assert.doesNotMatch(readFileSync(join(fixture, name + ".log"), "utf8"), /(?:SCRIPT )?ERROR:/);
+  return data;
+}
+
+const addonTag = ask("catalog-alias", "extends Node2D\n\nfunc build_view() -> Element:\n    return <Tex\n", "<Tex");
+const text = addonTag.options.find(option => option.insert === "Text");
+assert(text?.plan.text.includes('const Text = preload('));
+assert(text.plan.text.includes('const Element = preload('));
+
+const element = 'const Element = preload("../../addons/estragon/runtime/composition/element.gd")\n';
+const members = ask("property", "extends Control\n" + element +
+  'func build_view() -> Element:\n    return <Label text="café" aut\n', " aut");
+assert(members.options.some(option => option.insert === "autowrap_mode"));
+
+const signals = ask("signal", "extends Control\n" + element +
+  "func build_view() -> Element:\n    return <Button pres\n", " pres");
+assert(signals.options.some(option => option.insert === "pressed"));
+
+const expressions = ask("expression", "extends Node2D\nvar rendered_value: int\nfunc update() -> void:\n    self.rendered_\n", "self.rendered_");
+assert(expressions.options.some(option => option.insert === "rendered_value"));
+
+const source = "extends Control\n" + element +
+  'func build_view() -> Element:\n    return <Label text="café ☕" id="score_label" />\nfunc update() -> void:\n    var value = score_label\n';
+const location = ask("definition", source, "score_label", "definition", "score_label").location;
+assert.equal(location.source, "res://src/View.gogo");
+assert.equal(location.row, 3);
+assert.equal(location.column, [...source.split("\n")[3].split("id=")[0]].length);
+console.log("PASS target SDK tag, alias imports, native property and signal, Gogo expression and Unicode definition");

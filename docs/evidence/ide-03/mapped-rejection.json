@@ -1,0 +1,63 @@
+{
+	"background_artifacts": {
+		"res://src/generated/Counter.gd": "20236aeb4caf35e636f2bd94a19a40bddf694eea3725633b71b13119cb39bb48",
+		"res://src/generated/Counter.gd.map.json": "d55123dc2cf8b7d152ca00f100866750d13d5c6894140ac11b19047eac1dce0c",
+		"res://src/ui/generated/Panel.gd": "4023c7c32addc405bb120b82e29ab3da65be0cb0f2119fa9814a590b22875b86",
+		"res://src/ui/generated/Panel.gd.map.json": "c3886780d903c172f58df757c956da938a71a2d0f79e45be2e1c61268e9d88be",
+		"res://src/ui/generated/Recovered.gd": "3ab0bbc8a35a38e2eb65a887d10a2ad54d038b26c22207e8c1ea98c3089bdecb",
+		"res://src/ui/generated/Recovered.gd.map.json": "bb26bdc0d412f8462ea318204308adbc2b47d4c109ac4db5535fdacdf2d7bdc1"
+	},
+	"changed": [],
+	"diagnostics": [
+		"src/ui/Panel.gogo:9:1: Parse Error: Cannot assign a value of type \"String\" as \"int\".",
+		"src/ui/Panel.gogo:9:1: Parse Error: Cannot assign a value of type String to variable \"workspace_bad\" with specified type int."
+	],
+	"isolated_preflight": {
+		"reason": "",
+		"status": "FAIL"
+	},
+	"ok": false,
+	"outputs": [
+		"src/ui/generated/Panel.gd",
+		"src/generated/Counter.gd",
+		"src/ui/generated/Recovered.gd"
+	],
+	"protocol": 1,
+	"source_diagnostics": [
+		{
+			"column": 1,
+			"end_column": 1,
+			"end_line": 9,
+			"line": 9,
+			"message": "Parse Error: Cannot assign a value of type \"String\" as \"int\".",
+			"source": "src/ui/Panel.gogo"
+		},
+		{
+			"column": 1,
+			"end_column": 1,
+			"end_line": 9,
+			"line": 9,
+			"message": "Parse Error: Cannot assign a value of type String to variable \"workspace_bad\" with specified type int.",
+			"source": "src/ui/Panel.gogo"
+		}
+	],
+	"symlink_checks": {
+		"reason": "Symlink-free source/output paths are required; older engines cannot introspect links. Lexical path containment remains enforced.",
+		"status": "PASS"
+	},
+	"timing": {
+		"actual_path_us": 29935,
+		"compile_us": 627000,
+		"discovery_snapshot_us": 3634,
+		"graph_us": 2382718,
+		"stage_us": 30687
+	},
+	"work": {
+		"compiled": 3,
+		"import_cutoffs": 0,
+		"read": 3,
+		"reused": 0,
+		"validated": 0,
+		"written": 0
+	}
+}

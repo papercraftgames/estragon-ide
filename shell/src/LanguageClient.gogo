@@ -1,0 +1,146 @@
+extends Node
+
+signal result(reply: Dictionary, request: Dictionary)
+signal failed(message: String)
+
+const Files = preload("ProjectFiles.gd")
+const Tree = preload("SourceTree.gd")
+const Projects = preload("Projects.gd")
+const Archive = preload("SdkArchive.gd")
+const SDK_VERSION = "0.1.0-beta.61"
+
+var workspace: String
+var mirror: String
+var payload: String
+var cache: String
+var binary: String
+var pid: int = -1
+var timer: Timer
+var request: Dictionary
+var deadline: int
+
+func setup(project: String, bootstrap: String, sdk_cache: String, engine: String) -> void:
+    close()
+    workspace = project
+    payload = bootstrap
+    cache = sdk_cache
+    binary = engine
+    if timer == null:
+        timer = Timer.new()
+        timer.wait_time = 0.06
+        timer.timeout.connect(check)
+        add_child(timer)
+
+func close() -> void:
+    cancel()
+    if not mirror.is_empty():
+        Files.remove_tree(mirror)
+        mirror = ""
+
+func cancel() -> void:
+    if timer != null:
+        timer.stop()
+    if pid > 0 and OS.is_process_running(pid):
+        OS.kill(pid)
+    pid = -1
+
+func prepare() -> bool:
+    var record := Projects.manifest(workspace)
+    if record.is_empty() or record.sdk.tag != "v" + SDK_VERSION or record.engine != Projects.ENGINE_PIN \
+            or not Projects.verify_engine(binary):
+        return false
+    var verified := Projects.locked_contents(record.sdk, cache)
+    if verified.has("error"):
+        return false
+    var location := ProjectSettings.globalize_path("user://analysis").path_join(Files.nonce())
+    if DirAccess.make_dir_recursive_absolute(location) != OK:
+        return false
+    mirror = location
+    if FileAccess.set_unix_permissions(mirror, 448) != OK or not Archive.extract(verified.data, mirror.path_join(Projects.LAYOUT)) \
+            or not Archive.audit(mirror.path_join(Projects.LAYOUT), verified.hashes) \
+            or not Files.write_bytes(mirror.path_join("project.godot"), "config_version=5\n[application]\nconfig/name=\"Estragon Source Analysis\"\n".to_utf8_buffer()) \
+            or DirAccess.copy_absolute(payload.path_join("gogo.config.json"), mirror.path_join("gogo.config.json")) != OK:
+        close()
+        return false
+    return true
+
+func analyze(job: Dictionary, documents: Dictionary) -> void:
+    cancel()
+    if mirror.is_empty() and not prepare():
+        failed.emit("Language worker unavailable for this toolchain or cache.")
+        return
+    var state := Tree.inventory(workspace)
+    if state.has("error") or not state.sources.has(job.source):
+        failed.emit("Language request refused because the source inventory changed.")
+        return
+    Files.remove_tree(mirror.path_join("src"))
+    for path in state.sources:
+        var bytes: PackedByteArray = documents[path].text.to_utf8_buffer() if documents.has(path) else Files.read_bytes(workspace.path_join(path), Tree.MAX_SOURCE)
+        var destination := mirror.path_join(path)
+        if bytes.size() > Tree.MAX_SOURCE or DirAccess.make_dir_recursive_absolute(destination.get_base_dir()) != OK \
+                or not Files.write_bytes(destination, bytes):
+            failed.emit("Could not stage the source buffer for analysis.")
+            return
+    export_class_index(state.sources)
+    request = job
+    var input := mirror.path_join("request.json")
+    var output := mirror.path_join("reply.json")
+    if FileAccess.file_exists(output):
+        DirAccess.remove_absolute(output)
+    if not Files.write_json(input, job):
+        failed.emit("Could not write the language request.")
+        return
+    pid = OS.create_process(binary, ["--headless", "--path", mirror, "--log-file", mirror.path_join("analysis.log"),
+        "--script", payload.path_join("language-worker.gd"), "--", input, output])
+    if pid <= 0:
+        failed.emit("Could not start the language worker.")
+        return
+    deadline = Time.get_ticks_msec() + 10000
+    timer.start()
+
+func export_class_index(sources: Dictionary) -> void:
+    var output := mirror.path_join(".godot/global_script_class_cache.cfg")
+    if FileAccess.file_exists(output):
+        DirAccess.remove_absolute(output)
+    var input := workspace.path_join(".godot/global_script_class_cache.cfg")
+    var previous := ConfigFile.new()
+    var bytes := Files.read_bytes(input, 1048576)
+    if bytes.is_empty() or previous.parse(bytes.get_string_from_utf8()) != OK:
+        return
+    var trusted_addon: Dictionary = Projects.manifest(workspace).get("sdk", {}).get("files", {})
+    var allowed := {}
+    for path in sources:
+        allowed["res://" + Tree.generated_path(path)] = true
+    var list: Variant = previous.get_value("", "list", [])
+    if not list is Array:
+        return
+    var registered := []
+    for item in list:
+        if not item is Dictionary or not item.get("path") is String:
+            continue
+        var path: String = item.path
+        if (path.begins_with("res://addons/estragon/") and trusted_addon.has(path.trim_prefix("res://addons/estragon/"))) or allowed.has(path):
+            var class_id := str(item.get("class", ""))
+            if class_id.is_valid_identifier():
+                registered.append({"class": StringName(class_id), "base": StringName(str(item.get("base", ""))),
+                    "path": path, "language": &"GDScript", "icon": "", "is_abstract": false, "is_tool": false})
+    var cache_file := ConfigFile.new()
+    cache_file.set_value("", "list", registered)
+    if DirAccess.make_dir_recursive_absolute(output.get_base_dir()) == OK:
+        cache_file.save(output)
+
+func check() -> void:
+    if OS.is_process_running(pid):
+        if Time.get_ticks_msec() >= deadline:
+            cancel()
+            failed.emit("The language worker timed out.")
+        return
+    var exit := OS.get_process_exit_code(pid)
+    timer.stop()
+    pid = -1
+    var reply: Variant = Files.read_json(mirror.path_join("reply.json"))
+    if exit != 0 or not reply is Dictionary or reply.get("protocol") != 1 or reply.get("sdk") != SDK_VERSION \
+            or reply.get("engine") != Projects.ENGINE_VERSION.split(".")[-1] or reply.get("capabilities") != ["completion", "imports", "definition"]:
+        failed.emit("The target language worker did not provide the required capabilities.")
+        return
+    result.emit(reply, request)

@@ -1,6 +1,7 @@
 extends RefCounted
 
 const Files = preload("ProjectFiles.gd")
+const Tree = preload("SourceTree.gd")
 const Archive = preload("SdkArchive.gd")
 const Catalog = preload("ReleaseCatalog.gd")
 const MANIFEST = "estragon.ide.json"
@@ -8,7 +9,6 @@ const ENGINE_VERSION = "4.7.stable.official.5b4e0cb0f"
 const ENGINE_HASH = "f85bbc6b15e22416c7d797cd60b63286dd67b9cb13498847056c18520ae55a75"
 const ENGINE_PIN = {"version": ENGINE_VERSION, "sha256": ENGINE_HASH, "platform": "linux.x86_64"}
 const LOCK = ".estragon-ide-lock"
-const GENERATED = "src/generated"
 const LAYOUT = "addons/estragon"
 const ENTRIES = ["src/Counter.gogo", "src/Blank.gogo"]
 
@@ -54,7 +54,7 @@ static func manifest(location: String) -> Dictionary:
         return {}
     var record: Variant = Files.read_json(location.path_join(MANIFEST))
     if not record is Dictionary or record.get("schema") != 2 or not record.get("name") is String \
-            or not valid_name(record.name) or record.get("entry") not in ENTRIES \
+            or not valid_name(record.name) or not Tree.valid(record.get("entry")) \
             or not record.get("engine") is Dictionary or not record.get("sdk") is Dictionary:
         return {}
     var sdk: Dictionary = record.sdk
@@ -75,15 +75,14 @@ static func manifest(location: String) -> Dictionary:
     return record if Files.safe_path(source) and FileAccess.file_exists(source) else {}
 
 static func prepare(root: String, record: Dictionary, payload: String, cache: String) -> String:
-    for name in [".godot", "addons", LAYOUT, GENERATED]:
+    for name in [".godot", "addons", LAYOUT]:
         if not Files.safe_path(root.path_join(name)):
             return "Project paths contain a symlink."
-    var source := DirAccess.open(root.path_join("src"))
-    if source == null or Array(source.get_files()) != [str(record.entry).get_file()]:
-        return "The project source layout differs from the locked template."
-    for directory in source.get_directories():
-        if directory != "generated":
-            return "The project source layout differs from the locked template."
+    var inventory := Tree.inventory(root)
+    if inventory.has("error"):
+        return inventory.error
+    if not inventory.sources.has(record.entry):
+        return "The selected entry is missing from the source tree."
     var addons := DirAccess.open(root.path_join("addons"))
     var installed := root.path_join(LAYOUT)
     var has_addon := DirAccess.dir_exists_absolute(installed)
