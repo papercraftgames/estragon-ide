@@ -21,6 +21,11 @@ Read [the product charter and roadmap (#1)](https://github.com/papercraftgames/e
 7. Preserve upstream MIT notices and license attribution. No product licensing assumption or credential use. Never log secrets. Respect user-owned directories; use disposable proof projects, staged transactions and rollback.
 8. The roadmap is not a blanket implementation assignment. Start only with IDE-01 (#2); subsequent tasks are queued for explicit owner handoff.
 
+The [execution plan](docs/EXECUTION_PLAN.md), [work status](docs/WORK_STATUS.md)
+and [decisions](docs/DECISIONS.md) track the native proof. The
+[IDE-01 evidence](docs/evidence/ide-01/README.md) records the pinned environment
+and the rendered regression.
+
 ## Source links
 
 - [Estragon upstream AGENTS](https://github.com/papercraftgames/Estragon/blob/main/AGENTS.md)

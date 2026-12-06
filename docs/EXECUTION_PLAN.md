@@ -1,0 +1,17 @@
+# Execution plan
+
+| Work | Issue | Gate |
+| --- | --- | --- |
+| IDE-01 | [#2](https://github.com/papercraftgames/estragon-ide/issues/2) | Released SDK, Gogo-only bootstrap, native worker and shell proof |
+| IDE-02 | [#3](https://github.com/papercraftgames/estragon-ide/issues/3) | Project manager and exact version installation |
+| IDE-03 | [#4](https://github.com/papercraftgames/estragon-ide/issues/4) | Gogo workspace and language services |
+| IDE-04 | [#5](https://github.com/papercraftgames/estragon-ide/issues/5) | Build, run, diagnostics and Live View |
+| IDE-05 | [#6](https://github.com/papercraftgames/estragon-ide/issues/6) | Visual designer and native preview |
+| IDE-06 | [#7](https://github.com/papercraftgames/estragon-ide/issues/7) | Assets, settings and export |
+| IDE-07 | [#8](https://github.com/papercraftgames/estragon-ide/issues/8) | Performance and release readiness |
+
+IDE-01 gates are dependency identity, source-only launch, target-context native
+validation, trusted shell controls, rendered Counter interaction, edit and
+rollback, cold regeneration and project isolation, then export and performance
+evidence. Later issues require the previous owner-approved merge and a new
+handoff.

@@ -1,0 +1,37 @@
+{
+	"changed": [],
+	"diagnostics": [
+		"src/Counter.gogo:28:7: Expected </Entry>, found </VBox>"
+	],
+	"isolated_preflight": {
+		"status": "UNTESTED"
+	},
+	"ok": false,
+	"outputs": [],
+	"protocol": 1,
+	"source_diagnostics": [
+		{
+			"column": 7,
+			"end_column": 11,
+			"end_line": 28,
+			"line": 28,
+			"message": "Expected </Entry>, found </VBox>",
+			"source": "src/Counter.gogo"
+		}
+	],
+	"symlink_checks": {
+		"reason": "Symlink-free source/output paths are required; older engines cannot introspect links. Lexical path containment remains enforced.",
+		"status": "PASS"
+	},
+	"timing": {
+		"discovery_snapshot_us": 2964
+	},
+	"work": {
+		"compiled": 1,
+		"import_cutoffs": 0,
+		"read": 1,
+		"reused": 0,
+		"validated": 0,
+		"written": 0
+	}
+}

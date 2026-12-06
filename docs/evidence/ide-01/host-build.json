@@ -1,0 +1,40 @@
+{
+	"background_artifacts": {
+		"res://src/generated/Workspace.gd": "f9f62ab4b3478d993dba868c4736848410cb31dc3a678f3d0b0198fcfcfa4f26",
+		"res://src/generated/Workspace.gd.map.json": "0711811c9a4686c00e0ff80b48e9617e13e3b31fb961bf3fca227c088e046085"
+	},
+	"changed": [
+		"src/generated/Workspace.gd",
+		"src/generated/Workspace.gd.map.json"
+	],
+	"diagnostics": [],
+	"isolated_preflight": {
+		"reason": "",
+		"status": "PASS"
+	},
+	"ok": true,
+	"outputs": [
+		"src/generated/Workspace.gd"
+	],
+	"protocol": 1,
+	"source_diagnostics": [],
+	"symlink_checks": {
+		"reason": "Symlink-free source/output paths are required; older engines cannot introspect links. Lexical path containment remains enforced.",
+		"status": "PASS"
+	},
+	"timing": {
+		"actual_path_us": 91856,
+		"compile_us": 658317,
+		"discovery_snapshot_us": 2789,
+		"graph_us": 323801,
+		"stage_us": 28184
+	},
+	"work": {
+		"compiled": 1,
+		"import_cutoffs": 0,
+		"read": 1,
+		"reused": 0,
+		"validated": 1,
+		"written": 2
+	}
+}

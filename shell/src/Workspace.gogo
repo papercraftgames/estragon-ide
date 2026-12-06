@@ -1,0 +1,435 @@
+extends Control
+const Element = preload("../../addons/estragon/runtime/composition/element.gd")
+const SDK_HASH = "5faea000da4c10a7f1fbdb35758ec4a2beacc92dde1a9a6652669a6f47bd3fb3"
+const ENGINE_HASH = "f85bbc6b15e22416c7d797cd60b63286dd67b9cb13498847056c18520ae55a75"
+const ENTRY = "src/Counter.gogo"
+const GENERATED = "src/generated/"
+const ARTIFACTS = ["Counter.gd", "Counter.gd.map.json", "Counter.gd.uid", "launch.tscn", "Counter.gd.uid.tmp", "launch.tscn.tmp"]
+const OUTPUT_LIMIT = 10000
+const BUILD_TIMEOUT_MS = 120000
+
+@bindable var status: String = "Choose a Counter project to begin."
+@bindable var output: String = ""
+@bindable var project_path: String = ""
+@bindable var busy: bool = false
+@bindable var running: bool = false
+@bindable var available: bool = false
+
+var paint: Theme
+var heading: LabelSettings
+var payload: String
+var engine: String
+var root: String
+var pending_root: String
+var play_after_build: bool
+var pid: int = -1
+var phase: String
+var deadline: int
+var log_path: String
+var request_dir: String
+var transcript: String
+var source_digest: String
+var snapshot: Dictionary
+var has_snapshot: bool
+var owns_lock: bool
+var timer: Timer
+
+func _init() -> void:
+    heading = LabelSettings.new()
+    heading.font_size = 31
+    paint = Theme.new()
+    paint.default_font_size = 17
+    paint.set_constant("separation", "VBoxContainer", 14)
+    paint.set_constant("separation", "HBoxContainer", 10)
+    paint.set_color("font_color", "Label", Color("#e2edf9"))
+    paint.set_color("font_color", "Button", Color("#e2edf9"))
+    paint.set_color("font_hover_color", "Button", Color("#ffffff"))
+    paint.set_color("font_disabled_color", "Button", Color("#75889c"))
+    paint.set_stylebox("normal", "Button", panel("#24374e", 8, 20))
+    paint.set_stylebox("hover", "Button", panel("#345676", 8, 20))
+    paint.set_stylebox("pressed", "Button", panel("#194e4a", 8, 20))
+    paint.set_stylebox("disabled", "Button", panel("#1b2738", 8, 20))
+    paint.set_stylebox("normal", "LineEdit", panel("#142033", 8, 12))
+    paint.set_stylebox("normal", "TextEdit", panel("#101a2b", 8, 14))
+    paint.set_color("font_color", "TextEdit", Color("#bdcee1"))
+
+func panel(color: String, radius: int, padding: int) -> StyleBoxFlat:
+    var box := StyleBoxFlat.new()
+    box.bg_color = Color(color)
+    box.set_corner_radius_all(radius)
+    box.content_margin_left = padding
+    box.content_margin_right = padding
+    box.content_margin_top = 8
+    box.content_margin_bottom = 8
+    return box
+
+func build_view() -> Element:
+    return <MarginContainer name="Workspace" anchor_right={1.0} anchor_bottom={1.0} offset_left={32.0} offset_top={25.0} offset_right={-32.0} offset_bottom={-25.0} theme={paint}>
+        <VBoxContainer>
+            <Label text="ESTRAGON" modulate={Color("#63dab3")} />
+            <Label text="Project workspace" label_settings={heading} />
+            <Label text="Host and project proof locks  /  Estragon beta.61  /  Godot 4.7.0" modulate={Color("#a6bbd1")} />
+            <HBoxContainer>
+                <LineEdit id="path_input" placeholder_text="Absolute path to a Counter project" text={self.project_path} size_flags_horizontal={Control.SIZE_EXPAND_FILL} editable={not self.busy and not self.running} text_submitted={open_submitted} />
+                <Button text="Open" pressed={open_project} disabled={not self.available or self.busy or self.running} />
+                <Button text="New Counter" pressed={create_counter} disabled={not self.available or self.busy or self.running} />
+            </HBoxContainer>
+            <HBoxContainer>
+                <Button text="Build" pressed={build_project} disabled={not self.available or self.project_path.is_empty() or self.busy or self.running} />
+                <Button text="Run" pressed={run_project} disabled={not self.available or self.project_path.is_empty() or self.busy or self.running} />
+                <Button text="Stop" pressed={stop_project} disabled={not self.running and not self.busy} />
+            </HBoxContainer>
+            <Label text={self.status} modulate={Color("#8ce4c8")} autowrap_mode={TextServer.AUTOWRAP_WORD_SMART} />
+            <TextEdit text={self.output} editable={false} wrap_mode={TextEdit.LINE_WRAPPING_BOUNDARY} size_flags_vertical={Control.SIZE_EXPAND_FILL} custom_minimum_size={Vector2(0, 180)} />
+            <ConfirmationDialog id="trust_dialog" title="Trust project code?" dialog_autowrap={true} dialog_text="Build and Run can execute this project’s code with your user permissions. The separate process is not a security sandbox." ok_button_text="Trust and continue" confirmed={start_build} />
+        </VBoxContainer>
+    </MarginContainer>
+
+func _ready() -> void:
+    get_window().title = "Estragon IDE"
+    get_window().min_size = Vector2i(760, 525)
+    get_tree().auto_accept_quit = false
+    get_window().close_requested.connect(close_workspace)
+    timer = Timer.new()
+    timer.wait_time = 0.15
+    timer.timeout.connect(check_child)
+    add_child(timer)
+    var args := OS.get_cmdline_user_args()
+    if args.size() != 2 or not args[0].is_absolute_path() or not args[1].is_absolute_path():
+        status = "Launch with the absolute bootstrap folder and pinned Godot executable."
+        return
+    payload = args[0]
+    engine = args[1]
+    available = FileAccess.get_sha256(engine) == ENGINE_HASH and FileAccess.get_sha256(payload.path_join("estragon.zip")) == SDK_HASH
+    if not available:
+        status = "The selected engine or Estragon ZIP does not match the proof lock."
+
+func close_workspace() -> void:
+    if pid > 0 and OS.is_process_running(pid) and OS.kill(pid) != OK:
+        status = "Could not stop the owned project process. Close again to retry."
+        return
+    timer.stop()
+    pid = -1
+    if owns_lock:
+        rollback()
+        release_lock()
+    get_tree().quit()
+
+func open_submitted(_submitted: String) -> void:
+    if available and not busy and not running:
+        open_project()
+
+func open_project() -> void:
+    var location := path_input.text.strip_edges().simplify_path()
+    if not location.is_absolute_path() or not safe_path(location) or not manifest_matches(location):
+        status = "Choose a source-only Counter project with the IDE-01 manifest and toolchain lock."
+        return
+    project_path = location
+    status = "Counter selected. Build or Run requires your trust."
+    output = ""
+
+func create_counter() -> void:
+    var base := ProjectSettings.globalize_path("user://proof-projects")
+    if DirAccess.make_dir_recursive_absolute(base) != OK:
+        status = "Cannot create the disposable project directory."
+        return
+    var location := base.path_join("Counter %d" % Time.get_ticks_usec())
+    if DirAccess.make_dir_absolute(location) != OK or DirAccess.make_dir_absolute(location.path_join("src")) != OK             or DirAccess.copy_absolute(payload.path_join("counter/estragon.ide.json"), location.path_join("estragon.ide.json")) != OK             or DirAccess.copy_absolute(payload.path_join("counter").path_join(ENTRY), location.path_join(ENTRY)) != OK:
+        status = "Could not write the disposable Counter sources."
+        return
+    project_path = location
+    status = "Counter created. Build or Run requires your trust."
+    output = ""
+
+func manifest_matches(location: String) -> bool:
+    var manifest := location.path_join("estragon.ide.json")
+    var source := location.path_join(ENTRY)
+    if not safe_path(manifest) or not safe_path(source) or not FileAccess.file_exists(source):
+        return false
+    var actual: Variant = JSON.parse_string(FileAccess.get_file_as_string(manifest))
+    var expected: Variant = JSON.parse_string(FileAccess.get_file_as_string(payload.path_join("counter/estragon.ide.json")))
+    return actual is Dictionary and expected is Dictionary and actual == expected
+
+func safe_path(path: String) -> bool:
+    var current := path
+    while current != "/":
+        var parent := current.get_base_dir()
+        if parent == current or parent.is_empty():
+            return false
+        var directory := DirAccess.open(parent)
+        if directory != null and directory.is_link(current.get_file()):
+            return false
+        current = parent
+    return true
+
+func build_project() -> void:
+    ask_trust(false)
+
+func run_project() -> void:
+    ask_trust(true)
+
+func ask_trust(play: bool) -> void:
+    if busy or running or project_path.is_empty():
+        return
+    if path_input.text.strip_edges().simplify_path() != project_path:
+        status = "Open the new path before building or running it."
+        return
+    pending_root = project_path
+    play_after_build = play
+    trust_dialog.popup_centered(Vector2i(485, 175))
+
+func start_build() -> void:
+    root = pending_root
+    if not safe_path(root) or not manifest_matches(root):
+        status = "The project path or manifest changed."
+        return
+    var lock := root.path_join(".estragon-ide-lock")
+    if DirAccess.make_dir_absolute(lock) != OK:
+        status = "Cannot acquire the project build lock."
+        return
+    owns_lock = true
+    busy = true
+    has_snapshot = false
+    transcript = ""
+    output = ""
+    request_dir = ProjectSettings.globalize_path("user://requests").path_join("%d-%d" % [OS.get_process_id(), Time.get_ticks_usec()])
+    if DirAccess.make_dir_recursive_absolute(request_dir) != OK or not prepare_project() or not save_snapshot():
+        finish_build(false, "Project preparation failed. Check the sources, generated files and SDK installation.")
+        return
+    has_snapshot = true
+    source_digest = FileAccess.get_sha256(root.path_join(ENTRY))
+    if FileAccess.file_exists(root.path_join(".godot/global_script_class_cache.cfg")):
+        start_worker()
+    else:
+        start_child("Import", ["--headless", "--import", "--recovery-mode"])
+
+func prepare_project() -> bool:
+    for name in [".godot", "addons", "src/generated"]:
+        if not safe_path(root.path_join(name)):
+            return false
+    var source_directory := DirAccess.open(root.path_join("src"))
+    if source_directory == null or Array(source_directory.get_files()) != ["Counter.gogo"]:
+        return false
+    for directory in source_directory.get_directories():
+        if directory != "generated":
+            return false
+    for pair in [["project.godot.in", "project.godot"], ["gogo.config.json", "gogo.config.json"]]:
+        var template := payload.path_join(pair[0])
+        var target := root.path_join(pair[1])
+        if not safe_path(target) or not FileAccess.file_exists(template):
+            return false
+        if FileAccess.file_exists(target):
+            if FileAccess.get_sha256(target) != FileAccess.get_sha256(template):
+                return false
+        elif DirAccess.copy_absolute(template, target) != OK:
+            return false
+    var archive := ZIPReader.new()
+    var zip := payload.path_join("estragon.zip")
+    if FileAccess.get_sha256(zip) != SDK_HASH or archive.open(zip) != OK:
+        return false
+    var install := root.path_join("addons/estragon")
+    if DirAccess.dir_exists_absolute(install):
+        return audit_addon(archive, install)
+    var staging := root.path_join(".estragon-ide-lock/staging")
+    for path in archive.get_files():
+        if path.ends_with("/"):
+            continue
+        var target := staging.path_join(path)
+        if DirAccess.make_dir_recursive_absolute(target.get_base_dir()) != OK or not write_bytes(target, archive.read_file(path)):
+            return false
+    if DirAccess.make_dir_recursive_absolute(install.get_base_dir()) != OK:
+        return false
+    var partial := staging.path_join("addons/estragon")
+    return audit_addon(archive, partial) and DirAccess.rename_absolute(partial, install) == OK
+
+func audit_addon(archive: ZIPReader, install: String) -> bool:
+    var expected := PackedStringArray()
+    for path in archive.get_files():
+        if path.ends_with("/"):
+            continue
+        var relative := path.trim_prefix("addons/estragon/")
+        var location := install.path_join(relative)
+        if not safe_path(location) or not FileAccess.file_exists(location) or FileAccess.get_file_as_bytes(location) != archive.read_file(path):
+            return false
+        expected.append(relative)
+    return audit_directory(install, "", expected)
+
+func audit_directory(base: String, relative: String, expected: PackedStringArray) -> bool:
+    var folder := DirAccess.open(base.path_join(relative))
+    if folder == null:
+        return false
+    folder.include_hidden = true
+    for filename in folder.get_files():
+        if relative.path_join(filename) not in expected:
+            return false
+    for subdirectory in folder.get_directories():
+        if folder.is_link(subdirectory) or not audit_directory(base, relative.path_join(subdirectory), expected):
+            return false
+    return true
+
+func write_bytes(path: String, bytes: PackedByteArray) -> bool:
+    var file := FileAccess.open(path, FileAccess.WRITE)
+    if file == null:
+        return false
+    file.store_buffer(bytes)
+    file.flush()
+    var ok := file.get_error() == OK
+    file.close()
+    return ok
+
+func save_snapshot() -> bool:
+    snapshot = {}
+    var generated := root.path_join(GENERATED)
+    if not DirAccess.dir_exists_absolute(generated):
+        return true
+    var directory := DirAccess.open(generated)
+    if directory == null or not directory.get_directories().is_empty():
+        return false
+    directory.include_hidden = true
+    for name in directory.get_files():
+        if name not in ARTIFACTS or directory.is_link(name):
+            return false
+        var file := FileAccess.open(generated.path_join(name), FileAccess.READ)
+        if file == null:
+            return false
+        snapshot[name] = file.get_buffer(file.get_length())
+    return true
+
+func rollback() -> bool:
+    if not has_snapshot:
+        return true
+    var ok := true
+    for name in ARTIFACTS:
+        var target := root.path_join(GENERATED).path_join(name)
+        if snapshot.has(name):
+            if FileAccess.get_file_as_bytes(target) == snapshot[name]:
+                continue
+            var backup := root.path_join(".estragon-ide-lock/restore")
+            if not write_bytes(backup, snapshot[name]) or DirAccess.rename_absolute(backup, target) != OK:
+                ok = false
+        elif FileAccess.file_exists(target) and DirAccess.remove_absolute(target) != OK:
+            ok = false
+    has_snapshot = false
+    return ok
+
+func release_lock() -> void:
+    var lock := root.path_join(".estragon-ide-lock")
+    remove_stage(lock)
+    owns_lock = false
+
+func remove_stage(path: String) -> void:
+    var directory := DirAccess.open(path)
+    if directory == null:
+        return
+    directory.include_hidden = true
+    for file in directory.get_files():
+        directory.remove(file)
+    for child in directory.get_directories():
+        if directory.is_link(child):
+            directory.remove(child)
+        else:
+            remove_stage(path.path_join(child))
+    DirAccess.remove_absolute(path)
+
+func start_worker() -> void:
+    start_child("Build", ["--headless", "--script", payload.path_join("build-worker.gd"), "--", ENTRY, request_dir.path_join("build.json")])
+
+func start_child(next_phase: String, flags: PackedStringArray) -> void:
+    phase = next_phase
+    log_path = request_dir.path_join(next_phase.to_lower() + ".log")
+    var args := PackedStringArray(["--path", root, "--log-file", log_path])
+    args.append_array(flags)
+    # Godot inherits environment at spawn. Keep child settings and user data
+    # under this request, then restore the host's environment immediately.
+    var previous := {}
+    for kind in ["CONFIG", "CACHE", "DATA"]:
+        var key := "XDG_%s_HOME" % kind
+        if OS.has_environment(key):
+            previous[key] = OS.get_environment(key)
+        OS.set_environment(key, request_dir.path_join(kind.to_lower()))
+    pid = OS.create_process(engine, args)
+    for kind in ["CONFIG", "CACHE", "DATA"]:
+        var key := "XDG_%s_HOME" % kind
+        if previous.has(key):
+            OS.set_environment(key, previous[key])
+        else:
+            OS.unset_environment(key)
+    if pid <= 0:
+        if phase == "Run":
+            finish_run("Could not launch the project.")
+        else:
+            finish_build(false, "Could not start " + phase.to_lower() + ".")
+        return
+    deadline = Time.get_ticks_msec() + BUILD_TIMEOUT_MS
+    running = phase == "Run"
+    status = "Counter is running." if running else phase + " in progress…"
+    timer.start()
+
+func check_child() -> void:
+    var log := tail(log_path)
+    output = (transcript + log).right(OUTPUT_LIMIT)
+    if OS.is_process_running(pid):
+        if not running and Time.get_ticks_msec() >= deadline:
+            if OS.kill(pid) == OK:
+                finish_build(false, phase + " timed out.")
+        return
+    var exit_code := OS.get_process_exit_code(pid)
+    transcript = (transcript + log + "\n").right(OUTPUT_LIMIT)
+    if phase == "Run":
+        finish_run("Counter exited with status %d." % exit_code)
+    elif phase == "Import":
+        if exit_code == 0 and FileAccess.file_exists(root.path_join(".godot/global_script_class_cache.cfg")) and not FileAccess.get_file_as_string(log_path).contains("ERROR:"):
+            start_worker()
+        else:
+            finish_build(false, "Cold import failed with status %d." % exit_code)
+    else:
+        var receipt := request_dir.path_join("build.json")
+        var report: Variant = JSON.parse_string(FileAccess.get_file_as_string(receipt)) if FileAccess.file_exists(receipt) else null
+        var ok: bool = exit_code == 0 and report is Dictionary and report.get("protocol") == 1 and report.get("ok") == true
+        if ok and (not safe_path(root.path_join(ENTRY)) or FileAccess.get_sha256(root.path_join(ENTRY)) != source_digest):
+            finish_build(false, "Source changed during Build. Run withheld.")
+        else:
+            finish_build(ok, "Build passed." if ok else "Build rejected (status %d). Run withheld." % exit_code)
+
+func tail(path: String) -> String:
+    if not FileAccess.file_exists(path):
+        return ""
+    var file := FileAccess.open(path, FileAccess.READ)
+    if file == null:
+        return ""
+    file.seek(maxi(0, file.get_length() - OUTPUT_LIMIT))
+    return file.get_buffer(OUTPUT_LIMIT).get_string_from_utf8()
+
+func finish_build(ok: bool, message: String) -> void:
+    timer.stop()
+    pid = -1
+    if not ok and not rollback():
+        message += " Generated artifact recovery failed."
+    has_snapshot = false
+    output = transcript
+    status = message
+    busy = false
+    if ok and play_after_build:
+        start_child("Run", ["--audio-driver", "Dummy"])
+    else:
+        release_lock()
+
+func stop_project() -> void:
+    if pid <= 0:
+        return
+    if OS.is_process_running(pid) and OS.kill(pid) != OK:
+        status = "Could not stop the owned project process."
+        return
+    transcript = (transcript + tail(log_path)).right(OUTPUT_LIMIT)
+    if running:
+        finish_run("Counter stopped.")
+    else:
+        finish_build(false, phase + " cancelled. Run withheld.")
+
+func finish_run(message: String) -> void:
+    timer.stop()
+    pid = -1
+    running = false
+    output = transcript
+    status = message
+    release_lock()
