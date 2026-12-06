@@ -1,0 +1,102 @@
+extends RefCounted
+
+const API = "https://api.github.com/repos/papercraftgames/Estragon/releases"
+const ASSETS = "https://github.com/papercraftgames/Estragon/releases/download/"
+const PIN = "v0.1.0-beta.61"
+const PIN_HASH = "5faea000da4c10a7f1fbdb35758ec4a2beacc92dde1a9a6652669a6f47bd3fb3"
+const REVIEWED_DIGESTS = {PIN: PIN_HASH}
+const PAGE_SIZE = 25
+const MAX_PAGES = 20
+
+static func reviewed_digest(tag: String) -> String:
+    return REVIEWED_DIGESTS.get(tag, "")
+
+static func asset_name(tag: String) -> String:
+    return "estragon-" + tag.trim_prefix("v") + ".zip"
+
+static func zip_url(tag: String) -> String:
+    return ASSETS + tag + "/" + asset_name(tag)
+
+static func known_pin() -> Dictionary:
+    return {"tag": PIN, "kind": "Prerelease", "available": true, "draft": false, "digest": PIN_HASH}
+
+static func read_page(body: PackedByteArray) -> Variant:
+    var source: Variant = JSON.parse_string(body.get_string_from_utf8())
+    if not source is Array:
+        return null
+    var releases: Array[Dictionary] = []
+    var tag_pattern := RegEx.create_from_string("^[A-Za-z0-9][A-Za-z0-9._+-]{0,79}$")
+    for record in source:
+        if not record is Dictionary or not record.get("tag_name") is String or tag_pattern.search(record.tag_name) == null:
+            continue
+        var tag: String = record.tag_name
+        var draft: bool = record.get("draft", false) == true
+        var kind := "Explicit tag"
+        var version := version_parts(tag)
+        if not version.is_empty():
+            kind = "Prerelease" if record.get("prerelease", false) == true or not version[1].is_empty() else "Stable"
+        var zip: String = zip_url(tag)
+        var archive := false
+        var checksum := false
+        var digest := ""
+        var assets: Variant = record.get("assets")
+        for asset in assets if assets is Array else []:
+            if not asset is Dictionary or asset.get("state") != "uploaded":
+                continue
+            if asset.get("browser_download_url") == zip and asset.get("name") == asset_name(tag):
+                archive = true
+                digest = str(asset.get("digest", "")).trim_prefix("sha256:")
+            elif asset.get("browser_download_url") == zip + ".sha256" and asset.get("name") == asset_name(tag) + ".sha256":
+                checksum = true
+        releases.append({"tag": tag, "kind": kind, "available": not draft and archive and checksum, "draft": draft, "digest": digest})
+    return {"rows": releases, "count": source.size()}
+
+static func version_parts(tag: String) -> Array:
+    var pattern := RegEx.create_from_string("^v?(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)(?:-([0-9A-Za-z-]+(?:\\.[0-9A-Za-z-]+)*))?(?:\\+[0-9A-Za-z-]+(?:\\.[0-9A-Za-z-]+)*)?$")
+    var found := pattern.search(tag)
+    if found == null:
+        return []
+    var pre := found.get_string(4).split(".", false)
+    for part in pre:
+        if part.length() > 1 and part.begins_with("0") and is_decimal(part):
+            return []
+    return [[found.get_string(1), found.get_string(2), found.get_string(3)], pre]
+
+static func is_decimal(value: String) -> bool:
+    for index in range(value.length()):
+        var code := value.unicode_at(index)
+        if code < 48 or code > 57:
+            return false
+    return not value.is_empty()
+
+static func numeric_compare(left: String, right: String) -> int:
+    if left.length() != right.length():
+        return left.length() - right.length()
+    return left.casecmp_to(right)
+
+static func newest(left: Dictionary, right: Dictionary) -> bool:
+    var a := version_parts(left.tag)
+    var b := version_parts(right.tag)
+    if a.is_empty() or b.is_empty():
+        return left.tag > right.tag if a.is_empty() == b.is_empty() else not a.is_empty()
+    for index in range(3):
+        var core := numeric_compare(a[0][index], b[0][index])
+        if core != 0:
+            return core > 0
+    var ap: PackedStringArray = a[1]
+    var bp: PackedStringArray = b[1]
+    if ap.is_empty() != bp.is_empty():
+        return ap.is_empty()
+    for index in range(mini(ap.size(), bp.size())):
+        var ac := ap[index]
+        var bc := bp[index]
+        if ac == bc:
+            continue
+        var an := is_decimal(ac)
+        var bn := is_decimal(bc)
+        if an != bn:
+            return bn
+        return numeric_compare(ac, bc) > 0 if an else ac > bc
+    if ap.size() != bp.size():
+        return ap.size() > bp.size()
+    return left.tag > right.tag

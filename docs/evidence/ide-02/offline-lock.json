@@ -1,0 +1,17 @@
+{
+  "engine": {
+    "platform": "linux.x86_64",
+    "sha256": "f85bbc6b15e22416c7d797cd60b63286dd67b9cb13498847056c18520ae55a75",
+    "version": "4.7.stable.official.5b4e0cb0f"
+  },
+  "entry": "src/Counter.gogo",
+  "name": "Offline Counter",
+  "schema": 2,
+  "sdk": {
+    "layout": "addons/estragon",
+    "sha256": "5faea000da4c10a7f1fbdb35758ec4a2beacc92dde1a9a6652669a6f47bd3fb3",
+    "source": "cache",
+    "tag": "v0.1.0-beta.61",
+    "url": "https://github.com/papercraftgames/Estragon/releases/download/v0.1.0-beta.61/estragon-0.1.0-beta.61.zip"
+  }
+}

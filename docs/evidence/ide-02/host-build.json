@@ -1,0 +1,65 @@
+{
+	"background_artifacts": {
+		"res://src/generated/ProjectFiles.gd": "66a3b0aed7ce9a35cabacc6c9b9cbe1a4ac7d3b4ddd6fd35390d53b674a8867d",
+		"res://src/generated/ProjectFiles.gd.map.json": "fb2b7d84b4b1c892721b9d9dfacb5372da37b9f1c4aec4b64bf233f4159885d6",
+		"res://src/generated/Projects.gd": "755b21973ed115283ef8fbdc0770b7f4fde123a38a89a244161d486ac5817fa3",
+		"res://src/generated/Projects.gd.map.json": "cdac4ed2c3d6a97cb1eecaeb25f2af9ac17e8c58cdda508ef445904954751ff5",
+		"res://src/generated/ReleaseCatalog.gd": "c333d73ebbd4af20ede9940094de3b5d4487ae07446c54ac0c4ff7669aba6ca4",
+		"res://src/generated/ReleaseCatalog.gd.map.json": "0b59de85f12654e6406c529fbf24f633d716c99d9efbfaa58665a95822dbbe5a",
+		"res://src/generated/ReleaseClient.gd": "dea6e7b78a1c20640ed69550df07b0bfc49ac980c3e75188f4cadcf50d1f34f9",
+		"res://src/generated/ReleaseClient.gd.map.json": "4020cdf35361cde85ed76c9d63752412761da5566560248fe086dd9cf3a24da8",
+		"res://src/generated/SdkArchive.gd": "e014f46dfccea30fecb35750ae2774339175ef995a7e246e7511f855664c5695",
+		"res://src/generated/SdkArchive.gd.map.json": "c110161a02c1a082bda9dbe52f70221454a3370e2c24e401cb18dd3ed39f0778",
+		"res://src/generated/Workspace.gd": "d3976d5c6d4df1b32f96b3590df877c7d2463ff18b952e4fff4e5c11de6c1e56",
+		"res://src/generated/Workspace.gd.map.json": "0e76ca9f67a21f843114eca6f3438bab68f13a5051aca8fc541bd77a47325566"
+	},
+	"changed": [
+		"src/generated/ProjectFiles.gd",
+		"src/generated/ProjectFiles.gd.map.json",
+		"src/generated/SdkArchive.gd",
+		"src/generated/SdkArchive.gd.map.json",
+		"src/generated/ReleaseCatalog.gd",
+		"src/generated/ReleaseCatalog.gd.map.json",
+		"src/generated/Projects.gd",
+		"src/generated/Projects.gd.map.json",
+		"src/generated/ReleaseClient.gd",
+		"src/generated/ReleaseClient.gd.map.json",
+		"src/generated/Workspace.gd",
+		"src/generated/Workspace.gd.map.json"
+	],
+	"diagnostics": [],
+	"isolated_preflight": {
+		"reason": "",
+		"status": "PASS"
+	},
+	"ok": true,
+	"outputs": [
+		"src/generated/ProjectFiles.gd",
+		"src/generated/SdkArchive.gd",
+		"src/generated/ReleaseCatalog.gd",
+		"src/generated/Projects.gd",
+		"src/generated/ReleaseClient.gd",
+		"src/generated/Workspace.gd"
+	],
+	"protocol": 1,
+	"source_diagnostics": [],
+	"symlink_checks": {
+		"reason": "Symlink-free source/output paths are required; older engines cannot introspect links. Lexical path containment remains enforced.",
+		"status": "PASS"
+	},
+	"timing": {
+		"actual_path_us": 290722,
+		"compile_us": 4268795,
+		"discovery_snapshot_us": 6199,
+		"graph_us": 820855,
+		"stage_us": 80866
+	},
+	"work": {
+		"compiled": 6,
+		"import_cutoffs": 0,
+		"read": 6,
+		"reused": 0,
+		"validated": 6,
+		"written": 12
+	}
+}

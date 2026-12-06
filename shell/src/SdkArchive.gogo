@@ -1,0 +1,147 @@
+extends RefCounted
+
+const Files = preload("ProjectFiles.gd")
+const PREFIX = "addons/estragon/"
+const MAX_ZIP = 16 * 1024 * 1024
+const MAX_FILE = 2 * 1024 * 1024
+const MAX_ENTRIES = 1024
+const REQUIRED = ["LICENSE", "README.md", "editor/plugin.cfg", "editor/plugin.gd", "editor/build_service.gd", "compiler/compiler.gd", "runtime/composition/element.gd"]
+
+static func checksum(bytes: PackedByteArray) -> String:
+    var pattern := RegEx.create_from_string("(?i)^([0-9a-f]{64})(?:[ \\t]+\\*?[^\\r\\n]+)?[ \\t]*\\r?\\n?$")
+    var found := pattern.search(bytes.get_string_from_utf8())
+    return found.get_string(1).to_lower() if found != null else ""
+
+# The upstream versioned ZIP is reproducible, flat, stored and single-disk.
+# Inspect headers before trusting native ZIPReader sizes or member names.
+static func inspect(bytes: PackedByteArray, expected: String, version: String) -> Dictionary:
+    if expected.length() != 64 or bytes.size() < 22 or bytes.size() > MAX_ZIP or Files.sha(bytes) != expected:
+        return {"error": "ZIP does not match its SHA-256 checksum or exceeds the size limit."}
+    var end := bytes.size() - 22
+    var count := bytes.decode_u16(end + 10)
+    var start := bytes.decode_u32(end + 16)
+    if bytes.decode_u32(end) != 0x06054b50 or bytes.decode_u32(end + 4) != 0 \
+            or bytes.decode_u16(end + 8) != count or count == 0 or count > MAX_ENTRIES \
+            or bytes.decode_u16(end + 20) != 0 or start + bytes.decode_u32(end + 12) != end:
+        return {"error": "Unsupported ZIP directory, entry count or layout."}
+    var names := {}
+    var directories := {}
+    var entries := {}
+    var position := start
+    var next_local := 0
+    var path_pattern := RegEx.create_from_string("^[A-Za-z0-9_][A-Za-z0-9_.-]*(?:/[A-Za-z0-9_][A-Za-z0-9_.-]*)*$")
+    for index in range(count):
+        if position + 46 > end or bytes.decode_u32(position) != 0x02014b50:
+            return {"error": "Incomplete ZIP directory entry."}
+        var length := bytes.decode_u16(position + 28)
+        var mode := (bytes.decode_u32(position + 38) >> 16) & 0xf000
+        var size := bytes.decode_u32(position + 24)
+        var offset := bytes.decode_u32(position + 42)
+        if length == 0 or length > 180 or position + 46 + length > end \
+                or bytes.decode_u32(position + 30) != 0 or bytes.decode_u16(position + 34) != 0 \
+                or (bytes.decode_u32(position + 8) & 0xfffff7ff) != 0 or mode not in [0, 0x8000] \
+                or (bytes.decode_u32(position + 38) & 0x10) != 0 \
+                or bytes.decode_u32(position + 20) != size or size > MAX_FILE:
+            return {"error": "Unsupported ZIP member, link, compression or size."}
+        var path_bytes := bytes.slice(position + 46, position + 46 + length)
+        var path := path_bytes.get_string_from_ascii()
+        var relative := path.trim_prefix(PREFIX)
+        if path.to_ascii_buffer() != path_bytes or not path.begins_with(PREFIX) or path_pattern.search(relative) == null or not allowed(relative) \
+                or names.has(relative.to_lower()) or directories.has(relative.to_lower()):
+            return {"error": "Unsafe, unexpected or duplicate ZIP member."}
+        if offset != next_local or offset + 30 + length + size > start \
+                or bytes.decode_u32(offset) != 0x04034b50 \
+                or bytes.decode_u32(offset + 6) != bytes.decode_u32(position + 8) \
+                or bytes.decode_u32(offset + 14) != bytes.decode_u32(position + 16) \
+                or bytes.decode_u32(offset + 18) != size or bytes.decode_u32(offset + 22) != size \
+                or bytes.decode_u16(offset + 26) != length or bytes.decode_u16(offset + 28) != 0 \
+                or bytes.slice(offset + 30, offset + 30 + length) != path_bytes:
+            return {"error": "ZIP local header does not match the directory."}
+        var folded := relative.to_lower()
+        var parent := folded.get_base_dir()
+        while not parent.is_empty():
+            if names.has(parent):
+                return {"error": "ZIP has a file where another member requires a directory."}
+            directories[parent] = true
+            parent = parent.get_base_dir()
+        names[folded] = true
+        entries[relative] = size
+        position += 46 + length
+        next_local = offset + 30 + length + size
+    if position != end or next_local != start:
+        return {"error": "ZIP has unexpected data or incomplete entries."}
+    for required in REQUIRED:
+        if not entries.has(required) or entries[required] == 0:
+            return {"error": "ZIP is missing required Estragon metadata or files."}
+    return {"entries": entries, "version": version}
+
+static func allowed(path: String) -> bool:
+    if path in ["LICENSE", "README.md", "editor/plugin.cfg"]:
+        return true
+    var family := path.begins_with("compiler/") or path.begins_with("editor/") or path.begins_with("runtime/")
+    return family and (path.ends_with(".gd") or path.ends_with(".gd.uid") or path.ends_with(".gd.txt") or path.ends_with(".tres"))
+
+static func contents(zip: String, info: Dictionary) -> Dictionary:
+    var reader := ZIPReader.new()
+    if reader.open(zip) != OK:
+        return {"error": "Godot could not read the verified ZIP."}
+    var entries: Dictionary = info.entries
+    if reader.get_files().size() != entries.size():
+        return {"error": "ZIP member list differs from the verified directory."}
+    var data := {}
+    var hashes := {}
+    var uids := {}
+    for path in entries:
+        var bytes := reader.read_file(PREFIX + path)
+        if bytes.size() != entries[path]:
+            return {"error": "ZIP member could not be read completely."}
+        if path.ends_with(".gd") and not entries.has(path + ".uid"):
+            return {"error": "ZIP is missing a Godot script UID sidecar."}
+        if path.ends_with(".gd.uid"):
+            var uid := bytes.get_string_from_utf8().strip_edges()
+            if ResourceUID.text_to_id(uid) == ResourceUID.INVALID_ID or uids.has(uid) or not entries.has(path.trim_suffix(".uid")):
+                return {"error": "ZIP has invalid or duplicate Godot script UIDs."}
+            uids[uid] = true
+        data[path] = bytes
+        hashes[path] = Files.sha(bytes)
+    reader.close()
+    var metadata := ConfigFile.new()
+    if metadata.parse(data["editor/plugin.cfg"].get_string_from_utf8()) != OK \
+            or metadata.get_value("plugin", "name", "") != "Estragon" \
+            or metadata.get_value("plugin", "script", "") != "plugin.gd" \
+            or metadata.get_value("plugin", "version", "") != info.version \
+            or not data["LICENSE"].get_string_from_utf8().contains("MIT License"):
+        return {"error": "ZIP metadata, version or MIT notice does not match Estragon."}
+    return {"data": data, "hashes": hashes}
+
+static func extract(data: Dictionary, folder: String) -> bool:
+    if DirAccess.make_dir_recursive_absolute(folder) != OK:
+        return false
+    for path in data:
+        var target := folder.path_join(path)
+        if DirAccess.make_dir_recursive_absolute(target.get_base_dir()) != OK \
+                or not Files.write_bytes(target, data[path]):
+            return false
+    return true
+
+static func audit(folder: String, hashes: Dictionary) -> bool:
+    if not Files.safe_path(folder) or not DirAccess.dir_exists_absolute(folder):
+        return false
+    var remaining := hashes.duplicate()
+    return audit_directory(folder, "", remaining) and remaining.is_empty()
+
+static func audit_directory(base: String, relative: String, remaining: Dictionary) -> bool:
+    var folder := DirAccess.open(base.path_join(relative))
+    if folder == null:
+        return false
+    folder.include_hidden = true
+    for filename in folder.get_files():
+        var path := relative.path_join(filename)
+        if folder.is_link(filename) or not remaining.has(path) \
+                or FileAccess.get_sha256(base.path_join(path)) != remaining[path]:
+            return false
+        remaining.erase(path)
+    for subdirectory in folder.get_directories():
+        if folder.is_link(subdirectory) or not audit_directory(base, relative.path_join(subdirectory), remaining):
+            return false
+    return true

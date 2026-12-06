@@ -1,0 +1,57 @@
+{
+	"background_artifacts": {
+		"res://src/generated/Counter.gd": "41fb9fe12acff4ad548f09ffcdc5f64895ecfe95046fc6f0650d297e29ee2de2",
+		"res://src/generated/Counter.gd.map.json": "5c740a195098c704c47d50fe9f4dc7b884c106fd99ed2eaf20fee46f85fa1c66"
+	},
+	"changed": [],
+	"diagnostics": [
+		"src/Counter.gogo:31:1: Parse Error: Cannot assign a value of type \"String\" as \"int\".",
+		"src/Counter.gogo:31:1: Parse Error: Value of type \"String\" cannot be assigned to a variable of type \"int\"."
+	],
+	"isolated_preflight": {
+		"reason": "",
+		"status": "FAIL"
+	},
+	"ok": false,
+	"outputs": [
+		"src/generated/Counter.gd"
+	],
+	"protocol": 1,
+	"source_diagnostics": [
+		{
+			"column": 1,
+			"end_column": 1,
+			"end_line": 31,
+			"line": 31,
+			"message": "Parse Error: Cannot assign a value of type \"String\" as \"int\".",
+			"source": "src/Counter.gogo"
+		},
+		{
+			"column": 1,
+			"end_column": 1,
+			"end_line": 31,
+			"line": 31,
+			"message": "Parse Error: Value of type \"String\" cannot be assigned to a variable of type \"int\".",
+			"source": "src/Counter.gogo"
+		}
+	],
+	"symlink_checks": {
+		"reason": "Symlink-free source/output paths are required; older engines cannot introspect links. Lexical path containment remains enforced.",
+		"status": "PASS"
+	},
+	"timing": {
+		"actual_path_us": 42692,
+		"compile_us": 440467,
+		"discovery_snapshot_us": 2591,
+		"graph_us": 2379320,
+		"stage_us": 16330
+	},
+	"work": {
+		"compiled": 1,
+		"import_cutoffs": 0,
+		"read": 1,
+		"reused": 0,
+		"validated": 0,
+		"written": 0
+	}
+}
