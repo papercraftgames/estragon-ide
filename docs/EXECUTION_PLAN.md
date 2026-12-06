@@ -26,3 +26,11 @@ with IDE-06.
 IDE-03 gates are the native editor workspace, document recovery and path
 operations, target-version language capabilities, authored diagnostics,
 and multi-file build isolation and rollback.
+
+IDE-04 first verifies Build, Run, Restart, owned Stop and crash recovery,
+save-before-build, source and artifact identity, mapped output and idle
+behavior. Standalone Live View completion in [Follow-up #13](https://github.com/papercraftgames/estragon-ide/issues/13) requires an upstream release
+exposing the editor-independent staging and runtime interfaces in ADR 0004.
+Before marking Live View complete, verify Counter state retention, restart
+boundaries, failed-revision retention, reconnect and acknowledgement ordering
+on the pinned pair.

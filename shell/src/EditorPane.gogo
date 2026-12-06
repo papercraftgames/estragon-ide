@@ -28,6 +28,8 @@ var tabs: Array[String] = []
 var syntax: Array = []
 var builds: Array = []
 var build_sources: Dictionary
+var runtime_problems: Array
+var runtime_sources: Dictionary
 var replacing: bool
 var action: String
 var generation: int
@@ -52,7 +54,7 @@ func build_view() -> Element:
                 <VBoxContainer>
                     <TabBar id="tab_bar" tab_changed={select_tab} />
                     <HBoxContainer>
-                        <Label text={self.label} size_flags_horizontal={Control.SIZE_EXPAND_FILL} />
+                        <Label text={self.label} size_flags_horizontal={Control.SIZE_EXPAND_FILL} text_overrun_behavior={TextServer.OVERRUN_TRIM_ELLIPSIS} />
                         <Button text="Recover" pressed={recover_conflict} disabled={self.locked or not self.has_conflict} />
                         <Button text="Save" pressed={save_current} disabled={self.locked or self.active.is_empty()} />
                         <Button text="Save all" pressed={save_all} disabled={self.locked} />
@@ -111,6 +113,8 @@ func configure(root: String, payload: String, cache: String, engine: String) -> 
     language.setup(root, payload, cache, engine)
     tabs.clear()
     builds.clear()
+    runtime_problems.clear()
+    runtime_sources = {}
     syntax.clear()
     active = ""
     select_document("")
@@ -280,6 +284,19 @@ func save_all() -> void:
     if documents != null:
         save(documents.entries.keys())
 
+func save_for_build(root: String) -> String:
+    if documents == null or documents.root != root:
+        return "Open the recovery drafts in the editor and resolve them before Build or Run." if Documents.has_recovery(root) else ""
+    refresh()
+    for entry in documents.entries.values():
+        if entry.conflict:
+            return "Resolve external source conflicts before Build or Run."
+    var error := documents.save(documents.entries.keys())
+    update_tabs()
+    if error.is_empty() and documents.has_unsaved():
+        return "Open and resolve the remaining recovery drafts before Build or Run."
+    return error
+
 func save(paths: Array) -> void:
     if locked or documents == null:
         return
@@ -395,20 +412,32 @@ func build_report(report: Dictionary, source_hashes: Dictionary) -> void:
     build_sources = source_hashes
     show_problems()
 
+func run_report(items: Array, source_hashes: Dictionary) -> void:
+    if runtime_problems != items or runtime_sources != source_hashes:
+        runtime_problems = items
+        runtime_sources = source_hashes
+        show_problems()
+
 func show_problems() -> void:
     problems.clear()
-    for group in [["Syntax", syntax], ["Build", builds]]:
+    for group in [["Syntax", syntax], ["Build", builds], ["Run", runtime_problems]]:
         for item in group[1]:
             var path := str(item.source).trim_prefix("res://")
-            if group[0] == "Build" and documents != null:
+            if group[0] == "Run" and path.is_empty():
+                problems.add_item("Run  Unmapped native diagnostic  " + str(item.message))
+                continue
+            if group[0] != "Syntax" and documents != null:
+                var hashes := build_sources if group[0] == "Build" else runtime_sources
                 var current: Dictionary = documents.entries.get(path, {})
-                if current.get("dirty", false) or documents.disk_hash(path) != build_sources.get(path, ""):
+                if current.get("dirty", false) or documents.disk_hash(path) != hashes.get(path, ""):
                     continue
             problems.add_item("%s  %s:%d:%d  %s" % [group[0], path, item.line, item.column, item.message])
             problems.set_item_metadata(problems.item_count - 1, item)
 
 func navigate_problem(index: int) -> void:
-    var item: Dictionary = problems.get_item_metadata(index)
+    var item: Variant = problems.get_item_metadata(index)
+    if not item is Dictionary:
+        return
     navigate(str(item.source).trim_prefix("res://"), int(item.line) - 1, int(item.column) - 1)
 
 func navigate(path: String, row: int, column: int) -> void:

@@ -43,7 +43,10 @@ the toolchain. **Change toolchain** shows the old and candidate versions and
 validates the candidate against the project before saving the new lock. Projects
 with an IDE-01 or foreign manifest are reported as legacy or unmanaged.
 Select **Build** or **Run** and confirm trust. The project runs with your user
-permissions. **Stop** ends the process started by this workspace.
+permissions. **Stop** ends the process started by this workspace. You can
+continue editing and saving Gogo while it runs. **Restart** saves edits and
+validates a fresh build before launching a new session. The current SDK
+requires a restart to apply changes in the standalone IDE.
 
 ## Edit a project
 
@@ -56,8 +59,9 @@ only. The project tree excludes generated scripts and dependencies.
 Use **Ctrl+S** to save, **Ctrl+Shift+S** to save all, **Ctrl+W** to close the
 current tab, **Ctrl+Shift+F** to format, and **Ctrl+Space** to request
 completion. Native undo and redo apply while editing the current document.
-Double-click a problem to navigate to its authored position. Build and Run
-require saved sources and continue to ask for trust.
+Double-click a mapped problem to navigate to its authored position. Build,
+Run and Restart save open buffers and stop if drafts or conflicts remain
+unresolved. Each operation continues to ask for trust.
 
 **Refresh** reloads clean buffers when files change on disk. A conflicting
 draft remains available and **Recover** saves it to a new path. Closing a tab
@@ -90,7 +94,7 @@ LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a -s '-screen 0 1280x900x24' bash -c '
 The focused proof downloads from public GitHub before switching to offline
 mode. Omit `--install-only` to run the worker regression.
 
-See the [IDE-03 evidence](docs/evidence/ide-03/README.md) and [IDE-02 evidence](docs/evidence/ide-02/README.md), [execution plan](docs/EXECUTION_PLAN.md), [work status](docs/WORK_STATUS.md)
+See the [IDE-04 evidence](docs/evidence/ide-04/README.md), [IDE-03 evidence](docs/evidence/ide-03/README.md) and [IDE-02 evidence](docs/evidence/ide-02/README.md), [execution plan](docs/EXECUTION_PLAN.md), [work status](docs/WORK_STATUS.md)
 and [architecture decisions](docs/DECISIONS.md). Licensing and
 distribution policy for the IDE require owner approval. The installed
 Estragon SDK retains its upstream MIT license.

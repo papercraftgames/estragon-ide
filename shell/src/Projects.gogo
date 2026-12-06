@@ -9,6 +9,7 @@ const ENGINE_VERSION = "4.7.stable.official.5b4e0cb0f"
 const ENGINE_HASH = "f85bbc6b15e22416c7d797cd60b63286dd67b9cb13498847056c18520ae55a75"
 const ENGINE_PIN = {"version": ENGINE_VERSION, "sha256": ENGINE_HASH, "platform": "linux.x86_64"}
 const LOCK = ".estragon-ide-lock"
+const PREVIOUS_PROJECT_CONFIG = "9710b59b0de524ed07e68344019a7bd889a110467172003574283035ff2de267"
 const LAYOUT = "addons/estragon"
 const ENTRIES = ["src/Counter.gogo", "src/Blank.gogo"]
 
@@ -97,19 +98,34 @@ static func prepare(root: String, record: Dictionary, payload: String, cache: St
     if has_addon and not Archive.audit(installed, verified.hashes):
         return "The installed addon differs from its locked inventory."
     var missing := {}
+    var previous_config := ""
     for pair in [["project.godot.in", "project.godot"], ["gogo.config.json", "gogo.config.json"]]:
         var target := root.path_join(pair[1])
         var template := payload.path_join(pair[0])
         if not Files.safe_path(target) or not FileAccess.file_exists(template):
             return "Project configuration path is unavailable."
         if FileAccess.file_exists(target):
-            if FileAccess.get_sha256(target) != FileAccess.get_sha256(template):
+            var digest := FileAccess.get_sha256(target)
+            if digest == FileAccess.get_sha256(template):
+                continue
+            if pair[1] != "project.godot" or digest != PREVIOUS_PROJECT_CONFIG:
                 return "Project configuration differs from the managed template."
+            previous_config = template
         else:
             missing[pair[1]] = template
-    if has_addon and missing.is_empty():
-        return ""
-    return restore_missing(root, verified, has_addon, missing)
+    if not has_addon or not missing.is_empty():
+        var error := restore_missing(root, verified, has_addon, missing)
+        if not error.is_empty():
+            return error
+    if not previous_config.is_empty():
+        # Refresh the exact previous generated template to use bounded pipe logs.
+        var target := root.path_join("project.godot")
+        var stage := root.path_join(LOCK).path_join("project.godot")
+        if DirAccess.copy_absolute(previous_config, stage) != OK \
+                or FileAccess.get_sha256(target) != PREVIOUS_PROJECT_CONFIG \
+                or DirAccess.rename_absolute(stage, target) != OK:
+            return "Could not update the previous generated project configuration."
+    return ""
 
 static func locked_contents(sdk: Dictionary, cache: String) -> Dictionary:
     var zip := cache.path_join(sdk.sha256 + ".zip")
