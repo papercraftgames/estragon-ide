@@ -1,0 +1,74 @@
+{
+	"background_artifacts": {
+		"res://src/generated/Documents.gd": "4486bd083e62610130ab986fecf8597d726a4b8f5c826c80f672cba79c1f139d",
+		"res://src/generated/Documents.gd.map.json": "e261b0106d3faa30ca303697eee5d417da8bedb8af154a597684361e8beaaf72",
+		"res://src/generated/EditorPane.gd": "e5a0c6a620731f39eb61f498772006efcc4fc060dcfe68d58878bc495e17fe41",
+		"res://src/generated/EditorPane.gd.map.json": "9b4894a2d8178a4f3884b0d27c34ea4451b8c6f80b89322030cd190b13b8e2b0",
+		"res://src/generated/LanguageClient.gd": "65b805cdb331c16bacf7c918a28c6485b91f2110a99744aad1be7843b670fc99",
+		"res://src/generated/LanguageClient.gd.map.json": "94808f7e6d4ebebaec59775614c598d0026976b1018026531e704965e0637986",
+		"res://src/generated/ProjectFiles.gd": "66a3b0aed7ce9a35cabacc6c9b9cbe1a4ac7d3b4ddd6fd35390d53b674a8867d",
+		"res://src/generated/ProjectFiles.gd.map.json": "fb2b7d84b4b1c892721b9d9dfacb5372da37b9f1c4aec4b64bf233f4159885d6",
+		"res://src/generated/Projects.gd": "d5c6d5cd29aba1361bf0f44af82cbe875ba7dd06b655c7e16c47a1c1ad6bcf4f",
+		"res://src/generated/Projects.gd.map.json": "eba13b620580733e814eb08e8f79798d2ed067338656982c909e931ca33076aa",
+		"res://src/generated/ReleaseCatalog.gd": "c333d73ebbd4af20ede9940094de3b5d4487ae07446c54ac0c4ff7669aba6ca4",
+		"res://src/generated/ReleaseCatalog.gd.map.json": "0b59de85f12654e6406c529fbf24f633d716c99d9efbfaa58665a95822dbbe5a",
+		"res://src/generated/ReleaseClient.gd": "dea6e7b78a1c20640ed69550df07b0bfc49ac980c3e75188f4cadcf50d1f34f9",
+		"res://src/generated/ReleaseClient.gd.map.json": "4020cdf35361cde85ed76c9d63752412761da5566560248fe086dd9cf3a24da8",
+		"res://src/generated/SdkArchive.gd": "e014f46dfccea30fecb35750ae2774339175ef995a7e246e7511f855664c5695",
+		"res://src/generated/SdkArchive.gd.map.json": "c110161a02c1a082bda9dbe52f70221454a3370e2c24e401cb18dd3ed39f0778",
+		"res://src/generated/SourceTree.gd": "7884d3f84335f49a7bf67e7f666b7547da8e493bf130535df574e948bbfc56a9",
+		"res://src/generated/SourceTree.gd.map.json": "ce1526c454457206b3a87739f04299dc9767caf5d04f52d5c856473112b77b95",
+		"res://src/generated/Workspace.gd": "593c861c2572c9c3758c14835adf6b15ec9f3c92c0182fc7592df90967027a78",
+		"res://src/generated/Workspace.gd.map.json": "7d860211adc1bd016555e21935e79126241465bfb9857e7a3c69280518ed367b",
+		"res://src/generated/WorkspaceHighlight.gd": "e500496b10500395773ef6a8124f83447a2c9a48d92d3d0cf260b51894584862",
+		"res://src/generated/WorkspaceHighlight.gd.map.json": "d93c221f0a571132b0f788a9dc40b6ec95998103eb407d0a81d92efc8d1c2497"
+	},
+	"changed": [
+		"src/generated/Documents.gd",
+		"src/generated/Documents.gd.map.json",
+		"src/generated/LanguageClient.gd",
+		"src/generated/LanguageClient.gd.map.json",
+		"src/generated/EditorPane.gd",
+		"src/generated/EditorPane.gd.map.json"
+	],
+	"diagnostics": [],
+	"isolated_preflight": {
+		"reason": "",
+		"status": "PASS"
+	},
+	"ok": true,
+	"outputs": [
+		"src/generated/ProjectFiles.gd",
+		"src/generated/SourceTree.gd",
+		"src/generated/SdkArchive.gd",
+		"src/generated/ReleaseCatalog.gd",
+		"src/generated/Projects.gd",
+		"src/generated/Documents.gd",
+		"src/generated/LanguageClient.gd",
+		"src/generated/WorkspaceHighlight.gd",
+		"src/generated/EditorPane.gd",
+		"src/generated/ReleaseClient.gd",
+		"src/generated/Workspace.gd"
+	],
+	"protocol": 1,
+	"source_diagnostics": [],
+	"symlink_checks": {
+		"reason": "Symlink-free source/output paths are required; older engines cannot introspect links. Lexical path containment remains enforced.",
+		"status": "PASS"
+	},
+	"timing": {
+		"actual_path_us": 734911,
+		"compile_us": 14348858,
+		"discovery_snapshot_us": 20018,
+		"graph_us": 1908543,
+		"stage_us": 117198
+	},
+	"work": {
+		"compiled": 11,
+		"import_cutoffs": 0,
+		"read": 11,
+		"reused": 0,
+		"validated": 11,
+		"written": 6
+	}
+}

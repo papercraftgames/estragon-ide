@@ -1,0 +1,117 @@
+extends RefCounted
+
+const Files = preload("ProjectFiles.gd")
+const Scope = preload("../../addons/estragon/compiler/project_sources.gd")
+const GENERATED = "src/generated"
+const LAUNCH = "src/generated/launch.tscn"
+const MAX_SOURCE = 524288
+const MAX_BYTES = 33554432
+const MAX_FILES = 512
+
+static func valid(path: Variant) -> bool:
+    if not path is String or not path.begins_with("src/") or not path.ends_with(".gogo") or path.length() > 180:
+        return false
+    var parts := str(path).split("/")
+    var pattern := RegEx.create_from_string("^[A-Za-z_][A-Za-z0-9_-]*$")
+    for index in range(1, parts.size()):
+        var part := parts[index]
+        if index == parts.size() - 1:
+            part = part.trim_suffix(".gogo")
+        if pattern.search(part) == null or part in Scope.EXCLUDED:
+            return false
+    return true
+
+static func inventory(root: String) -> Dictionary:
+    var state := {"sources": {}, "artifacts": {}, "bytes": 0}
+    if not Files.safe_path(root.path_join("src")) or not walk(root, "src", state):
+        return {"error": "The source tree contains an unsupported path, symlink, or file, or exceeds its limits."}
+    return state
+
+static func walk(root: String, relative: String, state: Dictionary) -> bool:
+    var directory := DirAccess.open(root.path_join(relative))
+    if directory == null or relative.length() > 180:
+        return false
+    directory.include_hidden = true
+    var pattern := RegEx.create_from_string("^[A-Za-z_][A-Za-z0-9_-]*$")
+    for name in directory.get_directories():
+        var child := relative.path_join(name)
+        if directory.is_link(name) or pattern.search(name) == null:
+            return false
+        if name == "generated":
+            if not collect_artifacts(root, child, state):
+                return false
+        elif name in Scope.EXCLUDED or not walk(root, child, state):
+            return false
+    for name in directory.get_files():
+        var path := relative.path_join(name)
+        if not valid(path) or directory.is_link(name) or state.sources.size() >= MAX_FILES:
+            return false
+        var file := FileAccess.open(root.path_join(path), FileAccess.READ)
+        if file == null or file.get_length() > MAX_SOURCE:
+            return false
+        state.bytes += file.get_length()
+        if state.bytes > MAX_BYTES:
+            return false
+        var bytes := file.get_buffer(file.get_length())
+        var source := bytes.get_string_from_utf8()
+        if source.to_utf8_buffer() != bytes:
+            return false
+        state.sources[path] = Files.sha(bytes)
+    return true
+
+static func collect_artifacts(root: String, path: String, state: Dictionary) -> bool:
+    var directory := DirAccess.open(root.path_join(path))
+    if directory == null:
+        return false
+    directory.include_hidden = true
+    if not directory.get_directories().is_empty():
+        return false
+    var suffixes := [".gd.map.json", ".gd.uid.tmp", ".gd.uid", ".gd"]
+    for name in directory.get_files():
+        var asset := path.path_join(name)
+        if directory.is_link(name) or state.artifacts.size() >= MAX_FILES * 5:
+            return false
+        if asset in [LAUNCH, LAUNCH + ".tmp"]:
+            state.artifacts[asset] = ""
+            continue
+        var authored := ""
+        for suffix in suffixes:
+            if name.ends_with(suffix):
+                authored = path.get_base_dir().path_join(name.trim_suffix(suffix) + ".gogo")
+                break
+        if not valid(authored):
+            return false
+        state.artifacts[asset] = authored
+    return true
+
+static func generated_path(source: String) -> String:
+    return Scope.output_for(source)
+
+static func capture(root: String, entries: Dictionary) -> Variant:
+    var result := {}
+    var bytes := 0
+    for path in entries:
+        var file := FileAccess.open(root.path_join(path), FileAccess.READ)
+        if file == null:
+            return null
+        bytes += file.get_length()
+        if bytes > MAX_BYTES:
+            return null
+        result[path] = file.get_buffer(file.get_length())
+    return result
+
+static func restore(root: String, previous: Dictionary, live: Dictionary) -> bool:
+    var ok := true
+    for path in live:
+        if not previous.has(path) and DirAccess.remove_absolute(root.path_join(path)) != OK:
+            ok = false
+    for path in previous:
+        var target := root.path_join(path)
+        var bytes: PackedByteArray = previous[path]
+        if FileAccess.file_exists(target) and FileAccess.get_file_as_bytes(target) == bytes:
+            continue
+        var backup := root.path_join(".estragon-ide-lock/restore")
+        if DirAccess.make_dir_recursive_absolute(target.get_base_dir()) != OK \
+                or not Files.write_bytes(backup, bytes) or DirAccess.rename_absolute(backup, target) != OK:
+            ok = false
+    return ok

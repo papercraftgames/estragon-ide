@@ -37,7 +37,9 @@ mkdirSync(join(payload, "blank", "src"), { recursive: true });
 copy(join(repo, "blank/src/Blank.gogo"), join(payload, "blank/src/Blank.gogo"));
 copy(join(repo, "counter/src/Counter.gogo"), join(payload, "counter/src/Counter.gogo"));
 copy(archive, join(payload, "estragon.zip"));
-copy(join(repo, "bootstrap/build-worker.gd.txt"), join(payload, "build-worker.gd"));
+for (const worker of ["build-worker.gd", "language-worker.gd"]) {
+  copy(join(repo, "bootstrap", worker + ".txt"), join(payload, worker));
+}
 for (const [source, target] of [["project.godot.in", "project.godot"], ["gogo.config.json", "gogo.config.json"]]) {
   copy(join(repo, "bootstrap", source), join(payload, source));
   copy(join(payload, source), join(host, target));

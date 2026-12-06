@@ -1,18 +1,31 @@
 extends SceneTree
-## Materialized outside the target. Godot requires a native SceneTree script
-## before a project can compile any Gogo. App behavior lives in Gogo.
+## Native entrypoint for the installed Estragon build service.
 const Build = preload("res://addons/estragon/editor/build_service.gd")
+const Scope = preload("res://addons/estragon/compiler/project_sources.gd")
 
 func _initialize() -> void:
 	var args := OS.get_cmdline_user_args()
-	if args.size() != 2 or args[0] not in ["src/Workspace.gogo", "src/Counter.gogo", "src/Blank.gogo"] or not args[1].is_absolute_path():
-		push_error("Expected the locked entry and an absolute report path")
+	if args.size() not in [2, 3] or not args[1].is_absolute_path():
 		quit(2)
 		return
-	var report := Build.run_build()
+	var scope := Scope.new()
+	scope.discover()
+	if not scope.errors.is_empty() or not scope.sources.has(args[0]):
+		push_error("Entry is outside the canonical Gogo source inventory.")
+		quit(2)
+		return
+	var retired := []
+	if args.size() == 3:
+		var paths: Variant = JSON.parse_string(FileAccess.get_file_as_string(args[2]))
+		if not paths is Array or not paths.all(valid_retired.bind(scope.sources)):
+			push_error("Invalid generated artifact retirement request.")
+			quit(2)
+			return
+		retired = paths
+	var report := Build.run_build("res://", retired)
 	if report.ok:
 		var output := Build.output_for(args[0])
-		var error := write_host(output) if output in report.outputs else "Entry was not built"
+		var error := write_hosts(output, report.outputs) if output in report.outputs else "Entry was not built"
 		if not error.is_empty():
 			report.ok = false
 			report.diagnostics.append(error)
@@ -29,20 +42,40 @@ func _initialize() -> void:
 	print("Native build %s (%d validated)" % ["passed" if report.ok else "rejected", report.get("work", {}).get("validated", 0)])
 	quit(0 if report.ok else 1)
 
-func write_host(output: String) -> String:
+func valid_retired(path: Variant, sources: Dictionary) -> bool:
+	if not path is String or not path.begins_with("src/") or path.simplify_path() != path \
+			or path.get_base_dir().get_file() != "generated":
+		return false
+	for suffix in [".gd.map.json", ".gd.uid.tmp", ".gd.uid", ".gd"]:
+		if path.ends_with(suffix):
+			var stem: String = path.get_file().trim_suffix(suffix)
+			var authored: String = path.get_base_dir().get_base_dir().path_join(stem + ".gogo")
+			return RegEx.create_from_string("^[A-Za-z_][A-Za-z0-9_-]*$").search(stem) != null \
+					and not sources.has(authored)
+	return false
+
+func write_hosts(output: String, outputs: Array) -> String:
 	var script := load("res://" + output) as Script
 	if script == null or not script.can_instantiate():
 		return "Generated entry cannot be instantiated"
 	var base := script.get_instance_base_type()
 	if not ClassDB.is_parent_class(base, &"Node"):
 		return "Generated entry must extend a native Node type"
-	var uid_path := "res://" + output + ".uid"
-	if not FileAccess.file_exists(uid_path):
-		var id := ("estragon-ide-v1:res://" + output).sha256_buffer().decode_u64(0) & 0x7fffffffffffffff
-		if ResourceUID.has_id(id) and ResourceUID.get_id_path(id) != "res://" + output:
-			return "Generated entry UID conflicts with an imported resource"
+	var assigned := {}
+	for generated in outputs:
+		var uid_path: String = "res://" + generated + ".uid"
+		if FileAccess.file_exists(uid_path):
+			assigned[ResourceUID.text_to_id(FileAccess.get_file_as_string(uid_path).strip_edges())] = generated
+	for generated in outputs:
+		var uid_path: String = "res://" + generated + ".uid"
+		if FileAccess.file_exists(uid_path):
+			continue
+		var id: int = ("estragon-ide-v1:res://" + generated).sha256_buffer().decode_u64(0) & 0x7fffffffffffffff
+		if assigned.has(id) or ResourceUID.has_id(id) and ResourceUID.get_id_path(id) != "res://" + generated:
+			return "Generated script UID conflicts with an imported resource"
+		assigned[id] = generated
 		if not write_text(uid_path, ResourceUID.id_to_text(id) + "\n"):
-			return "Cannot publish generated entry UID"
+			return "Cannot publish generated script UID"
 	var scene := '[gd_scene load_steps=2 format=3]\n\n[ext_resource type="Script" path="res://%s" id="1"]\n\n[node name="Application" type="%s"]\n' % [output, base]
 	if ClassDB.is_parent_class(base, &"Control"):
 		scene += "anchors_preset = 15\nanchor_right = 1.0\nanchor_bottom = 1.0\ngrow_horizontal = 2\ngrow_vertical = 2\n"
