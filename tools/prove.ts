@@ -378,6 +378,14 @@ try {
     const original = readFileSync(source, "utf8");
     const play = await accept(shell, "Run");
     const counter = await counterWindow();
+    const marker = join(first, ".estragon-ide-running.json");
+    await until("active Run with no build lock", () =>
+      existsSync(marker) && !existsSync(join(first, ".estragon-ide-lock")));
+    assert.equal(JSON.parse(readFileSync(marker, "utf8")).pid, +xdo("getwindowpid", counter));
+    assert.equal(receipt(play).protocol, 2);
+    assert.equal(receipt(play).request, play.split("/").at(-1));
+    assert.equal(receipt(play).entry, "src/Counter.gogo");
+    assert.equal(receipt(play).sources["src/Counter.gogo"], fileHash(source));
     await waitText(counter, /Count:\s*0/i, "counter-zero");
     click(counter, 155, 228);
     await waitText(counter, /Count:\s*1/i, "counter-increment");
@@ -385,7 +393,8 @@ try {
     await waitText(counter, /Count:\s*0/i, "counter-reset");
     assert.equal(receipt(play).work.written, 0);
     await stop(shell);
-    console.log("PASS native pointer increment/reset and owned Stop");
+    assert(!existsSync(marker));
+    console.log("PASS native pointer increment/reset, fresh receipt, and owned Stop");
 
     const edited = original.replace('text="Counter"', 'text="Edited Counter"');
     assert.notEqual(original, edited);

@@ -5,7 +5,7 @@ const Scope = preload("res://addons/estragon/compiler/project_sources.gd")
 
 func _initialize() -> void:
 	var args := OS.get_cmdline_user_args()
-	if args.size() not in [2, 3] or not args[1].is_absolute_path():
+	if args.size() not in [2, 3, 4] or not args[1].is_absolute_path():
 		quit(2)
 		return
 	var scope := Scope.new()
@@ -15,14 +15,21 @@ func _initialize() -> void:
 		quit(2)
 		return
 	var retired := []
-	if args.size() == 3:
+	if args.size() >= 3:
 		var paths: Variant = JSON.parse_string(FileAccess.get_file_as_string(args[2]))
 		if not paths is Array or not paths.all(valid_retired.bind(scope.sources)):
 			push_error("Invalid generated artifact retirement request.")
 			quit(2)
 			return
 		retired = paths
+	var revision := {}
+	if args.size() == 4:
+		for path in scope.sources:
+			revision[path] = FileAccess.get_sha256("res://" + path)
 	var report := Build.run_build("res://", retired)
+	if report.ok and args.size() == 4 and not matches_compiled_sources(revision, report.outputs):
+		report.ok = false
+		report.diagnostics.append("The compiled source maps did not match the requested source revision.")
 	if report.ok:
 		var output := Build.output_for(args[0])
 		var error := write_hosts(output, report.outputs) if output in report.outputs else "Entry was not built"
@@ -30,6 +37,13 @@ func _initialize() -> void:
 			report.ok = false
 			report.diagnostics.append(error)
 	report.protocol = 1
+	if args.size() == 4:
+		report.protocol = 2
+		report.request = args[3]
+		report.entry = args[0]
+		report.sources = revision
+		if report.ok:
+			report.launcher = FileAccess.get_sha256("res://src/generated/launch.tscn")
 	var file := FileAccess.open(args[1], FileAccess.WRITE)
 	if file == null:
 		push_error("Cannot write the build report")
@@ -41,6 +55,23 @@ func _initialize() -> void:
 		print(diagnostic)
 	print("Native build %s (%d validated)" % ["passed" if report.ok else "rejected", report.get("work", {}).get("validated", 0)])
 	quit(0 if report.ok else 1)
+
+func matches_compiled_sources(revision: Dictionary, outputs: Array) -> bool:
+	if revision.size() != outputs.size():
+		return false
+	for path in revision:
+		var output := Build.output_for(path)
+		if output not in outputs:
+			return false
+		var file := FileAccess.open("res://" + output + ".map.json", FileAccess.READ)
+		if file == null or file.get_length() > 16777216:
+			return false
+		var map: Variant = JSON.parse_string(file.get_as_text())
+		if not map is Dictionary or map.get("format") != "estragon.gogo.source-map" \
+				or map.get("version") != 1 or str(map.get("sourceName")).trim_prefix("res://") != path \
+				or str(map.get("sourceContent")).sha256_text() != revision[path]:
+			return false
+	return true
 
 func valid_retired(path: Variant, sources: Dictionary) -> bool:
 	if not path is String or not path.begins_with("src/") or path.simplify_path() != path \

@@ -1,0 +1,80 @@
+{
+	"background_artifacts": {
+		"res://src/generated/Counter.gd": "180ea748f1432d14cac078dc45faf2b8c7512a18c475778729961fe8aab0e937",
+		"res://src/generated/Counter.gd.map.json": "9944078c74d6bbf89367264cad4e5be1bfb1078ec436a342c7fc56af0f7792a6"
+	},
+	"changed": [],
+	"diagnostics": [
+		"src/Counter.gogo:2:1: Parse Error: Cannot assign a value of type \"String\" as \"int\".",
+		"src/Counter.gogo:2:1: Parse Error: Cannot assign a value of type String to constant \"ChangeTitle\" with specified type int.",
+		"src/Counter.gogo:23:24: Parse Error: Cannot pass a value of type \"int\" as \"String\".",
+		"src/Counter.gogo:23:24: Parse Error: Invalid argument for \"_gogo_build_0()\" function: argument 7 should be \"String\" but is \"int\"."
+	],
+	"entry": "src/Counter.gogo",
+	"isolated_preflight": {
+		"reason": "",
+		"status": "FAIL"
+	},
+	"ok": false,
+	"outputs": [
+		"src/generated/Counter.gd"
+	],
+	"protocol": 2,
+	"request": "3322c57111e82d7198d26fb5",
+	"source_diagnostics": [
+		{
+			"column": 1,
+			"end_column": 1,
+			"end_line": 2,
+			"line": 2,
+			"message": "Parse Error: Cannot assign a value of type \"String\" as \"int\".",
+			"source": "src/Counter.gogo"
+		},
+		{
+			"column": 1,
+			"end_column": 1,
+			"end_line": 2,
+			"line": 2,
+			"message": "Parse Error: Cannot assign a value of type String to constant \"ChangeTitle\" with specified type int.",
+			"source": "src/Counter.gogo"
+		},
+		{
+			"column": 24,
+			"end_column": 24,
+			"end_line": 23,
+			"line": 23,
+			"message": "Parse Error: Cannot pass a value of type \"int\" as \"String\".",
+			"source": "src/Counter.gogo"
+		},
+		{
+			"column": 24,
+			"end_column": 24,
+			"end_line": 23,
+			"line": 23,
+			"message": "Parse Error: Invalid argument for \"_gogo_build_0()\" function: argument 7 should be \"String\" but is \"int\".",
+			"source": "src/Counter.gogo"
+		}
+	],
+	"sources": {
+		"src/Counter.gogo": "021c5c1485c56444716bb2339a9cc9f31494b793c919b238d23b7542ab47ab3c"
+	},
+	"symlink_checks": {
+		"reason": "Symlink-free source/output paths are required; older engines cannot introspect links. Lexical path containment remains enforced.",
+		"status": "PASS"
+	},
+	"timing": {
+		"actual_path_us": 51290,
+		"compile_us": 448339,
+		"discovery_snapshot_us": 2241,
+		"graph_us": 2226941,
+		"stage_us": 19724
+	},
+	"work": {
+		"compiled": 1,
+		"import_cutoffs": 0,
+		"read": 1,
+		"reused": 0,
+		"validated": 0,
+		"written": 0
+	}
+}

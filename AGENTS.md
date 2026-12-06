@@ -25,7 +25,10 @@ The [execution plan](docs/EXECUTION_PLAN.md), [work status](docs/WORK_STATUS.md)
 and [decisions](docs/DECISIONS.md) track the native proof. The
 [IDE-01 evidence](docs/evidence/ide-01/README.md) records the native worker proof.
 The [IDE-02 evidence](docs/evidence/ide-02/README.md) records exact installation
-and project toolchain switching.
+and project toolchain switching. The
+[IDE-03 evidence](docs/evidence/ide-03/README.md) records the editor and
+language services. The [IDE-04 evidence](docs/evidence/ide-04/README.md)
+records the native Build and Run lifecycle and the Live View dependency.
 
 ## Source links
 

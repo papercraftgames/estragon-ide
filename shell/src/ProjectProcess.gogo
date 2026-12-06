@@ -1,0 +1,78 @@
+extends RefCounted
+
+const Files = preload("ProjectFiles.gd")
+const OUTPUT_LIMIT = 10000
+const READ_LIMIT = 65536
+
+var pid: int = -1
+var pipes: Dictionary
+var log_path: String
+var captured: Dictionary = {"stdio": PackedByteArray(), "stderr": PackedByteArray()}
+var reported_error: bool
+var ansi := RegEx.create_from_string("\u001b\\[[0-9;]*[A-Za-z]")
+
+func start(engine: String, root: String, request: String, phase: String, flags: PackedStringArray) -> bool:
+    log_path = request.path_join(phase.to_lower() + ".log")
+    var args := PackedStringArray(["--path", root, "--disable-crash-handler"])
+    args.append_array(flags)
+    var previous := {}
+    for kind in ["CONFIG", "CACHE", "DATA"]:
+        var key := "XDG_%s_HOME" % kind
+        if OS.has_environment(key):
+            previous[key] = OS.get_environment(key)
+        OS.set_environment(key, request.path_join(kind.to_lower()))
+    pipes = OS.execute_with_pipe(engine, args, false)
+    for kind in ["CONFIG", "CACHE", "DATA"]:
+        var key := "XDG_%s_HOME" % kind
+        if previous.has(key):
+            OS.set_environment(key, previous[key])
+        else:
+            OS.unset_environment(key)
+    pid = pipes.get("pid", -1)
+    return pid > 0
+
+func poll_output() -> void:
+    for stream in pipes:
+        if stream == "pid":
+            continue
+        var pipe: FileAccess = pipes[stream]
+        var incoming := pipe.get_buffer(READ_LIMIT)
+        if incoming.is_empty():
+            continue
+        var previous: PackedByteArray = captured[stream]
+        if not reported_error and stream == "stderr":
+            reported_error = (previous.slice(maxi(0, previous.size() - 16)) + incoming).get_string_from_ascii().contains("ERROR:")
+        var bytes := previous + incoming
+        captured[stream] = bytes.slice(maxi(0, bytes.size() - OUTPUT_LIMIT))
+
+func output() -> String:
+    var text := ""
+    for bytes in captured.values():
+        # A rolling buffer may start inside a UTF-8 character.
+        var start := 0
+        while start < bytes.size() and bytes[start] & 0xc0 == 0x80:
+            start += 1
+        var end: int = bytes.size()
+        if end > start:
+            var last := end - 1
+            while last > start and bytes[last] & 0xc0 == 0x80:
+                last -= 1
+            var lead: int = bytes[last]
+            var width := 1 if lead < 0x80 else (2 if lead < 0xe0 else (3 if lead < 0xf0 else 4))
+            if last + width > end:
+                end = last
+        text += bytes.slice(start, end).get_string_from_utf8()
+    return ansi.sub(text, "", true).right(OUTPUT_LIMIT)
+
+func alive() -> bool:
+    return pid > 0 and OS.is_process_running(pid)
+
+func stop() -> bool:
+    return not alive() or OS.kill(pid) == OK or not alive()
+
+func finish() -> void:
+    poll_output()
+    if pid > 0:
+        Files.write_bytes(log_path, output().to_utf8_buffer())
+    pipes.clear()
+    pid = -1

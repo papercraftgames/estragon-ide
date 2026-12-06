@@ -8,7 +8,10 @@ const Documents = preload("Documents.gd")
 const EditorPane = preload("EditorPane.gd")
 const Catalog = preload("ReleaseCatalog.gd")
 const ReleaseClient = preload("ReleaseClient.gd")
-const OUTPUT_LIMIT = 10000
+const Process = preload("ProjectProcess.gd")
+const Lease = preload("RunLease.gd")
+const RuntimeDiagnostics = preload("RunDiagnostics.gd")
+const OUTPUT_LIMIT = Process.OUTPUT_LIMIT
 const BUILD_TIMEOUT_MS = 120000
 
 @bindable var status: String = "Create or open an Estragon project."
@@ -33,10 +36,16 @@ var root: String
 var record: Dictionary
 var pending_root: String
 var play_after_build: bool
-var pid: int = -1
+var worker: Process
+var game: Process
+var run_diagnostics: RuntimeDiagnostics
+var accepted_sources: Dictionary
+var accepted_artifacts: Dictionary
+var game_output: String
+var run_token: String
 var phase: String
 var deadline: int
-var log_path: String
+var import_error: bool
 var request_dir: String
 var transcript: String
 var source_digests: Dictionary
@@ -91,14 +100,14 @@ func build_view() -> Element:
         <VBoxContainer>
           <HBoxContainer visible={self.editing}>
             <Button text="Project manager" pressed={show_manager} />
-            <Label text={self.project_label} size_flags_horizontal={Control.SIZE_EXPAND_FILL} />
+            <Label text={self.project_label} size_flags_horizontal={Control.SIZE_EXPAND_FILL} text_overrun_behavior={TextServer.OVERRUN_TRIM_ELLIPSIS} />
             <Button text="Build" pressed={build_project} disabled={self.busy or self.running} />
-            <Button text="Run" pressed={run_project} disabled={self.busy or self.running} />
-            <Button text="Stop" pressed={stop_project} disabled={not self.busy and not self.running} />
+            <Button text={"Restart" if self.running else "Run"} pressed={run_project} disabled={self.busy} />
+            <Button text="Stop" pressed={stop_project} disabled={not self.running and (not self.busy or self.transferring)} />
           </HBoxContainer>
           <Label visible={self.editing} text={self.status} modulate={Color("#80ddc1")} />
           <PanelContainer visible={self.editing} size_flags_vertical={Control.SIZE_EXPAND_FILL}>
-            <EditorPane id="editor" locked={self.busy or self.running} log_text={self.output} message={editor_message} />
+            <EditorPane id="editor" locked={self.busy} log_text={self.output} message={editor_message} />
           </PanelContainer>
           <VBoxContainer visible={not self.editing} size_flags_vertical={Control.SIZE_EXPAND_FILL}>
             <Label text="ESTRAGON" modulate={Color("#63dab3")} />
@@ -132,10 +141,10 @@ func build_view() -> Element:
                 <Button text="Create" pressed={create_project} disabled={self.busy or self.running} />
                 <Button text="Change toolchain" pressed={change_toolchain} disabled={self.project_path.is_empty() or self.busy or self.running} />
                 <Button text="Cancel" pressed={cancel_transfer} disabled={not self.transferring} />
-                <Button text="Editor" pressed={show_editor} disabled={self.project_path.is_empty() or self.busy or self.running} />
+                <Button text="Editor" pressed={show_editor} disabled={self.project_path.is_empty() or self.busy} />
                 <Label size_flags_horizontal={Control.SIZE_EXPAND_FILL} />
                 <Button text="Build" pressed={build_project} disabled={self.project_path.is_empty() or self.busy or self.running} />
-                <Button text="Run" pressed={run_project} disabled={self.project_path.is_empty() or self.busy or self.running} />
+                <Button text={"Restart" if self.running else "Run"} pressed={run_project} disabled={self.project_path.is_empty() or self.busy} />
                 <Button text="Stop" pressed={stop_project} disabled={not self.running and (not self.busy or self.transferring)} />
             </HBoxContainer>
             <Label text={self.status} modulate={Color("#8ce4c8")} autowrap_mode={TextServer.AUTOWRAP_WORD_SMART} />
@@ -202,11 +211,13 @@ func close_workspace() -> void:
         editor.language.close()
     if transferring:
         client.cancel()
-    if pid > 0 and OS.is_process_running(pid) and OS.kill(pid) != OK:
+    if worker != null and not worker.stop() or game != null and not stop_run():
         status = "Could not stop the owned project process. Close again to retry."
         return
+    if worker != null:
+        worker.finish()
+        worker = null
     timer.stop()
-    pid = -1
     if owns_lock:
         var artifacts_ok := rollback()
         var toolchain_ok := restore_toolchain()
@@ -342,13 +353,15 @@ func show_project(location: String) -> void:
     remember(location, opened.name)
 
 func editor_message(text: String) -> void:
-    status = text
+    status = text + " Restart to apply saved changes." if running and text == "Saved Gogo sources." else text
 
 func show_editor() -> void:
     if project_path.is_empty() or not selected_path_matches():
         return
     editing = true
     editor.configure(project_path, payload, client.cache, engine_input.text.strip_edges())
+    if game != null:
+        editor.run_report(run_diagnostics.from_output(game_output), accepted_sources)
 
 func show_manager() -> void:
     if editor.flush():
@@ -357,7 +370,7 @@ func show_manager() -> void:
         status = "Could not persist the recovery draft."
 
 func refresh_editor() -> void:
-    if editing and not busy and not running:
+    if editing and not busy:
         editor.refresh()
 
 func unsaved(project: String) -> bool:
@@ -456,22 +469,20 @@ func selected_path_matches() -> bool:
     return false
 
 func build_project() -> void:
-    ask_trust(false)
+    ask_trust("build")
 
 func run_project() -> void:
-    ask_trust(true)
+    ask_trust("restart" if running else "run")
 
-func ask_trust(play: bool) -> void:
-    if busy or running or project_path.is_empty() or not selected_path_matches() or not use_engine():
-        return
-    if unsaved(project_path):
-        status = "Save or resolve all recovery drafts before Build or Run."
+func ask_trust(action: String) -> void:
+    if busy or (running != (action == "restart")) or project_path.is_empty() or not selected_path_matches() or not use_engine():
         return
     pending_root = project_path
-    pending_action = "build"
-    play_after_build = play
+    pending_action = action
     trust_dialog.title = "Trust project code?"
     trust_dialog.dialog_text = "Build and Run can execute project code with your user permissions. The separate process is not a security sandbox."
+    if action == "restart":
+        trust_dialog.dialog_text += " Restart saves your edits before stopping the game, then launches only if the fresh build passes."
     trust_dialog.ok_button_text = "Trust and continue"
     trust_dialog.popup_centered(Vector2i(485, 175))
 
@@ -481,7 +492,15 @@ func cancel_confirmation() -> void:
 func confirm_action() -> void:
     if pending_action == "switch":
         start_transfer()
-    else:
+    elif pending_action in ["build", "run", "restart"] and not busy:
+        var error := editor.save_for_build(pending_root)
+        if not error.is_empty():
+            reset_operation(error)
+            return
+        play_after_build = pending_action != "build"
+        if pending_action == "restart" and not stop_run():
+            reset_operation("Could not stop the owned game. Restart cancelled.")
+            return
         start_build()
 
 func start_build() -> void:
@@ -498,6 +517,10 @@ func start_build() -> void:
         reset_operation("Cannot acquire the project build lock.")
         return
     owns_lock = true
+    if not Lease.available(root):
+        release_lock()
+        reset_operation("This project has an active Run or a session marker that needs inspection.")
+        return
     has_snapshot = false
     if FileAccess.set_unix_permissions(lock, 448) != OK:
         finish_build(false, "Could not make the project stage private.")
@@ -505,6 +528,8 @@ func start_build() -> void:
     busy = true
     transcript = ""
     output = ""
+    accepted_artifacts = {}
+    editor.run_report([], {})
     request_dir = ProjectSettings.globalize_path("user://requests").path_join(Files.nonce())
     var preparation := Projects.prepare(root, record, payload, client.cache) if DirAccess.make_dir_recursive_absolute(request_dir) == OK else "Could not create a project request directory."
     if not preparation.is_empty() or not save_snapshot():
@@ -561,80 +586,89 @@ func start_worker() -> void:
         finish_build(false, "Could not stage the artifact inventory.")
         return
     start_child("Build", ["--headless", "--script", payload.path_join("build-worker.gd"), "--",
-        record.entry, request_dir.path_join("build.json"), retirement])
+        record.entry, request_dir.path_join("build.json"), retirement, request_dir.get_file()])
 
 func start_child(next_phase: String, flags: PackedStringArray) -> void:
     phase = next_phase
-    log_path = request_dir.path_join(next_phase.to_lower() + ".log")
-    var args := PackedStringArray(["--path", root, "--log-file", log_path])
-    args.append_array(flags)
-    # Godot inherits environment at spawn. Keep child settings and user data
-    # under this request, then restore the host's environment immediately.
-    var previous := {}
-    for kind in ["CONFIG", "CACHE", "DATA"]:
-        var key := "XDG_%s_HOME" % kind
-        if OS.has_environment(key):
-            previous[key] = OS.get_environment(key)
-        OS.set_environment(key, request_dir.path_join(kind.to_lower()))
-    pid = OS.create_process(engine, args)
-    for kind in ["CONFIG", "CACHE", "DATA"]:
-        var key := "XDG_%s_HOME" % kind
-        if previous.has(key):
-            OS.set_environment(key, previous[key])
-        else:
-            OS.unset_environment(key)
-    if pid <= 0:
-        if phase == "Run":
-            finish_run("Could not launch the project.")
-        else:
-            finish_build(false, "Could not start " + phase.to_lower() + ".")
+    worker = Process.new()
+    if not worker.start(engine, root, request_dir, phase, flags):
+        finish_build(false, "Could not start " + phase.to_lower() + ".")
         return
     deadline = Time.get_ticks_msec() + BUILD_TIMEOUT_MS
-    running = phase == "Run"
-    status = "Project is running." if running else phase + " in progress…"
+    status = phase + " in progress…"
     timer.start()
 
 func check_child() -> void:
-    var log := tail(log_path)
-    output = (transcript + log).right(OUTPUT_LIMIT)
-    if OS.is_process_running(pid):
-        if not running and Time.get_ticks_msec() >= deadline:
-            if OS.kill(pid) == OK:
-                finish_build(false, phase + " timed out.")
+    if game != null:
+        game.poll_output()
+        var current := game.output()
+        if current != game_output:
+            game_output = current
+            output = (transcript + game_output).right(OUTPUT_LIMIT)
+            editor.run_report(run_diagnostics.from_output(game_output), accepted_sources)
+        if not game.alive():
+            finish_run("Project exited with status %d." % OS.get_process_exit_code(game.pid))
+    if worker == null:
         return
-    var exit_code := OS.get_process_exit_code(pid)
-    transcript = (transcript + log + "\n").right(OUTPUT_LIMIT)
-    if phase == "Run":
-        finish_run("Project exited with status %d." % exit_code)
-    elif phase == "Import":
-        if exit_code == 0 and FileAccess.file_exists(root.path_join(".godot/global_script_class_cache.cfg")) and not FileAccess.get_file_as_string(log_path).contains("ERROR:"):
+    worker.poll_output()
+    output = (transcript + worker.output()).right(OUTPUT_LIMIT)
+    if worker.alive():
+        if Time.get_ticks_msec() >= deadline and worker.stop():
+            finish_build(false, phase + " timed out.")
+        return
+    var exit_code := OS.get_process_exit_code(worker.pid)
+    collect_worker()
+    if phase == "Import":
+        if exit_code == 0 and FileAccess.file_exists(root.path_join(".godot/global_script_class_cache.cfg")) and not import_error:
             start_worker()
         else:
             finish_build(false, "Cold import failed with status %d." % exit_code)
+        return
+    var report: Variant = Files.read_json(request_dir.path_join("build.json"), 8388608)
+    if not report is Dictionary or report.get("protocol") != 2 or report.get("request") != request_dir.get_file() \
+            or report.get("entry") != record.entry or report.get("sources") != source_digests:
+        finish_build(false, "Build rejected (status %d). No matching revision receipt. Run withheld." % exit_code)
+        return
+    if editor.documents != null and editor.documents.root == root:
+        editor.build_report(report, source_digests)
+    var ok: bool = exit_code == 0 and report.get("ok") == true
+    var after := SourceTree.inventory(root)
+    if ok and (after.has("error") or after.sources != source_digests or Projects.manifest(root) != record):
+        finish_build(false, "Source changed during Build. Run withheld.")
+    elif ok and not verify_outputs(report):
+        finish_build(false, "Generated files did not match the fresh build receipt. Run withheld.")
     else:
-        var receipt := request_dir.path_join("build.json")
-        var report: Variant = JSON.parse_string(FileAccess.get_file_as_string(receipt)) if FileAccess.file_exists(receipt) else null
-        var ok: bool = exit_code == 0 and report is Dictionary and report.get("protocol") == 1 and report.get("ok") == true
-        if editor != null and editor.documents != null and editor.documents.root == root and report is Dictionary:
-            editor.build_report(report, source_digests)
-        var after := SourceTree.inventory(root)
-        if ok and (after.has("error") or after.sources != source_digests or Projects.manifest(root) != record):
-            finish_build(false, "Source changed during Build. Run withheld.")
-        else:
-            finish_build(ok, "Build passed." if ok else "Build rejected (status %d). Run withheld." % exit_code)
+        finish_build(ok, "Build passed." if ok else "Build rejected (status %d). Run withheld." % exit_code)
 
-func tail(path: String) -> String:
-    if not FileAccess.file_exists(path):
-        return ""
-    var file := FileAccess.open(path, FileAccess.READ)
-    if file == null:
-        return ""
-    file.seek(maxi(0, file.get_length() - OUTPUT_LIMIT))
-    return file.get_buffer(OUTPUT_LIMIT).get_string_from_utf8()
+func collect_worker() -> void:
+    if worker != null:
+        worker.finish()
+        import_error = worker.reported_error
+        transcript = (transcript + worker.output() + "\n").right(OUTPUT_LIMIT)
+        worker = null
+
+func verify_outputs(report: Dictionary) -> bool:
+    var hashes: Variant = report.get("background_artifacts")
+    var launcher := root.path_join("src/generated/launch.tscn")
+    if not hashes is Dictionary or not Files.safe_path(launcher) or not FileAccess.file_exists(launcher) \
+            or FileAccess.get_sha256(launcher) != report.get("launcher"):
+        return false
+    for source in source_digests:
+        var generated := SourceTree.generated_path(source)
+        if generated not in report.get("outputs", []):
+            return false
+        for suffix in ["", ".map.json"]:
+            var path := generated + str(suffix)
+            var absolute := root.path_join(path)
+            if not Files.safe_path(absolute) or not FileAccess.file_exists(absolute) \
+                    or FileAccess.get_sha256(absolute) != hashes.get("res://" + path):
+                return false
+    accepted_artifacts = hashes
+    return true
 
 func finish_build(ok: bool, message: String) -> void:
     timer.stop()
-    pid = -1
+    collect_worker()
     if ok and not replacement.is_empty():
         var revised := record.duplicate(true)
         revised.sdk = replacement.sdk
@@ -657,29 +691,65 @@ func finish_build(ok: bool, message: String) -> void:
     has_snapshot = false
     output = transcript
     reset_operation(message)
-    if ok and play_after_build:
-        start_child("Run", ["--audio-driver", "Dummy"])
-    elif recovered:
+    if recovered:
+        if ok and play_after_build:
+            start_run()
         release_lock()
     else:
         owns_lock = false
 
+func start_run() -> void:
+    run_token = request_dir.get_file()
+    accepted_sources = source_digests
+    run_diagnostics = RuntimeDiagnostics.new(root, accepted_sources, accepted_artifacts)
+    game_output = ""
+    game = Process.new()
+    if not game.start(engine, root, request_dir, "Run", ["--audio-driver", "Dummy"]):
+        finish_run("Could not launch the project.")
+        return
+    if not Lease.record(root, game.pid, run_token):
+        if stop_run():
+            status = "Could not record ownership of the game. Run withheld."
+        else:
+            running = true
+            timer.start()
+            status = "Could not record or stop the owned game."
+        return
+    running = true
+    status = "Project is running. Restart to apply changes. Live View unavailable with this SDK."
+    timer.start()
+
 func stop_project() -> void:
-    if pid <= 0:
-        return
-    if OS.is_process_running(pid) and OS.kill(pid) != OK:
-        status = "Could not stop the owned project process."
-        return
-    transcript = (transcript + tail(log_path)).right(OUTPUT_LIMIT)
-    if running:
-        finish_run("Project stopped.")
-    else:
-        finish_build(false, phase + " cancelled. Run withheld.")
+    if worker != null:
+        if worker.stop():
+            finish_build(false, phase + " cancelled. Run withheld.")
+        else:
+            status = "Could not stop the owned build process."
+    elif game != null and not stop_run():
+        status = "Could not stop the owned game."
+
+func stop_run() -> bool:
+    if game == null:
+        return true
+    if not game.stop():
+        return false
+    finish_run("Project stopped.")
+    return true
 
 func finish_run(message: String) -> void:
     timer.stop()
-    pid = -1
+    game.finish()
+    game_output = game.output()
+    output = (transcript + game_output).right(OUTPUT_LIMIT)
+    editor.run_report(run_diagnostics.from_output(game_output), accepted_sources)
+    game = null
     running = false
-    output = transcript
     status = message
-    release_lock()
+    # Another workspace can hold the lock for a source save. In that case
+    # leave the dead marker for the next serialized build to reclaim.
+    var lock := root.path_join(Projects.LOCK)
+    if owns_lock:
+        Lease.release(root, run_token)
+    elif DirAccess.make_dir_absolute(lock) == OK:
+        Lease.release(root, run_token)
+        DirAccess.remove_absolute(lock)

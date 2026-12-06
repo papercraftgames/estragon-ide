@@ -1,0 +1,50 @@
+extends RefCounted
+
+const Files = preload("ProjectFiles.gd")
+const PATH = ".estragon-ide-running.json"
+
+# Read /proc only to distinguish an abandoned marker from a live game.
+# Never signal a PID taken from the marker.
+static func identity(pid: int) -> String:
+    if pid <= 0:
+        return ""
+    # procfs reports a zero file length even while these records are readable.
+    var stat := FileAccess.open("/proc/%d/stat" % pid, FileAccess.READ)
+    var boot := FileAccess.open("/proc/sys/kernel/random/boot_id", FileAccess.READ)
+    if stat == null or boot == null:
+        return ""
+    var row := stat.get_line()
+    var boundary := row.rfind(") ")
+    if boundary < 0:
+        return ""
+    var fields := row.substr(boundary + 2).split(" ", false)
+    if fields.size() <= 19 or fields[0] == "Z":
+        return ""
+    var boot_id := boot.get_line().strip_edges()
+    return "" if boot_id.is_empty() else boot_id + ":" + fields[19]
+
+# Call with the project operation lock held.
+static func available(root: String) -> bool:
+    var path := root.path_join(PATH)
+    if not Files.safe_path(path) or DirAccess.dir_exists_absolute(path):
+        return false
+    if not FileAccess.file_exists(path):
+        return true
+    var owner: Variant = Files.read_json(path, 4096)
+    if not owner is Dictionary or not owner.get("identity") is String \
+            or owner.identity.is_empty() or not owner.get("pid") is float:
+        return false
+    if identity(int(owner.pid)) == owner.identity:
+        return false
+    return DirAccess.remove_absolute(path) == OK
+
+static func record(root: String, pid: int, token: String) -> bool:
+    var signature := identity(pid)
+    return not signature.is_empty() and Files.write_json(root.path_join(PATH),
+        {"pid": pid, "identity": signature, "token": token})
+
+static func release(root: String, token: String) -> void:
+    var path := root.path_join(PATH)
+    var owner: Variant = Files.read_json(path, 4096)
+    if owner is Dictionary and owner.get("token") == token:
+        DirAccess.remove_absolute(path)

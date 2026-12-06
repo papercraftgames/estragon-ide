@@ -1,0 +1,52 @@
+{
+	"background_artifacts": {
+		"res://src/generated/Counter.gd": "ce0c18d0e03ccd4b936e9484c67309ed75e7ef0896d46f57d91959680ee7d009",
+		"res://src/generated/Counter.gd.map.json": "8f7a954aec7546ded64ca2ba029ac90d7e7f7bf664f87d77461c5efab440b457",
+		"res://src/ui/generated/Panel.gd": "9ce7e3916b80d138db2d5f23a1f35d55837ecca2b663d47e8c2cfc704ee652bd",
+		"res://src/ui/generated/Panel.gd.map.json": "1ad118340f13efe9704ce465397ec834c12b13ae3848a613233f6a240dceb55d"
+	},
+	"changed": [
+		"src/generated/Counter.gd",
+		"src/generated/Counter.gd.map.json",
+		"src/ui/generated/Panel.gd",
+		"src/ui/generated/Panel.gd.map.json"
+	],
+	"diagnostics": [],
+	"entry": "src/ui/Panel.gogo",
+	"isolated_preflight": {
+		"reason": "",
+		"status": "PASS"
+	},
+	"launcher": "f0cf569a1e6dd330c63be79ae06f621f08ee43ea7e5a11cbbeab70c74d7bc5e0",
+	"ok": true,
+	"outputs": [
+		"src/generated/Counter.gd",
+		"src/ui/generated/Panel.gd"
+	],
+	"protocol": 2,
+	"request": "nested-entry-proof",
+	"source_diagnostics": [],
+	"sources": {
+		"src/Counter.gogo": "3a027fede1e7118d7c3fd9b0fedbb94b0b3b90ad00d0d61297a5858d168e92de",
+		"src/ui/Panel.gogo": "114e8c322f6725c969223a64d8d06d795903e3c01c31ef234c55193d9bfe0cf0"
+	},
+	"symlink_checks": {
+		"reason": "Symlink-free source/output paths are required; older engines cannot introspect links. Lexical path containment remains enforced.",
+		"status": "PASS"
+	},
+	"timing": {
+		"actual_path_us": 205084,
+		"compile_us": 602436,
+		"discovery_snapshot_us": 4158,
+		"graph_us": 2580906,
+		"stage_us": 42084
+	},
+	"work": {
+		"compiled": 2,
+		"import_cutoffs": 0,
+		"read": 2,
+		"reused": 0,
+		"validated": 2,
+		"written": 4
+	}
+}
