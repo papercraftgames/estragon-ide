@@ -1,0 +1,71 @@
+import { createHash } from "node:crypto";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { isAbsolute, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { execFileSync, spawnSync } from "node:child_process";
+
+const [engine, archive, checksum, output, mode] = process.argv.slice(2);
+if (!engine || !archive || !checksum || !output ||
+    ![engine, archive, checksum, output].every(isAbsolute) ||
+    (mode !== undefined && mode !== "--build-only")) {
+  throw new Error("Usage: bootstrap.ts ENGINE ZIP CHECKSUM NEW_OUTPUT [--build-only], all paths absolute");
+}
+const engineVersion = "4.7.stable.official.5b4e0cb0f";
+const sdkHash = "5faea000da4c10a7f1fbdb35758ec4a2beacc92dde1a9a6652669a6f47bd3fb3";
+const engineHash = "f85bbc6b15e22416c7d797cd60b63286dd67b9cb13498847056c18520ae55a75";
+const sha256 = (file: string) => createHash("sha256").update(readFileSync(file)).digest("hex");
+if (process.platform !== "linux" || process.arch !== "x64" ||
+    sha256(engine) !== engineHash || execFileSync(engine, ["--version"], { encoding: "utf8" }).trim() !== engineVersion) {
+  throw new Error("Expected the exact upstream-pinned Linux x86_64 editor binary");
+}
+if (readFileSync(checksum, "utf8").trim().split(/\s+/)[0] !== sdkHash || sha256(archive) !== sdkHash) {
+  throw new Error("The published beta.61 ZIP and checksum must both match the pin");
+}
+
+const repo = fileURLToPath(new URL("../", import.meta.url));
+const host = join(output, "IDE host");
+const payload = join(output, "bootstrap");
+mkdirSync(output);
+const copy = (source: string, target: string) => writeFileSync(target, readFileSync(source), { flag: "wx" });
+mkdirSync(join(host, "src"), { recursive: true });
+mkdirSync(join(payload, "counter", "src"), { recursive: true });
+for (const name of ["estragon.ide.json", "src/Workspace.gogo"]) {
+  copy(join(repo, "shell", name), join(host, name));
+}
+for (const name of ["estragon.ide.json", "src/Counter.gogo"]) {
+  copy(join(repo, "counter", name), join(payload, "counter", name));
+}
+copy(archive, join(payload, "estragon.zip"));
+copy(join(repo, "bootstrap/build-worker.gd.txt"), join(payload, "build-worker.gd"));
+for (const [source, target] of [["project.godot.in", "project.godot"], ["gogo.config.json", "gogo.config.json"]]) {
+  copy(join(repo, "bootstrap", source), join(payload, source));
+  copy(join(payload, source), join(host, target));
+}
+execFileSync("unzip", ["-q", archive, "-d", host]);
+
+const env = { ...process.env };
+for (const name of ["DATA", "CONFIG", "CACHE"]) {
+  const location = join(output, name.toLowerCase());
+  mkdirSync(location);
+  env[`XDG_${name}_HOME`] = location;
+}
+const run = (args: string[], timeout?: number) => {
+  const result = spawnSync(engine, ["--path", host, ...args], { env, stdio: "inherit", timeout });
+  if (result.error || result.status !== 0) {
+    throw new Error(`Godot failed (${result.status ?? result.signal}) ${result.error ?? ""}`);
+  }
+};
+run(["--headless", "--import", "--recovery-mode", "--log-file", join(output, "host-import.log")], 120_000);
+if (/^(?:SCRIPT )?ERROR:/m.test(readFileSync(join(output, "host-import.log"), "utf8"))) {
+  throw new Error("Host import logged errors");
+}
+const reportPath = join(output, "host-build.json");
+run(["--headless", "--script", join(payload, "build-worker.gd"), "--log-file",
+  join(output, "host-build.log"), "--", "src/Workspace.gogo", reportPath], 120_000);
+const report = JSON.parse(readFileSync(reportPath, "utf8"));
+if (report.protocol !== 1 || report.ok !== true || !report.outputs.includes("src/generated/Workspace.gd")) {
+  throw new Error("Host build did not return a successful native receipt");
+}
+if (mode !== "--build-only") {
+  run(["--audio-driver", "Dummy", "--log-file", join(output, "host.log"), "--", payload, engine]);
+}

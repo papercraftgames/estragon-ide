@@ -1,0 +1,3 @@
+SCRIPT ERROR: Parse Error: Preload file "res://addons/estragon/runtime/composition/element.gd" does not exist.
+SCRIPT ERROR: Parse Error: Preload file "res://addons/estragon/runtime/composition/state.tres" does not exist.
+ERROR: Failed to load script "res://src/generated/Workspace.gd" with error "Parse error".

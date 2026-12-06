@@ -1,0 +1,65 @@
+extends SceneTree
+## Materialized outside the target. Godot requires a native SceneTree script
+## before a project can compile any Gogo. App behavior lives in Gogo.
+const Build = preload("res://addons/estragon/editor/build_service.gd")
+
+func _initialize() -> void:
+	var args := OS.get_cmdline_user_args()
+	if args.size() != 2 or args[0] not in ["src/Workspace.gogo", "src/Counter.gogo"] or not args[1].is_absolute_path():
+		push_error("Expected the locked entry and an absolute report path")
+		quit(2)
+		return
+	var report := Build.run_build()
+	if report.ok:
+		var output := Build.output_for(args[0])
+		var error := write_host(output) if output in report.outputs else "Entry was not built"
+		if not error.is_empty():
+			report.ok = false
+			report.diagnostics.append(error)
+	report.protocol = 1
+	var file := FileAccess.open(args[1], FileAccess.WRITE)
+	if file == null:
+		push_error("Cannot write the build report")
+		quit(2)
+		return
+	file.store_string(JSON.stringify(report, "\t") + "\n")
+	file.close()
+	for diagnostic in report.diagnostics:
+		print(diagnostic)
+	print("Native build %s (%d validated)" % ["passed" if report.ok else "rejected", report.get("work", {}).get("validated", 0)])
+	quit(0 if report.ok else 1)
+
+func write_host(output: String) -> String:
+	var script := load("res://" + output) as Script
+	if script == null or not script.can_instantiate():
+		return "Generated entry cannot be instantiated"
+	var base := script.get_instance_base_type()
+	if not ClassDB.is_parent_class(base, &"Node"):
+		return "Generated entry must extend a native Node type"
+	var uid_path := "res://" + output + ".uid"
+	if not FileAccess.file_exists(uid_path):
+		var id := ("estragon-ide-v1:res://" + output).sha256_buffer().decode_u64(0) & 0x7fffffffffffffff
+		if ResourceUID.has_id(id) and ResourceUID.get_id_path(id) != "res://" + output:
+			return "Generated entry UID conflicts with an imported resource"
+		if not write_text(uid_path, ResourceUID.id_to_text(id) + "\n"):
+			return "Cannot publish generated entry UID"
+	var scene := '[gd_scene load_steps=2 format=3]\n\n[ext_resource type="Script" path="res://%s" id="1"]\n\n[node name="Application" type="%s"]\n' % [output, base]
+	if ClassDB.is_parent_class(base, &"Control"):
+		scene += "anchors_preset = 15\nanchor_right = 1.0\nanchor_bottom = 1.0\ngrow_horizontal = 2\ngrow_vertical = 2\n"
+	scene += 'script = ExtResource("1")\n'
+	return "" if write_text("res://src/generated/launch.tscn", scene) else "Cannot publish generated launch scene"
+
+func write_text(path: String, contents: String) -> bool:
+	if FileAccess.file_exists(path) and FileAccess.get_file_as_string(path) == contents:
+		return true
+	var temporary := path + ".tmp"
+	var file := FileAccess.open(temporary, FileAccess.WRITE)
+	if file == null:
+		return false
+	file.store_string(contents)
+	file.flush()
+	if file.get_error() != OK:
+		file.close()
+		return false
+	file.close()
+	return DirAccess.rename_absolute(temporary, path) == OK
