@@ -5,9 +5,9 @@ A standalone native IDE for creating Godot games and applications with
 application and its native interface. Godot executes and renders both the IDE
 and the projects it launches.
 
-IDE-01 is a Linux x86-64 architecture proof. The workspace creates or opens a
-disposable Counter project, builds it with the released Estragon SDK, and runs
-it in a separate native window. The [roadmap](https://github.com/papercraftgames/estragon-ide/issues/1)
+The Linux x86-64 project manager creates Counter or Blank 2D projects and
+installs their exact Estragon release. Build and Run use the project’s locked
+SDK and run in separate native processes. The [roadmap](https://github.com/papercraftgames/estragon-ide/issues/1)
 tracks the remaining IDE work.
 
 ## Start the proof
@@ -28,12 +28,22 @@ corepack yarn@1.22.22 node --experimental-strip-types tools/bootstrap.ts \
   /absolute/new-proof-directory
 ```
 
-Select **New Counter**, then **Build** or **Run** and confirm trust. A managed
-project can be reopened by entering its absolute path and choosing **Open**.
-Open also accepts a copy of this repository's `counter/` folder. To try a
-rebuild, edit that project's `src/Counter.gogo`, save, and select **Run**.
-**Stop** ends the process started by this workspace. The separate process
-runs with your user permissions. Build and run only projects you trust.
+For a new project, choose a parent folder, enter a new project name and select
+**Counter** or **Blank 2D**. Select an exact Estragon release and the verified
+local Godot executable. Choose **Create** and the manager downloads and verifies
+the SDK, installs a project-local copy and opens the project.
+
+The online catalog currently has one compatible ZIP, **v0.1.0-beta.61**. It is
+a prerelease and requires explicit selection. **Work offline** uses the
+last-good catalog and verified SDK cache. You can also pick a local ZIP with
+its published checksum beside it as `<archive>.zip.sha256`.
+
+Reopen a schema 2 project with **Open** or **Recent projects**. Its lock fixes
+the toolchain. **Change toolchain** shows the old and candidate versions and
+validates the candidate against the project before saving the new lock. Projects
+with an IDE-01 or foreign manifest are reported as legacy or unmanaged.
+Select **Build** or **Run** and confirm trust. The project runs with your user
+permissions. **Stop** ends the process started by this workspace.
 
 Use `--build-only` as the last bootstrap argument to prepare the shell without
 opening a window. To launch an already built shell, set `XDG_CONFIG_HOME`,
@@ -53,11 +63,14 @@ ImageMagick (`import` and `convert`) and Tesseract, run the native regression ag
 ```sh
 LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a -s '-screen 0 1280x900x24' bash -c '
   openbox >/tmp/estragon-proof-openbox.log 2>&1 &
-  corepack yarn@1.22.22 node --experimental-strip-types tools/prove.ts "$1" "$2"
+  corepack yarn@1.22.22 node --experimental-strip-types tools/prove.ts "$1" "$2" --install-only
 ' bash /absolute/Godot_v4.7-stable_linux.x86_64 /absolute/new-proof-directory
 ```
 
-See the [execution plan](docs/EXECUTION_PLAN.md), [work status](docs/WORK_STATUS.md)
-and [proposed architecture decision](docs/DECISIONS.md). Licensing and
+The focused proof downloads from public GitHub before switching to offline
+mode. Omit `--install-only` to run the worker regression.
+
+See the [IDE-02 evidence](docs/evidence/ide-02/README.md), [execution plan](docs/EXECUTION_PLAN.md), [work status](docs/WORK_STATUS.md)
+and [architecture decisions](docs/DECISIONS.md). Licensing and
 distribution policy for the IDE require owner approval. The installed
 Estragon SDK retains its upstream MIT license.

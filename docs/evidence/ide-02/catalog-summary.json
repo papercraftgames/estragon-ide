@@ -1,0 +1,20 @@
+{
+  "count": 60,
+  "first": {
+    "available": true,
+    "digest": "5faea000da4c10a7f1fbdb35758ec4a2beacc92dde1a9a6652669a6f47bd3fb3",
+    "draft": false,
+    "kind": "Prerelease",
+    "tag": "v0.1.0-beta.61"
+  },
+  "unavailable": {
+    "available": false,
+    "digest": "",
+    "draft": false,
+    "kind": "Prerelease",
+    "tag": "v0.1.0-beta.60"
+  },
+  "with_zip": [
+    "v0.1.0-beta.61"
+  ]
+}

@@ -22,7 +22,7 @@
 ## Reproduce
 
 Download the pinned release files with GitHub CLI, then run the
-[README bootstrap and rendered proof](../../../README.md) from a clean
+[IDE-01 README bootstrap and rendered proof](https://github.com/papercraftgames/estragon-ide/blob/b2ccb55fa5dc24680ee33c67bac1a160f41a125d/README.md) from a clean
 checkout. The actual native invocation was:
 
 ```sh

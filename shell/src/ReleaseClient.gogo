@@ -1,0 +1,195 @@
+extends Node
+
+signal catalog_ready(rows: Array, message: String)
+signal package_ready(sdk: Dictionary, data: Dictionary)
+signal failed(message: String)
+signal progress(message: String)
+
+const Files = preload("ProjectFiles.gd")
+const Catalog = preload("ReleaseCatalog.gd")
+const Archive = preload("SdkArchive.gd")
+const API_HEADERS = ["Accept: application/vnd.github+json", "X-GitHub-Api-Version: 2022-11-28", "User-Agent: Estragon-IDE"]
+const CHECKSUM_LIMIT = 4096
+const CATALOG_LIMIT = 2 * 1024 * 1024
+
+var offline: bool
+var cache: String
+var request: HTTPRequest
+var timer: Timer
+var phase: String
+var catalog: Array
+var pages: Dictionary
+var page: int
+var selection: Dictionary
+var digest: String
+
+func initialize(work_offline: bool) -> void:
+    offline = work_offline
+    cache = OS.get_cache_dir().path_join("estragon-ide")
+    timer = Timer.new()
+    timer.wait_time = 0.2
+    timer.timeout.connect(show_transfer)
+    add_child(timer)
+    var saved: Variant = Files.read_json(cache.path_join("releases.json"), CATALOG_LIMIT)
+    if saved is Array:
+        for row in saved:
+            if row is Dictionary and row.get("tag") is String and row.get("kind") is String \
+                    and row.get("available") is bool and row.get("draft") is bool and row.get("digest") is String:
+                catalog.append(row)
+    if catalog.is_empty():
+        catalog.append(Catalog.known_pin())
+    catalog_ready.emit(catalog, "Offline · cached and local ZIPs" if offline else "Cached catalog · refresh for published releases")
+
+func refresh() -> void:
+    if offline:
+        catalog_ready.emit(catalog, "Offline · cached and local ZIPs")
+        return
+    page = 1
+    pages = {}
+    fetch_page()
+
+func fetch_page() -> void:
+    progress.emit("Fetching GitHub releases · page %d" % page)
+    start("catalog", "%s?per_page=%d&page=%d" % [Catalog.API, Catalog.PAGE_SIZE, page], CATALOG_LIMIT, API_HEADERS)
+
+func acquire(release: Dictionary, local: String) -> void:
+    selection = release
+    digest = str(release.get("digest", ""))
+    if not local.is_empty():
+        var checksum := Files.read_bytes(local + ".sha256", CHECKSUM_LIMIT)
+        verify(Files.read_bytes(local, Archive.MAX_ZIP), Archive.checksum(checksum), "local")
+        return
+    var reviewed := Catalog.reviewed_digest(selection.tag)
+    var cached := Files.read_bytes(cache.path_join(reviewed + ".zip"), Archive.MAX_ZIP)
+    if not reviewed.is_empty() and not cached.is_empty() and Files.sha(cached) == reviewed:
+        verify(cached, reviewed, "cache")
+        return
+    if offline:
+        failed.emit("Offline and no valid cached ZIP exists for " + selection.tag + ". Choose its local ZIP or go online.")
+        return
+    if not selection.get("available", false) or selection.get("draft", false):
+        failed.emit("This release has no published ZIP and checksum.")
+        return
+    progress.emit("Downloading checksum for " + selection.tag)
+    start("checksum", Catalog.zip_url(selection.tag) + ".sha256", CHECKSUM_LIMIT)
+
+func start(kind: String, url: String, limit: int, headers: PackedStringArray = []) -> void:
+    phase = kind
+    request = HTTPRequest.new()
+    request.use_threads = true
+    request.max_redirects = 4
+    request.timeout = 25
+    request.accept_gzip = false
+    request.body_size_limit = limit
+    request.request_completed.connect(completed.bind(request))
+    add_child(request)
+    if request.request(url, headers) != OK:
+        report_failure("Could not start the network request.")
+        return
+    if kind == "archive":
+        timer.start()
+
+func show_transfer() -> void:
+    var total := request.get_body_size()
+    var received := request.get_downloaded_bytes()
+    if total > 0:
+        progress.emit("Downloading %s · %d%% (%d KiB)" % [selection.tag, received * 100 / total, received / 1024])
+    else:
+        progress.emit("Downloading %s · %d KiB" % [selection.tag, received / 1024])
+
+func cancel() -> void:
+    if request != null:
+        request.cancel_request()
+        request.queue_free()
+        request = null
+    timer.stop()
+    phase = ""
+    pages.clear()
+
+func report_failure(message: String) -> void:
+    var catalog_request := phase == "catalog"
+    cancel()
+    if catalog_request:
+        catalog_ready.emit(catalog, message + " Showing cached entries.")
+    else:
+        failed.emit(message)
+
+func completed(result: int, code: int, headers: PackedStringArray, body: PackedByteArray, sender: HTTPRequest) -> void:
+    if sender != request:
+        return
+    request.queue_free()
+    request = null
+    timer.stop()
+    if code in [403, 429]:
+        var retry := ""
+        for header in headers:
+            if header.to_lower().begins_with("retry-after:"):
+                retry = " Retry after " + header.get_slice(":", 1).strip_edges() + " seconds."
+        report_failure("GitHub denied the request or rate-limited this connection." + retry)
+        return
+    if result != HTTPRequest.RESULT_SUCCESS or code != 200:
+        report_failure("GitHub request failed (HTTP %d, transport %d)." % [code, result])
+        return
+    match phase:
+        "catalog":
+            save_page(body)
+        "checksum":
+            var checksum := Archive.checksum(body)
+            if checksum.is_empty() or (not digest.is_empty() and digest != checksum):
+                report_failure("The published checksum is invalid or disagrees with GitHub metadata.")
+                return
+            digest = checksum
+            progress.emit("Downloading " + selection.tag + " ZIP")
+            start("archive", Catalog.zip_url(selection.tag), Archive.MAX_ZIP)
+        "archive":
+            phase = ""
+            verify(body, digest, "github")
+
+func save_page(body: PackedByteArray) -> void:
+    var parsed: Variant = Catalog.read_page(body)
+    if parsed == null:
+        report_failure("GitHub returned an unreadable release page.")
+        return
+    for row in parsed.rows:
+        pages[row.tag] = row
+    if parsed.count >= Catalog.PAGE_SIZE:
+        if page >= Catalog.MAX_PAGES:
+            report_failure("The release catalog exceeded its pagination limit.")
+            return
+        page += 1
+        fetch_page()
+        return
+    catalog = pages.values()
+    catalog.sort_custom(Catalog.newest)
+    phase = ""
+    var saved := Files.safe_path(cache) and DirAccess.make_dir_recursive_absolute(cache) == OK \
+            and Files.write_json(cache.path_join("releases.json"), catalog)
+    catalog_ready.emit(catalog, "GitHub · %d published releases" % catalog.size() if saved \
+            else "GitHub · %d releases (catalog cache could not be written)" % catalog.size())
+
+func verify(bytes: PackedByteArray, checksum: String, source: String) -> void:
+    progress.emit("Verifying ZIP checksum, members and package metadata")
+    var info := Archive.inspect(bytes, checksum, selection.tag.trim_prefix("v"))
+    if info.has("error"):
+        failed.emit(info.error)
+        return
+    if not Files.safe_path(cache) or DirAccess.make_dir_recursive_absolute(cache) != OK:
+        failed.emit("Could not open the external SDK cache.")
+        return
+    var temporary := cache.path_join(".verify-" + Files.nonce() + ".zip")
+    if not Files.write_bytes(temporary, bytes):
+        DirAccess.remove_absolute(temporary)
+        failed.emit("Could not stage the ZIP in the external SDK cache.")
+        return
+    var contents := Archive.contents(temporary, info)
+    if contents.has("error") or checksum != Catalog.reviewed_digest(selection.tag):
+        DirAccess.remove_absolute(temporary)
+        failed.emit(contents.get("error", "This ZIP is outside the reviewed compatibility pin."))
+        return
+    if DirAccess.rename_absolute(temporary, cache.path_join(checksum + ".zip")) != OK:
+        DirAccess.remove_absolute(temporary)
+        failed.emit("Could not publish the verified archive cache.")
+        return
+    var sdk := {"tag": selection.tag, "sha256": checksum, "source": source, "url": Catalog.zip_url(selection.tag),
+        "layout": "addons/estragon", "files": contents.hashes}
+    package_ready.emit(sdk, contents.data)

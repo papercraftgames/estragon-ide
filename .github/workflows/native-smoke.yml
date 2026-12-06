@@ -5,6 +5,7 @@ on:
     paths: &native_paths
       - '.github/workflows/native-smoke.yml'
       - 'bootstrap/**'
+      - 'blank/**'
       - 'counter/**'
       - 'shell/**'
       - 'tools/bootstrap.ts'

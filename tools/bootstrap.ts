@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync, readdirSync } from "node:fs";
 import { isAbsolute, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { execFileSync, spawnSync } from "node:child_process";
@@ -29,12 +29,13 @@ mkdirSync(output);
 const copy = (source: string, target: string) => writeFileSync(target, readFileSync(source), { flag: "wx" });
 mkdirSync(join(host, "src"), { recursive: true });
 mkdirSync(join(payload, "counter", "src"), { recursive: true });
-for (const name of ["estragon.ide.json", "src/Workspace.gogo"]) {
-  copy(join(repo, "shell", name), join(host, name));
+copy(join(repo, "shell/estragon.ide.json"), join(host, "estragon.ide.json"));
+for (const name of readdirSync(join(repo, "shell/src")).filter(name => name.endsWith(".gogo"))) {
+  copy(join(repo, "shell/src", name), join(host, "src", name));
 }
-for (const name of ["estragon.ide.json", "src/Counter.gogo"]) {
-  copy(join(repo, "counter", name), join(payload, "counter", name));
-}
+mkdirSync(join(payload, "blank", "src"), { recursive: true });
+copy(join(repo, "blank/src/Blank.gogo"), join(payload, "blank/src/Blank.gogo"));
+copy(join(repo, "counter/src/Counter.gogo"), join(payload, "counter/src/Counter.gogo"));
 copy(archive, join(payload, "estragon.zip"));
 copy(join(repo, "bootstrap/build-worker.gd.txt"), join(payload, "build-worker.gd"));
 for (const [source, target] of [["project.godot.in", "project.godot"], ["gogo.config.json", "gogo.config.json"]]) {

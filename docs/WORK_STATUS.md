@@ -1,16 +1,17 @@
 # Work status
 
-**IDE-01 · Review candidate.** Branch `ide-01-native-proof` starts from
-`4f6d524d5ef4c8385b9d1509c924027bfd172152`. The
-[live issue](https://github.com/papercraftgames/estragon-ide/issues/2)
-records the branch, commit and review handoff.
+**IDE-02 · Review candidate.** Branch `ide-02-project-manager` starts from
+`b2ccb55fa5dc24680ee33c67bac1a160f41a125d`.
+The [live issue](https://github.com/papercraftgames/estragon-ide/issues/3)
+records the owner handoff and review state. Its
+[native evidence](evidence/ide-02/README.md) records the release, engine,
+environment, exact commands and scoped results. ADR 0002 is proposed.
 
-The [native evidence](evidence/ide-01/README.md) records exact dependencies,
-commands, environment, screenshots, logs, and the acceptance results.
-The [architecture decision](DECISIONS.md) is proposed pending owner review.
-Godot selected-scene export remains open upstream in
-[Estragon #286](https://github.com/papercraftgames/Estragon/issues/286).
-The full-resource Linux debug export is a local feasibility check.
+**IDE-01 · Done.** The owner merged [#9](https://github.com/papercraftgames/estragon-ide/pull/9)
+at `b2ccb55fa5dc24680ee33c67bac1a160f41a125d`. Merged-main CI passed.
+[ADR 0001](DECISIONS.md) is accepted. The [IDE-01 evidence](evidence/ide-01/README.md)
+remains the historical worker and launch proof. Selected-scene export stays
+tracked in [Estragon #286](https://github.com/papercraftgames/Estragon/issues/286).
 
-Next action is owner review and merge of the IDE-01 PR. IDE-02 through IDE-07
-are queued pending explicit handoff.
+IDE-03 through IDE-07 are queued pending the IDE-02 owner merge and explicit
+handoff.

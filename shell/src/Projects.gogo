@@ -1,0 +1,220 @@
+extends RefCounted
+
+const Files = preload("ProjectFiles.gd")
+const Archive = preload("SdkArchive.gd")
+const Catalog = preload("ReleaseCatalog.gd")
+const MANIFEST = "estragon.ide.json"
+const ENGINE_VERSION = "4.7.stable.official.5b4e0cb0f"
+const ENGINE_HASH = "f85bbc6b15e22416c7d797cd60b63286dd67b9cb13498847056c18520ae55a75"
+const ENGINE_PIN = {"version": ENGINE_VERSION, "sha256": ENGINE_HASH, "platform": "linux.x86_64"}
+const LOCK = ".estragon-ide-lock"
+const GENERATED = "src/generated"
+const LAYOUT = "addons/estragon"
+const ENTRIES = ["src/Counter.gogo", "src/Blank.gogo"]
+
+static func compatible(tag: String, engine: Dictionary) -> bool:
+    return not Catalog.reviewed_digest(tag).is_empty() and engine == ENGINE_PIN
+
+static func discover_engine(supplied: String, preferred: String) -> String:
+    var direct := PackedStringArray([preferred, supplied, "/usr/local/bin/godot", "/usr/bin/godot"])
+    for folder in OS.get_environment("PATH").split(":", false):
+        if folder.begins_with("/"):
+            direct.append(folder.path_join("godot"))
+            direct.append(folder.path_join("godot4"))
+    for candidate in direct:
+        if verify_engine(candidate):
+            return candidate
+    return ""
+
+static func verify_engine(path: String) -> bool:
+    if OS.get_name() != "Linux" or Engine.get_architecture_name() != "x86_64" \
+            or not path.is_absolute_path() or not FileAccess.file_exists(path) or FileAccess.get_sha256(path) != ENGINE_HASH:
+        return false
+    # The pipe API passes argv directly. The executable has already matched
+    # the official digest before we ask it to report its version.
+    var probe := OS.execute_with_pipe(path, ["--version"], false)
+    if probe.is_empty():
+        return false
+    var deadline := Time.get_ticks_msec() + 2000
+    while OS.is_process_running(probe.pid):
+        if Time.get_ticks_msec() >= deadline:
+            OS.kill(probe.pid)
+            return false
+        OS.delay_msec(2)
+    var stream: FileAccess = probe.stdio
+    var reported := stream.get_buffer(256).get_string_from_utf8().strip_edges()
+    return reported == ENGINE_VERSION and OS.get_process_exit_code(probe.pid) == 0
+
+static func valid_name(value: String) -> bool:
+    var pattern := RegEx.create_from_string("^[A-Za-z0-9][A-Za-z0-9 _.-]{0,63}$")
+    return value == value.strip_edges() and not value.ends_with(".") and pattern.search(value) != null
+
+static func manifest(location: String) -> Dictionary:
+    if not Files.safe_path(location):
+        return {}
+    var record: Variant = Files.read_json(location.path_join(MANIFEST))
+    if not record is Dictionary or record.get("schema") != 2 or not record.get("name") is String \
+            or not valid_name(record.name) or record.get("entry") not in ENTRIES \
+            or not record.get("engine") is Dictionary or not record.get("sdk") is Dictionary:
+        return {}
+    var sdk: Dictionary = record.sdk
+    if not compatible(str(sdk.get("tag")), record.engine) or sdk.get("sha256") != Catalog.reviewed_digest(sdk.tag) \
+            or sdk.get("layout") != LAYOUT or sdk.get("source") not in ["github", "cache", "local"] \
+            or sdk.get("url") != Catalog.zip_url(sdk.tag) or not sdk.get("files") is Dictionary \
+            or sdk.files.size() > Archive.MAX_ENTRIES:
+        return {}
+    for required in Archive.REQUIRED:
+        if not sdk.files.has(required):
+            return {}
+    var hash_pattern := RegEx.create_from_string("^[0-9a-f]{64}$")
+    for path in sdk.files:
+        if not path is String or not Archive.allowed(path) or not sdk.files[path] is String \
+                or hash_pattern.search(sdk.files[path]) == null:
+            return {}
+    var source := location.path_join(record.entry)
+    return record if Files.safe_path(source) and FileAccess.file_exists(source) else {}
+
+static func prepare(root: String, record: Dictionary, payload: String, cache: String) -> String:
+    for name in [".godot", "addons", LAYOUT, GENERATED]:
+        if not Files.safe_path(root.path_join(name)):
+            return "Project paths contain a symlink."
+    var source := DirAccess.open(root.path_join("src"))
+    if source == null or Array(source.get_files()) != [str(record.entry).get_file()]:
+        return "The project source layout differs from the locked template."
+    for directory in source.get_directories():
+        if directory != "generated":
+            return "The project source layout differs from the locked template."
+    var addons := DirAccess.open(root.path_join("addons"))
+    var installed := root.path_join(LAYOUT)
+    var has_addon := DirAccess.dir_exists_absolute(installed)
+    if addons != null:
+        addons.include_hidden = true
+        var expected := ["estragon"] if has_addon else []
+        if Array(addons.get_directories()) != expected or not addons.get_files().is_empty():
+            return "A conflicting addon or file is already present."
+    var verified := locked_contents(record.sdk, cache)
+    if verified.has("error"):
+        return verified.error
+    if has_addon and not Archive.audit(installed, verified.hashes):
+        return "The installed addon differs from its locked inventory."
+    var missing := {}
+    for pair in [["project.godot.in", "project.godot"], ["gogo.config.json", "gogo.config.json"]]:
+        var target := root.path_join(pair[1])
+        var template := payload.path_join(pair[0])
+        if not Files.safe_path(target) or not FileAccess.file_exists(template):
+            return "Project configuration path is unavailable."
+        if FileAccess.file_exists(target):
+            if FileAccess.get_sha256(target) != FileAccess.get_sha256(template):
+                return "Project configuration differs from the managed template."
+        else:
+            missing[pair[1]] = template
+    if has_addon and missing.is_empty():
+        return ""
+    return restore_missing(root, verified, has_addon, missing)
+
+static func locked_contents(sdk: Dictionary, cache: String) -> Dictionary:
+    var zip := cache.path_join(sdk.sha256 + ".zip")
+    var bytes := Files.read_bytes(zip, Archive.MAX_ZIP)
+    var info := Archive.inspect(bytes, sdk.sha256, sdk.tag.trim_prefix("v"))
+    if info.has("error"):
+        return {"error": "The locked SDK cache is missing or invalid. Restore the exact ZIP with Change toolchain."}
+    var decoded := Archive.contents(zip, info)
+    if decoded.has("error") or decoded.get("hashes") != sdk.files:
+        return {"error": "The cached SDK inventory does not agree with the project lock."}
+    return decoded
+
+static func restore_missing(root: String, verified: Dictionary, has_addon: bool, missing: Dictionary) -> String:
+    var stage := root.path_join(LOCK).path_join("restore-missing")
+    if DirAccess.make_dir_absolute(stage) != OK:
+        return "Could not stage missing managed files."
+    if not has_addon and (not Archive.extract(verified.data, stage.path_join("estragon")) \
+            or not Archive.audit(stage.path_join("estragon"), verified.hashes)):
+        return "The cached SDK could not be staged against the lock."
+    for name in missing:
+        if DirAccess.copy_absolute(missing[name], stage.path_join(name)) != OK:
+            return "Could not stage generated project configuration."
+    var published := []
+    var restored_addon := has_addon
+    for name in missing:
+        var target := root.path_join(name)
+        if FileAccess.file_exists(target) or DirAccess.rename_absolute(stage.path_join(name), target) != OK:
+            break
+        published.append(target)
+    var owns_addons := false
+    var addons := root.path_join("addons")
+    if published.size() == missing.size() and not has_addon:
+        if not DirAccess.dir_exists_absolute(addons):
+            owns_addons = DirAccess.make_dir_absolute(addons) == OK
+        restored_addon = not DirAccess.dir_exists_absolute(root.path_join(LAYOUT)) and DirAccess.rename_absolute(stage.path_join("estragon"), root.path_join(LAYOUT)) == OK
+    if published.size() == missing.size() and restored_addon:
+        return ""
+    for path in published:
+        DirAccess.remove_absolute(path)
+    if owns_addons:
+        DirAccess.remove_absolute(addons)
+    return "Could not publish missing managed files."
+
+static func create(parent: String, name: String, entry: String, sdk: Dictionary, data: Dictionary, payload: String) -> String:
+    if not Files.safe_path(parent) or not DirAccess.dir_exists_absolute(parent) or not valid_name(name):
+        return "Choose an existing, symlink-free parent directory and a valid project name."
+    var target := parent.path_join(name)
+    var directory := DirAccess.open(parent)
+    if directory.is_link(name) or directory.dir_exists(name) or directory.file_exists(name):
+        return "The destination already exists. Choose a new project name or parent."
+    # Claim the final name for this operation. The sibling stage is never a project
+    # that the manager opens, and rename publishes it over our own empty directory.
+    if directory.make_dir(name) != OK:
+        return "Could not reserve the project directory."
+    var stage := parent.path_join(".estragon-create-" + Files.nonce())
+    if DirAccess.make_dir_absolute(stage) != OK:
+        directory.remove(name)
+        return "Could not create a private project stage."
+    var template := "counter" if entry == ENTRIES[0] else "blank"
+    var record := {"schema": 2, "entry": entry, "name": name, "engine": ENGINE_PIN, "sdk": sdk}
+    var ready := FileAccess.set_unix_permissions(stage, 448) == OK \
+            and DirAccess.make_dir_absolute(stage.path_join("src")) == OK \
+                    and DirAccess.copy_absolute(payload.path_join(template).path_join(entry), stage.path_join(entry)) == OK \
+                    and DirAccess.copy_absolute(payload.path_join("project.godot.in"), stage.path_join("project.godot")) == OK \
+                    and DirAccess.copy_absolute(payload.path_join("gogo.config.json"), stage.path_join("gogo.config.json")) == OK \
+                    and Archive.extract(data, stage.path_join(LAYOUT)) and Archive.audit(stage.path_join(LAYOUT), sdk.files) \
+                    and Files.write_json(stage.path_join(MANIFEST), record)
+    if ready and DirAccess.rename_absolute(stage, target) == OK:
+        return ""
+    Files.remove_tree(stage)
+    directory.remove(name)
+    return "Project staging or publication failed. No managed project was installed."
+
+static func stage_switch(root: String, data: Dictionary, hashes: Dictionary, state: Dictionary) -> bool:
+    var stage := root.path_join(LOCK)
+    var incoming := stage.path_join("incoming")
+    var installed := root.path_join(LAYOUT)
+    var engine_cache := root.path_join(".godot")
+    if not Archive.extract(data, incoming) or not Archive.audit(incoming, hashes):
+        return false
+    if DirAccess.rename_absolute(installed, stage.path_join("previous-addon")) != OK:
+        return false
+    state.old_addon = true
+    if DirAccess.dir_exists_absolute(engine_cache):
+        if DirAccess.rename_absolute(engine_cache, stage.path_join("previous-godot")) != OK:
+            return false
+        state.old_cache = true
+    if DirAccess.rename_absolute(incoming, installed) != OK:
+        return false
+    state.new_addon = true
+    return true
+
+static func restore_switch(root: String, state: Dictionary) -> bool:
+    var stage := root.path_join(LOCK)
+    var installed := root.path_join(LAYOUT)
+    var engine_cache := root.path_join(".godot")
+    var ok := true
+    if state.get("new_addon", false):
+        if DirAccess.rename_absolute(installed, stage.path_join("rejected-addon")) != OK:
+            ok = false
+        if DirAccess.dir_exists_absolute(engine_cache) and DirAccess.rename_absolute(engine_cache, stage.path_join("rejected-godot")) != OK:
+            ok = false
+    if state.get("old_addon", false) and DirAccess.rename_absolute(stage.path_join("previous-addon"), installed) != OK:
+        ok = false
+    if state.get("old_cache", false) and DirAccess.rename_absolute(stage.path_join("previous-godot"), engine_cache) != OK:
+        ok = false
+    return ok

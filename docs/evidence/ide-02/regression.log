@@ -1,0 +1,12 @@
+PASS missing published assets for the real beta.60 release
+PASS cancelled public ZIP download leaves no cache entry, project or worker
+PASS public paginated catalog, exact beta.61 download and verified independent install
+PASS installed Counter uses the target worker and responds to pointer input
+PASS offline cache install, persisted preferences and recents, and exact offline reopen
+PASS checksum, corrupt ZIP, traversal, link, incomplete ZIP and missing checksum rejection
+PASS unmanaged, nonempty and conflicting addon preservation
+PASS contention during installation retains foreign data and removes the staged project
+PASS explicit local ZIP and native Blank 2D template
+PASS failed candidate recompilation restores addon, lock and generated output; repaired switch commits
+PASS source-only offline reopen restores the exact locked SDK and generated artifacts
+PASS restart in a network-disabled container retained offline preference and recent projects, ran the cached Counter, and fell back to the catalog cache after refresh failed.

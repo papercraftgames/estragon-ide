@@ -15,3 +15,10 @@ validation, trusted shell controls, rendered Counter interaction, edit and
 rollback, cold regeneration and project isolation, then export and performance
 evidence. Later issues require the previous owner-approved merge and a new
 handoff.
+
+IDE-02 gates are native creation and reopening, exact public or local SDK
+acquisition, verified external cache, independent project locks, safe staged
+install and toolchain rollback. The scoped evidence uses the one currently
+published compatible ZIP and the pinned Linux engine, plus rejected
+unavailable and malformed inputs. Automatic engine acquisition is queued
+with IDE-06.

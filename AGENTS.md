@@ -23,8 +23,9 @@ Read [the product charter and roadmap (#1)](https://github.com/papercraftgames/e
 
 The [execution plan](docs/EXECUTION_PLAN.md), [work status](docs/WORK_STATUS.md)
 and [decisions](docs/DECISIONS.md) track the native proof. The
-[IDE-01 evidence](docs/evidence/ide-01/README.md) records the pinned environment
-and the rendered regression.
+[IDE-01 evidence](docs/evidence/ide-01/README.md) records the native worker proof.
+The [IDE-02 evidence](docs/evidence/ide-02/README.md) records exact installation
+and project toolchain switching.
 
 ## Source links
 
