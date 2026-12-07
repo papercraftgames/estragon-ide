@@ -1,6 +1,7 @@
 extends Control
 
 signal message(text: String)
+signal sources_saved()
 
 const Element = preload("../../addons/estragon/runtime/composition/element.gd")
 const Parser = preload("../../addons/estragon/compiler/parser.gd")
@@ -19,6 +20,7 @@ const Highlight = preload("WorkspaceHighlight.gd")
 @bindable var editable_source: bool = false
 @bindable var has_conflict: bool = false
 @bindable var label: String = "Open a Gogo source"
+@bindable var transaction: bool = false
 @bindable var locked: bool = false
 @bindable var log_text: String = ""
 var documents: Documents
@@ -30,6 +32,7 @@ var builds: Array = []
 var build_sources: Dictionary
 var runtime_problems: Array
 var runtime_sources: Dictionary
+var pending_saves: Dictionary
 var replacing: bool
 var action: String
 var generation: int
@@ -39,10 +42,10 @@ var file_rows: Dictionary
 func build_view() -> Element:
     return <VBoxContainer anchor_right={1.0} anchor_bottom={1.0}>
         <HBoxContainer>
-            <Button text="New file" pressed={new_file} disabled={self.locked} />
-            <Button text="Move / Rename" pressed={rename_file} disabled={self.locked or self.active.is_empty()} />
-            <Button text="Delete" pressed={delete_file} disabled={self.locked or self.active.is_empty()} />
-            <Button text="Set entry" pressed={set_entry} disabled={self.locked or self.active.is_empty()} />
+            <Button text="New file" pressed={new_file} disabled={self.locked or self.transaction} />
+            <Button text="Move / Rename" pressed={rename_file} disabled={self.locked or self.transaction or self.active.is_empty()} />
+            <Button text="Delete" pressed={delete_file} disabled={self.locked or self.transaction or self.active.is_empty()} />
+            <Button text="Set entry" pressed={set_entry} disabled={self.locked or self.transaction or self.active.is_empty()} />
             <Button text="Refresh" pressed={refresh} />
         </HBoxContainer>
         <HSplitContainer size_flags_vertical={Control.SIZE_EXPAND_FILL} split_offset={210}>
@@ -55,7 +58,7 @@ func build_view() -> Element:
                     <TabBar id="tab_bar" tab_changed={select_tab} />
                     <HBoxContainer>
                         <Label text={self.label} size_flags_horizontal={Control.SIZE_EXPAND_FILL} text_overrun_behavior={TextServer.OVERRUN_TRIM_ELLIPSIS} />
-                        <Button text="Recover" pressed={recover_conflict} disabled={self.locked or not self.has_conflict} />
+                        <Button text="Recover" pressed={recover_conflict} disabled={self.locked or self.transaction or not self.has_conflict} />
                         <Button text="Save" pressed={save_current} disabled={self.locked or self.active.is_empty()} />
                         <Button text="Save all" pressed={save_all} disabled={self.locked} />
                         <Button text="Format" pressed={format_current} disabled={self.locked or self.active.is_empty()} />
@@ -301,9 +304,23 @@ func save(paths: Array) -> void:
     if locked or documents == null:
         return
     sync_current_buffer()
+    if transaction:
+        for path in paths:
+            pending_saves[path] = true
+        message.emit("Save queued until Live View finishes publishing.")
+        return
     var error := documents.save(paths)
     update_tabs()
     message.emit("Saved Gogo sources." if error.is_empty() else error)
+    if error.is_empty() and not paths.is_empty():
+        sources_saved.emit()
+
+func complete_transaction() -> void:
+    transaction = false
+    if not pending_saves.is_empty():
+        var paths := pending_saves.keys()
+        pending_saves.clear()
+        save(paths)
 
 func close_tab() -> void:
     if active.is_empty():
@@ -324,7 +341,7 @@ func delete_file() -> void:
         ask("delete", "Delete Gogo file?", "Remove " + active + " from the project? A recovery copy is kept in IDE data.", "")
 
 func set_entry() -> void:
-    if documents == null or not TreeFiles.valid(active) or locked or not documents.acquire():
+    if documents == null or not TreeFiles.valid(active) or locked or transaction or not documents.acquire():
         return
     var record := Projects.manifest(documents.root)
     var ok := false
@@ -335,7 +352,7 @@ func set_entry() -> void:
     message.emit("Entry selected. The next build validates its native root." if ok else "Could not update the entry.")
 
 func ask(kind: String, title: String, description: String, value: String) -> void:
-    if locked or documents == null:
+    if locked or transaction or documents == null:
         return
     action = kind
     dialog.title = title

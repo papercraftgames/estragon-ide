@@ -4,7 +4,9 @@ const API = "https://api.github.com/repos/papercraftgames/Estragon/releases"
 const ASSETS = "https://github.com/papercraftgames/Estragon/releases/download/"
 const PIN = "v0.1.0-beta.61"
 const PIN_HASH = "5faea000da4c10a7f1fbdb35758ec4a2beacc92dde1a9a6652669a6f47bd3fb3"
-const REVIEWED_DIGESTS = {PIN: PIN_HASH}
+const LIVE_PIN = "v0.1.0-beta.62"
+const LIVE_HASH = "af3b7ea9b2cf4311833a18bb29125212a0e02d8af7beff9f1d8599b5cc995353"
+const REVIEWED_DIGESTS = {PIN: PIN_HASH, LIVE_PIN: LIVE_HASH}
 const PAGE_SIZE = 25
 const MAX_PAGES = 20
 
@@ -17,8 +19,8 @@ static func asset_name(tag: String) -> String:
 static func zip_url(tag: String) -> String:
     return ASSETS + tag + "/" + asset_name(tag)
 
-static func known_pin() -> Dictionary:
-    return {"tag": PIN, "kind": "Prerelease", "available": true, "draft": false, "digest": PIN_HASH}
+static func known_pin(tag: String) -> Dictionary:
+    return {"tag": tag, "kind": "Prerelease", "available": true, "draft": false, "digest": reviewed_digest(tag)}
 
 static func read_page(body: PackedByteArray) -> Variant:
     var source: Variant = JSON.parse_string(body.get_string_from_utf8())

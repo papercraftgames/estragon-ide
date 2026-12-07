@@ -1,9 +1,13 @@
 # Work status
 
-**IDE-04 · Review candidate for Build and Run.** Branch `ide-04-live-view`
-starts from `8e65b3e612e9d63ca145a884d050446ef04542d6`. ADR 0004 is
-proposed. Standalone state-preserving Live View depends on the upstream
-interfaces described in ADR 0004. [Follow-up #13](https://github.com/papercraftgames/estragon-ide/issues/13) [IDE-04 issue](https://github.com/papercraftgames/estragon-ide/issues/5)
+**IDE-04B · Review candidate.** Branch `ide-04b-sdk-live-view` consumes the
+released beta.62 Live View SDK under proposed ADR 0005. [Follow-up #13](https://github.com/papercraftgames/estragon-ide/issues/13)
+
+**IDE-04 · Build and Run accepted.** The owner merged
+[#14](https://github.com/papercraftgames/estragon-ide/pull/14) at
+`019facf98e7a0c9bc9816c4eed77d697dd565e04`. ADR 0004 is accepted for the
+beta.61 process and build slice. Retained Live View acceptance is tracked in
+IDE-04B. [Merged-main CI](https://github.com/papercraftgames/estragon-ide/actions/runs/47699863003)
 
 **IDE-03 · Done.** The owner merged [#12](https://github.com/papercraftgames/estragon-ide/pull/12)
 at `8e65b3e612e9d63ca145a884d050446ef04542d6`. ADR 0003 is accepted

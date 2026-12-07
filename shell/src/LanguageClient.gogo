@@ -7,10 +7,10 @@ const Files = preload("ProjectFiles.gd")
 const Tree = preload("SourceTree.gd")
 const Projects = preload("Projects.gd")
 const Archive = preload("SdkArchive.gd")
-const SDK_VERSION = "0.1.0-beta.61"
 
 var workspace: String
 var mirror: String
+var mirror_tag: String
 var payload: String
 var cache: String
 var binary: String
@@ -46,7 +46,7 @@ func cancel() -> void:
 
 func prepare() -> bool:
     var record := Projects.manifest(workspace)
-    if record.is_empty() or record.sdk.tag != "v" + SDK_VERSION or record.engine != Projects.ENGINE_PIN \
+    if record.is_empty() or record.engine != Projects.ENGINE_PIN \
             or not Projects.verify_engine(binary):
         return false
     var verified := Projects.locked_contents(record.sdk, cache)
@@ -62,10 +62,13 @@ func prepare() -> bool:
             or DirAccess.copy_absolute(payload.path_join("gogo.config.json"), mirror.path_join("gogo.config.json")) != OK:
         close()
         return false
+    mirror_tag = record.sdk.tag
     return true
 
 func analyze(job: Dictionary, documents: Dictionary) -> void:
     cancel()
+    if not mirror.is_empty() and Projects.manifest(workspace).get("sdk", {}).get("tag") != mirror_tag:
+        close()
     if mirror.is_empty() and not prepare():
         failed.emit("Language worker unavailable for this toolchain or cache.")
         return
@@ -139,7 +142,7 @@ func check() -> void:
     timer.stop()
     pid = -1
     var reply: Variant = Files.read_json(mirror.path_join("reply.json"))
-    if exit != 0 or not reply is Dictionary or reply.get("protocol") != 1 or reply.get("sdk") != SDK_VERSION \
+    if exit != 0 or not reply is Dictionary or reply.get("protocol") != 1 or reply.get("sdk") != mirror_tag.trim_prefix("v") \
             or reply.get("engine") != Projects.ENGINE_VERSION.split(".")[-1] or reply.get("capabilities") != ["completion", "imports", "definition"]:
         failed.emit("The target language worker did not provide the required capabilities.")
         return
