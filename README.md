@@ -33,8 +33,8 @@ For a new project, choose a parent folder, enter a new project name and select
 local Godot executable. Choose **Create** and the manager downloads and verifies
 the SDK, installs a project-local copy and opens the project.
 
-The online catalog currently has one compatible ZIP, **v0.1.0-beta.61**. It is
-a prerelease and requires explicit selection. **Work offline** uses the
+The reviewed project ZIPs are **v0.1.0-beta.61** and **v0.1.0-beta.62**.
+Both prereleases require explicit selection. The IDE host stays on beta.61. **Work offline** uses the
 last-good catalog and verified SDK cache. You can also pick a local ZIP with
 its published checksum beside it as `<archive>.zip.sha256`.
 
@@ -45,8 +45,17 @@ with an IDE-01 or foreign manifest are reported as legacy or unmanaged.
 Select **Build** or **Run** and confirm trust. The project runs with your user
 permissions. **Stop** ends the process started by this workspace. You can
 continue editing and saving Gogo while it runs. **Restart** saves edits and
-validates a fresh build before launching a new session. The current SDK
-requires a restart to apply changes in the standalone IDE.
+validates a fresh build before launching a new session. Beta.61 applies
+saved changes through Restart.
+
+## Live View
+
+For a beta.62 project, open **Editor**, enable **Live View**, then choose
+**Run** and confirm trust. Live View is off by default and resets when you
+open a project. The choice applies to the next Run or Restart. A compatible
+Gogo edit updates the running game after Save. The status shows the SDK’s
+result. Changes to the retained contract require Restart. Invalid source and
+save conflicts leave the last accepted running view in place.
 
 ## Edit a project
 
@@ -94,7 +103,10 @@ LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a -s '-screen 0 1280x900x24' bash -c '
 The focused proof downloads from public GitHub before switching to offline
 mode. Omit `--install-only` to run the worker regression.
 
-See the [IDE-04 evidence](docs/evidence/ide-04/README.md), [IDE-03 evidence](docs/evidence/ide-03/README.md) and [IDE-02 evidence](docs/evidence/ide-02/README.md), [execution plan](docs/EXECUTION_PLAN.md), [work status](docs/WORK_STATUS.md)
+See the [IDE-04B Live View evidence](docs/evidence/ide-04b/README.md),
+[IDE-04 Build and Run evidence](docs/evidence/ide-04/README.md),
+[IDE-03 evidence](docs/evidence/ide-03/README.md), [IDE-02 evidence](docs/evidence/ide-02/README.md),
+[execution plan](docs/EXECUTION_PLAN.md), [work status](docs/WORK_STATUS.md)
 and [architecture decisions](docs/DECISIONS.md). Licensing and
 distribution policy for the IDE require owner approval. The installed
 Estragon SDK retains its upstream MIT license.

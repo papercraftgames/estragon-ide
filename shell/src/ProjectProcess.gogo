@@ -11,19 +11,20 @@ var captured: Dictionary = {"stdio": PackedByteArray(), "stderr": PackedByteArra
 var reported_error: bool
 var ansi := RegEx.create_from_string("\u001b\\[[0-9;]*[A-Za-z]")
 
-func start(engine: String, root: String, request: String, phase: String, flags: PackedStringArray) -> bool:
+func start(engine: String, root: String, request: String, phase: String, flags: PackedStringArray, environment: Dictionary = {}) -> bool:
     log_path = request.path_join(phase.to_lower() + ".log")
     var args := PackedStringArray(["--path", root, "--disable-crash-handler"])
     args.append_array(flags)
     var previous := {}
+    var settings := environment.duplicate()
     for kind in ["CONFIG", "CACHE", "DATA"]:
-        var key := "XDG_%s_HOME" % kind
+        settings["XDG_%s_HOME" % kind] = request.path_join(kind.to_lower())
+    for key in settings:
         if OS.has_environment(key):
             previous[key] = OS.get_environment(key)
-        OS.set_environment(key, request.path_join(kind.to_lower()))
+        OS.set_environment(key, settings[key])
     pipes = OS.execute_with_pipe(engine, args, false)
-    for kind in ["CONFIG", "CACHE", "DATA"]:
-        var key := "XDG_%s_HOME" % kind
+    for key in settings:
         if previous.has(key):
             OS.set_environment(key, previous[key])
         else:

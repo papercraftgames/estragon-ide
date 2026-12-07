@@ -11,6 +11,7 @@ const ReleaseClient = preload("ReleaseClient.gd")
 const Process = preload("ProjectProcess.gd")
 const Lease = preload("RunLease.gd")
 const RuntimeDiagnostics = preload("RunDiagnostics.gd")
+const Live = preload("LiveRun.gd")
 const OUTPUT_LIMIT = Process.OUTPUT_LIMIT
 const BUILD_TIMEOUT_MS = 120000
 
@@ -27,6 +28,10 @@ const BUILD_TIMEOUT_MS = 120000
 @bindable var transferring: bool = false
 @bindable var offline: bool = false
 @bindable var editing: bool = false
+@bindable var live_opt_in: bool = false
+@bindable var live_supported: bool = false
+@bindable var live_publishing: bool = false
+@bindable var live_status: String = ""
 
 var paint: Theme
 var heading: LabelSettings
@@ -36,6 +41,23 @@ var root: String
 var record: Dictionary
 var pending_root: String
 var play_after_build: bool
+var live: Live
+var live_phase: String
+var live_attempt: String
+var live_serial: int
+var live_applied: int
+var live_due: int
+var live_saved_at: int
+var live_started: int
+var live_draw_at: int
+var live_ack_at: int
+var live_draw_usec: int
+var live_deadline: int
+var live_ack: Dictionary
+var live_receipt: Dictionary
+var live_worker_output: String
+var live_retired: bool
+var live_restart_required: bool
 var worker: Process
 var game: Process
 var run_diagnostics: RuntimeDiagnostics
@@ -101,13 +123,15 @@ func build_view() -> Element:
           <HBoxContainer visible={self.editing}>
             <Button text="Project manager" pressed={show_manager} />
             <Label text={self.project_label} size_flags_horizontal={Control.SIZE_EXPAND_FILL} text_overrun_behavior={TextServer.OVERRUN_TRIM_ELLIPSIS} />
+            <CheckButton text="Live View" button_pressed={self.live_opt_in} toggled={choose_live} disabled={not self.live_supported or self.busy or self.running} />
             <Button text="Build" pressed={build_project} disabled={self.busy or self.running} />
-            <Button text={"Restart" if self.running else "Run"} pressed={run_project} disabled={self.busy} />
+            <Button text={"Restart" if self.running else "Run"} pressed={run_project} disabled={self.busy or self.live_publishing} />
             <Button text="Stop" pressed={stop_project} disabled={not self.running and (not self.busy or self.transferring)} />
           </HBoxContainer>
           <Label visible={self.editing} text={self.status} modulate={Color("#80ddc1")} />
+          <Label visible={self.editing and not self.live_status.is_empty()} text={self.live_status} autowrap_mode={TextServer.AUTOWRAP_WORD_SMART} modulate={Color("#80ddc1")} />
           <PanelContainer visible={self.editing} size_flags_vertical={Control.SIZE_EXPAND_FILL}>
-            <EditorPane id="editor" locked={self.busy} log_text={self.output} message={editor_message} />
+            <EditorPane id="editor" locked={self.busy} log_text={self.output} message={editor_message} sources_saved={schedule_live} />
           </PanelContainer>
           <VBoxContainer visible={not self.editing} size_flags_vertical={Control.SIZE_EXPAND_FILL}>
             <Label text="ESTRAGON" modulate={Color("#63dab3")} />
@@ -144,10 +168,10 @@ func build_view() -> Element:
                 <Button text="Editor" pressed={show_editor} disabled={self.project_path.is_empty() or self.busy} />
                 <Label size_flags_horizontal={Control.SIZE_EXPAND_FILL} />
                 <Button text="Build" pressed={build_project} disabled={self.project_path.is_empty() or self.busy or self.running} />
-                <Button text={"Restart" if self.running else "Run"} pressed={run_project} disabled={self.project_path.is_empty() or self.busy} />
+                <Button text={"Restart" if self.running else "Run"} pressed={run_project} disabled={self.project_path.is_empty() or self.busy or self.live_publishing} />
                 <Button text="Stop" pressed={stop_project} disabled={not self.running and (not self.busy or self.transferring)} />
             </HBoxContainer>
-            <Label text={self.status} modulate={Color("#8ce4c8")} autowrap_mode={TextServer.AUTOWRAP_WORD_SMART} />
+            <Label text={self.status + (" " + self.live_status if not self.live_status.is_empty() else "")} modulate={Color("#8ce4c8")} autowrap_mode={TextServer.AUTOWRAP_WORD_SMART} />
             <TextEdit text={self.output} editable={false} wrap_mode={TextEdit.LINE_WRAPPING_BOUNDARY} size_flags_vertical={Control.SIZE_EXPAND_FILL} custom_minimum_size={Vector2(0, 100)} />
           </VBoxContainer>
             <ConfirmationDialog id="trust_dialog" dialog_autowrap={true} confirmed={confirm_action} canceled={cancel_confirmation} />
@@ -211,7 +235,7 @@ func close_workspace() -> void:
         editor.language.close()
     if transferring:
         client.cancel()
-    if worker != null and not worker.stop() or game != null and not stop_run():
+    if worker != null and not worker.stop() or game != null and not stop_run() or live != null and not end_live("Live View closed."):
         status = "Could not stop the owned project process. Close again to retry."
         return
     if worker != null:
@@ -242,7 +266,7 @@ func catalog_ready(rows: Array, message: String) -> void:
     selection = {}
     for row in catalog:
         var availability := " · Draft" if row.draft else (" · ZIP unavailable" if not row.available else "")
-        var supported := " · Verified with Godot 4.7.0" if row.tag == Catalog.PIN and row.available else ""
+        var supported := " · Verified with Godot 4.7.0" if not Catalog.reviewed_digest(row.tag).is_empty() and row.available else ""
         release_list.add_item("%s · %s%s%s" % [row.tag, row.kind, availability, supported])
         if row.tag == tag:
             release_list.select(release_list.item_count - 1)
@@ -345,6 +369,9 @@ func show_project(location: String) -> void:
     if opened.is_empty():
         status = "This directory is unmanaged, legacy, or has an unsupported lock. Open was refused."
         return
+    live_supported = opened.sdk.tag == Catalog.LIVE_PIN
+    live_opt_in = false
+    live_status = ""
     project_path = location
     path_input.text = location
     project_label = "%s  /  %s  /  Godot 4.7.0  /  %s" % [opened.name, opened.sdk.tag, opened.sdk.source]
@@ -353,7 +380,7 @@ func show_project(location: String) -> void:
     remember(location, opened.name)
 
 func editor_message(text: String) -> void:
-    status = text + " Restart to apply saved changes." if running and text == "Saved Gogo sources." else text
+    status = text + " Restart to apply saved changes." if running and live == null and text == "Saved Gogo sources." else text
 
 func show_editor() -> void:
     if project_path.is_empty() or not selected_path_matches():
@@ -475,7 +502,7 @@ func run_project() -> void:
     ask_trust("restart" if running else "run")
 
 func ask_trust(action: String) -> void:
-    if busy or (running != (action == "restart")) or project_path.is_empty() or not selected_path_matches() or not use_engine():
+    if busy or live_publishing or (running != (action == "restart")) or project_path.is_empty() or not selected_path_matches() or not use_engine():
         return
     pending_root = project_path
     pending_action = action
@@ -505,6 +532,7 @@ func confirm_action() -> void:
 
 func start_build() -> void:
     root = pending_root
+    live_status = ""
     if unsaved(root):
         reset_operation("Save or resolve all recovery drafts before Build or Run.")
         return
@@ -527,6 +555,7 @@ func start_build() -> void:
         return
     busy = true
     transcript = ""
+    live_worker_output = ""
     output = ""
     accepted_artifacts = {}
     editor.run_report([], {})
@@ -581,6 +610,17 @@ func release_lock() -> void:
     owns_lock = false
 
 func start_worker() -> void:
+    if play_after_build and live_opt_in and record.sdk.tag == Catalog.LIVE_PIN and replacement.is_empty():
+        live = Live.new()
+        if not live.open(engine, root, payload, request_dir, record.entry):
+            fail_live("Could not start the Live View worker.", true)
+            return
+        live_phase = "worker"
+        live_deadline = Time.get_ticks_msec() + 15000
+        live_status = "Live View: connecting target worker…"
+        timer.wait_time = 0.05
+        timer.start()
+        return
     var retirement := request_dir.path_join("retired.json")
     if not Files.write_json(retirement, retired):
         finish_build(false, "Could not stage the artifact inventory.")
@@ -599,12 +639,14 @@ func start_child(next_phase: String, flags: PackedStringArray) -> void:
     timer.start()
 
 func check_child() -> void:
+    if live != null:
+        check_live()
     if game != null:
         game.poll_output()
         var current := game.output()
         if current != game_output:
             game_output = current
-            output = (transcript + game_output).right(OUTPUT_LIMIT)
+            output = (transcript + live_worker_output + game_output).right(OUTPUT_LIMIT)
             editor.run_report(run_diagnostics.from_output(game_output), accepted_sources)
         if not game.alive():
             finish_run("Project exited with status %d." % OS.get_process_exit_code(game.pid))
@@ -674,6 +716,9 @@ func finish_build(ok: bool, message: String) -> void:
         revised.sdk = replacement.sdk
         if Files.write_json(root.path_join(Projects.MANIFEST), revised):
             record = revised
+            live_supported = record.sdk.tag == Catalog.LIVE_PIN
+            live_opt_in = false
+            live_status = ""
             project_label = "%s  /  %s  /  Godot 4.7.0  /  %s" % [record.name, record.sdk.tag, record.sdk.source]
             message = "Toolchain validated and installed."
         else:
@@ -694,7 +739,8 @@ func finish_build(ok: bool, message: String) -> void:
     if recovered:
         if ok and play_after_build:
             start_run()
-        release_lock()
+        if owns_lock:
+            release_lock()
     else:
         owns_lock = false
 
@@ -704,7 +750,14 @@ func start_run() -> void:
     run_diagnostics = RuntimeDiagnostics.new(root, accepted_sources, accepted_artifacts)
     game_output = ""
     game = Process.new()
-    if not game.start(engine, root, request_dir, "Run", ["--audio-driver", "Dummy"]):
+    var flags := PackedStringArray(["--audio-driver", "Dummy"])
+    var environment := {"ESTRAGON_STANDALONE_LIVE_VIEW": "", "ESTRAGON_LOCAL_LIVE_VIEW": "", "ESTRAGON_IDE_LIVE": ""}
+    if live != null:
+        flags.append_array(["--script", payload.path_join("live-game.gd")])
+        environment = live.environment("game", root)
+        live_phase = "game"
+        live_deadline = Time.get_ticks_msec() + 15000
+    if not game.start(engine, root, request_dir, "Run", flags, environment):
         finish_run("Could not launch the project.")
         return
     if not Lease.record(root, game.pid, run_token):
@@ -716,7 +769,11 @@ func start_run() -> void:
             status = "Could not record or stop the owned game."
         return
     running = true
-    status = "Project is running. Restart to apply changes. Live View unavailable with this SDK."
+    status = "Project is running."
+    if live == null:
+        live_status = "Live View is off. Restart to apply saved changes." if live_supported else "Live View unavailable with this SDK. Restart to apply saved changes."
+    else:
+        live_status = "Live View: connecting game…"
     timer.start()
 
 func stop_project() -> void:
@@ -727,6 +784,8 @@ func stop_project() -> void:
             status = "Could not stop the owned build process."
     elif game != null and not stop_run():
         status = "Could not stop the owned game."
+    elif game == null and live != null:
+        fail_live("Live launch cancelled.", true)
 
 func stop_run() -> bool:
     if game == null:
@@ -734,9 +793,14 @@ func stop_run() -> bool:
     if not game.stop():
         return false
     finish_run("Project stopped.")
-    return true
+    return live == null
 
 func finish_run(message: String) -> void:
+    if live != null and not end_live(message):
+        status = "Could not stop the owned Live View worker."
+        return
+    if live_status == message:
+        live_status = ""
     timer.stop()
     game.finish()
     game_output = game.output()
@@ -753,3 +817,250 @@ func finish_run(message: String) -> void:
     elif DirAccess.make_dir_absolute(lock) == OK:
         Lease.release(root, run_token)
         DirAccess.remove_absolute(lock)
+
+func choose_live(value: bool) -> void:
+    if not running and not busy and live_supported:
+        live_opt_in = value
+        live_status = "Live View will start with the next trusted Run." if value else ""
+
+func schedule_live() -> void:
+    if live == null or not running or live_retired:
+        return
+    live_saved_at = Time.get_ticks_msec()
+    live_due = live_saved_at + 180
+    live_status = "Live View: saved source queued."
+
+func check_live() -> void:
+    var events := live.poll()
+    var log := live.worker.output()
+    if log != live_worker_output:
+        live_worker_output = log
+        output = (transcript + live_worker_output + game_output).right(OUTPUT_LIMIT)
+    if not live.fault.is_empty():
+        fail_live(live.fault, game == null)
+        return
+    for event in events:
+        if not live_message(event[0], event[1]):
+            fail_live("Unexpected Live View message or phase.", game == null)
+            return
+        if live == null:
+            return
+    var now := Time.get_ticks_msec()
+    if live_phase != "idle" and now >= live_deadline:
+        fail_live("The Live View operation timed out.", game == null)
+    elif live_phase == "idle" and live_due != 0 and now >= live_due:
+        start_candidate()
+
+func send_live_build() -> bool:
+    live_attempt = Files.nonce()
+    live_receipt = {}
+    live_phase = "build"
+    live_deadline = Time.get_ticks_msec() + BUILD_TIMEOUT_MS
+    live_status = "Live View: validating saved source…"
+    return live.send("worker", ["build", live_attempt, retired])
+
+func start_candidate() -> void:
+    live_due = 0
+    if unsaved(root):
+        live_status = "Live View: resolve source drafts or conflicts and save again."
+        return
+    if Projects.manifest(root) != record:
+        live_status = "Live View: the project entry or lock changed. Restart required."
+        return
+    var lock := root.path_join(Projects.LOCK)
+    if DirAccess.make_dir_absolute(lock) != OK:
+        live_status = "Live View: another source operation holds the project lock. Save again to retry."
+        return
+    owns_lock = true
+    if FileAccess.set_unix_permissions(lock, 448) != OK or not save_snapshot():
+        release_lock()
+        live_status = "Live View: could not snapshot generated artifacts."
+        return
+    has_snapshot = true
+    var preparation := Projects.prepare(root, record, payload, client.cache)
+    if not preparation.is_empty():
+        finish_candidate(false, preparation)
+        return
+    live_publishing = true
+    editor.transaction = true
+    live_started = live_saved_at
+    live_draw_at = 0
+    live_ack_at = 0
+    live_draw_usec = 0
+    if not send_live_build():
+        fail_live("Could not send the candidate request.", false)
+
+func current_live_receipt(report: Variant) -> bool:
+    return report is Dictionary and report.get("protocol") == 2 and report.get("entry") == record.entry \
+            and report.get("request") == live_attempt and report.get("sources") == source_digests
+
+func live_sources_current() -> bool:
+    var after := SourceTree.inventory(root)
+    return not after.has("error") and after.sources == source_digests and Projects.manifest(root) == record
+
+func finish_candidate(ok: bool, message: String) -> void:
+    if not ok and not rollback():
+        owns_lock = false
+        fail_live("Generated artifact recovery failed. Project lock retained.", false)
+        return
+    has_snapshot = false
+    live_receipt = {}
+    release_lock()
+    live_phase = "idle"
+    live_status = message
+    live_publishing = false
+    editor.complete_transaction()
+
+func receive_live_build() -> bool:
+    var receipt := request_dir.path_join(live_attempt + ".json")
+    var report: Variant = Files.read_json(receipt, 8388608)
+    if running:
+        DirAccess.remove_absolute(receipt)
+    var matching := current_live_receipt(report)
+    if matching and editor.documents != null and editor.documents.root == root:
+        editor.build_report(report, source_digests)
+    if not matching or report.get("ok") != true or not live_sources_current() or not verify_outputs(report):
+        var message := "Live View: build rejected. The running revision was retained." if matching and report.get("ok") != true \
+                else "Live View: source or build receipt changed. Save again to validate."
+        if running:
+            finish_candidate(false, message)
+        else:
+            fail_live(message.replace("The running revision was retained.", "Run withheld."), true)
+        return true
+    live_receipt = report
+    live_phase = "plan" if running else "baseline"
+    live_deadline = Time.get_ticks_msec() + 15000
+    return live.send("worker", ["stage", live_attempt])
+
+func live_message(role: String, message: Array) -> bool:
+    match message[0]:
+        "hello":
+            if role == "worker" and live_phase == "worker":
+                return send_live_build()
+            if role == "game" and live_phase == "game":
+                live_phase = "idle"
+                live_status = "Live View connected. Save Gogo to reload."
+                return live.send("game", ["mount"])
+        "built":
+            if role == "worker" and message.size() == 2:
+                return receive_live_build() if live_phase == "build" and message[1] == live_attempt else true
+        "launch":
+            if role == "worker" and live_phase == "baseline" and message.size() == 3 and message[1] == live_attempt:
+                if message[2] != true or not live_sources_current() or not verify_outputs(live_receipt):
+                    fail_live("Live View could not accept the fresh launch baseline. Run withheld.", true)
+                else:
+                    finish_build(true, "Live View baseline validated.")
+                return true
+        "plan":
+            if role == "worker" and live_phase == "plan" and message.size() == 6 and message[1] == live_attempt:
+                return receive_live_plan(message)
+        "ack":
+            if role == "game" and live_phase == "apply" and message.size() == 4:
+                if message[1] != live.token or message[2] != live_serial:
+                    return true
+                live_phase = "ack"
+                return live.send("worker", message)
+            return role == "game"
+        "applied":
+            if role == "worker" and message.size() == 6:
+                if live_phase != "ack" or message[1] != live_serial:
+                    return true
+                if not message[2] is String or not message[3] is bool or not message[5] is Dictionary:
+                    return false
+                live_ack_at = Time.get_ticks_msec()
+                live_retired = message[2] == "retired"
+                if live_retired:
+                    live_due = 0
+                live_ack = message[5]
+                if message[2] == "applied":
+                    live_applied = live_serial
+                record_live_result(message[2], message[3])
+                finish_candidate(message[2] != "rejected", str(message[4]))
+                return true
+        "refused":
+            if role == "game" and live_phase == "apply" and message == ["refused", live_serial]:
+                fail_live("The SDK receiver refused the revision. Run again to reconnect.", false)
+                return true
+        "suspended":
+            if role == "game" and live_phase == "suspend" and message == ["suspended", true]:
+                var closed := end_live("Live View paused because source changed during staging. Restart to reconnect.")
+                timer.start()
+                return closed
+        "drawn":
+            if role == "game" and message.size() == 4 and message[1] == live.token and message[2] == live_serial and message[3] is int:
+                live_draw_at = Time.get_ticks_msec()
+                live_draw_usec = message[3]
+                if live_applied == live_serial and live_phase == "idle":
+                    record_live_result("applied", live_restart_required)
+            return role == "game"
+    return false
+
+func receive_live_plan(message: Array) -> bool:
+    if not message[5] is Array:
+        return false
+    var packet: Array = message[5]
+    if not live_sources_current() or not verify_outputs(live_receipt):
+        if packet.is_empty():
+            finish_candidate(false, "Live View: source changed during planning. Save again to validate.")
+        else:
+            # An undelivered SDK packet already owns artifacts and a serial.
+            # Close it without fabricating an acknowledgement.
+            live_phase = "suspend"
+            live_deadline = Time.get_ticks_msec() + 3000
+            return live.send("game", ["suspend"])
+        return true
+    if packet.is_empty():
+        finish_candidate(message[2] != "stale_build", str(message[4]))
+        return true
+    if packet.size() != 4 or packet[0] != live.token or not packet[1] is int or packet[1] <= live_serial:
+        return false
+    live_serial = packet[1]
+    if not live.send("game", ["apply", packet]):
+        return false
+    live_status = str(message[4])
+    live_phase = "apply"
+    live_deadline = Time.get_ticks_msec() + 15000
+    return true
+
+func record_live_result(outcome: String, restart_required: bool) -> void:
+    live_restart_required = restart_required
+    var evidence := {"protocol": 1, "sdk": record.sdk.tag, "entry": record.entry, "pid": game.pid,
+        "revision": live_serial, "last_applied": live_applied, "outcome": outcome, "restart_required": restart_required,
+        "save_to_ack_ms": live_ack_at - live_started, "receipt": live_ack}
+    if live_draw_at > 0:
+        evidence.save_to_draw_ms = live_draw_at - live_started
+        evidence.commit_to_draw_usec = live_draw_usec
+    Files.write_json(request_dir.path_join("live-state.json"), evidence)
+
+func end_live(message: String) -> bool:
+    if not live.close(live_phase not in ["build", "plan"]):
+        return false
+    live = null
+    live_phase = ""
+    live_due = 0
+    live_serial = 0
+    live_applied = 0
+    live_retired = false
+    live_ack = {}
+    live_receipt = {}
+    live_publishing = false
+    timer.wait_time = 0.15
+    if running and owns_lock and has_snapshot:
+        if rollback():
+            release_lock()
+        else:
+            owns_lock = false
+            message += " Artifact recovery failed. Project lock retained."
+    editor.complete_transaction()
+    live_status = message
+    return true
+
+func fail_live(message: String, launching: bool) -> void:
+    if game != null:
+        if not game.stop():
+            status = "Could not stop the owned project after a Live View failure."
+            return
+        finish_run(message)
+    elif end_live(message) and launching:
+        live_status = ""
+        finish_build(false, message)

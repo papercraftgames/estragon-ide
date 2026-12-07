@@ -3,14 +3,15 @@ import { execFileSync } from "node:child_process";
 import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { isAbsolute, join } from "node:path";
 
-const [engine, bootstrap, fixture] = process.argv.slice(2);
+const [engine, bootstrap, fixture, archive, version = "0.1.0-beta.61"] = process.argv.slice(2);
 assert([engine, bootstrap, fixture].every(path => path && isAbsolute(path)),
-  "Usage: prove-language.ts ABSOLUTE_ENGINE ABSOLUTE_BOOTSTRAP NEW_FIXTURE");
+  "Usage: prove-language.ts ABSOLUTE_ENGINE ABSOLUTE_BOOTSTRAP NEW_FIXTURE [TARGET_ZIP SDK_VERSION]");
+assert(!archive || (isAbsolute(archive) && ["0.1.0-beta.61", "0.1.0-beta.62"].includes(version)));
 mkdirSync(fixture);
 mkdirSync(join(fixture, "src"));
 writeFileSync(join(fixture, "project.godot"), "config_version=5\n[application]\nconfig/name=\"Language proof\"\n");
 copyFileSync(join(bootstrap, "gogo.config.json"), join(fixture, "gogo.config.json"));
-execFileSync("unzip", ["-q", join(bootstrap, "estragon.zip"), "-d", fixture]);
+execFileSync("unzip", ["-q", archive ?? join(bootstrap, "estragon.zip"), "-d", fixture]);
 const env = { ...process.env, XDG_DATA_HOME: join(fixture, "data"),
   XDG_CONFIG_HOME: join(fixture, "config"), XDG_CACHE_HOME: join(fixture, "cache") };
 for (const path of [env.XDG_DATA_HOME, env.XDG_CONFIG_HOME, env.XDG_CACHE_HOME]) mkdirSync(path);
@@ -28,7 +29,7 @@ function ask(name: string, authored: string, prefix: string, operation = "comple
     "--log-file", join(fixture, name + ".log"), "--", request, reply], { env, timeout: 15000 });
   const data = JSON.parse(readFileSync(reply, "utf8"));
   assert.equal(data.protocol, 1);
-  assert.equal(data.sdk, "0.1.0-beta.61");
+  assert.equal(data.sdk, version);
   assert.equal(data.engine, "5b4e0cb0f");
   assert.deepEqual(data.capabilities, ["completion", "imports", "definition"]);
   assert.doesNotMatch(readFileSync(join(fixture, name + ".log"), "utf8"), /(?:SCRIPT )?ERROR:/);

@@ -36,8 +36,10 @@ func initialize(work_offline: bool) -> void:
             if row is Dictionary and row.get("tag") is String and row.get("kind") is String \
                     and row.get("available") is bool and row.get("draft") is bool and row.get("digest") is String:
                 catalog.append(row)
-    if catalog.is_empty():
-        catalog.append(Catalog.known_pin())
+    for tag in Catalog.REVIEWED_DIGESTS:
+        if not catalog.any(func(row): return row.tag == tag):
+            catalog.append(Catalog.known_pin(tag))
+    catalog.sort_custom(Catalog.newest)
     catalog_ready.emit(catalog, "Offline · cached and local ZIPs" if offline else "Cached catalog · refresh for published releases")
 
 func refresh() -> void:

@@ -1,0 +1,115 @@
+extends RefCounted
+
+const Process = preload("ProjectProcess.gd")
+const Files = preload("ProjectFiles.gd")
+const MAX_CANDIDATES = 4
+const PROTOCOL = 1
+
+var listener: TCPServer
+var transport: Script
+var worker: Process
+var token: String
+var credentials: Dictionary
+var peers: Dictionary
+var pending: Array
+var fault: String
+var capabilities: Dictionary
+var artifact_dir: String
+
+func open(engine: String, root: String, payload: String, request: String, entry: String) -> bool:
+    transport = load(payload.path_join("live-wire.gd"))
+    if transport == null or FileAccess.set_unix_permissions(request, 448) != OK:
+        return false
+    listener = TCPServer.new()
+    if listener.listen(0, "127.0.0.1") != OK:
+        return false
+    var crypto := Crypto.new()
+    token = crypto.generate_random_bytes(32).hex_encode()
+    credentials = {"worker": crypto.generate_random_bytes(32).hex_encode(), "game": crypto.generate_random_bytes(32).hex_encode()}
+    artifact_dir = root.path_join(".godot/estragon/live").path_join(token.sha256_text())
+    worker = Process.new()
+    return worker.start(engine, root, request, "Live worker",
+        ["--headless", "--script", payload.path_join("live-worker.gd"), "--", entry, request], environment("worker", root))
+
+func environment(role: String, root: String) -> Dictionary:
+    var address := "%d:%s:%s" % [listener.get_local_port(), credentials[role], token]
+    return {"ESTRAGON_IDE_LIVE": address, "ESTRAGON_LOCAL_LIVE_VIEW": "",
+        "ESTRAGON_STANDALONE_LIVE_VIEW": token + ":" + root if role == "game" else ""}
+
+func send(role: String, message: Array) -> bool:
+    return peers.has(role) and peers[role].send(message)
+
+func poll() -> Array:
+    var events := []
+    worker.poll_output()
+    if not worker.alive():
+        fault = "Target worker exited."
+        return events
+    while pending.size() < MAX_CANDIDATES and listener.is_connection_available():
+        var connection := listener.take_connection()
+        if connection == null:
+            break
+        pending.append({"wire": transport.new(connection), "until": Time.get_ticks_msec() + 3000})
+    for candidate in pending.duplicate():
+        var wire = candidate.wire
+        var messages: Array = wire.poll()
+        if not messages.is_empty():
+            var role := authenticate(messages, wire)
+            pending.erase(candidate)
+            if role.is_empty():
+                wire.close()
+            else:
+                events.append([role, messages[0]])
+        elif wire.failed or Time.get_ticks_msec() >= candidate.until:
+            wire.close()
+            pending.erase(candidate)
+    for role in peers:
+        var pipe = peers[role]
+        for message in pipe.poll():
+            events.append([role, message])
+        if pipe.failed:
+            fault = "The %s connection was lost." % role
+    return events
+
+func authenticate(messages: Array, wire) -> String:
+    var first: Array = messages[0]
+    if messages.size() != 1 or first.size() != 4 or first[0] != "hello" or not first[1] in ["worker", "game"]:
+        return ""
+    var role: String = first[1]
+    if peers.has(role) or first[2] != credentials[role]:
+        return ""
+    var caps: Variant = first[3]
+    if not caps is Dictionary or caps.get("protocol") != PROTOCOL or caps.get("local_debug") != true             or caps.get("max_message_bytes") != 262144 or caps.get("max_artifact_bytes") != 4194304:
+        fault = "The target SDK did not negotiate Live View protocol 1."
+        return ""
+    if role == "game" and (capabilities.is_empty() or caps != capabilities):
+        fault = "The game and worker reported different Live View capabilities."
+        return ""
+    capabilities = caps
+    peers[role] = wire
+    return role
+
+# Call only after the owned game has exited. A busy worker can still be
+# publishing under the operation lock, so wait for its owned PID to die before
+# restoring anything or retiring its artifacts.
+func close(graceful: bool = false) -> bool:
+    if graceful and worker != null and worker.alive() and send("worker", ["close"]):
+        var limit := Time.get_ticks_msec() + 80
+        while worker.alive() and Time.get_ticks_msec() < limit and not peers.worker.failed:
+            peers.worker.poll()
+            OS.delay_msec(2)
+    if worker != null and not worker.stop():
+        return false
+    if worker != null:
+        worker.finish()
+    for wire in peers.values():
+        wire.close()
+    peers.clear()
+    for item in pending:
+        item.wire.close()
+    pending.clear()
+    if listener != null:
+        listener.stop()
+    if not artifact_dir.is_empty() and Files.safe_path(artifact_dir):
+        Files.remove_tree(artifact_dir)
+    return true

@@ -78,6 +78,8 @@ static func inspect(bytes: PackedByteArray, expected: String, version: String) -
 static func allowed(path: String) -> bool:
     if path in ["LICENSE", "README.md", "editor/plugin.cfg"]:
         return true
+    if path in ["development/live_workspace.gd", "development/live_workspace.gd.uid"]:
+        return true
     var family := path.begins_with("compiler/") or path.begins_with("editor/") or path.begins_with("runtime/")
     return family and (path.ends_with(".gd") or path.ends_with(".gd.uid") or path.ends_with(".gd.txt") or path.ends_with(".tres"))
 

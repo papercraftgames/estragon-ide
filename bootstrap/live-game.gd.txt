@@ -1,0 +1,55 @@
+extends SceneTree
+## Development-only entrypoint. Pair before mounting the existing validated
+## launcher. This adapter owns no compiler or reactive state.
+const Session = preload("res://addons/estragon/runtime/composition/live_session.gd")
+const Wire = preload("live-wire.gd")
+var pipe
+var token: String
+
+func _initialize() -> void:
+	run.call_deferred()
+
+func run() -> void:
+	var address := Wire.launch_parameters()
+	pipe = Wire.connect_local(address)
+	if pipe == null:
+		quit(2)
+		return
+	token = address[2]
+	if not Session.connect_local(token, acknowledge, drawn):
+		quit(2)
+		return
+	pipe.send(["hello", "game", address[1], Session.capabilities()])
+	var start := Time.get_ticks_msec()
+	var mounted := false
+	var suspended := false
+	while not pipe.failed:
+		for message in pipe.poll():
+			if message == ["mount"] and not mounted:
+				if change_scene_to_file("res://src/generated/launch.tscn") != OK:
+					quit(2)
+					return
+				mounted = true
+			elif mounted and not suspended and message == ["suspend"]:
+				suspended = Session.stop(token)
+				pipe.send(["suspended", suspended])
+			elif mounted and not suspended and message.size() == 2 and message[0] == "apply" and message[1] is Array:
+				var packet: Array = message[1]
+				if packet.size() != 4 or not packet[0] is String or not packet[1] is int \
+						or not packet[2] is Dictionary or not packet[3] is Array \
+						or not Session.receive(packet[0], packet[1], packet[2], packet[3]):
+					pipe.send(["refused", packet[1] if packet.size() == 4 else 0])
+			else:
+				pipe.close()
+		if not mounted and Time.get_ticks_msec() - start > 15000:
+			break
+		await create_timer(0.025).timeout
+	if not suspended:
+		Session.stop(token)
+		quit(3)
+
+func acknowledge(key: String, serial: int, result: Dictionary) -> void:
+	pipe.send(["ack", key, serial, result])
+
+func drawn(key: String, serial: int, elapsed: int) -> void:
+	pipe.send(["drawn", key, serial, elapsed])

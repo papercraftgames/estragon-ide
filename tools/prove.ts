@@ -336,12 +336,12 @@ try {
   await waitText(shell, /GitHub.*published releases/is, "catalog");
   const seed = join(payload, "estragon.zip");
   const pinned = fixture("local-verified", readFileSync(seed));
-  await chooseRelease(shell, 2);
+  await chooseRelease(shell, 3);
   await createProject(shell, "Unavailable Beta");
   await waitStatus(shell, /unavailable through the published ZIP/i, "unavailable-release");
   assert(!existsSync(join(work, "Unavailable Beta")));
   console.log("PASS missing published assets for the real beta.60 release");
-  await chooseRelease(shell, 1);
+  await chooseRelease(shell, 2);
   if (process.env.ESTRAGON_PROOF_SLOW_NETWORK === "1") {
     enter(shell, 170, 204, "Cancelled Download");
     enter(shell, 620, 204, work);

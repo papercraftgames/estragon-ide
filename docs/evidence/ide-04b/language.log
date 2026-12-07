@@ -1,0 +1,10 @@
+yarn node v1.22.22
+warning Skipping preferred cache folder "/.cache/yarn" because it is not writable.
+warning Selected the next writable cache folder in the list, will be "/tmp/.yarn-cache-501".
+PASS target SDK tag, alias imports, native property and signal, Gogo expression and Unicode definition
+Done in 20.68s.
+yarn node v1.22.22
+warning Skipping preferred cache folder "/.cache/yarn" because it is not writable.
+warning Selected the next writable cache folder in the list, will be "/tmp/.yarn-cache-501".
+PASS target SDK tag, alias imports, native property and signal, Gogo expression and Unicode definition
+Done in 17.83s.

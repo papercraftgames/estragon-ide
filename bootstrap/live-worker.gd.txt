@@ -1,0 +1,108 @@
+extends "build-worker.gd"
+## Trusted beta.62+, target-context process. Keep SDK reports and the single
+## LiveWorkspace instance local. The IDE verifies a projected build receipt.
+const Workspace = preload("res://addons/estragon/development/live_workspace.gd")
+const Wire = preload("live-wire.gd")
+var workspace := Workspace.new()
+var pipe
+var token: String
+var entry: String
+var directory: String
+var report: Dictionary
+var attempt: String
+var opened := false
+var draining := false
+
+func _initialize() -> void:
+	run.call_deferred()
+
+func run() -> void:
+	var args := OS.get_cmdline_user_args()
+	var address := Wire.launch_parameters()
+	pipe = Wire.connect_local(address)
+	if args.size() != 2 or pipe == null or not args[1].is_absolute_path():
+		quit(2)
+		return
+	entry = args[0]
+	directory = args[1]
+	token = address[2]
+	pipe.send(["hello", "worker", address[1], Workspace.capabilities()])
+	while not pipe.failed:
+		for message in pipe.poll():
+			if not handle(message):
+				pipe.close()
+				break
+		if draining and pipe.outgoing.is_empty():
+			quit()
+			return
+		await create_timer(0.025).timeout
+	# The consumer may still own a game. On disconnect leave staged files for
+	# its owner to retire only after observing that game exit.
+	quit(3)
+
+func handle(message: Array) -> bool:
+	match message[0]:
+		"build":
+			if message.size() != 3 or not message[1] is String or message[1].length() != 24 \
+					or not message[1].is_valid_hex_number() or not message[2] is Array or workspace.in_flight():
+				return false
+			attempt = message[1]
+			return build_candidate(message[2])
+		"stage":
+			if message != ["stage", attempt] or report.is_empty():
+				return false
+			if not opened:
+				opened = workspace.open(report, token)
+				return pipe.send(["launch", attempt, opened])
+			if not workspace.offer(report):
+				return pipe.send(["plan", attempt, "stale_build", false, "Saved inputs changed; save again to validate.", []])
+			var packet := workspace.next_revision()
+			return pipe.send(["plan", attempt, str(workspace.outcome), workspace.restart_required, workspace.status, packet])
+		"ack":
+			if message.size() != 4 or not message[1] is String or not message[2] is int or not message[3] is Dictionary:
+				return false
+			if not workspace.acknowledge(message[1], message[2], message[3]):
+				return false
+			return pipe.send(["applied", message[2], str(workspace.outcome), workspace.restart_required, workspace.status, workspace.last_result])
+		"close":
+			workspace.close()
+			draining = true
+			return pipe.send(["closed"])
+	return false
+
+func build_candidate(retired: Array) -> bool:
+	var scope := Scope.new()
+	scope.discover()
+	var sources := {}
+	for path in scope.sources:
+		sources[path] = FileAccess.get_sha256("res://" + path)
+	report = workspace.build()
+	var diagnostics: Array = report.diagnostics.duplicate()
+	var ok: bool = report.ok
+	if ok and (not scope.errors.is_empty() or not scope.sources.has(entry) or not matches_compiled_sources(sources, report.outputs)):
+		ok = false
+		diagnostics.append("The entry or compiled source maps did not match the requested revision.")
+	if ok:
+		for path in retired:
+			if not valid_retired(path, scope.sources):
+				ok = false
+				diagnostics.append("Invalid generated artifact retirement request.")
+				break
+			if FileAccess.file_exists("res://" + path) and (not scope.safe(ProjectSettings.globalize_path("res://" + path)) or DirAccess.remove_absolute("res://" + path) != OK):
+				ok = false
+				diagnostics.append("Could not retire a generated artifact.")
+				break
+	if ok:
+		var error := write_hosts(Build.output_for(entry), report.outputs)
+		if not error.is_empty():
+			ok = false
+			diagnostics.append(error)
+	var receipt := {"protocol": 2, "request": attempt, "entry": entry, "sources": sources,
+		"ok": ok, "outputs": report.outputs, "source_diagnostics": report.source_diagnostics,
+		"diagnostics": diagnostics, "background_artifacts": report.get("background_artifacts", {}),
+		"launcher": FileAccess.get_sha256("res://src/generated/launch.tscn") if ok else ""}
+	if not write_text(directory.path_join(attempt + ".json"), JSON.stringify(receipt)):
+		return false
+	for diagnostic in diagnostics:
+		print(diagnostic)
+	return pipe.send(["built", attempt])
