@@ -1,7 +1,9 @@
 # Work status
 
 **IDE-04B · Review candidate.** Branch `ide-04b-sdk-live-view` consumes the
-released beta.62 Live View SDK under proposed ADR 0005. [Follow-up #13](https://github.com/papercraftgames/estragon-ide/issues/13)
+released beta.62 Live View SDK under proposed ADR 0005.
+[Follow-up #13](https://github.com/papercraftgames/estragon-ide/issues/13) ·
+[Native evidence](evidence/ide-04b/README.md)
 
 **IDE-04 · Build and Run accepted.** The owner merged
 [#14](https://github.com/papercraftgames/estragon-ide/pull/14) at

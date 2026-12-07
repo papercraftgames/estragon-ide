@@ -103,7 +103,10 @@ LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a -s '-screen 0 1280x900x24' bash -c '
 The focused proof downloads from public GitHub before switching to offline
 mode. Omit `--install-only` to run the worker regression.
 
-See the [IDE-04 evidence](docs/evidence/ide-04/README.md), [IDE-03 evidence](docs/evidence/ide-03/README.md) and [IDE-02 evidence](docs/evidence/ide-02/README.md), [execution plan](docs/EXECUTION_PLAN.md), [work status](docs/WORK_STATUS.md)
+See the [IDE-04B Live View evidence](docs/evidence/ide-04b/README.md),
+[IDE-04 Build and Run evidence](docs/evidence/ide-04/README.md),
+[IDE-03 evidence](docs/evidence/ide-03/README.md), [IDE-02 evidence](docs/evidence/ide-02/README.md),
+[execution plan](docs/EXECUTION_PLAN.md), [work status](docs/WORK_STATUS.md)
 and [architecture decisions](docs/DECISIONS.md). Licensing and
 distribution policy for the IDE require owner approval. The installed
 Estragon SDK retains its upstream MIT license.
