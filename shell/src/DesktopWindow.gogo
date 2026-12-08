@@ -76,9 +76,6 @@ static func popup(dialog: Window, desired: Vector2i) -> void:
 static func configure_menu(menu: PopupMenu) -> void:
     if DisplayServer.get_name() == "X11":
         menu.force_native = true
-        menu.about_to_popup.connect(func() -> void:
-            menu.content_scale_factor = menu.get_tree().root.content_scale_factor
-        )
 
 func _notification(what: int) -> void:
     if what == NOTIFICATION_WM_POSITION_CHANGED:
