@@ -31,7 +31,7 @@ if (mode === "--tag") {
 }
 const inputs = git("ls-files", "-z", "--", "shell", "bootstrap", "counter", "blank", "design2d", "design3d",
   "packaging", "tools/bootstrap.ts", "tools/package-linux.ts", "tools/dist-pins.ts", "tools/dist-files.ts",
-  "tools/inspect-dist.ts").split("\0").filter(Boolean).sort();
+  "tools/inspect-dist.ts", "tools/verify-host-pack.gd").split("\0").filter(Boolean).sort();
 const hashInputs = () => createHash("sha256").update(JSON.stringify(inputs.map(path => [
   path, createHash("sha256").update(readFileSync(join(repo, path))).digest("hex"),
 ]))).digest("hex");
@@ -86,20 +86,39 @@ try {
   const root = '[node name="Application" type="Control"]';
   if (!scene.includes(root)) throw Error("The generated host launch root changed");
   writeFileSync(launch, scene.replace(root, '[node name="Application" type="Control" unique_id=1]'));
+  if (all) {
+    const project = join(host, "project.godot");
+    writeFileSync(project, readFileSync(project, "utf8") + "\ntextures/vram_compression/import_etc2_astc=true\n");
+  }
   godot(["--import", "--recovery-mode"]);
   godot(["--script", join(build, "bootstrap/native-license.gd"), "--", commonNotices]);
   copyFileSync(join(host, "addons/estragon/LICENSE"), join(commonNotices, "Estragon-MIT.txt"));
+  const checkDir = join(scratch, "pack-check");
+  mkdirSync(checkDir);
+  writeFileSync(join(checkDir, "project.godot"), "config_version=5\n");
 
   for (const platform of all ? platforms : platforms.slice(0, 1)) {
     const windows = platform.key === "windows-x86_64";
     const mac = platform.key === "macos-universal";
     const member = "templates/" + platform.template;
-    const template = join(templateDir, member);
+    let template = join(templateDir, member);
     execFileSync("unzip", ["-q", templates, member, "-d", templateDir]);
     if (await sha256(template) !== releaseTemplates[platform.template as keyof typeof releaseTemplates]) {
       throw Error("Template digest mismatch for " + platform.key);
     }
     chmodSync(template, 0o755);
+    if (mac) {
+      const derived = join(scratch, "mac-template");
+      mkdirSync(derived);
+      execFileSync("unzip", ["-q", template, "-d", derived]);
+      const resources = join(derived, "macos_template.app/Contents/Resources");
+      cpSync(join(build, "bootstrap"), join(resources, "bootstrap"), { recursive: true });
+      cpSync(commonNotices, join(resources, "licenses"), { recursive: true });
+      template = join(env.XDG_DATA_HOME, "godot/export_templates/4.7.stable/macos.zip");
+      mkdirSync(dirname(template), { recursive: true });
+      execFileSync("zip", ["-X", "-q", "-y", template, "-@"], { cwd: derived,
+        env: { ...process.env, TZ: "UTC" }, input: zipEntries(derived, "macos_template.app").join("\n") + "\n" });
+    }
     const staging = join(scratch, platform.key);
     const portable = join(staging, "Estragon-IDE");
     mkdirSync(portable, { recursive: true });
@@ -108,6 +127,7 @@ try {
     const packageOptions = mac ? [
       'application/bundle_identifier="com.papercraftgames.estragon-ide"',
       'application/app_category="Developer-tools"', 'codesign/codesign=1', 'notarization/notarization=0',
+      'binary_format/architecture="universal"',
       "application/short_version=" + JSON.stringify(version?.split("-")[0] ?? "0.0.0"),
       "application/version=" + JSON.stringify(version?.split("-")[0] ?? "0.0.0"),
       'texture_format/s3tc_bptc=true', 'texture_format/etc2_astc=true',
@@ -121,8 +141,10 @@ try {
     godot(["--export-release", "Estragon IDE", exportPath]);
     if (mac) execFileSync("unzip", ["-q", exportPath, "-d", portable]);
 
-    cpSync(join(build, "bootstrap"), join(portable, "bootstrap"), { recursive: true, errorOnExist: true });
-    cpSync(commonNotices, join(portable, "licenses"), { recursive: true });
+    if (!mac) {
+      cpSync(join(build, "bootstrap"), join(portable, "bootstrap"), { recursive: true, errorOnExist: true });
+      cpSync(commonNotices, join(portable, "licenses"), { recursive: true });
+    }
     copyFileSync(join(repo, "packaging/README.txt"), join(portable, "README.txt"));
     if (windows) {
       const helper = join(portable, "bootstrap/windows-files.exe");
@@ -138,10 +160,13 @@ try {
     const pack = windows ? join(portable, "Estragon-IDE.pck") :
       mac ? join(portable, "Estragon-IDE.app/Contents/Resources/Estragon-IDE.pck") : "";
     if (pack && readFileSync(pack).subarray(0, 4).toString() !== "GDPC") throw Error("Missing native resource pack");
+    godot(["--path", checkDir, "--script", join(repo, "tools/verify-host-pack.gd"), "--", pack || binary]);
     if (mac) {
       const seal = join(portable, "Estragon-IDE.app/Contents/_CodeSignature/CodeResources");
       const info = join(portable, "Estragon-IDE.app/Contents/Info.plist");
-      if (!readFileSync(seal, "utf8").includes("Resources/Estragon-IDE.pck") ||
+      const sealed = readFileSync(seal, "utf8");
+      if (!sealed.includes("Resources/Estragon-IDE.pck") || !sealed.includes("Resources/bootstrap/build-worker.gd") ||
+          !sealed.includes("Resources/licenses/Estragon-MIT.txt") ||
           !readFileSync(info, "utf8").includes("com.papercraftgames.estragon-ide")) throw Error("Incomplete macOS app signature or metadata");
     }
     const executable = { size: statSync(binary).size, sha256: await sha256(binary) };

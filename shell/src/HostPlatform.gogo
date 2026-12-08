@@ -35,7 +35,7 @@ static func project_export() -> bool:
 
 static func portable_root() -> String:
     var folder := OS.get_executable_path().get_base_dir()
-    return folder.get_base_dir().get_base_dir().get_base_dir() if OS.get_name() == "macOS" else folder
+    return folder.get_base_dir().path_join("Resources") if OS.get_name() == "macOS" else folder
 
 static func private_directory(path: String) -> bool:
     # Windows stages inherit the ACL of their project or per-user data location.
