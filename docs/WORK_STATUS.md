@@ -1,6 +1,6 @@
 # Work status
 
-**IDE-MAC-01 · Dock verified, window cause unresolved.** The candidate packages
+**IDE-MAC-01 · Dock verified, renderer-dependent gap reproduced.** The candidate packages
 explicit Retina representations of the original Tree, gives reviewed
 macOS builds distinct build numbers and applies the signed bundle icon
 to the running Dock tile. The window diagnostics report viewport
@@ -11,8 +11,7 @@ The owner confirmed the candidate Dock icon. The candidate window gap
 persisted with continuous draw and WindowServer reported a smaller
 composed window than AppKit. Follow-up controls reached matching
 settled bounds, and the owner saw full maximize in Go Do and the same
-IDE candidate. The trigger remains unisolated. Both reports remain
-tracked in #28.
+IDE candidate. Both reports remain tracked in #28.
 The installed beta.3 later reproduced the gap after a Spotlight launch.
 During title-bar dragging, the AX size stayed fixed while WindowServer
 switched between full and reduced coverage. TextEdit and a 2× stock
@@ -25,7 +24,12 @@ The standalone stock Godot export reproduced the gap in both
 Applications and Downloads. The user-operated Downloads trace
 also showed the reduction after switching back to the same window.
 Both process-local activation-predicate arms measured full bounds
-at startup. The trigger remains unresolved.
+at startup. The owner's exported Basic Godot Demo filled the usable
+area on Vulkan Forward+ and reproduced the gap when launched with
+native OpenGL Compatibility in the same bundle. The stock idle
+fixture reproduced the gap on native OpenGL and ANGLE over Metal.
+Its Vulkan override froze during startup. A supported IDE remedy
+remains open.
 ADR 0013 is proposed.
 [Assignment](https://github.com/papercraftgames/estragon-ide/issues/28) ·
 [Evidence](evidence/ide-mac-01/README.md) ·

@@ -90,8 +90,11 @@ native observations. [Project proof](evidence/ide-proj-01/README.md) ·
 IDE-MAC-01 combines the two beta.3 reports in one owner review. Evidence
 includes the published bundle, candidate icon and signed metadata,
 deterministic Linux cross-packaging and focused Linux native checks.
-The owner confirmed the running Dock icon. Window coverage remains
-intermittent after comparisons with stock Godot, AppKit and Go Do on
-the Intel Retina Mac.
+The owner confirmed the running Dock icon. On the Intel Retina Mac,
+the same owner-built Godot export filled the usable area on Vulkan
+Forward+ and reproduced the gap on native OpenGL Compatibility.
+The stock idle fixture still had the gap with ANGLE over Metal, and
+its Vulkan override froze. The next decision depends on a verified
+alternative for the IDE host.
 [Evidence](evidence/ide-mac-01/README.md) ·
 [Window isolation](evidence/ide-mac-01/window-isolation/README.md)

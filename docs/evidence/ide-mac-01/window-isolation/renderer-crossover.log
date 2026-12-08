@@ -1,0 +1,41 @@
+=== Basic Godot Demo | default ===
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+Vulkan 1.2.334 - Forward+ - Using Device #0: AMD - AMD Radeon Pro 5300M
+
+{"alpha":1,"app":"Stock Godot","ax":[608,381,576,356],"pid":72993,"quartz":[608,381,576,356],"utc":"2026-12-08T21:07:18Z","windowID":8124}
+{"alpha":1,"app":"Stock Godot","ax":[0,30,1792,1090],"pid":72993,"quartz":[0,30,1792,1090],"utc":"2026-12-08T21:07:27Z","windowID":8124}
+{"alpha":1,"app":"Stock Godot","ax":[389,189,1086,781],"pid":72993,"quartz":[385,186,1086,781],"utc":"2026-12-08T21:07:52Z","windowID":8124}
+{"alpha":1,"app":"Stock Godot","ax":[386,187,1086,781],"pid":72993,"quartz":[386,187,1086,781],"utc":"2026-12-08T21:07:52Z","windowID":8124}
+{"alpha":1,"app":"Stock Godot","ax":[663,324,807,639],"pid":72993,"quartz":[665,329,807,639],"utc":"2026-12-08T21:07:55Z","windowID":8124}
+{"alpha":1,"app":"Stock Godot","ax":[667,334,805,634],"pid":72993,"quartz":[667,334,805,634],"utc":"2026-12-08T21:07:55Z","windowID":8124}
+
+=== Basic Godot Demo | native OpenGL override ===
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+OpenGL API 4.1 ATI-7.1.6 - Compatibility - Using Device: ATI Technologies Inc. - AMD Radeon Pro 5300M OpenGL Engine
+
+{"alpha":1,"app":"Stock Godot","ax":[608,381,576,356],"dragging":false,"pid":74253,"quartz":[614,384,564,350],"utc":"2026-12-08T21:09:00.050Z","windowID":8199}
+{"alpha":1,"app":"Stock Godot","ax":[0,30,1792,1090],"dragging":false,"pid":74253,"quartz":[6,33,1755,1070],"utc":"2026-12-08T21:09:07.949Z","windowID":8199}
+{"alpha":1,"app":"Stock Godot","ax":[0,30,1792,1090],"dragging":true,"pid":74253,"quartz":[0,36,1792,1090],"utc":"2026-12-08T21:09:08.943Z","windowID":8199}
+{"alpha":1,"app":"Stock Godot","ax":[639,393,577,357],"dragging":false,"pid":74253,"quartz":[645,396,565,351],"utc":"2026-12-08T21:09:12.556Z","windowID":8199}
+{"alpha":1,"app":"Stock Godot","ax":[639,393,577,357],"dragging":false,"pid":74253,"quartz":[645,396,565,351],"utc":"2026-12-08T21:09:39.872Z","windowID":8199}
+
+=== Stock Godot UI Idle | default ===
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+OpenGL API 4.1 ATI-7.1.6 - Compatibility - Using Device: ATI Technologies Inc. - AMD Radeon Pro 5300M OpenGL Engine
+
+{"alpha":1,"app":"Stock Godot","ax":[656,381,480,357],"dragging":false,"pid":75239,"quartz":[661,384,470,351],"utc":"2026-12-08T21:10:10.739Z","windowID":8221}
+{"alpha":1,"app":"Stock Godot","ax":[0,30,1792,1090],"dragging":false,"pid":75239,"quartz":[5,33,1755,1070],"utc":"2026-12-08T21:10:14.757Z","windowID":8221}
+{"alpha":1,"app":"Stock Godot","ax":[0,30,1792,1090],"dragging":true,"pid":75239,"quartz":[-1,38,1792,1090],"utc":"2026-12-08T21:10:16.659Z","windowID":8221}
+{"alpha":1,"app":"Stock Godot","ax":[407,230,1167,746],"dragging":false,"pid":75239,"quartz":[412,233,1143,732],"utc":"2026-12-08T21:10:22.787Z","windowID":8221}
+
+=== Stock Godot UI Idle | Vulkan override ===
+AX trusted true, capture authorized true, screen (0.0, 0.0, 1792.0, 1120.0)
+Godot startup log bytes: 0
+
+=== Stock Godot UI Idle | ANGLE override ===
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+OpenGL API OpenGL ES 3.0 (ANGLE 2.1.1 git hash: aaebda1c5a40) - Compatibility - Using Device: Google Inc. (AMD) - ANGLE (AMD, ANGLE Metal Renderer: AMD Radeon Pro 5300M, Version 26.6.2 (Build 25G83))
+
+{"alpha":1,"app":"Stock Godot","ax":[656,381,480,357],"dragging":false,"pid":76935,"quartz":[661,384,470,351],"utc":"2026-12-08T21:14:41.987Z","windowID":8271}
+{"alpha":1,"app":"Stock Godot","ax":[0,30,1792,1090],"dragging":false,"pid":76935,"quartz":[5,33,1755,1070],"utc":"2026-12-08T21:14:52.423Z","windowID":8271}
+{"alpha":1,"app":"Stock Godot","ax":[681,376,481,358],"dragging":false,"pid":76935,"quartz":[681,376,481,358],"utc":"2026-12-08T21:15:00.558Z","windowID":8271}

@@ -346,3 +346,57 @@ The export establishes a reproduction outside the IDE's layout and
 geometry code. The activation comparison narrows the startup
 hypothesis. The remaining trigger and supported remedy stay open in
 [#28](https://github.com/papercraftgames/estragon-ide/issues/28).
+
+## Rendering driver comparison on the Intel Retina Mac
+
+Both apps ran from Downloads through Launch Services on macOS 26.6.2
+(25G83), with an AMD Radeon Pro 5300M and a 1792 × 1120 point Retina
+desktop. Godot reported `4.7.stable.official.5b4e0cb0f`. The owner
+launched the first four variants and authorized Codex to launch ANGLE.
+The owner operated the native window controls, dragged the windows
+and closed each instance. The observers read Accessibility
+and WindowServer bounds in points. Both apps started at the same
+Accessibility bounds within their respective comparisons when a usable
+window opened. The comparison left the app bundles, projects, profiles
+and signing settings in place.
+
+```sh
+stage=/private/tmp/estragon-renderer.RvUMPc
+basic="$HOME/Downloads/Basic Godot Demo.app"
+stock="$HOME/Downloads/Stock Godot UI Idle.app"
+open -n "$basic" --args --log-file "$stage/basic-default.log"
+open -n "$basic" --args --log-file "$stage/basic-opengl.log" \
+  --rendering-method gl_compatibility --rendering-driver opengl3
+open -n "$stock" --args --log-file "$stage/stock-default.log"
+open -n "$stock" --args --log-file "$stage/stock-vulkan.log" \
+  --rendering-method forward_plus --rendering-driver vulkan
+open -n --stdout "$stage/stock-angle.stdout" --stderr "$stage/stock-angle.stderr" \
+  "$stock" --args --log-file "$stage/stock-angle.log" \
+  --rendering-method gl_compatibility --rendering-driver opengl3_angle
+```
+
+| App and launch | Actual renderer from startup output | Window result |
+| --- | --- | --- |
+| Basic Godot Demo, default | Forward+ on Vulkan 1.2.334 | PASS in this run. Maximized AX and WindowServer both reported `[0,30,1792,1090]`. Settled normal-window sizes also matched. |
+| Basic Godot Demo, OpenGL override | Compatibility on native OpenGL 4.1 ATI-7.1.6 | FAIL. The owner saw the gap. Maximized AX was `[0,30,1792,1090]` and WindowServer was `[6,33,1755,1070]`. Title-bar movement briefly restored the full width and height. The released normal window measured 577 × 357 in AX and 565 × 351 in WindowServer. |
+| Stock Godot UI Idle, default | Compatibility on native OpenGL 4.1 ATI-7.1.6 | FAIL. The owner saw the gap. Maximized AX was `[0,30,1792,1090]` and WindowServer was `[5,33,1755,1070]`. After a normal-window drag, AX was 1167 × 746 and WindowServer was 1143 × 732. |
+| Stock Godot UI Idle, Vulkan override | UNVERIFIED. The startup log was empty. | BLOCKED. The owner reported a startup freeze and the observer saw no usable window. This arm supplies no window-coverage result. |
+| Stock Godot UI Idle, ANGLE override | Compatibility on OpenGL ES 3.0, ANGLE 2.1.1 (`aaebda1c5a40`) using Metal | FAIL. Maximized AX was `[0,30,1792,1090]` and WindowServer was `[5,33,1755,1070]`. The normal window was reduced at startup and reached matching settled bounds after a later drag. |
+
+Executable and PCK SHA-256 values, respectively:
+
+- Basic Godot Demo — `b1e62147fa2969a161cf3f0e69e3708b9115633c25b6091d6e0c674bf7d96055` and `45effc50fbb9bba75ba99fc5e375b22a1e9252c6e2410815ec3999543e921078`
+- Stock Godot UI Idle — `5c483c21eee492722b7b2bff24907f3a3bbc4b8c8e4083108d45f2887170e2b2` and `6e624cddb75f953fb2d3623440495c964034344db5f45264ae881f300d2f533c`
+
+Switching the owner's app from its default Vulkan Forward+ path to
+native OpenGL Compatibility reproduced the gap with the same bundle.
+This narrows the trigger to behavior sensitive to the rendering path
+in that app. In the idle fixture the gap also occurred on ANGLE's
+Metal backend, so native NSOpenGLContext is not required for the
+failure. The stock Vulkan freeze prevented a reciprocal result.
+The underlying WindowServer mechanism and a supported IDE remedy
+remain unresolved. The IDE renderer and package settings stayed in place.
+[Startup and geometry samples](renderer-crossover.log) ·
+[Pinned ANGLE implementation](https://github.com/godotengine/godot/blob/5b4e0cb0f/platform/macos/gl_manager_macos_angle.mm#L50-L54) ·
+[Owner comparison baseline](https://github.com/papercraftgames/estragon-ide/issues/28#issuecomment-7531182240) ·
+[Experiment instructions](https://github.com/papercraftgames/estragon-ide/issues/28#issuecomment-7531230611)
