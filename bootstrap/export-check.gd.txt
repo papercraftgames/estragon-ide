@@ -35,5 +35,6 @@ func _initialize() -> void:
 		push_error(detail % [launched, scripts, resources, absent, runtime])
 		quit(1)
 		return
-	print("Verified Linux pack contains native entry, %d compiled scripts, %d project assets and SDK runtime. SDK tools excluded." +		% [request.scripts.size(), request.assets.size()])
+	var summary := "Verified Linux pack contains native entry, %d compiled scripts, %d project assets and SDK runtime. SDK tools excluded."
+	print(summary % [request.scripts.size(), request.assets.size()])
 	quit(0)
