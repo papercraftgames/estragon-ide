@@ -49,6 +49,12 @@ try {
   if (await digest(template) !== release) throw Error("Linux release template checksum mismatch");
   chmodSync(template, 0o755);
   const host = join(build, "IDE host");
+  // Godot assigns a random node ID when converting an unseeded scene to binary.
+  const launch = join(host, "src/generated/launch.tscn");
+  const scene = readFileSync(launch, "utf8");
+  const root = '[node name="Application" type="Control"]';
+  if (!scene.includes(root)) throw Error("The generated host launch root changed");
+  writeFileSync(launch, scene.replace(root, '[node name="Application" type="Control" unique_id=1]'));
   mkdirSync(portable);
   const notices = join(portable, "licenses");
   mkdirSync(notices);
