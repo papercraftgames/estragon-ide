@@ -92,7 +92,10 @@ async function launch(label: string) {
 }
 async function close() {
   focus(w);
-  key("alt+F4");
+  for (let attempt = 0; attempt < 3 && child?.exitCode === null; attempt++) {
+    key("alt+F4");
+    await delay(700);
+  }
   await until("clean exit", () => child?.exitCode === 0);
 }
 async function open(recordTiming = true) {
@@ -145,6 +148,8 @@ try {
   const typed = performance.now();
   key("BackSpace", "BackSpace");
   await until("durable keyboard edit", () => existsSync(draft) && JSON.parse(readFileSync(draft, "utf8")).text.includes("self.cou\n"));
+  assert.equal(JSON.parse(readFileSync(draft, "utf8")).text, original.replace("self.count\n", "self.cou\n"),
+    "Workspace shortcuts must leave authored text untouched");
   measure.typingToDraftMs = ms(typed);
 
   const completions = [];

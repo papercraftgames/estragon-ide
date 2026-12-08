@@ -368,7 +368,7 @@ func apply_scale(value: float) -> void:
 func queue_editor_refresh() -> void:
     refresh_editor.call_deferred()
 
-func _unhandled_key_input(event: InputEvent) -> void:
+func _input(event: InputEvent) -> void:
     if not event is InputEventKey or not event.pressed or event.echo or client == null:
         return
     if trust_dialog.visible or picker.visible or project_tools.dialog.visible:
@@ -385,7 +385,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
             KEY_M:
                 if editing and not busy:
                     show_manager()
-                    path_input.grab_focus()
+                    path_input.grab_focus.call_deferred()
             KEY_T:
                 show_project_tools()
             KEY_1:
