@@ -47,7 +47,7 @@ for (let index = 0; index < count; index++) {
 const measure: Record<string, unknown> = { files: count + 1, sourceBytes: Buffer.byteLength(original) +
   readdirSync(join(project, "src/bench")).reduce((size, name) => size + statSync(join(project, "src/bench", name)).size, 0) };
 const run = (command: string, args: string[]) => execFileSync(command, args, {
-  encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], timeout: 10000,
+  encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], timeout: 10000, env: { ...process.env, OMP_THREAD_LIMIT: "1" },
 }).trim();
 const x = (...args: (string | number)[]) => run("xdotool", args.map(String));
 const key = (...keys: string[]) => x("key", "--clearmodifiers", ...keys);

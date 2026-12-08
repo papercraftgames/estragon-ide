@@ -26,7 +26,8 @@ const source = join(project, "src/Counter.gogo");
 const marker = join(project, ".estragon-ide-running.json");
 const out = join(work, "Linux handoff");
 const run = (command: string, args: string[]) => execFileSync(command, args,
-  { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], timeout: 10000 }).trim();
+  { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], timeout: 10000,
+    env: { ...process.env, OMP_THREAD_LIMIT: "1" } }).trim();
 const x = (...args: (string | number)[]) => run("xdotool", args.map(String));
 const key = (...args: string[]) => x("key", ...args);
 const focus = (window: string) => x("windowactivate", "--sync", window);

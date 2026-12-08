@@ -31,7 +31,8 @@ func _initialize() -> void:
 		if not ResourceLoader.exists("res://" + str(path)):
 			resources = false
 	if not launched or not scripts or not absent or not resources or not runtime:
-		push_error("Export inventory did not match (entry %s; scripts %s; assets %s; runtime-only %s; SDK runtime %s)." +			% [launched, scripts, resources, absent, runtime])
+		var detail := "Export inventory did not match (entry %s; scripts %s; assets %s; runtime-only %s; SDK runtime %s)."
+		push_error(detail % [launched, scripts, resources, absent, runtime])
 		quit(1)
 		return
 	print("Verified Linux pack contains native entry, %d compiled scripts, %d project assets and SDK runtime. SDK tools excluded." +		% [request.scripts.size(), request.assets.size()])
