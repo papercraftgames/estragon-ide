@@ -177,11 +177,11 @@ try {
   await open(false);
   await status(w, /Unsaved|Recovery drafts/i, "recovery");
   if (isCandidate) {
-    const scale = () => JSON.parse(readFileSync(join(app, "preferences.json"), "utf8")).interface_scale;
+    const scale = () => JSON.parse(readFileSync(join(app, "preferences.json"), "utf8"));
     key("alt+2", "ctrl+equal");
-    await until("keyboard interface scale", () => scale() > 1);
+    await until("keyboard interface scale", () => scale().scale_mode === "manual" && scale().zoom > 1);
     key("ctrl+0");
-    await until("keyboard reset scale", () => scale() === 1);
+    await until("keyboard reset scale", () => scale().scale_mode === "auto");
   } else click(w, 385, 307);
   key("ctrl+End", "Up", "End");
   type("nt");

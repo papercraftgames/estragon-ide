@@ -5,6 +5,7 @@ signal sources_saved()
 signal preview_requested()
 signal preview_picked(path: String, id: String)
 
+const DesktopWindow = preload("DesktopWindow.gd")
 const Element = preload("../../addons/estragon/runtime/composition/element.gd")
 const Parser = preload("../../addons/estragon/compiler/parser.gd")
 const Source = preload("../../addons/estragon/compiler/source.gd")
@@ -380,7 +381,7 @@ func ask(kind: String, title: String, description: String, value: String) -> voi
     dialog.ok_button_text = "Delete" if kind == "delete" else "Continue"
     path_input.visible = kind != "delete"
     path_input.text = value
-    dialog.popup_centered(Vector2i(490, 190))
+    DesktopWindow.popup(dialog, Vector2i(490, 190))
     if path_input.visible:
         path_input.grab_focus()
         path_input.select_all()
