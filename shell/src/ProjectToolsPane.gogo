@@ -7,6 +7,7 @@ signal acquire(kind: String, local: String)
 signal export_project(path: String, debug: bool)
 signal cancel()
 
+const DesktopWindow = preload("DesktopWindow.gd")
 const Element = preload("../../addons/estragon/runtime/composition/element.gd")
 const Settings = preload("ProjectSettingsFile.gd")
 const Assets = preload("ProjectAssets.gd")
@@ -22,55 +23,61 @@ var observer: Timer
 const Platform = preload("HostPlatform.gd")
 
 func build_view() -> Element:
-    return <Control>
-        <Window id="dialog" title="Project tools" visible={false} close_requested={hide_tools}>
+    return <Control mouse_filter={Control.MOUSE_FILTER_IGNORE}>
+        <Window id="dialog" title="Project tools" visible={false} close_requested={hide_tools} window_input={dialog_input}>
             <VBoxContainer anchor_right={1.0} anchor_bottom={1.0} offset_left={16.0} offset_top={12.0} offset_right={-16.0} offset_bottom={-12.0}>
                 <TabContainer id="pages" size_flags_vertical={Control.SIZE_EXPAND_FILL}>
-                    <VBoxContainer name="Assets">
-                        <HBoxContainer>
-                            <LineEdit id="asset_path" placeholder_text="Absolute media or resource path" size_flags_horizontal={Control.SIZE_EXPAND_FILL} />
-                            <Button text="Copy asset" pressed={copy_asset} disabled={self.blocked or not self.can_use_project or OS.get_name() == "macOS"} />
-                            <Button text="Import assets" pressed={request_import} disabled={self.blocked or not self.can_use_project} />
-                        </HBoxContainer>
-                        <ItemList id="asset_list" size_flags_vertical={Control.SIZE_EXPAND_FILL} item_activated={copy_resource_path} />
-                        <Label text="Double-click an asset to copy its resource path." />
-                    </VBoxContainer>
-                    <VBoxContainer name="Settings">
-                        <LineEdit id="name_input" placeholder_text="Project display name" />
-                        <LineEdit id="entry_input" placeholder_text="Gogo entry under src/" />
-                        <HBoxContainer>
-                            <Label text="Viewport width" />
-                            <SpinBox id="width_input" min_value={240.0} max_value={3840.0} step={1.0} />
-                            <Label text="Height" />
-                            <SpinBox id="height_input" min_value={180.0} max_value={2160.0} step={1.0} />
-                        </HBoxContainer>
-                        <HBoxContainer>
-                            <Label text="Renderer" />
-                            <OptionButton id="renderer_input" />
-                            <Label text="ide_action key" />
-                            <OptionButton id="key_input" />
-                        </HBoxContainer>
-                        <LineEdit id="pin_label" editable={false} />
-                        <Button text="Save project settings" pressed={apply_settings} disabled={self.blocked or not self.can_use_project} />
-                    </VBoxContainer>
-                    <VBoxContainer name="Export">
-                        <Label text={"Godot 4.7.0 · " + Platform.label()} />
-                        <Label visible={not Platform.project_export()} text="Managed project export is available on Linux x86-64." />
-                        <HBoxContainer>
-                            <Button text="Download editor" pressed={download_engine} disabled={self.blocked} />
-                            <Button text="Install editor ZIP" pressed={install_engine} disabled={self.blocked} />
-                        </HBoxContainer>
-                        <HBoxContainer>
-                            <Button visible={Platform.project_export()} text="Download templates" pressed={download_templates} disabled={self.blocked} />
-                            <Button visible={Platform.project_export()} text="Install template TPZ" pressed={install_templates} disabled={self.blocked} />
-                        </HBoxContainer>
-                        <LineEdit id="archive_path" placeholder_text="Absolute path to the official local ZIP or TPZ" />
-                        <HBoxContainer>
-                            <LineEdit id="destination" placeholder_text="Absolute path for a new export directory" size_flags_horizontal={Control.SIZE_EXPAND_FILL} />
-                            <OptionButton id="profile" />
-                            <Button text="Export Linux" pressed={request_export} disabled={self.blocked or not self.can_use_project or not Platform.project_export()} />
-                        </HBoxContainer>
-                    </VBoxContainer>
+                    <ScrollContainer name="Assets" follow_focus={true}>
+                        <VBoxContainer size_flags_horizontal={Control.SIZE_EXPAND_FILL} size_flags_vertical={Control.SIZE_EXPAND_FILL}>
+                            <HBoxContainer>
+                                <LineEdit id="asset_path" placeholder_text="Absolute media or resource path" size_flags_horizontal={Control.SIZE_EXPAND_FILL} />
+                                <Button text="Copy asset" pressed={copy_asset} disabled={self.blocked or not self.can_use_project or OS.get_name() == "macOS"} />
+                                <Button text="Import assets" pressed={request_import} disabled={self.blocked or not self.can_use_project} />
+                            </HBoxContainer>
+                            <ItemList id="asset_list" size_flags_vertical={Control.SIZE_EXPAND_FILL} item_activated={copy_resource_path} />
+                            <Label text="Double-click an asset to copy its resource path." />
+                        </VBoxContainer>
+                    </ScrollContainer>
+                    <ScrollContainer name="Settings" follow_focus={true}>
+                        <VBoxContainer size_flags_horizontal={Control.SIZE_EXPAND_FILL}>
+                            <LineEdit id="name_input" placeholder_text="Project display name" />
+                            <LineEdit id="entry_input" placeholder_text="Gogo entry under src/" />
+                            <HBoxContainer>
+                                <Label text="Viewport width" />
+                                <SpinBox id="width_input" min_value={240.0} max_value={3840.0} step={1.0} />
+                                <Label text="Height" />
+                                <SpinBox id="height_input" min_value={180.0} max_value={2160.0} step={1.0} />
+                            </HBoxContainer>
+                            <HBoxContainer>
+                                <Label text="Renderer" />
+                                <OptionButton id="renderer_input" />
+                                <Label text="ide_action key" />
+                                <OptionButton id="key_input" />
+                            </HBoxContainer>
+                            <LineEdit id="pin_label" editable={false} />
+                            <Button text="Save project settings" pressed={apply_settings} disabled={self.blocked or not self.can_use_project} />
+                        </VBoxContainer>
+                    </ScrollContainer>
+                    <ScrollContainer name="Export" follow_focus={true}>
+                        <VBoxContainer size_flags_horizontal={Control.SIZE_EXPAND_FILL}>
+                            <Label text={"Godot 4.7.0 · " + Platform.label()} />
+                            <Label visible={not Platform.project_export()} text="Managed project export is available on Linux x86-64." />
+                            <HFlowContainer>
+                                <Button text="Download editor" pressed={download_engine} disabled={self.blocked} />
+                                <Button text="Install editor ZIP" pressed={install_engine} disabled={self.blocked} />
+                            </HFlowContainer>
+                            <HFlowContainer>
+                                <Button visible={Platform.project_export()} text="Download templates" pressed={download_templates} disabled={self.blocked} />
+                                <Button visible={Platform.project_export()} text="Install template TPZ" pressed={install_templates} disabled={self.blocked} />
+                            </HFlowContainer>
+                            <LineEdit id="archive_path" placeholder_text="Absolute path to the official local ZIP or TPZ" />
+                            <HBoxContainer>
+                                <LineEdit id="destination" placeholder_text="Absolute path for a new export directory" size_flags_horizontal={Control.SIZE_EXPAND_FILL} />
+                                <OptionButton id="profile" />
+                                <Button text="Export Linux" pressed={request_export} disabled={self.blocked or not self.can_use_project or not Platform.project_export()} />
+                            </HBoxContainer>
+                        </VBoxContainer>
+                    </ScrollContainer>
                 </TabContainer>
                 <HBoxContainer>
                     <Label text={self.notice} autowrap_mode={TextServer.AUTOWRAP_WORD_SMART} size_flags_horizontal={Control.SIZE_EXPAND_FILL} />
@@ -91,9 +98,8 @@ func initialize() -> void:
         key_input.add_item(name)
     for name in ["Debug", "Release"]:
         profile.add_item(name)
-    if DisplayServer.get_name() == "X11":
-        for option in [renderer_input, key_input, profile]:
-            option.get_popup().force_native = true
+    for option in [renderer_input, key_input, profile]:
+        DesktopWindow.configure_menu(option.get_popup())
     observer = Timer.new()
     observer.wait_time = 2.0
     observer.timeout.connect(refresh_assets)
@@ -116,16 +122,16 @@ func show_tools(root: String, record: Dictionary, page: int) -> void:
     restore_tools()
 
 func restore_tools() -> void:
-    dialog.popup_centered(Vector2i(760, 510))
+    DesktopWindow.popup(dialog, Vector2i(760, 510))
     pages.get_tab_bar().grab_focus()
 
 func hide_tools() -> void:
     dialog.hide()
 
-func _unhandled_key_input(event: InputEvent) -> void:
-    if dialog != null and dialog.visible and event.is_action_pressed("ui_cancel"):
+func dialog_input(event: InputEvent) -> void:
+    if event.is_action_pressed("ui_cancel"):
+        dialog.set_input_as_handled()
         hide_tools()
-        get_viewport().set_input_as_handled()
 
 func update_settings(record: Dictionary) -> void:
     identity = record

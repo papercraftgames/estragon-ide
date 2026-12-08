@@ -326,7 +326,7 @@ decisions.
 
 ## ADR 0009 · Owner-triggered portable distribution
 
-**Proposed for IDE-DIST-01 owner review.**
+**Accepted after the owner merged IDE-DIST-01 in [#20](https://github.com/papercraftgames/estragon-ide/pull/20).**
 
 The owner publishes a GitHub Release for an exact reviewed main tag.
 A read-only Linux job assembles the native Linux x86-64, Windows x86-64
@@ -340,5 +340,26 @@ The Windows helper uses Win32 same-volume file publication for the
 existing Godot transaction paths. The macOS app includes the bootstrap
 inside the resource seal created by Godot's built-in ad-hoc signer.
 Windows and macOS are experimental at runtime. Managed project export
-remains available on Linux. Product licensing, the first published
-release and any additional platform certification are owner decisions.
+remains available on Linux. The owner published beta.1. Product licensing
+and any additional platform certification remain owner decisions.
+
+## ADR 0010 · Native desktop scale and window state
+
+**Proposed for IDE-UX-01 owner review.**
+
+A Gogo window controller applies a single content transform to the IDE root.
+The backend determines its base scale. Cocoa reports unified coordinates in
+units of the startup maximum backing scale. Win32 supplies effective monitor
+DPI, which is divided by 96. Wayland supplies the main surface's fractional
+scale. X11 uses a 1.0 baseline. Manual zoom is stored independently. The IDE
+coalesces geometry, DPI and focus notifications and sizes its layout in logical
+units. On constrained work areas, the workspace and Tools scroll. Embedded
+file and confirmation dialogs reduce their own scale only when their native
+minimum would push controls outside the visible canvas.
+
+Persist windowed client bounds and the coordinate scale used to save them,
+plus the maximized state. Clamp the restored frame to the selected work area,
+fall back to a centered default for missing displays or invalid bounds and
+use native maximize and restore. Positioning on Wayland remains compositor
+controlled. Diagnostic frame bounds describe the native rect, with shadows
+and tiling presentation handled by the OS. [Proof and source analysis](evidence/ide-ux-01/README.md)

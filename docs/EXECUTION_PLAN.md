@@ -10,6 +10,8 @@
 | IDE-05 | [#6](https://github.com/papercraftgames/estragon-ide/issues/6) | Visual designer and native preview |
 | IDE-06 | [#7](https://github.com/papercraftgames/estragon-ide/issues/7) | Assets, settings and export |
 | IDE-07 | [#8](https://github.com/papercraftgames/estragon-ide/issues/8) | Performance and release readiness |
+| IDE-DIST-01 | [#19](https://github.com/papercraftgames/estragon-ide/issues/19) | Owner-triggered portable distribution |
+| IDE-UX-01 | [#21](https://github.com/papercraftgames/estragon-ide/issues/21) | Desktop scaling, window restore and native maximize |
 
 IDE-01 gates are dependency identity, source-only launch, target-context native
 validation, trusted shell controls, rendered Counter interaction, edit and
@@ -62,3 +64,9 @@ Windows and macOS acceptance for this slice is package inspection, with
 manual runtime verification deferred to the owner. The managed project
 engine pin changes only after a trusted toolchain validation.
 [Distribution evidence](evidence/ide-dist-01/README.md)
+
+IDE-UX-01 reuses native window and scale APIs on the pinned engine.
+The gates are automatic scaling, manual override and migration, work-area
+clamping, native maximize and restore, and focused Linux editing and run
+checks. The owner can compare native frame and work-area diagnostics on the
+Intel Retina Mac. [Desktop window evidence](evidence/ide-ux-01/README.md)

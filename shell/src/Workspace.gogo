@@ -15,6 +15,7 @@ const RuntimeDiagnostics = preload("RunDiagnostics.gd")
 const Live = preload("LiveRun.gd")
 const Preview = preload("PreviewRun.gd")
 const NativeTools = preload("NativeToolchain.gd")
+const DesktopWindow = preload("DesktopWindow.gd")
 const DesktopExport = preload("DesktopExport.gd")
 const Assets = preload("ProjectAssets.gd")
 const ToolsPane = preload("ProjectToolsPane.gd")
@@ -107,7 +108,7 @@ var pending_action: String
 var picker_target: String
 var preferences_file: String
 var recents_file: String
-var interface_scale: float = 1.0
+var desktop: DesktopWindow
 var build_started_us: int
 
 func _init() -> void:
@@ -147,81 +148,84 @@ func panel(color: String, radius: int, padding: int) -> StyleBoxFlat:
 
 func build_view() -> Element:
     return <MarginContainer name="Workspace" anchor_right={1.0} anchor_bottom={1.0} offset_left={32.0} offset_top={20.0} offset_right={-32.0} offset_bottom={-20.0} theme={paint}>
-        <VBoxContainer>
-          <HBoxContainer visible={self.editing}>
-            <Button text="Project manager" pressed={show_manager} disabled={self.busy} />
-            <Label text={self.project_label} size_flags_horizontal={Control.SIZE_EXPAND_FILL} text_overrun_behavior={TextServer.OVERRUN_TRIM_ELLIPSIS} />
-            <CheckButton text="Live View" button_pressed={self.live_opt_in} toggled={choose_live} disabled={not self.live_supported or self.busy or self.running} />
-            <Button text="Build" pressed={build_project} disabled={self.busy or self.running} />
-            <Button text={"Restart" if self.running else "Run"} pressed={run_project} disabled={self.busy or self.live_publishing} />
-            <Button text="Stop" pressed={stop_project} disabled={not self.running and (not self.busy or self.transferring)} />
-            <Button text="Tools" pressed={show_project_tools} disabled={self.busy or self.running} />
-          </HBoxContainer>
-          <Label visible={self.editing} text={self.status} modulate={Color("#80ddc1")} />
-          <Label visible={self.editing and not self.live_status.is_empty()} text={self.live_status} autowrap_mode={TextServer.AUTOWRAP_WORD_SMART} modulate={Color("#80ddc1")} />
-          <PanelContainer visible={self.editing} size_flags_vertical={Control.SIZE_EXPAND_FILL}>
-            <EditorPane id="editor" locked={self.busy} log_text={self.output} message={editor_message} sources_saved={schedule_live}
-                preview_label={"Refresh Preview" if self.previewing else "Open Preview"} preview_blocked={self.running and not self.previewing}
-                preview_requested={preview_project} preview_picked={preview_pick} />
-          </PanelContainer>
-          <VBoxContainer visible={not self.editing} size_flags_vertical={Control.SIZE_EXPAND_FILL}>
-            <HBoxContainer>
-                <TextureRect texture={Brand} expand_mode={TextureRect.EXPAND_IGNORE_SIZE}
-                    stretch_mode={TextureRect.STRETCH_KEEP_ASPECT_CENTERED} custom_minimum_size={Vector2(22, 22)}
-                    mouse_filter={Control.MOUSE_FILTER_IGNORE} />
-                <Label text="ESTRAGON" modulate={Color("#63dab3")} />
+        <ScrollContainer follow_focus={true}>
+          <VBoxContainer size_flags_horizontal={Control.SIZE_EXPAND_FILL} size_flags_vertical={Control.SIZE_EXPAND_FILL}>
+            <HBoxContainer visible={self.editing}>
+              <Button text="Project manager" pressed={show_manager} disabled={self.busy} />
+              <Label text={self.project_label} size_flags_horizontal={Control.SIZE_EXPAND_FILL} text_overrun_behavior={TextServer.OVERRUN_TRIM_ELLIPSIS} />
+              <CheckButton text="Live View" button_pressed={self.live_opt_in} toggled={choose_live} disabled={not self.live_supported or self.busy or self.running} />
+              <Button text="Build" pressed={build_project} disabled={self.busy or self.running} />
+              <Button text={"Restart" if self.running else "Run"} pressed={run_project} disabled={self.busy or self.live_publishing} />
+              <Button text="Stop" pressed={stop_project} disabled={not self.running and (not self.busy or self.transferring)} />
+              <Button text="Tools" pressed={show_project_tools} disabled={self.busy or self.running} />
+              <MenuButton id="editor_view" text="View" focus_mode={Control.FOCUS_ALL} />
             </HBoxContainer>
-            <Label text="Project manager" label_settings={heading} />
-            <Label text={self.project_label} modulate={Color("#a6bbd1")} />
-            <HBoxContainer>
-                <LineEdit id="path_input" placeholder_text="Open an existing managed project" text={self.project_path} size_flags_horizontal={Control.SIZE_EXPAND_FILL} editable={not self.busy and not self.running} text_submitted={open_submitted} />
-                <Button text="Browse" pressed={browse_project} disabled={self.busy or self.running} />
-                <Button text="Open" pressed={open_project} disabled={self.busy or self.running} />
-                <OptionButton id="recent_list" item_selected={open_recent} disabled={self.busy or self.running} />
-            </HBoxContainer>
-            <HBoxContainer>
-                <LineEdit id="name_input" placeholder_text="New project name" size_flags_horizontal={Control.SIZE_EXPAND_FILL} editable={not self.busy and not self.running} />
-                <OptionButton id="template_list" disabled={self.busy or self.running} />
-                <LineEdit id="parent_input" placeholder_text="Parent directory" text={self.parent_path} size_flags_horizontal={Control.SIZE_EXPAND_FILL} editable={not self.busy and not self.running} />
-                <Button text="Folder" pressed={browse_parent} disabled={self.busy or self.running} />
-            </HBoxContainer>
-            <HBoxContainer>
-                <OptionButton id="release_list" item_selected={select_release} size_flags_horizontal={Control.SIZE_EXPAND_FILL} disabled={self.busy or self.running} />
-                <Button text="Refresh" pressed={refresh_catalog} disabled={self.busy or self.running or self.offline} />
-                <Button text={"Go online" if self.offline else "Work offline"} pressed={toggle_offline} disabled={self.busy or self.running} />
-            </HBoxContainer>
-            <Label text={self.catalog_status} modulate={Color("#a6bbd1")} autowrap_mode={TextServer.AUTOWRAP_WORD_SMART} />
-            <HBoxContainer>
-                <LineEdit id="engine_input" placeholder_text={"Godot 4.7.0 · " + Platform.label()} text={self.engine_path} size_flags_horizontal={Control.SIZE_EXPAND_FILL} editable={not self.busy and not self.running} />
-                <Button text="Engine" pressed={browse_engine} disabled={self.busy or self.running} />
-                <LineEdit id="zip_input" placeholder_text="Optional local ZIP (+ .sha256)" text={self.local_zip} size_flags_horizontal={Control.SIZE_EXPAND_FILL} editable={not self.busy and not self.running} />
-                <Button text="Local ZIP" pressed={browse_zip} disabled={self.busy or self.running} />
-            </HBoxContainer>
-            <HBoxContainer>
-                <Button text="Create" pressed={create_project} disabled={self.busy or self.running} />
-                <Button text="Change toolchain" pressed={change_toolchain} disabled={self.project_path.is_empty() or self.busy or self.running} />
-                <Button text="Cancel" pressed={cancel_transfer} disabled={not self.transferring} />
-                <Button text="Editor" pressed={show_editor} disabled={self.project_path.is_empty() or self.busy} />
-                <Button text="Tools" pressed={show_project_tools} disabled={self.busy or self.running} />
-                <Label size_flags_horizontal={Control.SIZE_EXPAND_FILL} />
-                <Button text="Build" pressed={build_project} disabled={self.project_path.is_empty() or self.busy or self.running} />
-                <Button text={"Restart" if self.running else "Run"} pressed={run_project} disabled={self.project_path.is_empty() or self.busy or self.live_publishing} />
-                <Button text="Stop" pressed={stop_project} disabled={not self.running and (not self.busy or self.transferring)} />
-            </HBoxContainer>
-            <Label text={self.status + (" " + self.live_status if not self.live_status.is_empty() else "")} modulate={Color("#8ce4c8")} autowrap_mode={TextServer.AUTOWRAP_WORD_SMART} />
-            <TextEdit text={self.output} editable={false} wrap_mode={TextEdit.LINE_WRAPPING_BOUNDARY} size_flags_vertical={Control.SIZE_EXPAND_FILL} custom_minimum_size={Vector2(0, 100)} />
+            <Label visible={self.editing} text={self.status} autowrap_mode={TextServer.AUTOWRAP_WORD_SMART} modulate={Color("#80ddc1")} />
+            <Label visible={self.editing and not self.live_status.is_empty()} text={self.live_status} autowrap_mode={TextServer.AUTOWRAP_WORD_SMART} modulate={Color("#80ddc1")} />
+            <PanelContainer visible={self.editing} size_flags_vertical={Control.SIZE_EXPAND_FILL}>
+              <EditorPane id="editor" locked={self.busy} log_text={self.output} message={editor_message} sources_saved={schedule_live}
+                  preview_label={"Refresh Preview" if self.previewing else "Open Preview"} preview_blocked={self.running and not self.previewing}
+                  preview_requested={preview_project} preview_picked={preview_pick} />
+            </PanelContainer>
+            <VBoxContainer visible={not self.editing} size_flags_vertical={Control.SIZE_EXPAND_FILL}>
+              <HBoxContainer>
+                  <TextureRect texture={Brand} expand_mode={TextureRect.EXPAND_IGNORE_SIZE}
+                      stretch_mode={TextureRect.STRETCH_KEEP_ASPECT_CENTERED} custom_minimum_size={Vector2(22, 22)}
+                      mouse_filter={Control.MOUSE_FILTER_IGNORE} />
+                  <Label text="ESTRAGON" modulate={Color("#63dab3")} />
+                  <MenuButton id="manager_view" text="View" focus_mode={Control.FOCUS_ALL} />
+              </HBoxContainer>
+              <Label text="Project manager" label_settings={heading} />
+              <Label text={self.project_label} modulate={Color("#a6bbd1")} />
+              <HFlowContainer>
+                  <LineEdit id="path_input" placeholder_text="Open an existing managed project" text={self.project_path} size_flags_horizontal={Control.SIZE_EXPAND_FILL} editable={not self.busy and not self.running} text_submitted={open_submitted} />
+                  <Button text="Browse" pressed={browse_project} disabled={self.busy or self.running} />
+                  <Button text="Open" pressed={open_project} disabled={self.busy or self.running} />
+                  <OptionButton id="recent_list" item_selected={open_recent} disabled={self.busy or self.running} />
+              </HFlowContainer>
+              <HFlowContainer>
+                  <LineEdit id="name_input" placeholder_text="New project name" size_flags_horizontal={Control.SIZE_EXPAND_FILL} editable={not self.busy and not self.running} />
+                  <OptionButton id="template_list" disabled={self.busy or self.running} />
+                  <LineEdit id="parent_input" placeholder_text="Parent directory" text={self.parent_path} size_flags_horizontal={Control.SIZE_EXPAND_FILL} editable={not self.busy and not self.running} />
+                  <Button text="Folder" pressed={browse_parent} disabled={self.busy or self.running} />
+              </HFlowContainer>
+              <HFlowContainer>
+                  <OptionButton id="release_list" item_selected={select_release} size_flags_horizontal={Control.SIZE_EXPAND_FILL} disabled={self.busy or self.running} />
+                  <Button text="Refresh" pressed={refresh_catalog} disabled={self.busy or self.running or self.offline} />
+                  <Button text={"Go online" if self.offline else "Work offline"} pressed={toggle_offline} disabled={self.busy or self.running} />
+              </HFlowContainer>
+              <Label text={self.catalog_status} modulate={Color("#a6bbd1")} autowrap_mode={TextServer.AUTOWRAP_WORD_SMART} />
+              <HFlowContainer>
+                  <LineEdit id="engine_input" placeholder_text={"Godot 4.7.0 · " + Platform.label()} text={self.engine_path} size_flags_horizontal={Control.SIZE_EXPAND_FILL} editable={not self.busy and not self.running} />
+                  <Button text="Engine" pressed={browse_engine} disabled={self.busy or self.running} />
+                  <LineEdit id="zip_input" placeholder_text="Optional local ZIP (+ .sha256)" text={self.local_zip} size_flags_horizontal={Control.SIZE_EXPAND_FILL} editable={not self.busy and not self.running} />
+                  <Button text="Local ZIP" pressed={browse_zip} disabled={self.busy or self.running} />
+              </HFlowContainer>
+              <HFlowContainer>
+                  <Button text="Create" pressed={create_project} disabled={self.busy or self.running} />
+                  <Button text="Change toolchain" pressed={change_toolchain} disabled={self.project_path.is_empty() or self.busy or self.running} />
+                  <Button text="Cancel" pressed={cancel_transfer} disabled={not self.transferring} />
+                  <Button text="Editor" pressed={show_editor} disabled={self.project_path.is_empty() or self.busy} />
+                  <Button text="Tools" pressed={show_project_tools} disabled={self.busy or self.running} />
+                  <Label size_flags_horizontal={Control.SIZE_EXPAND_FILL} />
+                  <Button text="Build" pressed={build_project} disabled={self.project_path.is_empty() or self.busy or self.running} />
+                  <Button text={"Restart" if self.running else "Run"} pressed={run_project} disabled={self.project_path.is_empty() or self.busy or self.live_publishing} />
+                  <Button text="Stop" pressed={stop_project} disabled={not self.running and (not self.busy or self.transferring)} />
+              </HFlowContainer>
+              <Label text={self.status + (" " + self.live_status if not self.live_status.is_empty() else "")} modulate={Color("#8ce4c8")} autowrap_mode={TextServer.AUTOWRAP_WORD_SMART} />
+              <TextEdit text={self.output} editable={false} wrap_mode={TextEdit.LINE_WRAPPING_BOUNDARY} size_flags_vertical={Control.SIZE_EXPAND_FILL} custom_minimum_size={Vector2(0, 100)} />
+            </VBoxContainer>
           </VBoxContainer>
-            <ConfirmationDialog id="trust_dialog" dialog_autowrap={true} confirmed={confirm_action} canceled={cancel_confirmation} />
-            <FileDialog id="picker" access={FileDialog.ACCESS_FILESYSTEM} dir_selected={directory_selected} file_selected={file_selected} />
-            <ToolsPane id="project_tools" blocked={self.busy} notice={self.status} add_asset={add_project_asset}
-                import_assets={import_project_assets} save_settings={save_project_settings} acquire={acquire_native}
-                export_project={request_export} cancel={cancel_project_tools} />
-        </VBoxContainer>
+        </ScrollContainer>
+        <ConfirmationDialog id="trust_dialog" dialog_autowrap={true} confirmed={confirm_action} canceled={cancel_confirmation} />
+        <FileDialog id="picker" access={FileDialog.ACCESS_FILESYSTEM} dir_selected={directory_selected} file_selected={file_selected} />
+        <ToolsPane id="project_tools" mouse_filter={Control.MOUSE_FILTER_IGNORE} blocked={self.busy} notice={self.status} add_asset={add_project_asset}
+            import_assets={import_project_assets} save_settings={save_project_settings} acquire={acquire_native}
+            export_project={request_export} cancel={cancel_project_tools} />
     </MarginContainer>
 
 func _ready() -> void:
     get_window().title = "Estragon IDE"
-    get_window().min_size = Vector2i(915, 640)
     get_tree().auto_accept_quit = false
     get_window().close_requested.connect(close_workspace)
     get_window().focus_entered.connect(queue_editor_refresh)
@@ -248,7 +252,6 @@ func setup_manager() -> void:
     if preferences is Dictionary:
         offline = preferences.get("offline", false) == true
         preferred = str(preferences.get("engine_path", ""))
-        apply_scale(clampf(float(preferences.get("interface_scale", 1.0)), 0.85, 1.25))
     engine_path = Projects.discover_engine(args[1] if args.size() == 2 else "", preferred)
     if engine_path.is_empty() and Projects.verify_engine(NativeTools.editor_path()):
         engine_path = NativeTools.editor_path()
@@ -265,9 +268,21 @@ func setup_manager() -> void:
     template_list.add_item("Design 2D")
     template_list.add_item("Design 3D")
     template_list.select(0)
-    if DisplayServer.get_name() == "X11":
-        for option in [recent_list, template_list, release_list]:
-            option.get_popup().force_native = true
+    for option in [recent_list, template_list, release_list]:
+        DesktopWindow.configure_menu(option.get_popup())
+    for view in [manager_view, editor_view]:
+        var menu: PopupMenu = view.get_popup()
+        DesktopWindow.configure_menu(menu)
+        menu.add_item("Zoom in", 1)
+        menu.add_item("Zoom out", 2)
+        menu.add_item("Automatic scale", 3)
+        menu.add_separator()
+        menu.add_item("Maximize or restore (F10)", 4)
+        menu.id_pressed.connect(view_action)
+    desktop = DesktopWindow.new()
+    add_child(desktop)
+    desktop.setup(get_window(), preferences if preferences is Dictionary else {})
+    desktop.preferences_changed.connect(save_preferences)
     client = ReleaseClient.new()
     toolchain = NativeTools.new()
     toolchain.completed.connect(native_acquired)
@@ -308,6 +323,9 @@ func close_workspace() -> void:
         var toolchain_ok := restore_toolchain()
         if artifacts_ok and toolchain_ok:
             release_lock()
+    if desktop != null:
+        desktop.observe()
+        save_preferences()
     get_tree().quit()
 
 func refresh_catalog() -> void:
@@ -362,12 +380,21 @@ func cancel_transfer() -> void:
         catalog_status = "Catalog refresh cancelled · showing cached entries"
 
 func save_preferences() -> void:
-    Files.write_json(preferences_file, {"engine_path": engine_path, "offline": offline, "interface_scale": interface_scale})
+    var values := {"engine_path": engine_path, "offline": offline}
+    if desktop != null:
+        values.merge(desktop.preferences())
+    Files.write_json(preferences_file, values)
 
-func apply_scale(value: float) -> void:
-    interface_scale = clampf(value, 0.85, 1.25)
-    get_window().content_scale_factor = interface_scale
-    get_window().min_size = Vector2i(Vector2(915, 640) * interface_scale)
+func view_action(id: int) -> void:
+    match id:
+        1:
+            desktop.change_zoom(0.1)
+        2:
+            desktop.change_zoom(-0.1)
+        3:
+            desktop.change_zoom(0.0)
+        4:
+            desktop.toggle_maximized()
 
 func queue_editor_refresh() -> void:
     refresh_editor.call_deferred()
@@ -377,10 +404,9 @@ func _input(event: InputEvent) -> void:
         return
     if trust_dialog.visible or picker.visible or project_tools.dialog.visible:
         return
-    if event.ctrl_pressed and not event.alt_pressed and event.keycode in [KEY_EQUAL, KEY_PLUS, KEY_MINUS, KEY_KP_ADD, KEY_KP_SUBTRACT, KEY_0]:
+    if (event.ctrl_pressed or event.is_command_or_control_pressed()) and not event.alt_pressed and event.keycode in [KEY_EQUAL, KEY_PLUS, KEY_MINUS, KEY_KP_ADD, KEY_KP_SUBTRACT, KEY_0]:
         var delta := -0.1 if event.keycode in [KEY_MINUS, KEY_KP_SUBTRACT] else 0.1
-        apply_scale(1.0 if event.keycode == KEY_0 else interface_scale + delta)
-        save_preferences()
+        desktop.change_zoom(0.0 if event.keycode == KEY_0 else delta)
     elif event.alt_pressed and not event.ctrl_pressed:
         match event.keycode:
             KEY_E:
@@ -413,6 +439,8 @@ func _input(event: InputEvent) -> void:
                     run_project()
             KEY_F7:
                 build_project()
+            KEY_F10:
+                desktop.toggle_maximized()
             _:
                 return
     else:
@@ -458,7 +486,7 @@ func show_picker(target: String, title: String, mode: int, initial: String) -> v
         picker.current_dir = initial
     elif FileAccess.file_exists(initial):
         picker.current_dir = initial.get_base_dir()
-    picker.popup_centered(Vector2i(730, 465))
+    DesktopWindow.popup(picker, Vector2i(730, 465))
 
 func directory_selected(path: String) -> void:
     if picker_target == "parent":
@@ -685,7 +713,7 @@ func change_toolchain() -> void:
     trust_dialog.dialog_text = "SDK: %s → %s. Editor platform: %s → %s. The candidate is compiled against your project. Beta versions may break sources. Building executes trusted project code with your user permissions." \
             % [selected.sdk.tag, selection.tag, selected.engine.platform, Platform.key()]
     trust_dialog.ok_button_text = "Validate change"
-    trust_dialog.popup_centered(Vector2i(520, 200))
+    DesktopWindow.popup(trust_dialog, Vector2i(520, 200))
 
 func start_transfer() -> void:
     busy = true
@@ -751,7 +779,7 @@ func ask_trust(action: String) -> void:
     trust_dialog.ok_button_text = "Trust and continue"
     if action in ["import assets", "export"]:
         project_tools.hide_tools()
-    trust_dialog.popup_centered(Vector2i(485, 175))
+    DesktopWindow.popup(trust_dialog, Vector2i(485, 175))
 
 func cancel_confirmation() -> void:
     if pending_action in ["import assets", "export"]:

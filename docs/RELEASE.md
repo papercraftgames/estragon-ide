@@ -1,8 +1,8 @@
 # Portable packages and release operations
 
 The verified IDE host is Linux x86-64. Windows x86-64 and macOS Universal 2
-are experimental. Linux inspects those packages, and runtime verification
-awaits the owner. The IDE uses independent Estragon beta.61. Managed projects
+are experimental. Linux inspects both packages. The owner launched the original beta.1
+on an Intel Retina Mac. The desktop scaling update awaits owner verification. The IDE uses independent Estragon beta.61. Managed projects
 lock official Godot 4.7.0 (`4.7.stable.official.5b4e0cb0f`) and the selected
 beta.61 or beta.62 SDK. Retained Run requires project beta.62 and explicit
 Live View opt-in.
@@ -38,6 +38,43 @@ drafts and verified caches use the platform's per-user directories.
 Existing project locks are preserved. On a different OS, use **Change
 toolchain** to validate and commit the matching editor pin explicitly.
 
+## Desktop scale and native window geometry
+
+**View → Automatic scale** follows the desktop scale data available to
+Godot. On X11 the IDE defaults to 100% because Godot reports physical DPI.
+Persisted manual zoom is relative to the automatic scale. A legacy 100%
+preference starts in automatic mode and other legacy values retain their
+relative zoom. Wayland leaves placement to the compositor.
+
+To verify the desktop update on an Intel Retina Mac, launch the reviewed
+build with **Automatic scale** selected. Check the initial size, native
+text and code caret, then try zooming to 200% and returning to automatic.
+Run this from the folder containing the extracted app to capture geometry.
+
+```sh
+ESTRAGON_IDE_WINDOW_DIAGNOSTICS=1 ./Estragon-IDE.app/Contents/MacOS/Estragon-IDE
+```
+
+Use F10 or the **View** action to maximize. Compare `frame` with `usable`
+in the latest `IDE window` line. `client` is the drawable window, `frame`
+includes native decorations as reported by Godot, and `layout` is the
+IDE canvas after scaling. A matching frame can still have rounded corners
+or a shadow. A tiled window can have system-controlled margins. Compare
+F10 with macOS's green-button tiling controls and fullscreen separately.
+On the pinned Cocoa backend, `native_mode` 2 means the native frame
+matches the OS visible work area. A mode of 0 with a gap warrants recording
+the frame, usable area and exact operation that produced it.
+[Apple window tiling settings](https://support.apple.com/en-euro/guide/mac-help/mchl118087b0/mac/27)
+
+Restore the window, move it to a second display if available, and check
+the scale, display index, usable bounds and menu placement. On macOS,
+`screen_scale` is the active screen's backing factor. `automatic_scale`
+uses Godot's startup coordinate scale, which applies to the unified
+desktop coordinate space across displays. Close and relaunch in normal
+and maximized states to verify placement and restore. Include the
+geometry lines when reporting a gap. Diagnostic output is opt-in and
+contains geometry and scale data.
+
 ## Project tools
 
 **Tools → Export** installs the verified official editor ZIP for the
@@ -72,7 +109,8 @@ for diagnosis and are never signalled.
 | Build | F7 |
 | Run or restart | F5 |
 | Stop | Shift+F5 |
-| Increase, decrease or reset interface scale | Ctrl+Plus, Ctrl+Minus or Ctrl+0 |
+| Increase, decrease or reset interface scale to automatic | Ctrl+Plus, Ctrl+Minus or Ctrl+0 (Command also works on macOS) |
+| Maximize or restore | F10 |
 | Save or save all | Ctrl+S or Ctrl+Shift+S |
 | Completion | Ctrl+Space |
 | Undo or redo | Ctrl+Z or Ctrl+Shift+Z |
