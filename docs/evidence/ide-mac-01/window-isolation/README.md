@@ -253,3 +253,96 @@ sequence is a stronger comparison variable than the saved rectangle,
 but the passing Finder launch shows that Launch Services alone is
 insufficient to reproduce the gap. A production change still requires
 isolating the native condition that yields the reduced bounds.
+
+## Standalone stock release export and activation
+
+The owner reproduced the gap in a standalone, ad-hoc-signed
+Universal 2 Godot export with an ordinary decorated Compatibility
+window and stock controls. The project contains one stock scene,
+with no script, Estragon SDK, or IDE logic. Godot
+`4.7.stable.official.5b4e0cb0f` exported it using the official macOS
+template SHA-256
+`b9b036261c18dac2c6ade52ffb592e3842cb9b76d8c8d0f55bc7b99ac4dfeae0`.
+The executable SHA-256 was
+`6832d5678a83055ce6f8c362d3566ec6ce9f622aa0ae11acb53ee6fc8500b7e2`
+and the PCK SHA-256 was
+`e57cc7f771862fb65165cdf146dfc8f49623bb4f55154cf47bfbece0d93c7c08`.
+
+On the owner-operated Applications launch, AX reported
+`[0,30,1792,1090]` points and WindowServer
+`[5,33,1755,1070]`. A fresh export had matching executable and PCK
+hashes. The owner opened it from Downloads without an agent launch
+and reported the gap again. The same PID showed those maximized
+bounds. In a restored state, AX read `[656,381,480,357]` and
+WindowServer read `[661,384,470,351]`. Both observed Launch
+Services processes had a matching `__CFBundleIdentifier` and all
+three standard descriptors pointing to `/dev/null`.
+[Applications launch](exported-stock-applications.jsonl) ·
+[Downloads launch](exported-stock-downloads.jsonl)
+
+During the Downloads observation, dragging restored the composed
+bounds to `[-1,30,1792,1090]`. The same process deactivated at
+20:43:41.779 UTC and reactivated at 20:43:42.755. At 20:43:42.806
+its AX and WindowServer bounds still agreed. The first reduced
+sample after that was at 20:43:44.453, about 1.7 seconds after
+reactivation. AX kept its nominal frame while WindowServer
+reported `[4,33,1755,1070]`. The owner also reproduced the
+switch during a subsequent drag. No launch, ordering or focus
+commands were sent to the Downloads app by the collector.
+[Workspace activation events](exported-stock-downloads-activation.log) ·
+[Active and inactive WindowServer samples](exported-stock-downloads-focus.log)
+
+For replay, copy `exported-stock.project.godot.txt`,
+`exported-stock.main.tscn.txt` and `exported-stock.export_presets.cfg.txt`
+to `project.godot`, `main.tscn` and `export_presets.cfg` in a
+disposable project. Use the pinned editor and installed official
+template. Run the imports and export headlessly, then open the result
+manually from Finder.
+
+```sh
+engine=/Applications/Godot.app/Contents/MacOS/Godot
+"$engine" --headless --path "$project" --import
+"$engine" --headless --path "$project" \
+  --export-release macOS "$output/Stock Godot UI.app"
+```
+
+### Activation predicate comparison
+
+The pinned export binary opts into an extra registration/activation
+sequence if the bundle has no name, a standard file descriptor is a
+TTY, or its process-local `__CFBundleIdentifier` differs from the
+bundle ID. The signed temporary copy had a `CFBundleName`, and its
+executable and PCK matched the owner-operated export. Two diagnostic
+direct startups used the same bundle, same temporary HOME,
+`--maximized`, stdin from `/dev/null`, and stdout and stderr
+redirected to a regular file. They differed only in the
+process-local identifier value.
+[Pinned Godot activation predicate](https://github.com/godotengine/godot/blob/5b4e0cb0f/platform/macos/godot_application.mm#L54-L69)
+
+```sh
+app="$output/Stock Godot UI.app"
+env "HOME=$probe_home" __CFBundleIdentifier=org.example.stock-godot-ui \
+  "$app/Contents/MacOS/Stock Godot UI" --maximized \
+  </dev/null >"$probe_home/matching.log" 2>&1
+env -u __CFBundleIdentifier "HOME=$probe_home" \
+  "$app/Contents/MacOS/Stock Godot UI" --maximized \
+  </dev/null >"$probe_home/absent.log" 2>&1
+```
+
+Both direct startups measured full coverage at the sampled moment.
+The workspace observer saw SystemUIServer take focus and the app
+regain it in the absent arm. It saw no SystemUIServer activation in
+the matching arm. This distinguishes the extra activation sequence
+in practice. That sequence was unnecessary for the initial passing
+geometry in the matching arm. The owner subsequently saw a passing
+stock window switch to the problem when returning from another app.
+The two direct snapshots do not establish whether either arm stays
+clear across repeated focus changes.
+[Direct-launch geometry](exported-stock-direct.jsonl) ·
+[Activation events](exported-stock-direct-activation.log) ·
+[Observer source](activation-observer.swift.txt)
+
+The export establishes a reproduction outside the IDE's layout and
+geometry code. The activation comparison narrows the startup
+hypothesis. The remaining trigger and supported remedy stay open in
+[#28](https://github.com/papercraftgames/estragon-ide/issues/28).

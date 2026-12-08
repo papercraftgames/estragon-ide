@@ -21,6 +21,11 @@ The owner then reproduced the gap on a second Finder launch after
 reinstalling beta.3. Startup comparisons reproduced it with fresh
 preferences through Launch Services. The direct launches measured
 full coverage, including with the existing maximized profile.
+The standalone stock Godot export reproduced the gap in both
+Applications and Downloads. The user-operated Downloads trace
+also showed the reduction after switching back to the same window.
+Both process-local activation-predicate arms measured full bounds
+at startup. The trigger remains unresolved.
 ADR 0013 is proposed.
 [Assignment](https://github.com/papercraftgames/estragon-ide/issues/28) ·
 [Evidence](evidence/ide-mac-01/README.md) ·
