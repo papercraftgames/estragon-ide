@@ -201,6 +201,16 @@ try {
   await waitText(w, /cancelled/i, "export-cancelled");
   assert(!existsSync(out) && !existsSync(join(project, "export_presets.cfg")));
 
+  const foreignPreset = join(project, "export_presets.cfg");
+  const preset = "; Existing project preset fixture\n";
+  writeFileSync(foreignPreset, preset, { flag: "wx" });
+  await exportButton();
+  await trust();
+  await waitText(w, /existing Godot export preset/i, "export-refused");
+  assert.equal(read(foreignPreset), preset);
+  assert(!existsSync(out));
+  rmSync(foreignPreset);
+
   await exportButton();
   await trust();
   await waitText(w, /Exported Linux application/i, "export-success", 130000);

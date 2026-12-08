@@ -58,3 +58,26 @@ to stop. Export creates a new output directory.
 The portable IDE is for owner review. Windows, macOS, web, Android SDK/JDK
 configuration, iOS and signing remain outside the supported path. The product
 license and distribution policy await owner approval.
+
+## Results
+
+| Check | Result |
+| --- | --- |
+| Portable native IDE launched from the archive with fresh XDG directories and no editor argument | PASS · [Launch](portable-launch.png) · [Portable provenance](portable-provenance.json) |
+| Wrong editor binary refused. Exact editor ZIP installed locally and official editor download independently verified | PASS · [Refusal](wrong-engine.png) · [Local install](engine-installed.png) · [HTTPS log](editor-download.log) |
+| Exact beta.61 SDK installation and edited interactive Counter | PASS · [Counter](native-count-one.png) · [Replay log](portable-replay.log) |
+| PNG copied without overwrite, native import supplies a UID, and an external modification is surfaced | PASS · [Imported PNG](native-asset.png) · [Change detected](external-asset-change.png) |
+| Project name, viewport and keyboard mapping applied while retaining a separate native physics setting | PASS · [Settings](project-settings.png) |
+| Missing template refused, exact matching templates installed, and an in-progress export cancelled without output | PASS · [Missing template](missing-template.png) · [Templates](templates-installed.png) · [Cancellation](export-cancelled.png) |
+| Debug export contains the generated launch scene, script and imported PNG. Exported Counter increment and reset use real pointer input | PASS · [Export](export-success.png) · [Pack validation](pack-validation.log) · [Increment](exported-count-one.png) · [Reset](exported-reset.png) |
+| Existing native preset preserved and unsuccessful export publishes no output | PASS · [Refusal](export-refused.png) · [Refusal log](export-refused.log) |
+| Release export and pack inventory using the pinned release template in the native CLI | PASS · [Release probe](release-probe.log) |
+| Original project reopened from source, assets and lock and regenerated its native configuration, addon and launcher | PASS · [Regeneration](source-only-regenerated.png) |
+| Full HTTPS template download, audio output and engines or platforms beyond the pinned Linux pair | UNTESTED |
+
+The [artifact manifest](artifact.json) contains executable, PCK and portable
+archive sizes and SHA-256 values. The portable archive was 29,507,316 bytes.
+The Debug executable was 73,662,840 bytes and its PCK was 348,124 bytes.
+
+The Xvfb session fell back to dummy audio and logged window-focus signal
+diagnostics during some dialog transitions. The native replay completed.

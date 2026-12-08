@@ -1,6 +1,6 @@
 # Work status
 
-**IDE-06 · In progress.** Branch `ide-06-assets-export` adds the asset
+**IDE-06 · Review candidate.** Branch `ide-06-assets-export` adds the asset
 browser, project settings, native Linux export and portable host under
 proposed ADR 0007. [Issue #7](https://github.com/papercraftgames/estragon-ide/issues/7)
 

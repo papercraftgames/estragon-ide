@@ -1,0 +1,9 @@
+{
+  "engine_sha256": "f85bbc6b15e22416c7d797cd60b63286dd67b9cb13498847056c18520ae55a75",
+  "sdk_sha256": "5faea000da4c10a7f1fbdb35758ec4a2beacc92dde1a9a6652669a6f47bd3fb3",
+  "template_archive_sha256": "9714459dc071907c0f3d5f17d608faf69e7cda21331fc5d39c4503ffa4e99eec",
+  "executable": {
+    "size": 74334344,
+    "sha256": "1b356f8a616fa59503153b4938345f0ba7057303254f0e8b240d9b4d9e2013c4"
+  }
+}
