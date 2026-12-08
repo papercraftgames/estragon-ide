@@ -345,7 +345,7 @@ and any additional platform certification remain owner decisions.
 
 ## ADR 0010 · Native desktop scale and window state
 
-**Proposed for IDE-UX-01 owner review.**
+**Accepted after the owner merged IDE-UX-01 in [#22](https://github.com/papercraftgames/estragon-ide/pull/22).**
 
 A Gogo window controller applies a single content transform to the IDE root.
 The backend determines its base scale. Cocoa reports unified coordinates in
@@ -363,3 +363,22 @@ fall back to a centered default for missing displays or invalid bounds and
 use native maximize and restore. Positioning on Wayland remains compositor
 controlled. Diagnostic frame bounds describe the native rect, with shadows
 and tiling presentation handled by the OS. [Proof and source analysis](evidence/ide-ux-01/README.md)
+
+## ADR 0011 · Estragon Tree application icon
+
+**Proposed for IDE-BRAND-01 owner review.**
+
+The app mark uses the original upstream Tree vector on a white backing
+with transparent corners. The contributor generator produces the PNG set,
+ICO and ICNS. Bootstrap adds the raw 256 px PNG to the host-only Godot
+project settings. The portable Linux package also ships the PNG for desktop
+integration. Managed projects continue to use their own configuration.
+
+The pinned unsigned Windows template has six existing GODOT_ICON leaf
+slots. The Linux packager replaces their image bytes and the matching
+group entries in place. It preserves the surrounding resource directory,
+version, manifest and section geometry. Godot's macOS exporter consumes the
+ICNS before ad-hoc signing both Universal 2 slices. The existing archive
+pipeline verifies the packaged PNG, PE frames, ICNS, Info.plist and resource
+seal. [Asset source and regeneration](ICONS.md) ·
+[Package evidence](evidence/ide-brand-01/README.md)

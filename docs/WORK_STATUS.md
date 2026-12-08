@@ -1,10 +1,17 @@
 # Work status
 
-**IDE-UX-01 · Owner review.** Branch `ide-ux-01` implements automatic
-desktop scale, manual zoom and native window restore. ADR 0010 is proposed.
-The candidate's macOS and Windows runtime remain untested.
-[Issue #21](https://github.com/papercraftgames/estragon-ide/issues/21) ·
-[Desktop window evidence](evidence/ide-ux-01/README.md)
+**IDE-BRAND-01 · Owner review.** Branch `ide-brand-01` integrates the
+original Estragon Tree into the native IDE and portable packages. ADR 0011
+is proposed. Windows and macOS shell appearance await owner verification.
+[Issue #23](https://github.com/papercraftgames/estragon-ide/issues/23) ·
+[Icon evidence](evidence/ide-brand-01/README.md)
+
+**IDE-UX-01 · Accepted.** The owner merged [#22](https://github.com/papercraftgames/estragon-ide/pull/22)
+at `41b836fbc488b37b3620998855f8aeb653b1f591`. ADR 0010 applies to the
+verified X11 scale and geometry workflow. Candidate macOS and Windows
+runtime remain untested.
+[Desktop window evidence](evidence/ide-ux-01/README.md) ·
+[Merged-main CI](https://github.com/papercraftgames/estragon-ide/actions/runs/47990707358)
 
 **IDE-DIST-01 · Accepted.** The owner merged [#20](https://github.com/papercraftgames/estragon-ide/pull/20)
 at `2cebc80d47d141fce8242a2f4d24f39c42ab6e` and published beta.1. The owner

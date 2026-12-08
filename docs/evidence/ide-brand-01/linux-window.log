@@ -1,0 +1,4 @@
+PASS _NET_WM_ICON 256x256 matches the portable PNG pixel for pixel
+92bb0b7b15599046f479fcedec94ecf2fc4e958bb66ec3ec3f0530eb9760670d  /tmp/brand-window-proof/native-icon.rgba
+92bb0b7b15599046f479fcedec94ecf2fc4e958bb66ec3ec3f0530eb9760670d  /tmp/brand-window-proof/packaged-icon.rgba
+PASS portable IDE startup and clean close
