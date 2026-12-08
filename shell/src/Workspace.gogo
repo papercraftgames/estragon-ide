@@ -235,6 +235,11 @@ func build_view() -> Element:
 
 func _ready() -> void:
     get_window().title = "Estragon IDE"
+    if OS.get_name() == "macOS" and DisplayServer.has_feature(DisplayServer.FEATURE_NATIVE_ICON):
+        # Apply the signed bundle icon to the running application in the Dock.
+        var icon := Platform.portable_root().path_join("icon.icns")
+        if FileAccess.file_exists(icon):
+            DisplayServer.set_native_icon(icon)
     get_tree().auto_accept_quit = false
     get_window().close_requested.connect(close_workspace)
     get_window().focus_entered.connect(queue_editor_refresh)
