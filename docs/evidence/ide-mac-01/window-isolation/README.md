@@ -400,3 +400,113 @@ remain unresolved. The IDE renderer and package settings stayed in place.
 [Pinned ANGLE implementation](https://github.com/godotengine/godot/blob/5b4e0cb0f/platform/macos/gl_manager_macos_angle.mm#L50-L54) ·
 [Owner comparison baseline](https://github.com/papercraftgames/estragon-ide/issues/28#issuecomment-7531182240) ·
 [Experiment instructions](https://github.com/papercraftgames/estragon-ide/issues/28#issuecomment-7531230611)
+
+## Mobile renderer trial
+
+The same Basic Godot Demo bundle opened through Launch Services on
+Vulkan 1.2.334 with Godot's Forward Mobile renderer and the AMD Radeon
+Pro 5300M. It filled the 1792 × 1090 usable area. After restore and
+title-bar movement, AX and WindowServer settled to the same 577 × 357
+point size. This run passed the stock window check.
+
+```sh
+stage=/private/tmp/estragon-mobile.ukHCNZ
+open -n "$HOME/Downloads/Basic Godot Demo.app" --args \
+  --log-file "$stage/basic-mobile.log" \
+  --rendering-method mobile --rendering-driver vulkan
+```
+
+The disposable IDE candidate was built from `5e678a7` using the official
+Universal 2 Godot editor bundle in a self-contained temporary directory.
+The reviewed macOS editor binary SHA-256 was
+`445c6f95030e2ca767dd921be1e91bd99e50c3703f91d22a22cd31216c93a80f`;
+the official export template SHA-256 was
+`b9b036261c18dac2c6ade52ffb592e3842cb9b76d8c8d0f55bc7b99ac4dfeae0`.
+The temporary copy of the bootstrap tool used that editor pin and added
+the Mobile method, Vulkan driver and ASTC import setting to the host
+configuration before the first headless import. The worker template
+was copied without modification. The native build validated 26 Gogo
+outputs with the pinned Estragon beta.61 SDK
+(`5faea000da4c10a7f1fbdb35758ec4a2beacc92dde1a9a6652669a6f47bd3fb3`).
+
+The headless export packaged the host and worker resources with the
+original Tree ICNS. The packaged settings confirm Mobile, Vulkan on
+macOS, 960 × 650 viewport and low-processor mode with a 16,666 µs sleep
+interval. Universal 2 architecture, the ad-hoc bundle signature and
+the resource inventory passed static checks. The diagnostic bundle has
+its own name and identifier to keep its preferences separate from the
+existing installation.
+
+- Diagnostic executable SHA-256
+  `ee3c76e8d9cb5dd7769b023737c7df3d413309cb6cfb8b35a1b1ed386e44574f`
+- Diagnostic PCK SHA-256
+  `666901be969e934051c8ba5626fcc503e6099c6c6b36256a274d8766a93da005`
+- Tree ICNS SHA-256
+  `008222f9eb6bd40e824bb61eaa04aec2b74c015528ee0da3f3e9e7a7ee896149`
+
+The owner launched the diagnostic from Finder, confirmed it showed
+the Tree in the Dock and saw no window gap. At maximize, both AX and
+WindowServer reported `[0,30,1792,1090]`. After a normal-window drag,
+both reported `[428,228,961,683]`. The first AX window at the
+normal IDE size appeared about 22 seconds after process launch. A
+bounded process sample taken while startup appeared slow found the
+app in its AppKit event loop once the window had appeared.
+
+After the owner reopened the diagnostic from Spotlight, the first
+AX window at the normal IDE size appeared about 8–9 seconds after
+process launch. Maximized bounds again agreed at `[0,30,1792,1090]`.
+After the last normal-window drag, both reported `[342,257,1084,669]`.
+
+[Mobile startup and settled bounds](mobile-diagnostic.log) ·
+[Next-step instructions](https://github.com/papercraftgames/estragon-ide/issues/28#issuecomment-7531554945)
+
+## Forward+ IDE trial
+
+The owner asked whether Godot's desktop default should be the IDE
+renderer. Godot documents Forward+ as the default on desktop and
+lists a higher base rendering cost for it than for Mobile.
+[Godot renderer comparison](https://docs.godotengine.org/en/stable/tutorials/rendering/renderers.html)
+
+The Forward+ diagnostic used a second clean staging root and the
+same editor, SDK, template, project source and export process as
+the Mobile trial. It used Forward+ and Vulkan before the first import
+and retained the low-processor settings. Godot omits the default
+Forward+ method from the packaged settings. The packed Vulkan
+driver setting, actual Vulkan pipeline activity, Universal 2 binary,
+Tree icon and ad-hoc signature were checked. The bundle and
+profile have a diagnostic name and identifier.
+
+- Diagnostic executable SHA-256
+  `e58a4c9a6a61a28f600100b1c1ea82219356ee6c0a1ad8ffda4423e651193623`
+- Diagnostic PCK SHA-256
+  `ac9e90ea8785556689502295bfe406ec11b83a12f26a8b9a37a84893cc5746bd`
+
+The initial Forward+ launch took about 59 seconds from process
+launch to the first normal-sized AX window. A three-second process
+sample during the delay showed `vkCreateComputePipelines` and
+Metal compiler activity. The window then opened, filled the usable
+area, and settled to matching AX and WindowServer bounds after
+restoring and dragging. A subsequent launch reached the first
+normal-sized AX window in about 8 seconds and reached matching
+settled bounds after a drag.
+
+| Diagnostic IDE trial | First launch to normal-sized AX window | Relaunch to normal-sized AX window |
+| --- | --- | --- |
+| Mobile/Vulkan | About 22 seconds | About 8–9 seconds |
+| Forward+/Vulkan | About 59 seconds | About 8 seconds |
+| Existing Compatibility build | UNTESTED in this cycle | About 6–7 seconds |
+
+Each entry represents a single observation with a distinct bundle
+and profile. The observer reports when it first sees the named
+foreground window at its normal size. The owner launched the existing
+reviewed Compatibility build through Launch Services. Its maximized
+WindowServer bounds were `[5,33,1755,1070]` with full AX bounds.
+Both RenderingDevice variants cleared the window gap in these trials.
+
+The monitoring windows overlapped drags or ended before the app
+settled. Snapshots from the repeat-launch processes were about
+182 MiB RSS for Compatibility, 241 MiB for Mobile and 257 MiB for
+Forward+ at different window sizes. These readings leave the matched
+idle CPU and RSS comparison open. Per-process GPU use, native editing,
+Build/Run and Preview acceptance also remain open.
+[Forward+ startup sample and composed bounds](forward-plus-diagnostic.log)

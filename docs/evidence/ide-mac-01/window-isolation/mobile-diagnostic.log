@@ -1,0 +1,21 @@
+=== Basic Godot Demo | Mobile override ===
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+Vulkan 1.2.334 - Forward Mobile - Using Device #0: AMD - AMD Radeon Pro 5300M
+
+{"alpha":1,"app":"Stock Godot","ax":[0,30,1792,1090],"dragging":false,"pid":78417,"quartz":[0,30,1792,1090],"utc":"2026-12-08T21:26:53.068Z","windowID":8301}
+{"alpha":1,"app":"Stock Godot","ax":[561,218,577,357],"dragging":false,"pid":78417,"quartz":[561,218,577,357],"utc":"2026-12-08T21:26:56.504Z","windowID":8301}
+{"alpha":1,"app":"Stock Godot","ax":[596,382,577,357],"dragging":false,"pid":78417,"quartz":[596,382,577,357],"utc":"2026-12-08T21:26:58.151Z","windowID":8301}
+
+=== Mobile IDE diagnostic | Finder ===
+Launch observed at 21:29:40 UTC
+{"alpha":1,"app":"Stock Godot","dragging":false,"pid":78939,"quartz":[656,381,480,357],"utc":"2026-12-08T21:29:59.440Z","windowID":8321}
+{"alpha":1,"app":"Stock Godot","ax":[416,234,960,682],"dragging":false,"pid":78939,"quartz":[416,234,960,682],"utc":"2026-12-08T21:30:03.439Z","windowID":8321}
+{"alpha":1,"app":"Stock Godot","ax":[0,30,1792,1090],"dragging":false,"pid":78939,"quartz":[0,30,1792,1090],"utc":"2026-12-08T21:30:07.174Z","windowID":8321}
+{"alpha":1,"app":"Stock Godot","ax":[428,228,961,683],"dragging":false,"pid":78939,"quartz":[428,228,961,683],"utc":"2026-12-08T21:30:14.107Z","windowID":8321}
+
+=== Mobile IDE diagnostic | Spotlight ===
+Launch observed at 21:31:01 UTC
+{"alpha":1,"app":"Stock Godot","dragging":false,"pid":79456,"quartz":[656,381,480,357],"utc":"2026-12-08T21:31:05.241Z","windowID":8338}
+{"alpha":1,"app":"Stock Godot","ax":[428,228,961,683],"dragging":false,"pid":79456,"quartz":[428,228,961,683],"utc":"2026-12-08T21:31:09.501Z","windowID":8338}
+{"alpha":1,"app":"Stock Godot","ax":[0,30,1792,1090],"dragging":false,"pid":79456,"quartz":[0,30,1792,1090],"utc":"2026-12-08T21:31:12.398Z","windowID":8338}
+{"alpha":1,"app":"Stock Godot","ax":[342,257,1084,669],"dragging":false,"pid":79456,"quartz":[342,257,1084,669],"utc":"2026-12-08T21:31:42.301Z","windowID":8338}

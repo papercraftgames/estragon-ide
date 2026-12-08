@@ -28,8 +28,14 @@ at startup. The owner's exported Basic Godot Demo filled the usable
 area on Vulkan Forward+ and reproduced the gap when launched with
 native OpenGL Compatibility in the same bundle. The stock idle
 fixture reproduced the gap on native OpenGL and ANGLE over Metal.
-Its Vulkan override froze during startup. A supported IDE remedy
-remains open.
+Its Vulkan override froze during startup. Basic Godot Demo and a
+fresh Mobile/Vulkan IDE diagnostic reached matching maximized and
+settled normal bounds. The owner confirmed the Mobile diagnostic's
+Dock Tree. A genuine Forward+ IDE diagnostic also cleared the gap.
+The first launch took about 22 seconds on Mobile and 59 seconds on
+Forward+. Relaunches took about 8 seconds on both. The existing
+reviewed Compatibility build reproduced the gap again. The renderer
+selection remains open pending idle and project-workflow checks.
 ADR 0013 is proposed.
 [Assignment](https://github.com/papercraftgames/estragon-ide/issues/28) ·
 [Evidence](evidence/ide-mac-01/README.md) ·

@@ -94,7 +94,10 @@ The owner confirmed the running Dock icon. On the Intel Retina Mac,
 the same owner-built Godot export filled the usable area on Vulkan
 Forward+ and reproduced the gap on native OpenGL Compatibility.
 The stock idle fixture still had the gap with ANGLE over Metal, and
-its Vulkan override froze. The next decision depends on a verified
-alternative for the IDE host.
+its Vulkan override froze. Fresh Mobile and Forward+ IDE diagnostics
+both reached full usable bounds in owner-operated trials. Mobile
+opened sooner on the first observed launch. Compare idle costs and
+verify editor, Build/Run and Preview before selecting a macOS host
+renderer.
 [Evidence](evidence/ide-mac-01/README.md) ·
 [Window isolation](evidence/ide-mac-01/window-isolation/README.md)
