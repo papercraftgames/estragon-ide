@@ -13,6 +13,10 @@ composed window than AppKit. Follow-up controls reached matching
 settled bounds, and the owner saw full maximize in Go Do and the same
 IDE candidate. The trigger remains unisolated. Both reports remain
 tracked in #28.
+The installed beta.3 later reproduced the gap after a Spotlight launch.
+During title-bar dragging, the AX size stayed fixed while WindowServer
+switched between full and reduced coverage. TextEdit and a 2× stock
+Godot control reached matching settled bounds in that session.
 ADR 0013 is proposed.
 [Assignment](https://github.com/papercraftgames/estragon-ide/issues/28) ·
 [Evidence](evidence/ide-mac-01/README.md) ·

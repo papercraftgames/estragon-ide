@@ -142,3 +142,59 @@ the state that distinguishes it from these passing launches.
 
 The owner-verified Dock result and prior Linux/package evidence carry
 forward from [the original proof](../README.md).
+
+## Spotlight launch and title-bar drag
+
+The owner reopened the installed beta.3 from Spotlight on the same
+Intel Mac and observed the gap again. In the normal-size window they
+reported jitter between a smaller, bordered appearance and a slightly
+larger one while dragging. Launch Services identified
+`/Applications/Estragon-IDE.app` as PID `63410`. All IDE drag
+measurements used that live process and the same window ID.
+
+Across 184 foreground samples, accessibility reported a constant
+`997×676`-point window size. WindowServer reported either
+`997×676` or `977×664` points. All seven distinct pointer-up
+samples had the smaller size. All 163 full-size samples occurred
+with the pointer held. The smaller size also appeared in 14
+pointer-down samples, including held intervals between movements.
+The sequence includes repeated releases at the smaller size.
+An app-only capture of the reduced window measured `1954×1328`
+pixels, exactly twice the reduced WindowServer dimensions. The
+recurrence is present in a normal window and the accessibility
+dimensions remain constant through the visible change.
+
+The owner dragged TextEdit and a stock Compatibility/OpenGL probe
+in the same session while the affected IDE remained open. The
+stock probe used 2× content scale, 2× backing, native decorations,
+opaque output and low-processor mode. Its 131 pointer-down samples
+had matching `960×682` sizes in AX and WindowServer. Its settled
+pointer-up bounds also matched. TextEdit's settled title-bar drag
+samples matched `656×422` points. A few transient samples differed
+by up to six points in width and converged on release. The steady,
+approximately 2% reduction did not reproduce in either control.
+[Drag transitions](spotlight-drag-transitions.jsonl) ·
+[Sample counts](spotlight-drag-summary.jsonl) ·
+[Scaled stock Godot reports](spotlight-stock-window.jsonl)
+
+Returning to the same IDE after the control drags reproduced both
+composed sizes again. Releasing the title bar returned the reduced
+size while the AX dimensions stayed at `997×676`. Some samples
+also switched during pauses while the pointer was held.
+[Return to the same IDE process](spotlight-return.jsonl)
+
+To repeat, use the same collector with `--drag` and provide the
+stock probe PID, or `0` to observe the IDE and TextEdit alone.
+This mode requests a shorter polling interval and adds the current
+left-button state. It only logs changes. The observed rate also
+depends on the time to read AX and WindowServer. To run the 2×
+control, add `window/stretch/scale=2.0` under `[display]` in the
+disposable stock project before launching it.
+
+The measured discrepancy describes how the affected window was
+composed at rest and in motion. It does not identify why this
+process entered that state. Spotlight identifies the launch path
+of this occurrence. The earlier candidate also failed from a
+separate Launch Services path. A supported window correction
+remains **BLOCKED** on identifying the trigger or a minimal
+application-level reproduction of the reduced composed bounds.

@@ -3,6 +3,8 @@ import ApplicationServices
 import CoreGraphics
 
 let stock = Int32(CommandLine.arguments[1]) ?? 0
+let captureDrag = CommandLine.arguments.dropFirst(2).contains("--drag")
+let sampleInterval = captureDrag ? 0.033 : 0.25
 let ids = [
     "com.papercraftgames.estragon-ide.appkit-window-probe": "AppKit",
     "com.apple.TextEdit": "TextEdit",
@@ -10,6 +12,7 @@ let ids = [
     "com.papercraftgames.estragon-ide": "Estragon IDE",
 ]
 let formatter = ISO8601DateFormatter()
+if captureDrag { formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds] }
 let axTrusted = AXIsProcessTrusted()
 print("AX trusted \(axTrusted), capture authorized \(CGPreflightScreenCaptureAccess()), screen \(CGDisplayBounds(CGMainDisplayID()))")
 fflush(stdout)
@@ -36,23 +39,27 @@ while true {
     guard let app = NSWorkspace.shared.frontmostApplication,
           let label = (app.processIdentifier == stock ? "Stock Godot" : ids[app.bundleIdentifier ?? ""]) else {
         previous = Data()
-        RunLoop.current.run(until: Date().addingTimeInterval(0.25))
+        RunLoop.current.run(until: Date().addingTimeInterval(sampleInterval))
         continue
     }
     let pid = app.processIdentifier
     let ax = focusedAX(pid)
     if label == "TextEdit" && axTrusted && ax?.1?.contains("Window Coverage Probe") != true {
         previous = Data()
-        RunLoop.current.run(until: Date().addingTimeInterval(0.25))
+        RunLoop.current.run(until: Date().addingTimeInterval(sampleInterval))
         continue
     }
     let all = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]] ?? []
     guard let window = all.first(where: { ($0["kCGWindowOwnerPID"] as? Int32) == pid && ($0["kCGWindowLayer"] as? Int) == 0 }),
-          let bounds = window["kCGWindowBounds"] as? [String: NSNumber] else { RunLoop.current.run(until: Date().addingTimeInterval(0.25)); continue }
+          let bounds = window["kCGWindowBounds"] as? [String: NSNumber] else {
+        RunLoop.current.run(until: Date().addingTimeInterval(sampleInterval))
+        continue
+    }
     let coordinates = ["X", "Y", "Width", "Height"].compactMap { bounds[$0]?.doubleValue }
     var sample: [String: Any] = ["app": label, "pid": pid, "quartz": coordinates,
                                  "windowID": window["kCGWindowNumber"] as? Int ?? 0,
                                  "alpha": window["kCGWindowAlpha"] as? Double ?? 0]
+    if captureDrag { sample["dragging"] = CGEventSource.buttonState(.combinedSessionState, button: .left) }
     if label == "Estragon IDE", let path = app.bundleURL?.path {
         sample["launchPath"] = path.hasPrefix("/Applications/") ? "installed beta.3" : "temporary copy"
     }
@@ -65,5 +72,5 @@ while true {
             fflush(stdout)
         }
     }
-    RunLoop.current.run(until: Date().addingTimeInterval(0.25))
+    RunLoop.current.run(until: Date().addingTimeInterval(sampleInterval))
 }
