@@ -1,7 +1,13 @@
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 
-export function inspectNative(file: string, target: string) {
+interface BundleMetadata {
+  info: Buffer;
+  resources: Buffer;
+}
+
+export function inspectNative(file: string, target: string, bundle?: BundleMetadata) {
   const bytes = readFileSync(file);
   if (target === "linux-x86_64") {
     if (bytes.readUInt32BE(0) !== 0x7f454c46 || bytes[4] !== 2 || bytes[5] !== 1 || bytes.readUInt16LE(18) !== 62) {
@@ -30,14 +36,14 @@ export function inspectNative(file: string, target: string) {
       throw Error("Invalid macOS executable slice");
     }
     architectures.add(architecture);
-    verifySignature(slice);
+    verifySignature(slice, bundle);
   }
   if (!architectures.has(0x01000007) || !architectures.has(0x0100000c)) {
     throw Error("Expected macOS Intel and Apple Silicon slices");
   }
 }
 
-function verifySignature(slice: Buffer) {
+function verifySignature(slice: Buffer, bundle?: BundleMetadata) {
   let command = 32;
   for (let i = 0; i < slice.readUInt32LE(16); i++) {
     if (slice.readUInt32LE(command) !== 0x1d) {
@@ -59,10 +65,16 @@ function verifySignature(slice: Buffer) {
       const hashType = directory[37];
       const pageSize = 2 ** directory[39];
       if (codeLimit !== start || slots !== Math.ceil(codeLimit / pageSize) || ![1, 2, 3].includes(hashType)) break;
+      const digest = (data: Buffer) => createHash(hashType === 1 ? "sha1" : "sha256")
+        .update(data).digest().subarray(0, hashSize);
+      if (bundle && (directory.readUInt32BE(24) < 3 ||
+          !digest(bundle.info).equals(directory.subarray(hashes - hashSize, hashes)) ||
+          !digest(bundle.resources).equals(directory.subarray(hashes - 3 * hashSize, hashes - 2 * hashSize)))) {
+        throw Error("Invalid macOS bundle metadata signature");
+      }
       for (let page = 0; page < slots; page++) {
         const begin = page * pageSize;
-        const hash = createHash(hashType === 1 ? "sha1" : "sha256")
-          .update(slice.subarray(begin, Math.min(begin + pageSize, codeLimit))).digest().subarray(0, hashSize);
+        const hash = digest(slice.subarray(begin, Math.min(begin + pageSize, codeLimit)));
         const index = hashes + page * hashSize;
         if (!hash.equals(directory.subarray(index, index + hashSize))) throw Error("Invalid macOS code page signature");
       }
@@ -71,4 +83,22 @@ function verifySignature(slice: Buffer) {
     break;
   }
   throw Error("Missing verifiable ad-hoc macOS CodeDirectory");
+}
+
+export function inspectMacIcon(binary: string, expected: Buffer) {
+  const contents = dirname(dirname(binary));
+  const info = readFileSync(join(contents, "Info.plist"));
+  const resources = readFileSync(join(contents, "_CodeSignature/CodeResources"));
+  const seal = resources.toString("utf8");
+  const plist = info.toString("utf8");
+  const icon = readFileSync(join(contents, "Resources/icon.icns"));
+  const iconSeal = seal.match(/<key>Resources\/icon\.icns<\/key>\s*<dict>([\s\S]*?)<\/dict>/)?.[1];
+  const iconDigest = iconSeal?.match(/<key>hash2<\/key>\s*<data>\s*(\S+)\s*<\/data>/)?.[1];
+  if (!icon.equals(expected) || iconDigest !== createHash("sha256").update(icon).digest("base64") ||
+      !/<key>CFBundleIconFile<\/key>\s*<string>icon\.icns<\/string>/.test(plist) ||
+      !plist.includes("com.papercraftgames.estragon-ide") || !seal.includes("Resources/Estragon-IDE.pck") ||
+      !seal.includes("Resources/bootstrap/build-worker.gd") || !seal.includes("Resources/licenses/Estragon-MIT.txt")) {
+    throw Error("Incomplete or mismatched macOS icon, resource seal or bundle metadata");
+  }
+  inspectNative(binary, "macos-universal", { info, resources });
 }

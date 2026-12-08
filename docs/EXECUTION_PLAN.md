@@ -12,6 +12,7 @@
 | IDE-07 | [#8](https://github.com/papercraftgames/estragon-ide/issues/8) | Performance and release readiness |
 | IDE-DIST-01 | [#19](https://github.com/papercraftgames/estragon-ide/issues/19) | Owner-triggered portable distribution |
 | IDE-UX-01 | [#21](https://github.com/papercraftgames/estragon-ide/issues/21) | Desktop scaling, window restore and native maximize |
+| IDE-BRAND-01 | [#23](https://github.com/papercraftgames/estragon-ide/issues/23) | Original Estragon Tree in the native host and portable packages |
 
 IDE-01 gates are dependency identity, source-only launch, target-context native
 validation, trusted shell controls, rendered Counter interaction, edit and
@@ -70,3 +71,8 @@ The gates are automatic scaling, manual override and migration, work-area
 clamping, native maximize and restore, and focused Linux editing and run
 checks. The owner can compare native frame and work-area diagnostics on the
 Intel Retina Mac. [Desktop window evidence](evidence/ide-ux-01/README.md)
+
+IDE-BRAND-01 verifies the upstream Tree source, the native Linux window icon
+and the embedded icon resources in all three portable packages. Windows
+and macOS shell appearance await owner verification.
+[Application icon evidence](evidence/ide-brand-01/README.md)

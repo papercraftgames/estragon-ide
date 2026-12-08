@@ -20,3 +20,6 @@ Godot and Estragon notices are provided in the licenses directory.
 The IDE uses the upstream Estragon centered logo from commit
 9513543864b05a91727d52c85ea83e12c409d999 in papercraftgames/Estragon.
 Copyright (c) 2026 Resist Design. See licenses/Estragon-MIT.txt.
+
+The native application icon uses the Tree from that artwork. Linux
+includes icons/estragon-tree.png for user-managed desktop integration.

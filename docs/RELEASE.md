@@ -33,6 +33,10 @@ Open Anyway** when macOS offers the per-app approval. Managed policies
 can withhold that option. Keep system-wide protections enabled.
 [Apple's first-launch guidance](https://support.apple.com/en-us/102445)
 
+For user-managed desktop integration on Linux, the extracted package includes
+`icons/estragon-tree.png`. The running IDE exposes the same Tree to the native
+window manager. [Asset source and regeneration](ICONS.md)
+
 Extract updates alongside your existing installation. Preferences,
 drafts and verified caches use the platform's per-user directories.
 Existing project locks are preserved. On a different OS, use **Change

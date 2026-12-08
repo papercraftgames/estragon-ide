@@ -1,0 +1,9 @@
+Estragon-IDE-0.1.0-beta.2-linux-x86_64.tar.gz: OK
+Estragon-IDE-0.1.0-beta.2-windows-x86_64.zip: OK
+Estragon-IDE-0.1.0-beta.2-macos-universal.zip: OK
+PASS byte-identical Linux, Windows and macOS archives, SHA256SUMS and provenance
+No errors detected in compressed data of /tmp/brand-final-first/Estragon-IDE-0.1.0-beta.2-macos-universal.zip.
+No errors detected in compressed data of /tmp/brand-final-first/Estragon-IDE-0.1.0-beta.2-windows-x86_64.zip.
+PASS archive's unsigned Windows PE contains all six Tree ICO frames
+PASS archive's Universal 2 app references, embeds and seals the exact ICNS under both ad-hoc code signatures
+PASS regenerated PNG, ICO and ICNS bytes
