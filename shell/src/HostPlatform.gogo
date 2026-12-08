@@ -1,0 +1,53 @@
+extends RefCounted
+
+const VERSION := "4.7.stable.official.5b4e0cb0f"
+const TOOLS := {
+    "linux.x86_64": {"label": "Linux x86-64", "archive": "Godot_v4.7-stable_linux.x86_64.zip",
+        "archive_sha": "0b1a6c54c2c619c12e169fe9241edda4b81080b519451cec2984bf0d2c6cb73c",
+        "binary": "Godot_v4.7-stable_linux.x86_64", "sha256": "f85bbc6b15e22416c7d797cd60b63286dd67b9cb13498847056c18520ae55a75"},
+    "windows.x86_64": {"label": "Windows x86-64", "archive": "Godot_v4.7-stable_win64.exe.zip",
+        "archive_sha": "02a5312236f4e0209c78bcb2f52135b1963e6b8888c873c9cee81459e60bcd71",
+        "binary": "Godot_v4.7-stable_win64.exe", "sha256": "b2ca888d5115a6cedee564764a2ee494a625f2ec2edbabd010fe33c9a88a6bf8"},
+    "macos.universal": {"label": "macOS Universal 2", "archive": "Godot_v4.7-stable_macos.universal.zip",
+        "archive_sha": "a6708c336f690e0dd8abd3d587d661707f4f33ed436946a3ec000d2fb497fd6c",
+        "binary": "Godot.app/Contents/MacOS/Godot", "sha256": "445c6f95030e2ca767dd921be1e91bd99e50c3703f91d22a22cd31216c93a80f"},
+}
+
+static func key() -> String:
+    var arch := Engine.get_architecture_name()
+    if OS.get_name() == "macOS" and arch in ["x86_64", "arm64"]:
+        return "macos.universal"
+    return OS.get_name().to_lower() + "." + arch
+
+static func tool() -> Dictionary:
+    return TOOLS.get(key(), {})
+
+static func label() -> String:
+    return tool().get("label", "unsupported host")
+
+static func pin(platform: String = "") -> Dictionary:
+    var target := key() if platform.is_empty() else platform
+    var entry: Dictionary = TOOLS.get(target, {})
+    return {} if entry.is_empty() else {"version": VERSION, "sha256": entry.sha256, "platform": target}
+
+static func project_export() -> bool:
+    return key() == "linux.x86_64"
+
+static func portable_root() -> String:
+    var folder := OS.get_executable_path().get_base_dir()
+    return folder.get_base_dir().path_join("Resources") if OS.get_name() == "macOS" else folder
+
+static func private_directory(path: String) -> bool:
+    # Windows stages inherit the ACL of their project or per-user data location.
+    return OS.get_name() == "Windows" or FileAccess.set_unix_permissions(path, 448) == OK
+
+static func executable(path: String) -> bool:
+    return OS.get_name() == "Windows" or FileAccess.set_unix_permissions(path, 493) == OK
+
+static func child_environment(request: String) -> Dictionary:
+    if OS.get_name() == "Windows":
+        return {"APPDATA": request.path_join("data"), "LOCALAPPDATA": request.path_join("cache")}
+    if OS.get_name() == "macOS":
+        return {"HOME": request.path_join("home")}
+    return {"XDG_CONFIG_HOME": request.path_join("config"), "XDG_CACHE_HOME": request.path_join("cache"),
+        "XDG_DATA_HOME": request.path_join("data")}

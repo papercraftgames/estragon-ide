@@ -1,0 +1,96 @@
+name: Attach portable release packages
+
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ide-release-${{ github.event.release.tag_name }}
+  cancel-in-progress: false
+
+jobs:
+  package:
+    if: github.repository == 'papercraftgames/estragon-ide' && !github.event.release.draft
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      RELEASE_TAG: ${{ github.event.release.tag_name }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify the published tag on reviewed main
+        shell: bash
+        run: |
+          [[ "$RELEASE_TAG" =~ ^ide-v[0-9]+\.[0-9]+\.[0-9]+(-[a-z0-9]+([.-][a-z0-9]+)*)?$ ]]
+          [[ "$GITHUB_REF" == "refs/tags/$RELEASE_TAG" ]]
+          [[ "$(git rev-parse "refs/tags/$RELEASE_TAG^{commit}")" == "$GITHUB_SHA" ]]
+          [[ "$(git rev-parse HEAD)" == "$GITHUB_SHA" ]]
+          git rev-list --first-parent refs/remotes/origin/main | grep -Fx "$GITHUB_SHA"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24.22.2'
+      - id: dependencies
+        uses: ./.github/actions/dist-dependencies
+        with:
+          mode: release
+      - name: Locate the Windows packaging compiler
+        shell: bash
+        run: |
+          if ! command -v x86_64-w64-mingw32-gcc >/dev/null; then
+            sudo apt-get update -qq
+            sudo apt-get install -y --no-install-recommends gcc-mingw-w64-x86-64-posix
+          fi
+          x86_64-w64-mingw32-gcc -dumpfullversion
+      - name: Build and inspect all three portable packages
+        shell: bash
+        env:
+          DEPENDENCIES: ${{ steps.dependencies.outputs.path }}
+        run: |
+          node --experimental-strip-types tools/package-linux.ts \
+            "$DEPENDENCIES/native/Godot_v4.7-stable_linux.x86_64" \
+            "$DEPENDENCIES/native/estragon-0.1.0-beta.61.zip" \
+            "$DEPENDENCIES/native/estragon-0.1.0-beta.61.zip.sha256" \
+            "$DEPENDENCIES/templates/Godot_v4.7-stable_export_templates.tpz" \
+            "$RUNNER_TEMP/release-assets" --all --tag "$RELEASE_TAG"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: portable-release-${{ github.run_id }}
+          path: |
+            ${{ runner.temp }}/release-assets/*.tar.gz
+            ${{ runner.temp }}/release-assets/*.zip
+            ${{ runner.temp }}/release-assets/provenance.json
+            ${{ runner.temp }}/release-assets/SHA256SUMS
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 2
+          overwrite: true
+
+  attach:
+    needs: package
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24.22.2'
+      - uses: actions/download-artifact@v4
+        with:
+          name: portable-release-${{ github.run_id }}
+          path: ${{ runner.temp }}/release-assets
+      - name: Attach verified assets to the existing release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node --experimental-strip-types tools/attach-dist.ts "$RUNNER_TEMP/release-assets"

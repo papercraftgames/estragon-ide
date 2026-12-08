@@ -1,19 +1,22 @@
-Estragon IDE · Linux x86-64 portable review build
+Estragon IDE portable packages
 
-Extract the directory and run ./estragon-ide from a graphical session.
-The native runtime uses the standard Godot Linux desktop libraries and
-OpenGL compatibility renderer. Node and Yarn are contributor tools.
+Linux x86-64: extract the complete directory and start ./estragon-ide
+or Estragon-IDE.x86_64 from a graphical session.
+Windows x86-64 (experimental): extract the complete ZIP and start
+Estragon-IDE.exe beside its PCK and bootstrap directory.
+macOS Intel and Apple Silicon (experimental): open Estragon-IDE.app.
+The macOS worker files and licenses are inside the app's Resources.
 
-Select Tools to download the pinned Godot 4.7 editor and matching export
-templates, or provide the verified official local archives. If you already
-have the official editor binary, pass its absolute path to ./estragon-ide.
-The project manager lets you select the exact Estragon SDK for each project.
+Verify the archive using the release SHA256SUMS and consult the release
+guide for per-app approval on Windows and macOS. The unsigned Windows
+and ad-hoc macOS builds can be restricted by local policy.
 
-Application settings and verified downloads use the normal XDG data,
-config and cache directories. Project files stay in their selected folders.
-The licenses directory contains the Godot and Estragon notices. This is an
-owner-review build. Distribution licensing is pending owner approval.
+Use Project Tools to install the pinned matching official Godot 4.7.0
+editor. Managed Linux project export also requires the matching Godot
+templates. Project SDKs remain independently locked. Node and Yarn
+are contributor tools.
 
+Godot and Estragon notices are provided in the licenses directory.
 The IDE uses the upstream Estragon centered logo from commit
 9513543864b05a91727d52c85ea83e12c409d999 in papercraftgames/Estragon.
 Copyright (c) 2026 Resist Design. See licenses/Estragon-MIT.txt.

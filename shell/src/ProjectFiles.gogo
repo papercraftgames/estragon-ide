@@ -1,10 +1,50 @@
 extends RefCounted
 
+const Platform = preload("HostPlatform.gd")
+
+static func private_directory(path: String) -> bool:
+    return Platform.private_directory(path)
+
+static func location(path: String) -> String:
+    return path.replace("\\", "/").simplify_path() if OS.get_name() == "Windows" else path.simplify_path()
+
+static func same_location(left: String, right: String) -> bool:
+    return left.nocasecmp_to(right) == 0 if OS.get_name() == "Windows" else left == right
+
+static func project_location(path: String) -> String:
+    var absolute := location(path)
+    if OS.get_name() == "Windows" and safe_path(absolute) and DirAccess.dir_exists_absolute(absolute):
+        var directory := DirAccess.open(absolute.get_base_dir())
+        if directory != null:
+            var resolved := directory.read_link(absolute.get_file())
+            if safe_path(resolved) and DirAccess.dir_exists_absolute(resolved):
+                return resolved
+    return absolute
+
+static func rename(source: String, target: String, replace: bool = true) -> Error:
+    if OS.get_name() != "Windows":
+        return DirAccess.rename_absolute(source, target)
+    if not safe_path(source) or not safe_path(target):
+        return ERR_INVALID_PARAMETER
+    var helper := Platform.portable_root().path_join("bootstrap/windows-files.exe")
+    if not FileAccess.file_exists(helper):
+        return ERR_UNAVAILABLE
+    return OK if OS.execute(helper, ["replace" if replace else "publish", source, target], []) == 0 else FAILED
+
 static func safe_path(path: String) -> bool:
     if not path.is_absolute_path() or path.begins_with("res://") or path.begins_with("user://"):
         return false
-    var current := path.simplify_path()
-    while current != "/":
+    var current := location(path)
+    var root := "/"
+    if OS.get_name() == "Windows":
+        if RegEx.create_from_string("^[A-Za-z]:/").search(current) == null or current.substr(2).contains(":"):
+            return false
+        root = current.left(3)
+        var reserved := RegEx.create_from_string("^(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])([.]|$)")
+        for part in current.substr(3).split("/", false):
+            if part.ends_with(".") or part.ends_with(" ") or reserved.search(part.to_upper()) != null:
+                return false
+    while current != root:
         var parent := current.get_base_dir()
         if parent == current or parent.is_empty():
             return false
@@ -39,7 +79,7 @@ static func write_bytes(path: String, bytes: PackedByteArray) -> bool:
 static func write_json(path: String, value: Variant) -> bool:
     var temporary := path + "." + nonce() + ".tmp"
     if write_bytes(temporary, (JSON.stringify(value, "\t") + "\n").to_utf8_buffer()) \
-            and DirAccess.rename_absolute(temporary, path) == OK:
+            and rename(temporary, path) == OK:
         return true
     DirAccess.remove_absolute(temporary)
     return false

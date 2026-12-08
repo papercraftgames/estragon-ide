@@ -307,7 +307,7 @@ distribution policy require owner approval.
 
 ## ADR 0008 · Pinned Linux release review
 
-**Proposed for IDE-07 owner review.**
+**Accepted after the owner merged IDE-07 in [#18](https://github.com/papercraftgames/estragon-ide/pull/18).**
 
 The review target is the native Linux x86-64 portable host running its
 beta.61 SDK. Project locks select the known beta.61 or beta.62 SDK with
@@ -323,3 +323,22 @@ verifies the upstream tag, provenance, checksum and approved notes before
 publication. Release authorization, Windows, macOS, product licensing and
 the independently updateable compatibility catalog remain separate owner
 decisions.
+
+## ADR 0009 · Owner-triggered portable distribution
+
+**Proposed for IDE-DIST-01 owner review.**
+
+The owner publishes a GitHub Release for an exact reviewed main tag.
+A read-only Linux job assembles the native Linux x86-64, Windows x86-64
+and macOS Universal 2 packages. A separate job attaches only a verified,
+complete package set, checksums and provenance to the existing release.
+The native smoke check is Linux-only and shares verified immutable
+dependencies with the release job. Release packaging inspects binary
+formats and package contents.
+
+The Windows helper uses Win32 same-volume file publication for the
+existing Godot transaction paths. The macOS app includes the bootstrap
+inside the resource seal created by Godot's built-in ad-hoc signer.
+Windows and macOS are experimental at runtime. Managed project export
+remains available on Linux. Product licensing, the first published
+release and any additional platform certification are owner decisions.

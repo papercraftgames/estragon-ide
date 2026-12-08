@@ -1,0 +1,2 @@
+PASS native 2D input, pan/zoom, both selection directions, repeated read-only IDs, literal validation and native undo/redo
+PASS component insertion and import preserve unrelated source, trusted rebuild/reset, invalid build rollback, code recovery and owned preview cleanup

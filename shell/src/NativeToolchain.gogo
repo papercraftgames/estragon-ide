@@ -4,17 +4,14 @@ signal completed(kind: String, path: String, message: String)
 signal progress(message: String)
 
 const Files = preload("ProjectFiles.gd")
-const Projects = preload("Projects.gd")
+const Platform = preload("HostPlatform.gd")
 const VERSION := "4.7.stable"
 const RELEASE := "https://github.com/godotengine/godot-builds/releases/download/4.7-stable/"
-const EDITOR := "Godot_v4.7-stable_linux.x86_64"
 const TEMPLATE := "Godot_v4.7-stable_export_templates.tpz"
-const EDITOR_ARCHIVE_SHA := "0b1a6c54c2c619c12e169fe9241edda4b81080b519451cec2984bf0d2c6cb73c"
 const TEMPLATE_ARCHIVE_SHA := "9714459dc071907c0f3d5f17d608faf69e7cda21331fc5d39c4503ffa4e99eec"
 const DEBUG_SHA := "edaf3670eefe230dc711319e7bd4d08e546652a1c93922910d07baaf2d775fa0"
 const RELEASE_SHA := "3154bb4465f616e24b811dd576e9230022872cd80f8d5ab854efed2716b926d4"
-const MEMBERS := {"engine": {EDITOR: Projects.ENGINE_HASH},
-    "templates": {"linux_debug.x86_64": DEBUG_SHA, "linux_release.x86_64": RELEASE_SHA}}
+const LINUX_TEMPLATES := {"linux_debug.x86_64": DEBUG_SHA, "linux_release.x86_64": RELEASE_SHA}
 
 var request: HTTPRequest
 var stage: String
@@ -23,12 +20,15 @@ var thread: Thread
 var timer: Timer
 
 static func cache() -> String:
-    return OS.get_cache_dir().path_join("estragon-ide/native").path_join(VERSION)
+    var root := OS.get_cache_dir().path_join("estragon-ide/native").path_join(VERSION)
+    return root if Platform.project_export() else root.path_join(Platform.key())
 
 static func editor_path() -> String:
-    return cache().path_join(EDITOR)
+    return cache().path_join(str(Platform.tool().get("binary", "")))
 
 static func template_path(debug: bool) -> String:
+    if not Platform.project_export():
+        return ""
     var target := cache().path_join("linux_debug.x86_64" if debug else "linux_release.x86_64")
     if not Files.safe_path(target) or not FileAccess.file_exists(target) \
             or FileAccess.get_sha256(target) != (DEBUG_SHA if debug else RELEASE_SHA):
@@ -45,10 +45,13 @@ func acquire(kind: String, local: String = "") -> void:
     if not job.is_empty():
         return
     job = kind
+    if Platform.tool().is_empty() or (kind == "templates" and not Platform.project_export()):
+        complete(false, "This native toolchain operation is unavailable on this host.")
+        return
     var root := cache()
     stage = root.path_join(".install-" + Files.nonce())
     if not Files.safe_path(stage) or DirAccess.make_dir_recursive_absolute(root) != OK \
-            or DirAccess.make_dir_absolute(stage) != OK or FileAccess.set_unix_permissions(stage, 448) != OK:
+            or DirAccess.make_dir_absolute(stage) != OK or not Files.private_directory(stage):
         complete(false, "Could not create a private toolchain cache stage.")
         return
     if not local.is_empty():
@@ -58,12 +61,12 @@ func acquire(kind: String, local: String = "") -> void:
     request.download_file = stage.path_join("archive")
     request.use_threads = true
     request.timeout = 900
-    request.body_size_limit = 1600 * 1024 * 1024 if kind == "templates" else 192 * 1024 * 1024
+    request.body_size_limit = 1600 * 1024 * 1024 if kind == "templates" else 256 * 1024 * 1024
     request.accept_gzip = false
     request.max_redirects = 4
     request.request_completed.connect(downloaded)
     add_child(request)
-    if request.request(RELEASE + (TEMPLATE if kind == "templates" else EDITOR + ".zip")) != OK:
+    if request.request(RELEASE + (TEMPLATE if kind == "templates" else str(Platform.tool().archive))) != OK:
         complete(false, "Could not start the official Godot download.")
         return
     timer.start()
@@ -88,7 +91,7 @@ func downloaded(result: int, code: int, _headers: PackedStringArray, _body: Pack
         unpack(path)
 
 func unpack(path: String) -> void:
-    progress.emit("Verifying the official " + job + " archive and Linux x86-64 files…")
+    progress.emit("Verifying the official " + job + " archive and " + Platform.label() + " files…")
     thread = Thread.new()
     if thread.start(install.bind(job, path, stage, cache())) != OK:
         thread = null
@@ -97,7 +100,8 @@ func unpack(path: String) -> void:
     timer.start()
 
 static func install(kind: String, path: String, temporary: String, target: String) -> String:
-    var expected := TEMPLATE_ARCHIVE_SHA if kind == "templates" else EDITOR_ARCHIVE_SHA
+    var tool := Platform.tool()
+    var expected: String = TEMPLATE_ARCHIVE_SHA if kind == "templates" else tool.archive_sha
     if not Files.safe_path(path) or not FileAccess.file_exists(path) or FileAccess.get_sha256(path) != expected:
         return "The archive did not match the pinned official Godot " + kind + " checksum."
     var zip := ZIPReader.new()
@@ -105,18 +109,45 @@ static func install(kind: String, path: String, temporary: String, target: Strin
         return "Could not open the verified Godot archive."
     if kind == "templates" and zip.read_file("templates/version.txt").get_string_from_utf8().strip_edges() != VERSION:
         return "The templates do not match the pinned Godot version."
-    for name in MEMBERS[kind]:
+    if kind == "engine" and OS.get_name() == "macOS":
+        return install_app(zip, temporary, target, tool)
+    var members: Dictionary = LINUX_TEMPLATES if kind == "templates" else {tool.binary: tool.sha256}
+    for name in members:
         var file: String = temporary.path_join(name)
         var member: String = "templates/" + name if kind == "templates" else name
-        if not Files.write_bytes(file, zip.read_file(member)) or FileAccess.get_sha256(file) != MEMBERS[kind][name] \
-                or FileAccess.set_unix_permissions(file, 493) != OK:
+        if not Files.write_bytes(file, zip.read_file(member)) or FileAccess.get_sha256(file) != members[name] \
+                or not Platform.executable(file):
             return "Could not verify or prepare " + name + "."
     zip.close()
-    for name in MEMBERS[kind]:
+    for name in members:
         var destination := target.path_join(name)
-        if not Files.safe_path(destination) or DirAccess.rename_absolute(temporary.path_join(name), destination) != OK:
+        if not Files.safe_path(destination) or Files.rename(temporary.path_join(name), destination) != OK:
             return "Could not publish " + name + " to the native toolchain cache."
     return ""
+
+static func install_app(zip: ZIPReader, temporary: String, target: String, tool: Dictionary) -> String:
+    var bundle := temporary.path_join("Godot.app")
+    for member in zip.get_files():
+        if not member.begins_with("Godot.app/") or member.contains("..") or member.contains("\\"):
+            return "The official app archive contains an unexpected path."
+        var output := temporary.path_join(member)
+        if member.ends_with("/"):
+            if DirAccess.make_dir_recursive_absolute(output) != OK:
+                return "Could not create the editor bundle directory."
+        elif DirAccess.make_dir_recursive_absolute(output.get_base_dir()) != OK or not Files.write_bytes(output, zip.read_file(member)):
+            return "Could not extract the official editor bundle."
+    zip.close()
+    var executable: String = temporary.path_join(tool.binary)
+    var destination := target.path_join("Godot.app")
+    if FileAccess.get_sha256(executable) != tool.sha256 or not Platform.executable(executable):
+        return "The official editor bundle executable did not match the pin."
+    if not Files.safe_path(destination):
+        return "The editor bundle cache path is unsafe."
+    if DirAccess.dir_exists_absolute(destination):
+        if FileAccess.get_sha256(target.path_join(tool.binary)) == tool.sha256:
+            return ""
+        return "Move the invalid cached Godot.app aside before reinstalling."
+    return "" if Files.rename(bundle, destination, false) == OK else "Could not publish the verified editor bundle."
 
 func cancel() -> bool:
     if thread != null:
@@ -131,8 +162,9 @@ func complete(ok: bool, failure: String) -> void:
         request.cancel_request()
         request.queue_free()
         request = null
-    if Files.safe_path(stage):
+    if not stage.is_empty() and Files.safe_path(stage):
         Files.remove_tree(stage)
+    stage = ""
     var kind := job
     job = ""
     var path := editor_path() if kind == "engine" else cache()

@@ -1,0 +1,19 @@
+{
+  "portable": {
+    "bytes": 29527960,
+    "sha256": "a9e66c92dacacb3adcc84b1f88700028bb697e0024335359bfca1b54e0a61df2"
+  },
+  "executable": {
+    "bytes": 73662840,
+    "sha256": "edaf3670eefe230dc711319e7bd4d08e546652a1c93922910d07baaf2d775fa0"
+  },
+  "pack": {
+    "bytes": 348124,
+    "sha256": "be48a4a3100b92454500cd85e7216ccf1555743a004470158bf18a4030779732"
+  },
+  "licenses": [
+    "Estragon-MIT.txt",
+    "Godot-MIT.txt",
+    "Godot-third-party.json"
+  ]
+}

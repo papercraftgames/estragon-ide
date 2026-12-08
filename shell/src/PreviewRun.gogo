@@ -20,7 +20,7 @@ var ready: bool
 
 func open(root: String, payload: String, request: String, sources: Dictionary) -> bool:
     protocol = load(payload.path_join("live-wire.gd"))
-    if protocol == null or FileAccess.set_unix_permissions(request, 448) != OK:
+    if protocol == null or not Files.private_directory(request):
         return false
     var scripts := {}
     var remaining := MAX_MAPPED_IDS

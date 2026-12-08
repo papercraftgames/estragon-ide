@@ -34,12 +34,12 @@ static func available(root: String) -> bool:
     if not owner is Dictionary or not owner.get("identity") is String \
             or owner.identity.is_empty() or not owner.get("pid") is float:
         return false
-    if identity(int(owner.pid)) == owner.identity:
+    if OS.get_name() != "Linux" or identity(int(owner.pid)) == owner.identity:
         return false
     return DirAccess.remove_absolute(path) == OK
 
 static func record(root: String, pid: int, token: String) -> bool:
-    var signature := identity(pid)
+    var signature := identity(pid) if OS.get_name() == "Linux" else OS.get_name() + ":owned-session"
     return not signature.is_empty() and Files.write_json(root.path_join(PATH),
         {"pid": pid, "identity": signature, "token": token})
 

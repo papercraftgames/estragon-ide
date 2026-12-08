@@ -18,7 +18,7 @@ var artifact_dir: String
 
 func open(engine: String, root: String, payload: String, request: String, entry: String) -> bool:
     transport = load(payload.path_join("live-wire.gd"))
-    if transport == null or FileAccess.set_unix_permissions(request, 448) != OK:
+    if transport == null or not Files.private_directory(request):
         return false
     listener = TCPServer.new()
     if listener.listen(0, "127.0.0.1") != OK:

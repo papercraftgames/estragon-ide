@@ -51,6 +51,6 @@ static func generate(root: String, record: Dictionary) -> String:
         return ""
     var temporary := root.path_join(".estragon-ide-lock/project-settings.new")
     if not Files.write_bytes(temporary, next) or not Files.safe_path(path) \
-            or FileAccess.get_sha256(path) != Files.sha(bytes) or DirAccess.rename_absolute(temporary, path) != OK:
+            or FileAccess.get_sha256(path) != Files.sha(bytes) or Files.rename(temporary, path) != OK:
         return "The configuration changed or could not be published."
     return ""

@@ -188,7 +188,7 @@ func verify(bytes: PackedByteArray, checksum: String, source: String) -> void:
         DirAccess.remove_absolute(temporary)
         failed.emit(contents.get("error", "This ZIP is outside the reviewed compatibility pin."))
         return
-    if DirAccess.rename_absolute(temporary, cache.path_join(checksum + ".zip")) != OK:
+    if Files.rename(temporary, cache.path_join(checksum + ".zip")) != OK:
         DirAccess.remove_absolute(temporary)
         failed.emit("Could not publish the verified archive cache.")
         return

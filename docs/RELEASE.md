@@ -1,33 +1,64 @@
-# Linux review builds and release operations
+# Portable packages and release operations
 
-The verified review host is Linux x86-64 on official Godot 4.7.0
-(`4.7.stable.official.5b4e0cb0f`). The portable IDE uses Estragon
-beta.61. Managed projects explicitly choose the verified beta.61
-or beta.62 SDK. Retained Run requires beta.62 and explicit Live View
-opt-in. The editor and export templates are independently verified.
-[Readiness evidence](evidence/ide-07/README.md)
+The verified IDE host is Linux x86-64. Windows x86-64 and macOS Universal 2
+are experimental. Linux inspects those packages, and runtime verification
+awaits the owner. The IDE uses independent Estragon beta.61. Managed projects
+lock official Godot 4.7.0 (`4.7.stable.official.5b4e0cb0f`) and the selected
+beta.61 or beta.62 SDK. Retained Run requires project beta.62 and explicit
+Live View opt-in.
 
 ## Install and update
 
-Verify the published archive checksum before extracting. Keep the complete
-`Estragon-IDE` directory together and run `./estragon-ide` in a graphical
-session. The runtime needs the standard Godot Linux desktop libraries,
-a compatible OpenGL renderer, and GNU coreutils. **Tools → Export** locates
-the downloaded editor or installs the exact official editor ZIP and
-matching template TPZ. The launcher can also take the absolute path to
-an existing verified editor. [Start and package commands](../README.md)
+Download the archive for your host, `SHA256SUMS` and `provenance.json`
+from the same release. Compare the archive's SHA-256 before extraction
+using `sha256sum FILE` on Linux, `shasum -a 256 FILE` on macOS, or
+`Get-FileHash FILE -Algorithm SHA256` in Windows PowerShell.
 
-Extract a later verified archive alongside the old directory and start
-the new launcher. Saved preferences, drafts and verified caches use XDG
-directories. Projects retain their SDK and engine locks. Keep the older
-portable directory if it is needed to reopen an earlier supported workflow.
+| Host | First launch |
+| --- | --- |
+| Linux x86-64 | Extract the complete `Estragon-IDE` directory and start `./estragon-ide` or `Estragon-IDE.x86_64`. The runtime needs the standard Godot Linux desktop libraries and a compatible OpenGL renderer. |
+| Windows x86-64 (experimental) | Extract the ZIP to a local folder and open `Estragon-IDE.exe`. Keep its PCK and bootstrap directory beside the EXE. The application and file helper are unsigned. |
+| macOS Intel and Apple Silicon (experimental) | Extract the ZIP and open `Estragon-IDE.app`. The Universal 2 app includes worker files and notices in its signed Resources directory. Its ad-hoc signature protects integrity. Developer ID and notarization are outside this distribution. |
 
-If the launcher cannot find the editor, open **Tools → Export** and install
-the verified editor ZIP, or pass the absolute path to that executable.
-If export reports missing templates, install the matching TPZ in the same
-tab and retry with an unused output directory outside the project. To
-work without network access, enable **Work offline** and use the exact
-SDK ZIP and its companion checksum.
+If Windows SmartScreen displays a reputation warning, review the source
+and checksum first. Use **More info → Run anyway** only when Windows
+offers that option for the verified application. Smart App Control or
+managed policy can block the unsigned app and helper. Consult the device
+administrator if policy blocks launch.
+[Microsoft Smart App Control guidance](https://support.microsoft.com/en-us/windows/security/threat-malware-protection/smart-app-control-frequently-asked-questions)
+
+If Gatekeeper blocks a verified macOS download as unnotarized, try
+opening it once, then use **System Settings → Privacy & Security →
+Open Anyway** when macOS offers the per-app approval. Managed policies
+can withhold that option. Keep system-wide protections enabled.
+[Apple's first-launch guidance](https://support.apple.com/en-us/102445)
+
+Extract updates alongside your existing installation. Preferences,
+drafts and verified caches use the platform's per-user directories.
+Existing project locks are preserved. On a different OS, use **Change
+toolchain** to validate and commit the matching editor pin explicitly.
+
+## Project tools
+
+**Tools → Export** installs the verified official editor ZIP for the
+current host. Trusted operations use the editor headlessly. Windows
+uses the official x86-64 editor and macOS uses the complete Universal 2
+Godot.app. Use local Windows drive paths without junctions, device
+paths or UNC shares. Windows stages inherit their project's or user
+profile's ACL. On macOS, place media in the assets folder in Finder
+before using **Import assets**.
+
+Managed project export remains Linux x86-64. Use **Tools → Export** to
+acquire the matching Godot templates or install the official local TPZ.
+**Work offline** uses the pinned local archives and SDK checksum.
+
+After an abnormal termination on Windows or macOS, a persisted Run
+marker blocks operations. Close all IDE instances, verify that the
+project's owned Godot game and worker processes have exited, and preserve
+the marker and any retained transaction directory for diagnosis. Move a
+confirmed stale marker aside only after these checks. Inspect a retained
+build lock and its staged artifacts separately. Persisted PIDs are used
+for diagnosis and are never signalled.
 
 ## Keyboard
 
@@ -51,50 +82,59 @@ lists and menus. Project launch, import and export still require explicit
 trust. Accessibility, IME and platform file dialog behavior remain bounded
 by the verified Linux workflow.
 
-## Prepare and publish after owner approval
+## Owner publication
 
-The owner approves the product license, platform support and distribution
-before creating an upstream `ide-vX.Y.Z` tag on reviewed main. Fetch origin
-and check out that tag in a clean contributor checkout. Run the documented
-`tools/package-linux.ts` command with the additional arguments
-`--tag ide-vX.Y.Z`. The package records the version, exact source commit,
-input digest, dependencies and binary digest. Packaging is separate from
-publication, and the routine PR check builds only the pinned native host.
+After accepting the release scope and product licensing, the owner
+creates an `ide-vX.Y.Z[-prerelease]` tag on reviewed main and publishes
+its GitHub Release using the [release notes template](../packaging/RELEASE-NOTES.md).
 
-The operator supplies approved release notes and verifies the prepared
-archive with:
+The published event triggers one Linux packaging job. It verifies the
+event tag and exact commit against main's first-parent history, compiles the host once and
+cross-exports all three packages. A separate job with the repository
+token attaches the archives, `SHA256SUMS` and `provenance.json` to the
+existing release. Ordinary commits run only the filtered Linux smoke
+workflow.
+
+Rerun a failed workflow or attachment job to backfill missing assets.
+Matching existing assets are reused. Conflicting or unverifiable assets
+stop attachment before upload. Inspect the cause and resolve the specific
+asset with owner approval before rerunning. A partially attached release
+stays visible on GitHub while recovery is in progress.
+
+For a local preview on Linux x86-64, use a clean checkout, Node 24.22.2,
+curl, zip, unzip, GNU tar and the MinGW x86-64 C compiler. This exercises
+versioned package names and verification without a tag or GitHub token.
 
 ```sh
-corepack yarn@1.22.22 node --experimental-strip-types tools/publish-linux.ts \
-  ide-vX.Y.Z /absolute/reviewed-package-directory /absolute/release-notes.md
+node --experimental-strip-types tools/acquire-dist.ts /absolute/dependencies release
+node --experimental-strip-types tools/package-linux.ts \
+  /absolute/dependencies/native/Godot_v4.7-stable_linux.x86_64 \
+  /absolute/dependencies/native/estragon-0.1.0-beta.61.zip \
+  /absolute/dependencies/native/estragon-0.1.0-beta.61.zip.sha256 \
+  /absolute/dependencies/templates/Godot_v4.7-stable_export_templates.tpz \
+  /absolute/new-output --all --preview-version ide-v0.1.0-beta.1
+node --experimental-strip-types tools/attach-dist.ts /absolute/new-output \
+  --dry-run ide-v0.1.0-beta.1 "$(git rev-parse HEAD)"
 ```
 
-After the owner approves publication, rerun that command with `--publish`.
-It checks the upstream tag and package checksum and uploads the
-prepared archive and checksum. Packaging and certification are completed
-before this step. The GitHub CLI uses the operator's authorized session.
-The owner approves product licensing and publication separately.
+The Linux smoke and packaging jobs share an exact-key cache for the
+official editor archive and executable and the SDK archive/checksum.
+The TPZ has its own release-only key. Restored bytes are verified
+against repository pins. A missing or corrupt file is downloaded or
+re-extracted individually. GitHub cache branch scope and eviction can
+produce misses. A corrupt remote entry stays immutable until it is
+evicted or removed by a maintainer. Local acquisition verifies and
+replaces those bytes before use. Node comes from the setup action, and
+the scripts use no package dependencies. MinGW is a release-only build tool.
 
-## Future host slices
-
-Windows and macOS require separate owner assignments and real native tests.
-A Windows slice should start with official x86-64 editor and templates and
-prove process ownership, native file picking, portable install and export
-before the owner selects signing credentials or distribution. ARM64 would be
-a separate pin and proof.
-
-A macOS slice should confirm which official ARM64 or universal binaries
-are distributable, then prove app-bundle layout, child-process acquisition
-and permissions, native dialogs and export. Signing identity, hardened
-runtime needs and notarization require an approved distribution decision.
-Routine CI stays on the reviewed Linux engine.
+[Distribution evidence](evidence/ide-dist-01/README.md) ·
+[Prior Linux readiness](evidence/ide-07/README.md)
 
 ## Report a problem
 
-Open a repository issue with the IDE version or source commit, operating
-system and architecture, exact Godot/SDK pins, repro steps and the shortest
-relevant mapped diagnostic. Include a disposable Gogo reproduction when
-possible, with credentials and private source removed. For performance
-reports, include the operation, fixture size and renderer. For interrupted
-publication, preserve the project lock or staging directory for inspection
-before trying recovery. [Issue tracker](https://github.com/papercraftgames/estragon-ide/issues)
+Open an issue with the IDE version or source commit, OS and architecture,
+Godot and SDK pins, reproduction steps and the shortest relevant mapped
+diagnostic. For a failed package, include the SHA-256 and release workflow
+run. For interrupted project publication, preserve the lock and staged
+files before recovery.
+[Issue tracker](https://github.com/papercraftgames/estragon-ide/issues)

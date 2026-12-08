@@ -4,11 +4,17 @@ on:
   pull_request:
     paths: &native_paths
       - '.github/workflows/native-smoke.yml'
+      - '.github/actions/dist-dependencies/**'
       - 'bootstrap/**'
       - 'blank/**'
       - 'counter/**'
+      - 'design2d/**'
+      - 'design3d/**'
       - 'shell/**'
       - 'tools/bootstrap.ts'
+      - 'tools/acquire-dist.ts'
+      - 'tools/dist-pins.ts'
+      - 'tools/dist-files.ts'
   push:
     branches: [main]
     paths: *native_paths
@@ -19,25 +25,25 @@ permissions:
 jobs:
   bootstrap:
     runs-on: ubuntu-24.04
-    timeout-minutes: 4
+    timeout-minutes: 7
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
-          node-version: '24'
+          node-version: '24.22.2'
+      - id: dependencies
+        uses: ./.github/actions/dist-dependencies
+        with:
+          mode: smoke
       - name: Build standalone host with the exact native pins
         shell: bash
+        env:
+          DEPENDENCIES: ${{ steps.dependencies.outputs.path }}/native
         run: |
-          set -euo pipefail
-          deps="$(mktemp -d)"
-          sdk="estragon-0.1.0-beta.61.zip"
-          engine="Godot_v4.7-stable_linux.x86_64"
-          sdk_url="https://github.com/papercraftgames/Estragon/releases/download/v0.1.0-beta.61"
-          engine_url="https://github.com/godotengine/godot/releases/download/4.7-stable"
-          curl --fail --silent --show-error --location "$sdk_url/$sdk" -o "$deps/$sdk"
-          curl --fail --silent --show-error --location "$sdk_url/$sdk.sha256" -o "$deps/$sdk.sha256"
-          curl --fail --silent --show-error --location "$engine_url/$engine.zip" -o "$deps/$engine.zip"
-          echo "0b1a6c54c2c619c12e169fe9241edda4b81080b519451cec2984bf0d2c6cb73c  $deps/$engine.zip" | sha256sum -c -
-          unzip -q "$deps/$engine.zip" -d "$deps"
-          corepack yarn@1.22.22 node --experimental-strip-types tools/bootstrap.ts \
-            "$deps/$engine" "$deps/$sdk" "$deps/$sdk.sha256" "$deps/shell-proof" --build-only
+          node --experimental-strip-types tools/bootstrap.ts \
+            "$DEPENDENCIES/Godot_v4.7-stable_linux.x86_64" \
+            "$DEPENDENCIES/estragon-0.1.0-beta.61.zip" \
+            "$DEPENDENCIES/estragon-0.1.0-beta.61.zip.sha256" \
+            "$RUNNER_TEMP/shell-proof" --build-only

@@ -1,6 +1,7 @@
 extends RefCounted
 
 const Files = preload("ProjectFiles.gd")
+const Platform = preload("HostPlatform.gd")
 const OUTPUT_LIMIT = 10000
 const READ_LIMIT = 65536
 
@@ -16,9 +17,8 @@ func start(engine: String, root: String, request: String, phase: String, flags: 
     var args := PackedStringArray(["--path", root, "--disable-crash-handler"])
     args.append_array(flags)
     var previous := {}
-    var settings := environment.duplicate()
-    for kind in ["CONFIG", "CACHE", "DATA"]:
-        settings["XDG_%s_HOME" % kind] = request.path_join(kind.to_lower())
+    var settings := Platform.child_environment(request)
+    settings.merge(environment, true)
     for key in settings:
         if OS.has_environment(key):
             previous[key] = OS.get_environment(key)

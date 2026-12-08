@@ -112,6 +112,6 @@ static func restore(root: String, previous: Dictionary, live: Dictionary) -> boo
             continue
         var backup := root.path_join(".estragon-ide-lock/restore")
         if DirAccess.make_dir_recursive_absolute(target.get_base_dir()) != OK \
-                or not Files.write_bytes(backup, bytes) or DirAccess.rename_absolute(backup, target) != OK:
+                or not Files.write_bytes(backup, bytes) or Files.rename(backup, target) != OK:
             ok = false
     return ok

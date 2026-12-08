@@ -1,116 +1,203 @@
 import { createHash } from "node:crypto";
 import { execFileSync, spawnSync } from "node:child_process";
-import { chmodSync, copyFileSync, cpSync, createReadStream, existsSync, mkdirSync, mkdtempSync,
-  readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, copyFileSync, cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync,
+  readdirSync, readFileSync, renameSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import { dirname, isAbsolute, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { sha256, versionTag } from "./dist-files.ts";
+import { inspectNative } from "./inspect-dist.ts";
+import { engineHash, engineArchiveHash, engineVersion, sdkHash, templatesHash, releaseTemplates } from "./dist-pins.ts";
 
-const [engine, sdk, checksum, templates, output, tagFlag, tag] = process.argv.slice(2);
+const [engine, sdk, checksum, templates, output, ...options] = process.argv.slice(2);
+const all = options[0] === "--all";
+if (all) options.shift();
+const [mode, tag] = options;
 if (![engine, sdk, checksum, templates, output].every(path => path && isAbsolute(path)) || existsSync(output) ||
     process.platform !== "linux" || process.arch !== "x64" ||
-    (tagFlag !== undefined && (tagFlag !== "--tag" || !tag || !/^ide-v\d+\.\d+\.\d+(?:-[a-z0-9.-]+)?$/.test(tag)))) {
-  throw Error("Usage: package-linux.ts ENGINE SDK_ZIP SDK_CHECKSUM TEMPLATE_TPZ NEW_OUTPUT [--tag ide-vX.Y.Z], absolute Linux x86-64 paths");
+    (options.length !== 0 && (options.length !== 2 || !["--tag", "--preview-version"].includes(mode) || !versionTag.test(tag)))) {
+  throw Error("Usage: package-linux.ts ENGINE SDK_ZIP SDK_CHECKSUM TEMPLATE_TPZ NEW_OUTPUT [--all] [--tag TAG | --preview-version TAG]");
 }
-async function digest(path: string) {
-  const hash = createHash("sha256");
-  for await (const chunk of createReadStream(path)) hash.update(chunk);
-  return hash.digest("hex");
-}
-const official = "9714459dc071907c0f3d5f17d608faf69e7cda21331fc5d39c4503ffa4e99eec";
-const release = "3154bb4465f616e24b811dd576e9230022872cd80f8d5ab854efed2716b926d4";
-if (await digest(templates) !== official) throw Error("Expected the exact official 4.7-stable template archive");
+if (await sha256(templates) !== templatesHash) throw Error("Expected the exact official 4.7-stable template archive");
 
 const repo = fileURLToPath(new URL("../", import.meta.url));
 const git = (...args: string[]) => execFileSync("git", args, { cwd: repo, encoding: "utf8" }).trimEnd();
 const commit = git("rev-parse", "HEAD");
 const dirty = git("status", "--porcelain") !== "";
-if (tag) {
-  if (dirty || git("rev-parse", "refs/tags/" + tag + "^{commit}") !== commit) {
-    throw Error("Package the release from a clean checkout at its exact tag");
-  }
-  execFileSync("git", ["merge-base", "--is-ancestor", commit, "refs/remotes/origin/main"], { cwd: repo, stdio: "inherit" });
+const version = tag?.slice("ide-v".length) ?? null;
+if (tag && dirty) throw Error("Package a named release from a clean checkout");
+if (mode === "--tag") {
+  if (git("rev-parse", "refs/tags/" + tag + "^{commit}") !== commit) throw Error("Checkout must match the tag");
+  git("merge-base", "--is-ancestor", commit, "refs/remotes/origin/main");
 }
 const inputs = git("ls-files", "-z", "--", "shell", "bootstrap", "counter", "blank", "design2d", "design3d",
-  "packaging", "tools/bootstrap.ts", "tools/package-linux.ts").split("\0").filter(Boolean).sort();
+  "packaging", "tools/bootstrap.ts", "tools/package-linux.ts", "tools/dist-pins.ts", "tools/dist-files.ts",
+  "tools/inspect-dist.ts", "tools/verify-host-pack.gd").split("\0").filter(Boolean).sort();
 const hashInputs = () => createHash("sha256").update(JSON.stringify(inputs.map(path => [
   path, createHash("sha256").update(readFileSync(join(repo, path))).digest("hex"),
 ]))).digest("hex");
 const inputHash = hashInputs();
 const scratch = mkdtempSync(join(dirname(output), ".estragon-package-"));
 const build = join(scratch, "build");
-const portable = join(scratch, "portable");
-const templatesDir = join(scratch, "templates");
-mkdirSync(templatesDir);
+const host = join(build, "IDE host");
+const result = join(scratch, "result");
+const templateDir = join(scratch, "templates");
+const commonNotices = join(scratch, "licenses");
+const source = { commit, tag: mode === "--tag" ? tag : null, dirty, inputs_sha256: inputHash };
+const metadata = { version, source, engine_version: engineVersion, engine_sha256: engineHash,
+  engine_archive_sha256: engineArchiveHash, sdk_sha256: sdkHash, template_archive_sha256: templatesHash };
+const artifacts = [];
+const checksums = [];
+const platforms = [
+  { key: "linux-x86_64", godot: "Linux", template: "linux_release.x86_64", binary: "Estragon-IDE.x86_64", extension: "tar.gz" },
+  { key: "windows-x86_64", godot: "Windows Desktop", template: "windows_release_x86_64.exe", binary: "Estragon-IDE.exe", extension: "zip" },
+  { key: "macos-universal", godot: "macOS", template: "macos.zip", binary: "Estragon-IDE.app/Contents/MacOS/Estragon-IDE", extension: "zip" },
+];
+
+const env = { ...process.env, XDG_DATA_HOME: join(build, "data"), XDG_CACHE_HOME: join(build, "cache"),
+  XDG_CONFIG_HOME: join(build, "config") };
+function godot(args: string[]) {
+  const run = spawnSync(engine, ["--headless", "--path", host, ...args], { env, encoding: "utf8", timeout: 180000 });
+  if (run.stdout) process.stdout.write(run.stdout);
+  if (run.stderr) process.stderr.write(run.stderr);
+  if (run.status !== 0 || run.error || /^(?:SCRIPT )?ERROR:/m.test(run.stderr ?? "")) {
+    throw Error("Native Godot command failed: " + args[0]);
+  }
+}
+
+function zipEntries(root: string, path: string): string[] {
+  const info = lstatSync(join(root, path));
+  if (info.isSymbolicLink()) return [path];
+  chmodSync(join(root, path), info.isDirectory() || info.mode & 0o111 ? 0o755 : 0o644);
+  utimesSync(join(root, path), 315532800, 315532800);
+  if (!info.isDirectory()) return [path];
+  return [path, ...readdirSync(join(root, path)).sort().flatMap(child => zipEntries(root, path + "/" + child))];
+}
+
 try {
+  mkdirSync(result);
+  mkdirSync(templateDir);
+  mkdirSync(commonNotices);
   execFileSync(process.execPath, ["--experimental-strip-types", join(repo, "tools/bootstrap.ts"),
     engine, sdk, checksum, build, "--build-only"], { stdio: "inherit" });
-  execFileSync("unzip", ["-q", templates, "templates/linux_release.x86_64", "-d", templatesDir]);
-  const template = join(templatesDir, "templates/linux_release.x86_64");
-  if (await digest(template) !== release) throw Error("Linux release template checksum mismatch");
-  chmodSync(template, 0o755);
-  const host = join(build, "IDE host");
-  // Godot assigns a random node ID when converting an unseeded scene to binary.
+
+  // Seed the generated host root node ID before Godot converts it to binary.
   const launch = join(host, "src/generated/launch.tscn");
   const scene = readFileSync(launch, "utf8");
   const root = '[node name="Application" type="Control"]';
   if (!scene.includes(root)) throw Error("The generated host launch root changed");
   writeFileSync(launch, scene.replace(root, '[node name="Application" type="Control" unique_id=1]'));
-  mkdirSync(portable);
-  const notices = join(portable, "licenses");
-  mkdirSync(notices);
-  const preset = [
-    "[preset.0]", 'name="Estragon IDE Linux"', 'platform="Linux"', "runnable=true",
-    'export_filter="all_resources"', 'include_filter=""', 'exclude_filter="*.gogo,*.gd.map.json,estragon.ide.json,gogo.config.json"',"",
-    "[preset.0.options]", 'binary_format/architecture="x86_64"', "binary_format/embed_pck=true",
-    "custom_template/release=" + JSON.stringify(template),"",
-  ].join("\n");
-  writeFileSync(join(host, "export_presets.cfg"), preset, { flag: "wx" });
-  const env = { ...process.env, XDG_DATA_HOME: join(build, "data"), XDG_CACHE_HOME: join(build, "cache"),
-    XDG_CONFIG_HOME: join(build, "config") };
-  const godot = (args: string[]) => {
-    const result = spawnSync(engine, ["--headless", "--path", host, ...args], { env, encoding: "utf8", timeout: 120000 });
-    if (result.stdout) process.stdout.write(result.stdout);
-    if (result.stderr) process.stderr.write(result.stderr);
-    if (result.status !== 0 || result.error || /^(?:SCRIPT )?ERROR:/m.test(result.stderr ?? "")) {
-      throw Error("Native Godot command failed: " + args[0]);
-    }
-  };
-  godot(["--import", "--recovery-mode"]);
-  godot(["--script", join(build, "bootstrap/native-license.gd"), "--", notices]);
-  const binary = join(portable, "Estragon-IDE.x86_64");
-  godot(["--export-release", "Estragon IDE Linux", binary]);
-  if (statSync(binary).size < 73433400) throw Error("Missing packaged host executable");
-  cpSync(join(build, "bootstrap"), join(portable, "bootstrap"), { recursive: true, errorOnExist: true });
-  copyFileSync(join(host, "addons/estragon/LICENSE"), join(notices, "Estragon-MIT.txt"));
-  copyFileSync(join(repo, "packaging/README.txt"), join(portable, "README.txt"));
-  copyFileSync(join(repo, "packaging/estragon-ide"), join(portable, "estragon-ide"));
-  chmodSync(join(portable, "estragon-ide"), 0o755);
-  if (commit !== git("rev-parse", "HEAD") || inputHash !== hashInputs()) {
-    throw Error("Source inputs changed during packaging");
+  if (all) {
+    const project = join(host, "project.godot");
+    writeFileSync(project, readFileSync(project, "utf8").replace("[rendering]", "[rendering]\ntextures/vram_compression/import_etc2_astc=true"));
   }
-  writeFileSync(join(portable, "provenance.json"), JSON.stringify({
-    version: tag?.slice("ide-v".length) ?? null,
-    source: { commit, tag: tag ?? null, dirty, inputs_sha256: inputHash },
-    engine_sha256: await digest(engine),
-    sdk_sha256: await digest(sdk),
-    template_archive_sha256: official,
-    executable: { size: statSync(binary).size, sha256: await digest(binary) },
-  }, null, 2) + "\n");
-  const published = join(scratch, "result");
-  mkdirSync(published);
-  renameSync(portable, join(published, "Estragon-IDE"));
-  const basename = tag ? "Estragon-IDE-" + tag.slice("ide-v".length) + "-linux-x86_64.tar.gz" :
-    "Estragon-IDE-linux-x86_64.tar.gz";
-  const archive = join(published, basename);
-  execFileSync("tar", ["--sort=name", "--mtime=@0", "--owner=0", "--group=0", "--numeric-owner",
-    "--mode=u+rwX,go+rX,go-w",
-    "-czf", archive, "-C", published, "Estragon-IDE"], { stdio: "inherit" });
-  const archiveHash = await digest(archive);
-  const bytes = statSync(archive).size;
-  writeFileSync(archive + ".sha256", archiveHash + "  " + archive.split("/").at(-1) + "\n");
-  mkdirSync(output);
-  renameSync(published, output);
-  console.log(JSON.stringify({ archive: join(output, basename), size: bytes, sha256: archiveHash }));
+  godot(["--import", "--recovery-mode"]);
+  godot(["--script", join(build, "bootstrap/native-license.gd"), "--", commonNotices]);
+  copyFileSync(join(host, "addons/estragon/LICENSE"), join(commonNotices, "Estragon-MIT.txt"));
+  const checkDir = join(scratch, "pack-check");
+  mkdirSync(checkDir);
+  writeFileSync(join(checkDir, "project.godot"), "config_version=5\n");
+
+  for (const platform of all ? platforms : platforms.slice(0, 1)) {
+    const windows = platform.key === "windows-x86_64";
+    const mac = platform.key === "macos-universal";
+    const member = "templates/" + platform.template;
+    let template = join(templateDir, member);
+    execFileSync("unzip", ["-q", templates, member, "-d", templateDir]);
+    if (await sha256(template) !== releaseTemplates[platform.template as keyof typeof releaseTemplates]) {
+      throw Error("Template digest mismatch for " + platform.key);
+    }
+    chmodSync(template, 0o755);
+    if (mac) {
+      const project = join(host, "project.godot");
+      writeFileSync(project, readFileSync(project, "utf8").replace('config/name="Estragon IDE Proof"', 'config/name="Estragon-IDE"'));
+      const derived = join(scratch, "mac-template");
+      mkdirSync(derived);
+      execFileSync("unzip", ["-q", template, "-d", derived]);
+      const resources = join(derived, "macos_template.app/Contents/Resources");
+      cpSync(join(build, "bootstrap"), join(resources, "bootstrap"), { recursive: true });
+      cpSync(commonNotices, join(resources, "licenses"), { recursive: true });
+      template = join(env.XDG_DATA_HOME, "godot/export_templates/4.7.stable/macos.zip");
+      mkdirSync(dirname(template), { recursive: true });
+      execFileSync("zip", ["-X", "-q", "-y", template, "-@"], { cwd: derived,
+        env: { ...process.env, TZ: "UTC" }, input: zipEntries(derived, "macos_template.app").join("\n") + "\n" });
+    }
+    const staging = join(scratch, platform.key);
+    const portable = join(staging, "Estragon-IDE");
+    mkdirSync(portable, { recursive: true });
+    const binary = join(portable, platform.binary);
+    const exportPath = mac ? join(staging, "Estragon-IDE.zip") : binary;
+    const packageOptions = mac ? [
+      'application/bundle_identifier="com.papercraftgames.estragon-ide"',
+      'application/app_category="Developer-tools"', 'codesign/codesign=1', 'notarization/notarization=0',
+      'binary_format/architecture="universal"',
+      "application/short_version=" + JSON.stringify(version?.split("-")[0] ?? "0.0.0"),
+      "application/version=" + JSON.stringify(version?.split("-")[0] ?? "0.0.0"),
+      'texture_format/s3tc_bptc=true', 'texture_format/etc2_astc=true',
+    ] : ['binary_format/architecture="x86_64"', "binary_format/embed_pck=" + !windows];
+    if (windows) packageOptions.push('application/modify_resources=false', "codesign/enable=false", "debug/export_console_wrapper=0");
+    writeFileSync(join(host, "export_presets.cfg"), [
+      "[preset.0]", 'name="Estragon IDE"', "platform=" + JSON.stringify(platform.godot), "runnable=true",
+      'export_filter="all_resources"', 'include_filter=""', 'exclude_filter="*.gogo,*.gd.map.json,estragon.ide.json,gogo.config.json"',
+      "", "[preset.0.options]", "custom_template/release=" + JSON.stringify(template), ...packageOptions, "",
+    ].join("\n"));
+    godot(["--export-release", "Estragon IDE", exportPath]);
+    if (mac) execFileSync("unzip", ["-q", exportPath, "-d", portable]);
+
+    if (!mac) {
+      cpSync(join(build, "bootstrap"), join(portable, "bootstrap"), { recursive: true, errorOnExist: true });
+      cpSync(commonNotices, join(portable, "licenses"), { recursive: true });
+    }
+    copyFileSync(join(repo, "packaging/README.txt"), join(portable, "README.txt"));
+    let fileHelper;
+    if (windows) {
+      const helper = join(portable, "bootstrap/windows-files.exe");
+      execFileSync("x86_64-w64-mingw32-gcc", ["-nostdlib", "-Wl,--entry,entry", "-Wl,--subsystem,windows",
+        "-Wl,--no-insert-timestamp", "-Os", "-s", "-o", helper, join(repo, "packaging/windows-files.c"), "-lshell32", "-lkernel32"]);
+      inspectNative(helper, platform.key);
+      fileHelper = { sha256: await sha256(helper), compiler: execFileSync("x86_64-w64-mingw32-gcc",
+        ["-dumpfullversion"], { encoding: "utf8" }).trim() };
+    } else if (!mac) {
+      copyFileSync(join(repo, "packaging/estragon-ide"), join(portable, "estragon-ide"));
+      chmodSync(join(portable, "estragon-ide"), 0o755);
+    }
+    inspectNative(binary, platform.key);
+    if (!windows && !(statSync(binary).mode & 0o111)) throw Error("Missing executable permission");
+    const pack = windows ? join(portable, "Estragon-IDE.pck") :
+      mac ? join(portable, "Estragon-IDE.app/Contents/Resources/Estragon-IDE.pck") : "";
+    if (pack && readFileSync(pack).subarray(0, 4).toString() !== "GDPC") throw Error("Missing native resource pack");
+    godot(["--path", checkDir, "--script", join(repo, "tools/verify-host-pack.gd"), "--", pack || binary]);
+    if (mac) {
+      const seal = join(portable, "Estragon-IDE.app/Contents/_CodeSignature/CodeResources");
+      const info = join(portable, "Estragon-IDE.app/Contents/Info.plist");
+      const sealed = readFileSync(seal, "utf8");
+      if (!sealed.includes("Resources/Estragon-IDE.pck") || !sealed.includes("Resources/bootstrap/build-worker.gd") ||
+          !sealed.includes("Resources/licenses/Estragon-MIT.txt") ||
+          !readFileSync(info, "utf8").includes("com.papercraftgames.estragon-ide")) throw Error("Incomplete macOS app signature or metadata");
+    }
+    const executable = { size: statSync(binary).size, sha256: await sha256(binary) };
+    const details = { ...metadata, target: platform.key, template_sha256: releaseTemplates[platform.template as keyof typeof releaseTemplates], executable, windows_file_helper: fileHelper };
+    writeFileSync(join(portable, "provenance.json"), JSON.stringify(details, null, 2) + "\n");
+    const name = "Estragon-IDE-" + (version ? version + "-" : "") + platform.key + "." + platform.extension;
+    const archive = join(result, name);
+    if (platform.extension === "tar.gz") {
+      execFileSync("tar", ["--sort=name", "--mtime=@0", "--owner=0", "--group=0", "--numeric-owner",
+        "--mode=u+rwX,go+rX,go-w", "-czf", archive, "-C", staging, "Estragon-IDE"]);
+      if (!all) renameSync(portable, join(result, "Estragon-IDE"));
+    } else {
+      execFileSync("zip", ["-X", "-q", "-y", archive, "-@"], { cwd: staging,
+        env: { ...process.env, TZ: "UTC" }, input: zipEntries(staging, "Estragon-IDE").join("\n") + "\n" });
+    }
+    const digest = await sha256(archive);
+    const size = statSync(archive).size;
+    artifacts.push({ ...details, name, size, sha256: digest });
+    checksums.push(digest + "  " + name);
+    writeFileSync(archive + ".sha256", checksums.at(-1) + "\n");
+    console.log(JSON.stringify({ archive: join(output, name), size, sha256: digest }));
+  }
+  if (commit !== git("rev-parse", "HEAD") || inputHash !== hashInputs()) throw Error("Source inputs changed during packaging");
+  writeFileSync(join(result, "provenance.json"), JSON.stringify({ ...metadata, artifacts }, null, 2) + "\n");
+  writeFileSync(join(result, "SHA256SUMS"), checksums.join("\n") + "\n");
+  renameSync(result, output);
 } finally {
   rmSync(scratch, { recursive: true, force: true });
 }
