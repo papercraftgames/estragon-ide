@@ -2,6 +2,8 @@ extends Control
 
 signal message(text: String)
 signal sources_saved()
+signal preview_requested()
+signal preview_picked(path: String, id: String)
 
 const Element = preload("../../addons/estragon/runtime/composition/element.gd")
 const Parser = preload("../../addons/estragon/compiler/parser.gd")
@@ -15,6 +17,8 @@ const TreeFiles = preload("SourceTree.gd")
 const Projects = preload("Projects.gd")
 const LanguageClient = preload("LanguageClient.gd")
 const Highlight = preload("WorkspaceHighlight.gd")
+const Design = preload("DesignSource.gd")
+const DesignerPane = preload("DesignerPane.gd")
 
 @bindable var active: String = ""
 @bindable var editable_source: bool = false
@@ -23,6 +27,9 @@ const Highlight = preload("WorkspaceHighlight.gd")
 @bindable var transaction: bool = false
 @bindable var locked: bool = false
 @bindable var log_text: String = ""
+@bindable var designing: bool = false
+@bindable var preview_label: String = "Open Preview"
+@bindable var preview_blocked: bool = false
 var documents: Documents
 var language: LanguageClient
 var debounce: Timer
@@ -50,8 +57,15 @@ func build_view() -> Element:
         </HBoxContainer>
         <HSplitContainer size_flags_vertical={Control.SIZE_EXPAND_FILL} split_offset={210}>
             <VBoxContainer custom_minimum_size={Vector2(150, 0)}>
-                <Label text="PROJECT FILES" modulate={Color("#80ddc1")} />
-                <Tree id="files" hide_root={true} size_flags_vertical={Control.SIZE_EXPAND_FILL} item_activated={open_selected} />
+                <HBoxContainer>
+                    <Label text="PROJECT FILES" modulate={Color("#80ddc1")} visible={not self.designing} />
+                    <Button text={"Files" if self.designing else "Designer"} pressed={toggle_designer} />
+                </HBoxContainer>
+                <Tree id="files" hide_root={true} size_flags_vertical={Control.SIZE_EXPAND_FILL} item_activated={open_selected} visible={not self.designing} />
+                <DesignerPane id="designer" visible={self.designing} blocked={self.locked or self.transaction or self.has_conflict}
+                    preview_blocked={self.preview_blocked}
+                    preview_button={self.preview_label} locate={locate_design} patch={patch_design} picked={pick_design}
+                    preview_requested={request_preview} />
             </VBoxContainer>
             <VSplitContainer size_flags_horizontal={Control.SIZE_EXPAND_FILL} split_offset={140}>
                 <VBoxContainer>
@@ -102,6 +116,7 @@ func setup() -> void:
     language.failed.connect(message.emit)
     add_child(language)
     code.gui_input.connect(editor_keys)
+    code.caret_changed.connect(caret_design)
     code.symbol_lookup_on_click = true
     code.symbol_lookup.connect(lookup)
     code.symbol_validate.connect(validate_lookup)
@@ -120,6 +135,7 @@ func configure(root: String, payload: String, cache: String, engine: String) -> 
     runtime_sources = {}
     syntax.clear()
     active = ""
+    designing = false
     select_document("")
     refresh_tree()
     var record := Projects.manifest(root)
@@ -423,6 +439,118 @@ func analyze_local() -> void:
             syntax.append({"source": active, "line": diagnostic.span.start.line,
                 "column": diagnostic.span.start.column, "message": diagnostic.message})
     show_problems()
+    refresh_design()
+
+func toggle_designer() -> void:
+    designing = not designing
+    if designing:
+        refresh_design()
+
+func refresh_design(preferred: int = -1) -> void:
+    if designing:
+        designer.project_root = documents.root
+        var model := Design.new(code.text, active) if TreeFiles.valid(active) else null
+        var cursor := model.offset(code.get_caret_line(), code.get_caret_column()) if model != null else 0
+        designer.rebuild(model, active, cursor, preferred)
+
+func caret_design() -> void:
+    if designing and not replacing and designer.design != null and designer.design.source.text == code.text:
+        var index := designer.design.at(designer.design.offset(code.get_caret_line(), code.get_caret_column()))
+        if index != designer.selected:
+            designer.select_index(index)
+            var id: String = designer.current().get("id", "")
+            if not id.is_empty():
+                pick_design(id)
+
+func locate_design(offset: int) -> void:
+    if designer.design != null and designer.design.source.text == code.text:
+        var point := designer.design.point(offset)
+        replacing = true
+        navigate(active, point.x, point.y)
+        replacing = false
+
+func pick_design(id: String) -> void:
+    if designing and designer.design != null and designer.design.source.text == code.text:
+        preview_picked.emit(active, id)
+
+func request_preview() -> void:
+    preview_requested.emit()
+
+func select_from_preview(path: String, id: String, digest: String) -> bool:
+    sync_current_buffer()
+    var entry: Dictionary = documents.open_file(path)
+    if entry.is_empty() or entry.text.sha256_text() != digest or documents.disk_hash(path) != digest:
+        return false
+    if active != path:
+        open_path(path)
+    if not designing:
+        designing = true
+        refresh_design()
+    var model: Design = designer.design
+    if model == null or model.source.text != code.text:
+        refresh_design()
+        model = designer.design
+    var index := model.identity(id) if model != null else -1
+    if index < 0:
+        return false
+    designer.select_index(index)
+    locate_design(designer.design.rows[index].start)
+    return true
+
+func patch_design(edits: Array) -> void:
+    if locked or transaction or has_conflict or not TreeFiles.valid(active) or code.get_caret_count() != 1:
+        message.emit("Finish the current transaction and use one caret before editing in Designer.")
+        return
+    var model: Design = designer.design
+    if model == null or not model.valid or model.source.text != code.text:
+        message.emit("Source changed. Select the tag again after the outline refreshes.")
+        return
+    var anchor: int = designer.current().get("start", 0)
+    var candidate := code.text
+    edits.sort_custom(func(a: Array, b: Array): return a[0] > b[0])
+    for edit in edits:
+        candidate = candidate.left(edit[0]) + str(edit[2]) + candidate.substr(edit[1])
+        if edit.size() > 3:
+            anchor = edit[3]
+        elif edit[1] <= anchor and edit[0] < anchor:
+            anchor += str(edit[2]).length() - (edit[1] - edit[0])
+    var parsed := Design.new(candidate, active)
+    if not parsed.valid:
+        message.emit("Designer edit rejected by the Gogo parser.")
+        return
+    if candidate == code.text:
+        return
+    code.cancel_code_completion()
+    replacing = true
+    code.begin_complex_operation()
+    for edit in edits:
+        var from := model.point(edit[0])
+        var to := model.point(edit[1])
+        code.select(from.x, from.y, to.x, to.y)
+        code.insert_text_at_caret(edit[2])
+    code.end_complex_operation()
+    replacing = false
+    edited()
+    var id: String = designer.current().get("id", "")
+    var index := parsed.identity(id)
+    refresh_design(index if index >= 0 else parsed.at(anchor))
+    message.emit("Designer edit added to the source buffer. Save or refresh Preview to validate the build.")
+
+func move_preview_handle(axis: int, delta: float) -> void:
+    var model: Design = designer.design
+    var row := designer.current()
+    for field in model.native_fields(row):
+        var spec := model.property(row, field)
+        if field.name == "position" and spec.present and spec.editable:
+            var parts := Design.vector3_parts(spec.value)
+            var value := snappedf(clampf(parts[axis].to_float() + delta, -10000.0, 10000.0), 0.01)
+            var component := parts[axis].strip_edges()
+            var start: int = spec.from + spec.value.find("(") + 1
+            for prior in axis:
+                start += parts[prior].length() + 1
+            start += parts[axis].find(component)
+            patch_design([[start, start + component.length(), str(value)]])
+            return
 
 func build_report(report: Dictionary, source_hashes: Dictionary) -> void:
     builds = report.get("source_diagnostics", [])

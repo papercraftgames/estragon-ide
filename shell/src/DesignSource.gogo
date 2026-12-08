@@ -1,0 +1,350 @@
+extends RefCounted
+
+const Source = preload("../../addons/estragon/compiler/source.gd")
+const Parser = preload("../../addons/estragon/compiler/parser.gd")
+const Native = preload("../../addons/estragon/runtime/composition/native_attributes.gd")
+const Length = preload("../../addons/estragon/runtime/node/internal/length.gd")
+const SDK_NODES = "res://addons/estragon/runtime/node/"
+const LENGTH_TYPE = -1
+const MAX_NODES = 512
+const DECLARATIONS = ["extends", "class_name", "class", "const", "signal", "var", "func", "static", "enum"]
+const LITERAL_TYPES = [TYPE_BOOL, TYPE_INT, TYPE_FLOAT, TYPE_STRING, TYPE_STRING_NAME, TYPE_COLOR, TYPE_VECTOR2, TYPE_VECTOR3]
+const NUMBER = "[+-]?(?:[0-9]+(?:\\.[0-9]*)?|\\.[0-9]+)(?:[eE][+-]?[0-9]+)?"
+const VECTOR2 = "^Vector2\\(\\s*" + NUMBER + "\\s*,\\s*" + NUMBER + "\\s*\\)$"
+const VECTOR3 = "^Vector3\\(\\s*" + NUMBER + "\\s*,\\s*" + NUMBER + "\\s*,\\s*" + NUMBER + "\\s*\\)$"
+const COLOR = "^Color\\(\\s*\"#[0-9a-fA-F]{3,8}\"\\s*\\)$"
+
+var source: Source
+var rows: Array
+var ids: Dictionary
+var identifiers: PackedStringArray
+var sdk_aliases: Dictionary
+var aliases: Dictionary
+var native_extends_end: int = -1
+var valid: bool
+var truncated: bool
+var newline: String
+var indentation: String
+
+func _init(text: String, path: String) -> void:
+    source = Source.new(text, path)
+    newline = "\r\n" if text.contains("\r\n") else "\n"
+    var parser := Parser.new(source)
+    var module := parser.parse()
+    if module == null:
+        return
+    valid = true
+    indentation = module.indentation
+    identifiers = module.identifiers
+    var imports := RegEx.create_from_string("^const\\s+([A-Za-z_][A-Za-z_0-9]*)\\s*(?::=|=)\\s*preload\\(\"([^\"]+)\"\\)\\s*(?:#.*)?$")
+    var native_extends := RegEx.create_from_string("^extends[ \\t]+[A-Za-z_][A-Za-z_0-9]*[ \\t]*(?:#.*)?$")
+    var declarations := {}
+    for token in parser.lexer.tokens:
+        if token.kind != "identifier" or token.span.start.column != 1 or not token.text in DECLARATIONS:
+            continue
+        var start: int = token.span.start.index
+        var end := source.line_start(token.span.start.line + 1)
+        var line := text.substr(start, end - start).strip_edges()
+        declarations[start] = line
+        if token.text == "extends" and native_extends.search(line) != null and end > start and text[end - 1] == "\n":
+            native_extends_end = end
+        elif token.text == "const":
+            var item := imports.search(line)
+            if item != null:
+                register_alias(item.get_string(1), item.get_string(2), path)
+    for part in module.parts:
+        match part.kind:
+            "component-expression":
+                var start: int = part.span.start.index
+                var line: int = part.span.start.line
+                var statement := source.text.substr(source.line_start(line), start - source.line_start(line))
+                var direct := direct_view(line, statement, part.span.end.index)
+                var group := add(-1, declaration(line), start, start)
+                component(part, group, not direct)
+            "layout-declaration":
+                var group := add(-1, "Layout declaration · read only", part.span.start.index, part.span.end.index)
+                component(part.root, group, true)
+            "bindable-property":
+                add(-1, "@bindable " + str(part.name), part.span.start.index, part.span.end.index)
+    for row in rows:
+        if not row.get("id", "").is_empty() and ids[row.id] != 1:
+            row.dynamic = true
+    if not declarations.is_empty() and rows.size() < MAX_NODES:
+        var group := add(-1, "Code declarations · read only", 0, 0)
+        rows[group].collapsed = true
+        for start in declarations:
+            add(group, str(declarations[start]).left(65), start, source.line_start(source.position(start).line + 1))
+
+func register_alias(name: String, file: String, path: String) -> void:
+    var resource := file if file.begins_with("res://") else ("res://" + path.get_base_dir().path_join("generated").path_join(file)).simplify_path()
+    if resource.begins_with(SDK_NODES) and resource.get_base_dir() == SDK_NODES.trim_suffix("/") \
+            and resource.get_extension() == "gd" and ResourceLoader.exists(resource):
+        sdk_aliases[name] = resource
+        aliases[name] = true
+    elif resource.begins_with("res://src/") and resource.get_base_dir().get_file() == "generated" and resource.get_extension() == "gd":
+        aliases[name] = true
+
+func declaration(line: int) -> String:
+    for number in range(line - 1, 0, -1):
+        var current := source.text.substr(source.line_start(number), source.line_start(number + 1) - source.line_start(number))
+        if current.begins_with("func ") or current.begins_with("static func "):
+            return current.strip_edges().split("(", true, 1)[0]
+        if not current.strip_edges().is_empty() and current[0] not in [" ", "\t", "#"]:
+            break
+    return "GGX expression"
+
+func direct_view(line: int, statement: String, end: int) -> bool:
+    if not matches("^[ \\t]+return[ \\t]+$", statement):
+        return false
+    for number in range(line - 1, 0, -1):
+        var current := source.text.substr(source.line_start(number), source.line_start(number + 1) - source.line_start(number))
+        if current.strip_edges().is_empty() or current.strip_edges().begins_with("#"):
+            continue
+        if not matches("^func build_view\\(\\)[^:]*:[ \\t]*(?:#.*)?$", current.strip_edges(false, true)):
+            return false
+        var after := source.position(end).line
+        var tail := source.text.substr(end, source.line_start(after + 1) - end).strip_edges()
+        if not tail.is_empty() and not tail.begins_with("#"):
+            return false
+        for next in range(after + 1, source.position(source.text.length()).line + 1):
+            var following := source.text.substr(source.line_start(next), source.line_start(next + 1) - source.line_start(next))
+            if following.strip_edges().is_empty() or following.strip_edges().begins_with("#"):
+                continue
+            return following[0] not in [" ", "\t"]
+        return true
+    return false
+
+func add(parent: int, label: String, start: int, end: int) -> int:
+    if rows.size() >= MAX_NODES:
+        truncated = true
+        return -1
+    var index := rows.size()
+    rows.append({"index": index, "parent": parent, "label": label, "start": start, "end": end})
+    return index
+
+func component(node, parent: int, dynamic: bool) -> void:
+    var tag: String = node.name
+    var native := ClassDB.class_exists(tag) and ClassDB.is_parent_class(tag, &"Node")
+    var kind := "native" if native else ("SDK component" if sdk_aliases.has(tag) else "component or preset")
+    var row := add(parent, "<" + tag + ">", node.span.start.index, node.span.end.index)
+    if row < 0:
+        return
+    var item: Dictionary = rows[row]
+    item.merge({"tag": tag, "native": native, "dynamic": dynamic, "id": "", "attrs": node.attributes,
+        "name_end": node.name_span.end.index, "children": [], "spread": false})
+    for attr in node.attributes:
+        if attr.kind == "spread":
+            item.spread = true
+        elif attr.name == "id" and attr.value.kind == "raw-literal" and attr.value.value is String:
+            var id: String = attr.value.value
+            item.id = id
+            ids[id] = ids.get(id, 0) + 1
+            item.label = "#" + id + " " + item.label
+        elif attr.name == "key":
+            item.label += " · key " + source.slice(attr.value.span).left(28)
+        if attr.value.kind == "gdscript-expression" and not simple_expression(source.slice(attr.value.span)):
+            expression(attr.value, row)
+    item.label += " · " + kind
+    if dynamic:
+        item.label += " · dynamic / read only"
+    for child in node.children:
+        if child.kind == "component-expression":
+            var index := rows.size()
+            component(child, row, dynamic)
+            if index < rows.size():
+                item.children.append(index)
+        elif child.kind == "body-text" and not str(child.value).strip_edges().is_empty():
+            item.text_body = true
+        else:
+            expression(child, row)
+
+func expression(part, parent: int) -> void:
+    if part.kind != "gdscript-expression":
+        return
+    var text := source.slice(part.span)
+    var kind := "Expression"
+    if matches("\\bfor\\b|\\.map\\s*\\(", text):
+        kind = "Loop / mapped expression"
+    elif matches("\\bif\\b|\\belse\\b|\\bmatch\\b", text):
+        kind = "Conditional expression"
+    var row := add(parent, kind + " · read only", part.span.start.index, part.span.end.index)
+    if row < 0:
+        return
+    for child in part.parts:
+        if child.kind == "component-expression":
+            component(child, row, true)
+
+static func matches(pattern: String, value: String) -> bool:
+    return RegEx.create_from_string(pattern).search(value) != null
+
+static func simple_expression(text: String) -> bool:
+    return not literal(TYPE_FLOAT, text).is_empty() or not literal(TYPE_BOOL, text).is_empty() \
+        or not literal(TYPE_COLOR, text).is_empty() or not literal(TYPE_VECTOR2, text).is_empty() or not literal(TYPE_VECTOR3, text).is_empty()
+
+func point(offset: int) -> Vector2i:
+    var line := source.position(offset).line
+    return Vector2i(line - 1, offset - source.line_start(line))
+
+func offset(row: int, column: int) -> int:
+    return source.line_start(row + 1) + column
+
+func at(cursor: int) -> int:
+    for index in range(rows.size() - 1, -1, -1):
+        var row: Dictionary = rows[index]
+        if cursor >= row.start and cursor <= row.end:
+            return index
+    return -1
+
+func identity(id: String) -> int:
+    if ids.get(id, 0) == 1:
+        for row in rows:
+            if row.get("id") == id:
+                return row.index
+    return -1
+
+func native_fields(row: Dictionary) -> Array:
+    var fields := []
+    var script := load(sdk_aliases[row.tag]) as Script if row.has("tag") and sdk_aliases.has(row.tag) else null
+    if not row.get("native", false) and script == null:
+        return fields
+    var base: String = script.get_instance_base_type() if script != null else row.tag
+    var metadata: Array = ClassDB.class_get_property_list(base)
+    if script != null:
+        for property in script.get_script_property_list():
+            var length := Length.registered(script, str(property.name))
+            if length:
+                property = property.duplicate()
+                property.type = LENGTH_TYPE
+                property.domain = Length.domain(property.name, script)
+            if length or int(property.usage) & PROPERTY_USAGE_EDITOR:
+                metadata.append(property)
+    var seen := {}
+    for info in metadata:
+        var name: String = info.name
+        if not seen.has(name) and (info.type in LITERAL_TYPES or info.type == LENGTH_TYPE) \
+                and int(info.hint) not in [PROPERTY_HINT_ENUM, PROPERTY_HINT_FLAGS] \
+                and name not in ["id", "key", "name", "unique_name_in_owner", "top_level"] and Native.writable(base, script, name, info):
+            fields.append(info)
+            seen[name] = true
+    return fields
+
+func property(row: Dictionary, info: Dictionary) -> Dictionary:
+    var editable: bool = not row.dynamic and not row.spread and not (info.name == "text" and row.get("text_body", false))
+    var spec := {"editable": editable, "value": "", "from": row.name_end, "to": row.name_end, "present": false}
+    for attr in row.attrs:
+        if attr.name == info.name or attr.name == "bind:" + str(info.name):
+            var raw := source.slice(attr.value.span)
+            var quoted: bool = attr.value.kind == "raw-literal" and attr.kind != "boolean-shorthand"
+            spec.from = attr.value.span.start.index - (1 if quoted else 0)
+            spec.to = attr.value.span.end.index + (1 if quoted else 0)
+            spec.value = source.text.substr(spec.from, spec.to - spec.from)
+            spec.present = true
+            spec.editable = editable and attr.kind == "property" and not encoded(info, spec.value).is_empty()
+            break
+    return spec
+
+static func literal(type: int, text: String) -> String:
+    var value := text.strip_edges()
+    var raw := value.substr(1, value.length() - 2).strip_edges() if value.begins_with("{") and value.ends_with("}") else value
+    var ok := false
+    match type:
+        TYPE_BOOL:
+            ok = raw in ["true", "false"]
+        TYPE_INT:
+            ok = raw.is_valid_int()
+        TYPE_FLOAT:
+            ok = matches("^" + NUMBER + "$", raw) and is_finite(raw.to_float())
+        TYPE_STRING, TYPE_STRING_NAME:
+            if value.length() >= 2 and value[0] in ["\"", "'"] and value[-1] == value[0] \
+                    and not matches("[<>&\\\\\\r\\n" + value[0] + "]", value.substr(1, value.length() - 2)):
+                return value
+        TYPE_COLOR:
+            ok = matches(COLOR, raw)
+            if ok:
+                ok = Color.html_is_valid(raw.split("\"")[1])
+        TYPE_VECTOR2, TYPE_VECTOR3:
+            ok = matches(VECTOR2 if type == TYPE_VECTOR2 else VECTOR3, raw)
+            if ok:
+                for number in raw.substr(8, raw.length() - 9).split(","):
+                    ok = ok and is_finite(number.to_float())
+    return "{" + raw + "}" if ok else ""
+
+func property_edit(row: Dictionary, info: Dictionary, value: String) -> Array:
+    var spec := property(row, info)
+    var next := encoded(info, value)
+    if not spec.editable or next.is_empty():
+        return []
+    var patch := " " + str(info.name) + "=" + next if not spec.present else next
+    return [[spec.from, spec.to, patch]]
+
+static func vector3_parts(value: String) -> PackedStringArray:
+    var opening := value.find("(") + 1
+    return value.substr(opening, value.rfind(")") - opening).split(",")
+
+static func encoded(info: Dictionary, value: String) -> String:
+    if info.type != LENGTH_TYPE:
+        return literal(info.type, value)
+    var string_value := literal(TYPE_STRING, value)
+    if not string_value.is_empty() and Length.valid(string_value.substr(1, string_value.length() - 2), info.domain):
+        return string_value
+    var number := literal(TYPE_FLOAT, value)
+    return number if not number.is_empty() and Length.valid(number.substr(1, number.length() - 2).to_float(), info.domain) else ""
+
+func closing(row: Dictionary) -> int:
+    var close: int = row.end - 2
+    if source.text.substr(close, 2) == "/>":
+        return close
+    return source.text.rfind("</" + str(row.tag), row.end - 1)
+
+func prefix(index: int) -> String:
+    var line := source.position(index).line
+    return source.text.substr(source.line_start(line), index - source.line_start(line))
+
+func leading(value: String) -> String:
+    return value.left(value.length() - value.strip_edges(true, false).length())
+
+func insert_child(row: Dictionary, name: String) -> Array:
+    if not row.has("tag") or row.dynamic or row.spread or row.get("text_body", false) or not name.is_valid_identifier():
+        return []
+    var close := closing(row)
+    if close < row.name_end:
+        return []
+    var child := "<" + name + " />"
+    if source.text.substr(close, 2) == "/>":
+        var indent := leading(prefix(row.start))
+        return [[close, row.end, ">" + newline + indent + indentation + child + newline + indent + "</" + str(row.tag) + ">"]]
+    var before := prefix(close)
+    if before.strip_edges().is_empty():
+        var indent := before + indentation
+        for index in row.children:
+            var sibling := prefix(rows[index].start)
+            if sibling.strip_edges().is_empty() and sibling.length() > before.length():
+                indent = sibling
+                break
+        return [[close - before.length(), close - before.length(), indent + child + newline]]
+    return [[close, close, child]]
+
+func move_sibling(row: Dictionary, step: int) -> Array:
+    if not row.has("tag") or row.dynamic or row.parent < 0:
+        return []
+    var parent: Dictionary = rows[row.parent]
+    var siblings: Array = parent.get("children", [])
+    var current := siblings.find(row.index)
+    if current < 0 or current + step < 0 or current + step >= siblings.size():
+        return []
+    var other: Dictionary = rows[siblings[current + step]]
+    var first: Dictionary = other if step < 0 else row
+    var second: Dictionary = row if step < 0 else other
+    var between := source.text.substr(first.end, second.start - first.end)
+    if other.dynamic or not between.strip_edges().is_empty():
+        return []
+    var a := source.text.substr(first.start, first.end - first.start)
+    var b := source.text.substr(second.start, second.end - second.start)
+    var moved_start: int = first.start if step < 0 else first.start + b.length() + between.length()
+    return [[first.start, second.end, b + between + a, moved_start]]
+
+func has_identifier(name: String) -> bool:
+    return name in identifiers
+
+func import_offset() -> int:
+    return native_extends_end

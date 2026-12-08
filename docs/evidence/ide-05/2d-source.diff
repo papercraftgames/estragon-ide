@@ -1,0 +1,9 @@
+--- before/src/Design2D.gogo
++++ after/src/Design2D.gogo
+@@ -1,0 +2 @@
++const Inset = preload("Inset.gd")
+@@ -10 +11 @@
+-        <Label id="caption" text="Native 2D" position={Vector2(94, 61)} scale={Vector2(2, 2)} />
++        <Label id="caption" text="Edited in code" position={Vector2(94, 61)} scale={Vector2(2, 2)} />
+@@ -13,0 +15 @@
++        <Inset />

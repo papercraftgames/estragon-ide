@@ -1,0 +1,24 @@
+extends SceneTree
+const Design = preload("res://src/generated/DesignSource.gd")
+func _initialize() -> void:
+    var counter := FileAccess.get_file_as_string("/repo/counter/src/Counter.gogo")
+    var model := Design.new(counter, "src/Counter.gogo")
+    assert(model.valid)
+    var vbox: Dictionary = model.rows.filter(func(item: Dictionary): return item.get("tag") == "VBox")[0]
+    var widths: Array = model.native_fields(vbox).filter(func(field: Dictionary): return field.name == "width")
+    assert(widths.size() == 1 and widths[0].type == Design.LENGTH_TYPE)
+    var width: Dictionary = widths[0]
+    assert(model.property_edit(vbox, width, '"75%"').size() == 1)
+    assert(model.property_edit(vbox, width, '"calc(9px)"').is_empty())
+    var design := Design.new(FileAccess.get_file_as_string("/repo/design2d/src/Design2D.gogo"), "src/Design2D.gogo")
+    var canvas: Dictionary = design.rows[design.identity("canvas")]
+    var caption: Dictionary = design.rows[design.identity("caption")]
+    var button: Dictionary = design.rows[design.identity("counter_button")]
+    var text: Array = design.native_fields(button).filter(func(field: Dictionary): return field.name == "text")
+    assert(design.property_edit(button, text[0], '"changed"').is_empty())
+    assert(design.rows[design.identity("runtime_label")].dynamic)
+    assert(design.insert_child(canvas, "Label").size() == 1)
+    assert(design.move_sibling(caption, 1).size() == 1)
+    assert(design.move_sibling(caption, -1).is_empty())
+    print("PASS parser spans, writable SDK Length validation, native insertion, adjacent static movement and dynamic read-only properties")
+    quit()

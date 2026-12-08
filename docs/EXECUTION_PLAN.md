@@ -28,9 +28,14 @@ IDE-03 gates are the native editor workspace, document recovery and path
 operations, target-version language capabilities, authored diagnostics,
 and multi-file build isolation and rollback.
 
-IDE-04 first verifies Build, Run, Restart, owned Stop and crash recovery,
+IDE-04 verifies Build, Run, Restart, owned Stop and crash recovery,
 save-before-build, source and artifact identity, mapped output and idle
-behavior. Standalone Live View completion in [Follow-up #13](https://github.com/papercraftgames/estragon-ide/issues/13) uses the released beta.62 SDK APIs described in ADR 0005.
-Before marking Live View complete, verify Counter state retention, restart
-boundaries, failed-revision retention, reconnect and acknowledgement ordering
-on the pinned pair.
+behavior. IDE-04B verified retained Run on the released beta.62 SDK and
+pinned engine. [Follow-up #13](https://github.com/papercraftgames/estragon-ide/issues/13)
+
+IDE-05 builds on the accepted native worker and process lifecycle. A trusted
+Preview refresh creates a fresh process and starts from the accepted build
+revision. ADR 0006 proposes the GGX outline, source buffer edits and native
+2D/3D selection on the pinned Linux pair. The focused proof includes preview
+input, view navigation, repeated IDs, literal edits, insertion, undo and redo,
+failed builds and cleanup.

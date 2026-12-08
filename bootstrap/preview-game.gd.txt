@@ -1,0 +1,330 @@
+extends SceneTree
+## Development-only adapter. The project is mounted through its normal built
+## launch scene. SDK records are read only to disambiguate authored GGX IDs.
+const State = preload("res://addons/estragon/runtime/composition/state.tres")
+const Component2D = preload("res://addons/estragon/runtime/node/component_2d.gd")
+const NODE_BUDGET := 4096
+const ACCENT := Color("#80ddc1")
+var pipe: RefCounted
+var authored: Dictionary
+var application: Node
+var viewport: SubViewport
+var surface: Control
+var camera: Camera3D
+var caption: Label
+var mode: String = "2D"
+var inspecting := true
+var selected: Node
+var selected_site: Array
+var zoom := 1.0
+var pan := Vector2.ZERO
+var pivot := Vector3.ZERO
+var yaw := 0.60
+var pitch := 0.42
+var distance := 6.5
+var dragged_axis := -1
+var grabbed_at := Vector2.ZERO
+var delta_units := 0.0
+var mounting := false
+
+func _initialize() -> void:
+	var address := OS.get_environment("ESTRAGON_IDE_PREVIEW").split(":", false, 2)
+	OS.unset_environment("ESTRAGON_IDE_PREVIEW")
+	var args := OS.get_cmdline_user_args()
+	if args.size() != 1 or not args[0].is_absolute_path():
+		quit(2)
+		return
+	var manifest := FileAccess.open(args[0], FileAccess.READ)
+	var wire := load(get_script().resource_path.get_base_dir().path_join("live-wire.gd")) as Script
+	if manifest == null or manifest.get_length() > 262144 or wire == null:
+		quit(2)
+		return
+	var value: Variant = JSON.parse_string(manifest.get_as_text())
+	pipe = wire.connect_local(address)
+	if pipe == null or not value is Dictionary:
+		quit(2)
+		return
+	authored = value
+	pipe.send(["hello", 1, address[1]])
+	process_frame.connect(exchange)
+
+func mount() -> void:
+	var scene := load("res://src/generated/launch.tscn") as PackedScene
+	application = scene.instantiate() if scene != null else null
+	if application == null:
+		quit(2)
+		return
+	mode = "3D" if application is Node3D else "2D"
+	var ui := VBoxContainer.new()
+	ui.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	root.add_child(ui)
+	var toolbar := HBoxContainer.new()
+	ui.add_child(toolbar)
+	var select := CheckButton.new()
+	select.text = "Select"
+	select.button_pressed = true
+	select.toggled.connect(toggle_inspect)
+	toolbar.add_child(select)
+	var reset := Button.new()
+	reset.text = "Reset view"
+	reset.pressed.connect(reset_camera)
+	toolbar.add_child(reset)
+	caption = Label.new()
+	toolbar.add_child(caption)
+	var holder := Control.new()
+	holder.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	ui.add_child(holder)
+	var container := SubViewportContainer.new()
+	container.stretch = true
+	holder.add_child(container)
+	container.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	viewport = SubViewport.new()
+	viewport.handle_input_locally = false
+	viewport.render_target_update_mode = SubViewport.UPDATE_WHEN_VISIBLE
+	container.add_child(viewport)
+	if mode == "3D":
+		camera = Camera3D.new()
+		viewport.add_child(camera)
+		var light := DirectionalLight3D.new()
+		light.rotation_degrees = Vector3(-52, -25, 0)
+		light.shadow_enabled = true
+		viewport.add_child(light)
+	viewport.add_child(application)
+	if application is Control:
+		application.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	current_scene = ui
+	if camera != null:
+		camera.make_current()
+	surface = Control.new()
+	holder.add_child(surface)
+	surface.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	surface.gui_input.connect(gesture)
+	surface.draw.connect(draw_selection)
+	root.title = "Estragon Preview · " + mode
+	root.size = Vector2i(800, 590)
+	reset_camera()
+	toggle_inspect(true)
+	pipe.send(["ready", mode])
+
+func toggle_inspect(enabled: bool) -> void:
+	inspecting = enabled
+	surface.mouse_filter = Control.MOUSE_FILTER_STOP if enabled else Control.MOUSE_FILTER_IGNORE
+	caption.text = "Click to select · drag right to %s · wheel to zoom" % ("orbit" if mode == "3D" else "pan") if enabled else "Project input enabled"
+	surface.queue_redraw()
+
+func reset_camera() -> void:
+	zoom = 1.0
+	pan = Vector2.ZERO
+	yaw = 0.60
+	pitch = 0.42
+	distance = 6.5
+	pivot = Vector3.ZERO
+	update_camera()
+
+func update_camera() -> void:
+	if camera != null:
+		var direction := Vector3(sin(yaw) * cos(pitch), sin(pitch), cos(yaw) * cos(pitch))
+		camera.look_at_from_position(pivot + direction * distance, pivot)
+	else:
+		viewport.canvas_transform = Transform2D(0.0, Vector2(zoom, zoom), 0.0, pan)
+	surface.queue_redraw()
+
+func exchange() -> void:
+	for message in pipe.poll():
+		if message == ["mount"] and not mounting:
+			mounting = true
+			mount.call_deferred()
+		elif application != null and message.size() == 3 and message[0] == "select" and message[1] is String and message[2] is String:
+			select_source(message[1], message[2])
+	if pipe.failed:
+		quit()
+	elif is_instance_valid(selected):
+		surface.queue_redraw()
+
+# The released generated ID is scoped to the declaring host. The reconciliation
+# records distinguish a single source site from multiple mounted occurrences.
+func sites(path := "", id := "") -> Array:
+	var result := []
+	var budget := [NODE_BUDGET]
+	for computation in State.records.values():
+		if budget[0] <= 0:
+			break
+		budget[0] -= 1
+		var owner: Node = computation.host.get_ref()
+		if not is_instance_valid(owner) or (owner != application and not application.is_ancestor_of(owner)):
+			continue
+		var script: Script = owner.get_script()
+		while script != null and budget[0] > 0:
+			budget[0] -= 1
+			var file: Dictionary = authored.get(script.resource_path, {})
+			if not file.is_empty() and (path.is_empty() or file.path == path):
+				collect(computation.mounted, owner, file, id, result, budget)
+			script = script.get_base_script()
+	# A partial traversal cannot prove uniqueness.
+	return result if budget[0] > 0 else []
+
+func collect(record, owner: Node, file: Dictionary, wanted: String, result: Array, budget: Array) -> void:
+	if record == null or budget[0] <= 0:
+		return
+	budget[0] -= 1
+	var id: String = record.component_id
+	if not id.is_empty() and (wanted.is_empty() or id == wanted) and file.ids.has(id):
+		var node: Node = record.node.get_ref() if record.node != null else null
+		var published: Variant = owner.get(id)
+		if is_instance_valid(node) and published is Node:
+			result.append([file.path, id, node, file.ids[id], node == published])
+	for child in record.children:
+		collect(child, owner, file, wanted, result, budget)
+
+func select_source(path: String, id: String) -> void:
+	var found := sites(path, id)
+	if found.size() == 1 and found[0][4]:
+		select_runtime(found[0])
+		caption.text = "Selected #" + id
+	else:
+		select_runtime([])
+		caption.text = "Multiple instances · read only" if found.size() > 1 else "No corresponding native instance"
+	pipe.send(["selection", path, id, found.size()])
+
+func select_runtime(site: Array) -> void:
+	selected_site = site
+	selected = site[2] if not site.is_empty() else null
+	surface.queue_redraw()
+
+func gesture(event: InputEvent) -> void:
+	if event is InputEventMouseButton:
+		match event.button_index:
+			MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN:
+				if event.pressed:
+					var factor := 1.12 if event.button_index == MOUSE_BUTTON_WHEEL_UP else 1.0 / 1.12
+					if mode == "3D":
+						distance = clampf(distance / factor, 0.7, 100.0)
+					else:
+						var old := zoom
+						zoom = clampf(zoom * factor, 0.2, 5.0)
+						pan = event.position - (event.position - pan) * zoom / old
+					update_camera()
+			MOUSE_BUTTON_LEFT:
+				if event.pressed:
+					dragged_axis = axis_at(event.position)
+					if dragged_axis >= 0:
+						grabbed_at = event.position
+						delta_units = 0.0
+					else:
+						pick(event.position)
+				elif dragged_axis >= 0:
+					apply_handle()
+	elif event is InputEventMouseMotion:
+		if event.button_mask & MOUSE_BUTTON_MASK_RIGHT:
+			if mode == "3D":
+				yaw -= event.relative.x * 0.009
+				pitch = clampf(pitch + event.relative.y * 0.009, -1.40, 1.40)
+			else:
+				pan += event.relative
+			update_camera()
+		elif dragged_axis >= 0 and event.button_mask & MOUSE_BUTTON_MASK_LEFT and is_instance_valid(selected):
+			var points := axis_points(dragged_axis)
+			var axis := points[1] - points[0]
+			if axis.length_squared() > 16.0:
+				delta_units = clampf((event.position - grabbed_at).dot(axis) / axis.length_squared(), -25.0, 25.0)
+				surface.queue_redraw()
+
+func apply_handle() -> void:
+	var index := dragged_axis
+	dragged_axis = -1
+	if absf(delta_units) >= 0.01 and not selected_site.is_empty() and is_instance_valid(selected):
+		var current := sites(selected_site[0], selected_site[1])
+		if current.size() == 1 and current[0][2] == selected and current[0][4]:
+			pipe.send(["move", selected_site[0], selected_site[1], Vector2(index, delta_units)])
+			caption.text = "Handle edit sent · refresh Preview after reviewing source"
+	delta_units = 0.0
+	surface.queue_redraw()
+
+func rect_for(node: Node) -> Rect2:
+	if node is Control and node.is_visible_in_tree():
+		return node.get_global_transform_with_canvas() * Rect2(Vector2.ZERO, node.size)
+	if node is Sprite2D and node.is_visible_in_tree():
+		return node.get_global_transform_with_canvas() * node.get_rect()
+	if node is Component2D and node.is_visible_in_tree():
+		return node.get_global_transform_with_canvas() * Rect2(Vector2.ZERO, node.layout_size)
+	if node is Node2D and node.is_visible_in_tree():
+		return Rect2(node.get_global_transform_with_canvas().origin - Vector2(7, 7), Vector2(14, 14))
+	return Rect2()
+
+func screen_bounds(node: Node) -> Rect2:
+	if camera == null:
+		return rect_for(node)
+	if node is Node3D and not camera.is_position_behind(node.global_position):
+		var point := camera.unproject_position(node.global_position)
+		return Rect2(point - Vector2(8, 8), Vector2(16, 16))
+	return Rect2()
+
+func pick(point: Vector2) -> void:
+	var best: Array = []
+	var score := INF
+	for site in sites():
+		var node: Node = site[2]
+		var size := hit(node, point)
+		if size >= 0.0 and size < score:
+			score = size
+			best = site
+	if best.is_empty():
+		select_runtime([])
+		caption.text = "No mapped GGX ID at this point"
+		return
+	var matches := sites(best[0], best[1])
+	var unique: bool = matches.size() == 1 and best[4]
+	select_runtime(best if unique else [])
+	caption.text = "Selected #" + best[1] if unique else "Multiple instances · read only"
+	pipe.send(["pick", best[0], best[1], matches.size()])
+
+func hit(node: Node, point: Vector2) -> float:
+	if camera == null:
+		var rect := rect_for(node)
+		return rect.get_area() if rect.has_point(point) else -1.0
+	if node is MeshInstance3D and node.mesh != null and node.is_visible_in_tree():
+		var inverse: Transform3D = node.global_transform.affine_inverse()
+		var origin := camera.project_ray_origin(point)
+		var ray := camera.project_ray_normal(point)
+		var step: Vector3 = inverse * (origin + ray) - inverse * origin
+		var result: Variant = node.get_aabb().intersects_ray(inverse * origin, step)
+		return origin.distance_to(node.global_transform * result) if result is Vector3 else -1.0
+	if node is Node3D and node.is_visible_in_tree() and screen_bounds(node).has_point(point):
+		return camera.global_position.distance_to(node.global_position)
+	return -1.0
+
+func axis_points(index: int) -> Array[Vector2]:
+	var local := Vector3.ZERO
+	local[index] = 1.0
+	var start: Vector3 = selected.global_position
+	var parent := selected.get_parent_node_3d() as Node3D
+	var world: Vector3 = parent.global_basis * local if parent != null else local
+	return [camera.unproject_position(start), camera.unproject_position(start + world)]
+
+func handle_visible() -> bool:
+	return camera != null and selected is Node3D and not camera.is_position_behind(selected.global_position) 		and not selected_site.is_empty() and selected_site[3]
+
+func axis_at(point: Vector2) -> int:
+	if not handle_visible():
+		return -1
+	for index in range(3):
+		var axis := axis_points(index)
+		if point.distance_to(axis[1]) <= 11.0:
+			return index
+	return -1
+
+func draw_selection() -> void:
+	if not inspecting or not is_instance_valid(selected):
+		return
+	var bounds := screen_bounds(selected)
+	if bounds.has_area():
+		surface.draw_rect(bounds.grow(3), ACCENT, false, 2.0)
+	if handle_visible():
+		var colors := [Color("#ff7575"), Color("#8ee68e"), Color("#7fa6ff")]
+		for index in range(3):
+			var axis := axis_points(index)
+			var end := axis[1]
+			if dragged_axis == index:
+				end += (axis[1] - axis[0]) * delta_units
+			surface.draw_line(axis[0], end, colors[index], 2.0, true)
+			surface.draw_circle(end, 6.0, colors[index])

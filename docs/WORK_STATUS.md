@@ -1,9 +1,17 @@
 # Work status
 
-**IDE-04B · Review candidate.** Branch `ide-04b-sdk-live-view` consumes the
-released beta.62 Live View SDK under proposed ADR 0005.
+**IDE-05 · Review candidate.** Branch `ide-05-native-designer` adds the
+source outline, inspector and native preview under proposed ADR 0006.
+[Issue #6](https://github.com/papercraftgames/estragon-ide/issues/6) ·
+[Native evidence](evidence/ide-05/README.md)
+
+**IDE-04B · Accepted.** The owner merged
+[#15](https://github.com/papercraftgames/estragon-ide/pull/15) at
+`dd37c4b3d119b60d62c8073dc0be562876bbc4c1`. ADR 0005 records the released beta.62
+Live View SDK integration within its verified pair.
 [Follow-up #13](https://github.com/papercraftgames/estragon-ide/issues/13) ·
-[Native evidence](evidence/ide-04b/README.md)
+[Native evidence](evidence/ide-04b/README.md) ·
+[Merged-main CI](https://github.com/papercraftgames/estragon-ide/actions/runs/47750456255)
 
 **IDE-04 · Build and Run accepted.** The owner merged
 [#14](https://github.com/papercraftgames/estragon-ide/pull/14) at
@@ -27,4 +35,4 @@ ADR 0002 is accepted within its beta.61 and Linux 4.7.0 scope.
 at `b2ccb55fa5dc24680ee33c67bac1a160f41a125d`. Merged-main CI passed.
 ADR 0001 is accepted. [Native launch evidence](evidence/ide-01/README.md)
 
-IDE-05 through IDE-07 and compatibility catalog #11 remain queued.
+IDE-06, IDE-07 and compatibility catalog #11 remain queued.
