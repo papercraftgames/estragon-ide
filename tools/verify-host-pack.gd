@@ -3,7 +3,7 @@ extends SceneTree
 
 func _initialize() -> void:
 	var args := OS.get_cmdline_user_args()
-	if args.size() != 1 or not ProjectSettings.load_resource_pack(args[0]):
+	if args.size() != 2 or not ProjectSettings.load_resource_pack(args[0]):
 		push_error("Could not load the packaged host resources.")
 		quit(1)
 		return
@@ -16,5 +16,9 @@ func _initialize() -> void:
 		push_error("The exported IDE is missing its native host or SDK tooling, or contains authored input.")
 		quit(1)
 		return
-	print("Verified packaged IDE launch, SDK runtime and compiler/editor tooling.")
+	if FileAccess.get_sha256("res://assets/estragon-tree.png") != args[1]:
+		push_error("The exported IDE is missing the raw native Tree icon.")
+		quit(1)
+		return
+	print("Verified packaged IDE launch, Tree icon, SDK runtime and compiler/editor tooling.")
 	quit(0)

@@ -29,6 +29,9 @@ mkdirSync(join(host, "src"), { recursive: true });
 copy(join(repo, "shell/estragon.ide.json"), join(host, "estragon.ide.json"));
 mkdirSync(join(host, "assets"));
 copy(join(repo, "shell/assets/estragon-logo.png"), join(host, "assets/estragon-logo.png"));
+copy(join(repo, "packaging/icons/estragon-tree-256.png"), join(host, "assets/estragon-tree.png"));
+// Godot native startup decodes the icon from the raw bytes in the exported pack.
+writeFileSync(join(host, "assets/estragon-tree.png.import"), '[remap]\n\nimporter="keep"\n', { flag: "wx" });
 // Preserve the attributed texture's upstream UID across fresh native imports.
 writeFileSync(join(host, "assets/estragon-logo.png.import"),
   '[remap]\n\nimporter="texture"\ntype="CompressedTexture2D"\nuid="uid://di85tdbsb21uf"\n', { flag: "wx" });
@@ -49,6 +52,9 @@ for (const [source, target] of [["project.godot.in", "project.godot"], ["gogo.co
   copy(join(repo, "bootstrap", source), join(payload, source));
   copy(join(payload, source), join(host, target));
 }
+const hostProject = join(host, "project.godot");
+writeFileSync(hostProject, readFileSync(hostProject, "utf8").replace("[application]",
+  '[application]\nconfig/icon="res://assets/estragon-tree.png"'));
 execFileSync("unzip", ["-q", archive, "-d", host]);
 
 const env = { ...process.env };

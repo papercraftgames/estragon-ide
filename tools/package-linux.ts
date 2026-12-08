@@ -5,7 +5,8 @@ import { chmodSync, copyFileSync, cpSync, existsSync, lstatSync, mkdirSync, mkdt
 import { dirname, isAbsolute, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { sha256, versionTag } from "./dist-files.ts";
-import { inspectNative } from "./inspect-dist.ts";
+import { installWindowsIcon } from "./windows-icon.ts";
+import { inspectMacIcon, inspectNative } from "./inspect-dist.ts";
 import { engineHash, engineArchiveHash, engineVersion, sdkHash, templatesHash, releaseTemplates } from "./dist-pins.ts";
 
 const [engine, sdk, checksum, templates, output, ...options] = process.argv.slice(2);
@@ -31,11 +32,14 @@ if (mode === "--tag") {
 }
 const inputs = git("ls-files", "-z", "--", "shell", "bootstrap", "counter", "blank", "design2d", "design3d",
   "packaging", "tools/bootstrap.ts", "tools/package-linux.ts", "tools/dist-pins.ts", "tools/dist-files.ts",
-  "tools/inspect-dist.ts", "tools/verify-host-pack.gd").split("\0").filter(Boolean).sort();
+  "tools/inspect-dist.ts", "tools/windows-icon.ts", "tools/verify-host-pack.gd").split("\0").filter(Boolean).sort();
 const hashInputs = () => createHash("sha256").update(JSON.stringify(inputs.map(path => [
   path, createHash("sha256").update(readFileSync(join(repo, path))).digest("hex"),
 ]))).digest("hex");
 const inputHash = hashInputs();
+const icons = join(repo, "packaging/icons");
+const windowIcon = join(icons, "estragon-tree-256.png");
+const windowIconHash = await sha256(windowIcon);
 const scratch = mkdtempSync(join(dirname(output), ".estragon-package-"));
 const build = join(scratch, "build");
 const host = join(build, "IDE host");
@@ -128,7 +132,8 @@ try {
     const exportPath = mac ? join(staging, "Estragon-IDE.zip") : binary;
     const packageOptions = mac ? [
       'application/bundle_identifier="com.papercraftgames.estragon-ide"',
-      'application/app_category="Developer-tools"', 'codesign/codesign=1', 'notarization/notarization=0',
+      'application/app_category="Developer-tools"',
+      'application/icon=' + JSON.stringify(join(icons, "estragon-tree.icns")), 'codesign/codesign=1', 'notarization/notarization=0',
       'binary_format/architecture="universal"',
       "application/short_version=" + JSON.stringify(version?.split("-")[0] ?? "0.0.0"),
       "application/version=" + JSON.stringify(version?.split("-")[0] ?? "0.0.0"),
@@ -150,6 +155,8 @@ try {
     copyFileSync(join(repo, "packaging/README.txt"), join(portable, "README.txt"));
     let fileHelper;
     if (windows) {
+      inspectNative(binary, platform.key);
+      installWindowsIcon(binary, readFileSync(join(icons, "estragon-tree.ico")));
       const helper = join(portable, "bootstrap/windows-files.exe");
       execFileSync("x86_64-w64-mingw32-gcc", ["-nostdlib", "-Wl,--entry,entry", "-Wl,--subsystem,windows",
         "-Wl,--no-insert-timestamp", "-Os", "-s", "-o", helper, join(repo, "packaging/windows-files.c"), "-lshell32", "-lkernel32"]);
@@ -157,23 +164,18 @@ try {
       fileHelper = { sha256: await sha256(helper), compiler: execFileSync("x86_64-w64-mingw32-gcc",
         ["-dumpfullversion"], { encoding: "utf8" }).trim() };
     } else if (!mac) {
+      mkdirSync(join(portable, "icons"));
+      copyFileSync(windowIcon, join(portable, "icons/estragon-tree.png"));
       copyFileSync(join(repo, "packaging/estragon-ide"), join(portable, "estragon-ide"));
       chmodSync(join(portable, "estragon-ide"), 0o755);
     }
-    inspectNative(binary, platform.key);
+    if (mac) inspectMacIcon(binary, readFileSync(join(icons, "estragon-tree.icns")));
+    else inspectNative(binary, platform.key);
     if (!windows && !(statSync(binary).mode & 0o111)) throw Error("Missing executable permission");
     const pack = windows ? join(portable, "Estragon-IDE.pck") :
       mac ? join(portable, "Estragon-IDE.app/Contents/Resources/Estragon-IDE.pck") : "";
     if (pack && readFileSync(pack).subarray(0, 4).toString() !== "GDPC") throw Error("Missing native resource pack");
-    godot(["--path", checkDir, "--script", join(repo, "tools/verify-host-pack.gd"), "--", pack || binary]);
-    if (mac) {
-      const seal = join(portable, "Estragon-IDE.app/Contents/_CodeSignature/CodeResources");
-      const info = join(portable, "Estragon-IDE.app/Contents/Info.plist");
-      const sealed = readFileSync(seal, "utf8");
-      if (!sealed.includes("Resources/Estragon-IDE.pck") || !sealed.includes("Resources/bootstrap/build-worker.gd") ||
-          !sealed.includes("Resources/licenses/Estragon-MIT.txt") ||
-          !readFileSync(info, "utf8").includes("com.papercraftgames.estragon-ide")) throw Error("Incomplete macOS app signature or metadata");
-    }
+    godot(["--path", checkDir, "--script", join(repo, "tools/verify-host-pack.gd"), "--", pack || binary, windowIconHash]);
     const executable = { size: statSync(binary).size, sha256: await sha256(binary) };
     const details = { ...metadata, target: platform.key, template_sha256: releaseTemplates[platform.template as keyof typeof releaseTemplates], executable, windows_file_helper: fileHelper };
     writeFileSync(join(portable, "provenance.json"), JSON.stringify(details, null, 2) + "\n");

@@ -11,6 +11,7 @@ on:
       - 'design2d/**'
       - 'design3d/**'
       - 'shell/**'
+      - 'packaging/icons/estragon-tree-256.png'
       - 'tools/bootstrap.ts'
       - 'tools/acquire-dist.ts'
       - 'tools/dist-pins.ts'
