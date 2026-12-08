@@ -1,0 +1,109 @@
+extends RefCounted
+
+const Files = preload("ProjectFiles.gd")
+const MAX_FILE_BYTES := 128 * 1024 * 1024
+const MAX_ITEMS := 1000
+const MAX_SCAN := 4096
+const MAX_EXPORT_ASSETS := 1024 * 1024 * 1024
+const CAP := 16000
+const TYPES := {
+    "png": "Image", "jpg": "Image", "jpeg": "Image", "webp": "Image", "svg": "Image", "exr": "Image",
+    "ogg": "Audio", "wav": "Audio", "mp3": "Audio",
+    "ttf": "Font", "otf": "Font", "woff": "Font", "woff2": "Font",
+    "gltf": "Model", "glb": "Model", "obj": "Model",
+    "tres": "Resource", "res": "Resource", "material": "Resource",
+}
+
+static func scan(root: String) -> Dictionary:
+    var result := {"assets": {}, "limited": false, "remaining": MAX_SCAN}
+    if not Files.safe_path(root.path_join("assets")):
+        return {"assets": {}, "limited": false, "error": "The asset folder contains a symlink."}
+    walk(root, "assets", result, 0)
+    result.erase("remaining")
+    return result
+
+static func walk(root: String, subdir: String, result: Dictionary, depth: int) -> void:
+    result.remaining -= 1
+    if depth > 12 or result.assets.size() >= MAX_ITEMS or result.remaining <= 0:
+        result.limited = true
+        return
+    var directory := DirAccess.open(root.path_join(subdir))
+    if directory == null:
+        return
+    for name in directory.get_files():
+        result.remaining -= 1
+        if result.remaining <= 0:
+            result.limited = true
+            return
+        var kind: String = TYPES.get(name.get_extension().to_lower(), "")
+        if kind.is_empty() or directory.is_link(name):
+            continue
+        if result.assets.size() >= MAX_ITEMS:
+            result.limited = true
+            return
+        var relative := subdir.path_join(name)
+        result.assets[relative] = metadata(root, relative, kind)
+    for child in directory.get_directories():
+        if result.remaining <= 0:
+            result.limited = true
+            break
+        if not directory.is_link(child):
+            walk(root, subdir.path_join(child), result, depth + 1)
+
+static func metadata(root: String, relative: String, kind: String) -> Dictionary:
+    var absolute := root.path_join(relative)
+    var stat := {"kind": kind, "state": "Pending import", "uid": "", "mtime": FileAccess.get_modified_time(absolute), "bytes": FileAccess.get_size(absolute)}
+    if kind == "Resource":
+        stat.state = "Native resource"
+        stat.uid = uid_text(Files.read_bytes(absolute + ".uid", 256).get_string_from_utf8())
+        return stat
+    var sidecar := Files.read_bytes(absolute + ".import", CAP).get_string_from_utf8()
+    var uid := RegEx.create_from_string("(?m)^uid=\"(uid://[a-z0-9]+)\"$").search(sidecar)
+    if uid != null:
+        stat.uid = uid.get_string(1)
+    # Only metadata gets read in the IDE. Godot owns the actual import output.
+    var imported := RegEx.create_from_string("(?m)^path(?:\\.[A-Za-z0-9_]+)?=\"(res://\\.godot/imported/[^/\\r\\n\"]+)\"$").search(sidecar)
+    if imported == null:
+        return stat
+    var output := root.path_join(imported.get_string(1).trim_prefix("res://"))
+    if Files.safe_path(output) and FileAccess.file_exists(output):
+        stat.state = "Imported" if FileAccess.get_modified_time(output) >= stat.mtime else "Changed · reimport"
+    return stat
+
+static func uid_text(value: String) -> String:
+    var uid := value.strip_edges()
+    return uid if RegEx.create_from_string("^uid://[a-z0-9]+$").search(uid) != null else ""
+
+static func export_revision(root: String) -> Dictionary:
+    var scan := scan(root)
+    if scan.has("error") or scan.limited:
+        return {"error": scan.get("error", "The assets exceed the export inventory limits.")}
+    var hashes := {}
+    var total := 0
+    for path in scan.assets:
+        var file := root.path_join(path)
+        total += scan.assets[path].bytes
+        if total > MAX_EXPORT_ASSETS or not Files.safe_path(file) or not FileAccess.file_exists(file):
+            return {"error": "The asset inventory is too large or changed during export."}
+        hashes[path] = FileAccess.get_sha256(file)
+    return {"scan": scan.assets, "hashes": hashes}
+
+static func copy_file(root: String, source: String) -> String:
+    var name := source.get_file()
+    if not Files.safe_path(source) or not FileAccess.file_exists(source) or not TYPES.has(name.get_extension().to_lower()) \
+            or RegEx.create_from_string("^[A-Za-z0-9][A-Za-z0-9 _.-]{0,119}$").search(name) == null:
+        return "Choose a regular image, audio, font, model or native resource with a safe filename."
+    var size := FileAccess.get_size(source)
+    if size <= 0 or size > MAX_FILE_BYTES:
+        return "Asset is empty or exceeds the 128 MiB copy limit."
+    var folder := root.path_join("assets")
+    var target := folder.path_join(name)
+    if not Files.safe_path(target) or DirAccess.make_dir_recursive_absolute(folder) != OK:
+        return "The assets folder is unavailable or contains a symlink."
+    if FileAccess.file_exists(target) or DirAccess.dir_exists_absolute(target):
+        return "An asset with this filename already exists."
+    var temporary := root.path_join(".estragon-ide-lock/asset-" + Files.nonce())
+    if DirAccess.copy_absolute(source, temporary) != OK or FileAccess.get_size(temporary) != size \
+            or not Files.safe_path(target) or OS.execute("/usr/bin/ln", ["-T", "--", temporary, target], []) != 0:
+        return "Could not copy the asset without overwriting an existing file."
+    return ""

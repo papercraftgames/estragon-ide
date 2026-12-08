@@ -1,9 +1,15 @@
 # Work status
 
-**IDE-05 · Review candidate.** Branch `ide-05-native-designer` adds the
-source outline, inspector and native preview under proposed ADR 0006.
+**IDE-06 · In progress.** Branch `ide-06-assets-export` adds the asset
+browser, project settings, native Linux export and portable host under
+proposed ADR 0007. [Issue #7](https://github.com/papercraftgames/estragon-ide/issues/7)
+
+**IDE-05 · Accepted.** The owner merged [#16](https://github.com/papercraftgames/estragon-ide/pull/16)
+at `32b8fa11307bd7b99b96a44f94950b222650496d`. ADR 0006 records the
+source outline, inspector and native preview.
 [Issue #6](https://github.com/papercraftgames/estragon-ide/issues/6) ·
-[Native evidence](evidence/ide-05/README.md)
+[Native evidence](evidence/ide-05/README.md) ·
+[Merged-main CI](https://github.com/papercraftgames/estragon-ide/actions/runs/47970721386)
 
 **IDE-04B · Accepted.** The owner merged
 [#15](https://github.com/papercraftgames/estragon-ide/pull/15) at
@@ -35,4 +41,4 @@ ADR 0002 is accepted within its beta.61 and Linux 4.7.0 scope.
 at `b2ccb55fa5dc24680ee33c67bac1a160f41a125d`. Merged-main CI passed.
 ADR 0001 is accepted. [Native launch evidence](evidence/ide-01/README.md)
 
-IDE-06, IDE-07 and compatibility catalog #11 remain queued.
+IDE-07 and compatibility catalog #11 remain queued.

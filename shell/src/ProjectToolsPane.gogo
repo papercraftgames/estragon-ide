@@ -1,0 +1,200 @@
+extends Control
+
+signal add_asset(path: String)
+signal import_assets()
+signal save_settings(revised: Dictionary)
+signal acquire(kind: String, local: String)
+signal export_project(path: String, debug: bool)
+signal cancel()
+
+const Element = preload("../../addons/estragon/runtime/composition/element.gd")
+const Settings = preload("ProjectSettingsFile.gd")
+const Assets = preload("ProjectAssets.gd")
+
+@bindable var blocked: bool
+@bindable var can_use_project: bool
+@bindable var notice: String
+var project: String
+var identity: Dictionary
+var inventory: Dictionary
+var observer: Timer
+
+func build_view() -> Element:
+    return <Control>
+        <Window id="dialog" title="Project tools" visible={false} close_requested={hide_tools}>
+            <VBoxContainer anchor_right={1.0} anchor_bottom={1.0} offset_left={16.0} offset_top={12.0} offset_right={-16.0} offset_bottom={-12.0}>
+                <TabContainer id="pages" size_flags_vertical={Control.SIZE_EXPAND_FILL}>
+                    <VBoxContainer name="Assets">
+                        <HBoxContainer>
+                            <LineEdit id="asset_path" placeholder_text="Absolute media or resource path" size_flags_horizontal={Control.SIZE_EXPAND_FILL} />
+                            <Button text="Copy asset" pressed={copy_asset} disabled={self.blocked or not self.can_use_project} />
+                            <Button text="Import assets" pressed={request_import} disabled={self.blocked or not self.can_use_project} />
+                        </HBoxContainer>
+                        <ItemList id="asset_list" size_flags_vertical={Control.SIZE_EXPAND_FILL} item_activated={copy_resource_path} />
+                        <Label text="Double-click an asset to copy its resource path." />
+                    </VBoxContainer>
+                    <VBoxContainer name="Settings">
+                        <LineEdit id="name_input" placeholder_text="Project display name" />
+                        <LineEdit id="entry_input" placeholder_text="Gogo entry under src/" />
+                        <HBoxContainer>
+                            <Label text="Viewport width" />
+                            <SpinBox id="width_input" min_value={240.0} max_value={3840.0} step={1.0} />
+                            <Label text="Height" />
+                            <SpinBox id="height_input" min_value={180.0} max_value={2160.0} step={1.0} />
+                        </HBoxContainer>
+                        <HBoxContainer>
+                            <Label text="Renderer" />
+                            <OptionButton id="renderer_input" />
+                            <Label text="ide_action key" />
+                            <OptionButton id="key_input" />
+                        </HBoxContainer>
+                        <LineEdit id="pin_label" editable={false} />
+                        <Button text="Save project settings" pressed={apply_settings} disabled={self.blocked or not self.can_use_project} />
+                    </VBoxContainer>
+                    <VBoxContainer name="Export">
+                        <Label text="Godot 4.7.0 · Linux x86-64" />
+                        <HBoxContainer>
+                            <Button text="Download editor" pressed={download_engine} disabled={self.blocked} />
+                            <Button text="Install editor ZIP" pressed={install_engine} disabled={self.blocked} />
+                        </HBoxContainer>
+                        <HBoxContainer>
+                            <Button text="Download templates" pressed={download_templates} disabled={self.blocked} />
+                            <Button text="Install template TPZ" pressed={install_templates} disabled={self.blocked} />
+                        </HBoxContainer>
+                        <LineEdit id="archive_path" placeholder_text="Absolute path to the official local ZIP or TPZ" />
+                        <HBoxContainer>
+                            <LineEdit id="destination" placeholder_text="Absolute path for a new export directory" size_flags_horizontal={Control.SIZE_EXPAND_FILL} />
+                            <OptionButton id="profile" />
+                            <Button text="Export Linux" pressed={request_export} disabled={self.blocked or not self.can_use_project} />
+                        </HBoxContainer>
+                    </VBoxContainer>
+                </TabContainer>
+                <HBoxContainer>
+                    <Label text={self.notice} autowrap_mode={TextServer.AUTOWRAP_WORD_SMART} size_flags_horizontal={Control.SIZE_EXPAND_FILL} />
+                    <Button text="Cancel operation" pressed={request_cancel} visible={self.blocked} />
+                    <Button text="Close" pressed={hide_tools} />
+                </HBoxContainer>
+            </VBoxContainer>
+        </Window>
+    </Control>
+
+func _ready() -> void:
+    render_complete.connect(initialize, CONNECT_ONE_SHOT)
+
+func initialize() -> void:
+    for name in ["Compatibility", "Mobile", "Forward+"]:
+        renderer_input.add_item(name)
+    for name in ["Unassigned", "Space", "Enter", "Escape"]:
+        key_input.add_item(name)
+    for name in ["Debug", "Release"]:
+        profile.add_item(name)
+    observer = Timer.new()
+    observer.wait_time = 2.0
+    observer.timeout.connect(refresh_assets)
+    add_child(observer)
+    dialog.visibility_changed.connect(watch_assets)
+    pages.tab_changed.connect(tab_changed)
+
+func show_tools(root: String, record: Dictionary, page: int) -> void:
+    if record.is_empty() or project != root:
+        asset_path.clear()
+        destination.clear()
+        inventory = {}
+    project = root
+    identity = record
+    can_use_project = not record.is_empty()
+    update_settings(record)
+    pages.set_tab_disabled(0, not can_use_project)
+    pages.set_tab_disabled(1, not can_use_project)
+    pages.current_tab = page if can_use_project else 2
+    restore_tools()
+
+func restore_tools() -> void:
+    dialog.popup_centered(Vector2i(760, 510))
+
+func hide_tools() -> void:
+    dialog.hide()
+
+func update_settings(record: Dictionary) -> void:
+    identity = record
+    var fields: Dictionary = record.get("settings", Settings.DEFAULTS)
+    name_input.text = record.get("name", "")
+    entry_input.text = record.get("entry", "")
+    width_input.value = fields.width
+    height_input.value = fields.height
+    renderer_input.select(Settings.RENDERERS.find(fields.renderer))
+    key_input.select(Settings.KEYS.find(int(fields.action_key)))
+    pin_label.text = "%s   /   Godot 4.7.0 Linux x86-64" % record.sdk.tag if not record.is_empty() else ""
+
+func tab_changed(_index: int) -> void:
+    watch_assets()
+
+func watch_assets() -> void:
+    if dialog.visible and pages.current_tab == 0 and can_use_project:
+        observer.start()
+        refresh_assets()
+    else:
+        observer.stop()
+
+func refresh_assets() -> void:
+    var next := Assets.scan(project)
+    if next == inventory:
+        return
+    inventory = next
+    asset_list.clear()
+    if next.has("error"):
+        asset_list.add_item(next.error)
+        return
+    for path in next.assets:
+        var info: Dictionary = next.assets[path]
+        var resource := "res://" + str(path)
+        var identifier: String = "   " + info.uid if not info.uid.is_empty() else ""
+        var row := asset_list.add_item(resource + "   ·   " + info.kind + "   ·   " + info.state + identifier)
+        asset_list.set_item_metadata(row, resource)
+    if next.limited:
+        asset_list.add_item("Asset list capped at %d files or 12 nested folders." % Assets.MAX_ITEMS)
+
+func copy_resource_path(index: int) -> void:
+    var resource: Variant = asset_list.get_item_metadata(index)
+    if resource is String:
+        DisplayServer.clipboard_set(resource)
+        notice = "Copied " + resource
+
+func apply_settings() -> void:
+    var data := identity.duplicate(true)
+    data.name = name_input.text
+    data.entry = entry_input.text
+    data.settings = {"width": int(width_input.value), "height": int(height_input.value),
+        "renderer": Settings.RENDERERS[renderer_input.selected], "action_key": Settings.KEYS[key_input.selected]}
+    save_settings.emit(data)
+
+func install_engine() -> void:
+    install_local("engine")
+
+func install_templates() -> void:
+    install_local("templates")
+
+func install_local(kind: String) -> void:
+    var path := archive_path.text.strip_edges()
+    if path.is_absolute_path():
+        acquire.emit(kind, path)
+    else:
+        notice = "Enter an absolute path to the official archive."
+
+func copy_asset() -> void:
+    add_asset.emit(asset_path.text.strip_edges())
+
+func request_import() -> void:
+    import_assets.emit()
+
+func download_engine() -> void:
+    acquire.emit("engine", "")
+
+func download_templates() -> void:
+    acquire.emit("templates", "")
+
+func request_export() -> void:
+    export_project.emit(destination.text.strip_edges(), profile.selected == 0)
+
+func request_cancel() -> void:
+    cancel.emit()

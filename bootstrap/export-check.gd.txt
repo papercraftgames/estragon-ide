@@ -1,0 +1,32 @@
+extends SceneTree
+## CLI glue for checking a freshly packed Linux export in an empty context.
+
+func _initialize() -> void:
+	var args := OS.get_cmdline_user_args()
+	if args.size() != 2 or not args[0].is_absolute_path() or not args[1].is_absolute_path():
+		quit(2)
+		return
+	var request: Variant = JSON.parse_string(FileAccess.get_file_as_string(args[1]))
+	if not request is Dictionary or not ProjectSettings.load_resource_pack(args[0]):
+		push_error("Could not open the native export pack.")
+		quit(1)
+		return
+	var launched := ResourceLoader.exists("res://src/generated/launch.tscn", "PackedScene")
+	var scripts := true
+	for path in request.scripts:
+		if not ResourceLoader.exists("res://" + str(path), "Script"):
+			scripts = false
+	var absent := not FileAccess.file_exists("res://estragon.ide.json") 		and not FileAccess.file_exists("res://gogo.config.json") 		and not ResourceLoader.exists("res://addons/estragon/editor/plugin.gd") 		and not ResourceLoader.exists("res://addons/estragon/compiler/compiler.gd")
+	for path in request.sources:
+		if FileAccess.file_exists("res://" + str(path)):
+			absent = false
+	var resources := true
+	for path in request.assets:
+		if not ResourceLoader.exists("res://" + str(path)):
+			resources = false
+	if not launched or not scripts or not absent or not resources:
+		push_error("Export inventory did not match (entry %s; scripts %s; assets %s; runtime-only %s)." 			% [launched, scripts, resources, absent])
+		quit(1)
+		return
+	print("Verified Linux pack contains native entry, %d compiled scripts and %d project assets." 		% [request.scripts.size(), request.assets.size()])
+	quit(0)

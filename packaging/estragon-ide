@@ -1,0 +1,8 @@
+#!/bin/sh
+set -eu
+package_root=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd -P)
+if [ "$#" -gt 1 ]; then
+    printf '%s\n' 'Usage: estragon-ide [absolute path to pinned Godot editor]' >&2
+    exit 2
+fi
+exec "$package_root/Estragon-IDE.x86_64" -- "$package_root/bootstrap" "$@"

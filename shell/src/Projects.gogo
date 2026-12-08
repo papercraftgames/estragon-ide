@@ -4,6 +4,7 @@ const Files = preload("ProjectFiles.gd")
 const Tree = preload("SourceTree.gd")
 const Archive = preload("SdkArchive.gd")
 const Catalog = preload("ReleaseCatalog.gd")
+const SettingsFile = preload("ProjectSettingsFile.gd")
 const MANIFEST = "estragon.ide.json"
 const ENGINE_VERSION = "4.7.stable.official.5b4e0cb0f"
 const ENGINE_HASH = "f85bbc6b15e22416c7d797cd60b63286dd67b9cb13498847056c18520ae55a75"
@@ -59,6 +60,8 @@ static func manifest(location: String) -> Dictionary:
             or not valid_name(record.name) or not Tree.valid(record.get("entry")) \
             or not record.get("engine") is Dictionary or not record.get("sdk") is Dictionary:
         return {}
+    if record.has("settings") and not SettingsFile.valid(record.settings):
+        return {}
     var sdk: Dictionary = record.sdk
     if not compatible(str(sdk.get("tag")), record.engine) or sdk.get("sha256") != Catalog.reviewed_digest(sdk.tag) \
             or sdk.get("layout") != LAYOUT or sdk.get("source") not in ["github", "cache", "local"] \
@@ -109,7 +112,9 @@ static func prepare(root: String, record: Dictionary, payload: String, cache: St
             var digest := FileAccess.get_sha256(target)
             if digest == FileAccess.get_sha256(template):
                 continue
-            if pair[1] != "project.godot" or digest != PREVIOUS_PROJECT_CONFIG:
+            if pair[1] == "project.godot" and digest != PREVIOUS_PROJECT_CONFIG:
+                continue
+            if pair[1] != "project.godot":
                 return "Project configuration differs from the managed template."
             previous_config = template
         else:
@@ -126,7 +131,7 @@ static func prepare(root: String, record: Dictionary, payload: String, cache: St
                 or FileAccess.get_sha256(target) != PREVIOUS_PROJECT_CONFIG \
                 or DirAccess.rename_absolute(stage, target) != OK:
             return "Could not update the previous generated project configuration."
-    return ""
+    return SettingsFile.generate(root, record)
 
 static func locked_contents(sdk: Dictionary, cache: String) -> Dictionary:
     var zip := cache.path_join(sdk.sha256 + ".zip")

@@ -1,0 +1,86 @@
+extends RefCounted
+
+const Files = preload("ProjectFiles.gd")
+const NAME := "Estragon IDE Linux"
+const PRESET := "export_presets.cfg"
+const BINARY := "Application.x86_64"
+
+var target: String
+var stage: String
+var preset_path: String
+var preset_digest: String
+var reserved: bool
+
+func prepare(root: String, path: String, template: String, debug: bool) -> String:
+    var parent := path.get_base_dir()
+    if path != path.simplify_path() or not Files.safe_path(path) or not DirAccess.dir_exists_absolute(parent) \
+            or path == root or path.begins_with(root + "/") or path.get_file().begins_with("."):
+        return "Choose an unused export directory outside the project."
+    if FileAccess.file_exists(path) or DirAccess.dir_exists_absolute(path):
+        return "The export directory already exists. Choose a new path."
+    var preset := root.path_join(PRESET)
+    if not Files.safe_path(preset) or FileAccess.file_exists(preset) or DirAccess.dir_exists_absolute(preset):
+        return "An existing Godot export preset is present. The IDE leaves it in place."
+    if DirAccess.make_dir_absolute(path) != OK:
+        return "Could not reserve the new export directory."
+    target = path
+    reserved = true
+    var folder := parent.path_join(".estragon-export-" + Files.nonce())
+    if DirAccess.make_dir_absolute(folder) != OK:
+        return "Could not create a private export stage."
+    stage = folder
+    if FileAccess.set_unix_permissions(stage, 448) != OK:
+        return "Could not protect the export stage."
+    var config := ConfigFile.new()
+    config.set_value("preset.0", "name", NAME)
+    config.set_value("preset.0", "platform", "Linux")
+    config.set_value("preset.0", "runnable", true)
+    config.set_value("preset.0", "export_filter", "all_resources")
+    config.set_value("preset.0", "include_filter", "")
+    config.set_value("preset.0", "exclude_filter", "*.gogo,*.gd.map.json,estragon.ide.json,gogo.config.json,addons/estragon/editor/*,addons/estragon/compiler/*,.estragon-ide-*")
+    config.set_value("preset.0.options", "binary_format/architecture", "x86_64")
+    config.set_value("preset.0.options", "binary_format/embed_pck", false)
+    config.set_value("preset.0.options", "custom_template/debug" if debug else "custom_template/release", template)
+    var bytes := config.encode_to_text().to_utf8_buffer()
+    var scratch := root.path_join(".estragon-ide-lock/export-preset")
+    if not Files.write_bytes(scratch, bytes) or FileAccess.file_exists(preset) or DirAccess.rename_absolute(scratch, preset) != OK:
+        return "Could not stage the generated Linux export preset."
+    preset_path = preset
+    preset_digest = Files.sha(bytes)
+    return ""
+
+func preset_matches() -> bool:
+    return Files.safe_path(preset_path) and FileAccess.get_sha256(preset_path) == preset_digest
+
+func publish(root: String) -> String:
+    var binary := stage.path_join(BINARY)
+    var pack := stage.path_join("Application.pck")
+    if not Files.safe_path(binary) or not Files.safe_path(pack) or not FileAccess.file_exists(binary) \
+            or not FileAccess.file_exists(pack) or FileAccess.get_size(binary) < 67108864 \
+            or FileAccess.get_size(pack) < 1024:
+        return "Godot did not produce both the Linux executable and its resource pack."
+    var notice := stage.path_join("licenses")
+    if DirAccess.make_dir_absolute(notice) != OK \
+            or DirAccess.copy_absolute(root.path_join("addons/estragon/LICENSE"), notice.path_join("Estragon-MIT.txt")) != OK \
+            or not Files.write_bytes(notice.path_join("Godot-MIT.txt"), Engine.get_license_text().to_utf8_buffer()) \
+            or not Files.write_json(notice.path_join("Godot-third-party.json"), {"licenses": Engine.get_license_info(), "copyright": Engine.get_copyright_info()}):
+        return "Could not add the required engine and SDK notices."
+    var directory := DirAccess.open(target)
+    if not Files.safe_path(target) or directory == null:
+        return "The reserved export directory changed."
+    directory.include_hidden = true
+    if not directory.get_files().is_empty() or not directory.get_directories().is_empty() \
+            or DirAccess.rename_absolute(stage, target) != OK:
+        return "Could not publish the export without overwriting files."
+    stage = ""
+    reserved = false
+    return ""
+
+func cleanup() -> void:
+    if not preset_path.is_empty() and Files.safe_path(preset_path) \
+            and FileAccess.get_sha256(preset_path) == preset_digest:
+        DirAccess.remove_absolute(preset_path)
+    if not stage.is_empty() and Files.safe_path(stage):
+        Files.remove_tree(stage)
+    if reserved and Files.safe_path(target):
+        DirAccess.remove_absolute(target)

@@ -13,6 +13,11 @@ const Lease = preload("RunLease.gd")
 const RuntimeDiagnostics = preload("RunDiagnostics.gd")
 const Live = preload("LiveRun.gd")
 const Preview = preload("PreviewRun.gd")
+const NativeTools = preload("NativeToolchain.gd")
+const DesktopExport = preload("DesktopExport.gd")
+const Assets = preload("ProjectAssets.gd")
+const ToolsPane = preload("ProjectToolsPane.gd")
+const SettingsFile = preload("ProjectSettingsFile.gd")
 const OUTPUT_LIMIT = Process.OUTPUT_LIMIT
 const BUILD_TIMEOUT_MS = 120000
 
@@ -45,6 +50,14 @@ var pending_root: String
 var play_after_build: bool
 var preview_after_build: bool
 var preview: Preview
+var toolchain: NativeTools
+var exporting: DesktopExport
+var export_path: String
+var export_template: String
+var export_debug: bool
+var export_settings_digest: String
+var export_assets: Dictionary
+var export_receipt: Dictionary
 var live: Live
 var live_phase: String
 var live_attempt: String
@@ -131,6 +144,7 @@ func build_view() -> Element:
             <Button text="Build" pressed={build_project} disabled={self.busy or self.running} />
             <Button text={"Restart" if self.running else "Run"} pressed={run_project} disabled={self.busy or self.live_publishing} />
             <Button text="Stop" pressed={stop_project} disabled={not self.running and (not self.busy or self.transferring)} />
+            <Button text="Tools" pressed={show_project_tools} disabled={self.busy or self.running} />
           </HBoxContainer>
           <Label visible={self.editing} text={self.status} modulate={Color("#80ddc1")} />
           <Label visible={self.editing and not self.live_status.is_empty()} text={self.live_status} autowrap_mode={TextServer.AUTOWRAP_WORD_SMART} modulate={Color("#80ddc1")} />
@@ -172,6 +186,7 @@ func build_view() -> Element:
                 <Button text="Change toolchain" pressed={change_toolchain} disabled={self.project_path.is_empty() or self.busy or self.running} />
                 <Button text="Cancel" pressed={cancel_transfer} disabled={not self.transferring} />
                 <Button text="Editor" pressed={show_editor} disabled={self.project_path.is_empty() or self.busy} />
+                <Button text="Tools" pressed={show_project_tools} disabled={self.busy or self.running} />
                 <Label size_flags_horizontal={Control.SIZE_EXPAND_FILL} />
                 <Button text="Build" pressed={build_project} disabled={self.project_path.is_empty() or self.busy or self.running} />
                 <Button text={"Restart" if self.running else "Run"} pressed={run_project} disabled={self.project_path.is_empty() or self.busy or self.live_publishing} />
@@ -182,6 +197,9 @@ func build_view() -> Element:
           </VBoxContainer>
             <ConfirmationDialog id="trust_dialog" dialog_autowrap={true} confirmed={confirm_action} canceled={cancel_confirmation} />
             <FileDialog id="picker" access={FileDialog.ACCESS_FILESYSTEM} dir_selected={directory_selected} file_selected={file_selected} />
+            <ToolsPane id="project_tools" blocked={self.busy} notice={self.status} add_asset={add_project_asset}
+                import_assets={import_project_assets} save_settings={save_project_settings} acquire={acquire_native}
+                export_project={request_export} cancel={cancel_project_tools} />
         </VBoxContainer>
     </MarginContainer>
 
@@ -212,6 +230,8 @@ func setup_manager() -> void:
         offline = preferences.get("offline", false) == true
         preferred = str(preferences.get("engine_path", ""))
     engine_path = Projects.discover_engine(args[1] if args.size() == 2 else "", preferred)
+    if engine_path.is_empty() and Projects.verify_engine(NativeTools.editor_path()):
+        engine_path = NativeTools.editor_path()
     if engine_path.is_empty():
         status = "Select the pinned official Linux x86-64 Godot 4.7.0 executable."
     var saved: Variant = Files.read_json(recents_file)
@@ -226,6 +246,10 @@ func setup_manager() -> void:
     template_list.add_item("Design 3D")
     template_list.select(0)
     client = ReleaseClient.new()
+    toolchain = NativeTools.new()
+    toolchain.completed.connect(native_acquired)
+    toolchain.progress.connect(show_progress)
+    add_child(toolchain)
     client.catalog_ready.connect(catalog_ready)
     client.package_ready.connect(package_ready)
     client.failed.connect(install_failed)
@@ -243,6 +267,9 @@ func close_workspace() -> void:
         editor.language.close()
     if transferring:
         client.cancel()
+    if toolchain != null and not toolchain.cancel():
+        status = "Godot archive verification is still running. Close again after it finishes."
+        return
     if worker != null and not worker.stop() or game != null and not stop_run() or live != null and not end_live("Live View closed."):
         status = "Could not stop the owned project process. Close again to retry."
         return
@@ -250,6 +277,7 @@ func close_workspace() -> void:
         worker.finish()
         worker = null
     timer.stop()
+    cleanup_export()
     if owns_lock:
         var artifacts_ok := rollback()
         var toolchain_ok := restore_toolchain()
@@ -377,6 +405,7 @@ func show_project(location: String) -> void:
     if opened.is_empty():
         status = "This directory is unmanaged, legacy, or has an unsupported lock. Open was refused."
         return
+    project_tools.hide_tools()
     live_supported = opened.sdk.tag == Catalog.LIVE_PIN
     live_opt_in = false
     live_status = ""
@@ -392,6 +421,100 @@ func editor_message(text: String) -> void:
         status = text + " Refresh Preview to render the saved revision."
     else:
         status = text + " Restart to apply saved changes." if running and live == null and text == "Saved Gogo sources." else text
+
+func show_project_tools() -> void:
+    if not busy and not running:
+        project_tools.show_tools(project_path, Projects.manifest(project_path), 0)
+
+func lock_tools() -> Dictionary:
+    if busy or running or project_path.is_empty() or project_tools.project != project_path or not selected_path_matches():
+        return {}
+    var current := Projects.manifest(project_path)
+    var lock := project_path.path_join(Projects.LOCK)
+    if current.is_empty() or DirAccess.make_dir_absolute(lock) != OK:
+        status = "The project is unavailable or another operation holds its lock."
+        return {}
+    if FileAccess.set_unix_permissions(lock, 448) != OK or not Lease.available(project_path) \
+            or Projects.manifest(project_path) != current:
+        Files.remove_tree(lock)
+        status = "The project has an active session or changed on disk."
+        return {}
+    return current
+
+func add_project_asset(path: String) -> void:
+    if lock_tools().is_empty():
+        return
+    var error := Assets.copy_file(project_path, path)
+    Files.remove_tree(project_path.path_join(Projects.LOCK))
+    project_tools.refresh_assets()
+    status = "Asset copied. Import assets to generate its native resource." if error.is_empty() else error
+
+func save_project_settings(revised: Dictionary) -> void:
+    var current := lock_tools()
+    if current.is_empty():
+        return
+    var inventory := SourceTree.inventory(project_path)
+    if revised.sdk != current.sdk or revised.engine != current.engine or not Projects.valid_name(revised.name) \
+            or not SettingsFile.valid(revised.settings) or not SourceTree.valid(revised.entry) \
+            or not inventory.get("sources", {}).has(revised.entry):
+        status = "Choose a valid name, viewport size and existing managed Gogo entry."
+    else:
+        current.name = revised.name
+        current.entry = revised.entry
+        current.settings = revised.settings
+        if Files.write_json(project_path.path_join(Projects.MANIFEST), current):
+            project_label = "%s  /  %s  /  Godot 4.7.0  /  %s" % [current.name, current.sdk.tag, current.sdk.source]
+            project_tools.update_settings(current)
+            remember(project_path, current.name)
+            status = "Settings saved. The next trusted operation generates project.godot."
+        else:
+            status = "Could not save the managed project settings."
+    Files.remove_tree(project_path.path_join(Projects.LOCK))
+
+func acquire_native(kind: String, local: String) -> void:
+    if busy or running:
+        return
+    if offline and local.is_empty():
+        status = "Work offline is enabled. Select the official local archive or go online."
+        return
+    busy = true
+    toolchain.acquire(kind, local)
+
+func native_acquired(kind: String, path: String, message: String) -> void:
+    busy = false
+    status = message
+    if kind == "engine" and not path.is_empty() and Projects.verify_engine(path):
+        engine_path = path
+        engine_input.text = path
+        engine = path
+        save_preferences()
+
+func cancel_project_tools() -> void:
+    if not toolchain.job.is_empty():
+        if not toolchain.cancel():
+            status = "Archive verification is finishing."
+    else:
+        stop_project()
+
+func import_project_assets() -> void:
+    if project_tools.project == project_path:
+        ask_trust("import assets")
+
+func request_export(path: String, debug: bool) -> void:
+    if busy or running or project_tools.project != project_path:
+        return
+    if not Files.safe_path(path) or path != path.simplify_path() or not DirAccess.dir_exists_absolute(path.get_base_dir()) \
+            or FileAccess.file_exists(path) or DirAccess.dir_exists_absolute(path) or path.begins_with(project_path + "/"):
+        status = "Choose an unused absolute output directory outside the project."
+        return
+    var template := NativeTools.template_path(debug)
+    if template.is_empty():
+        status = "Matching Godot export template is missing or invalid. Install the official 4.7.0 templates."
+        return
+    export_template = template
+    export_path = path
+    export_debug = debug
+    ask_trust("export")
 
 func show_editor() -> void:
     if project_path.is_empty() or not selected_path_matches():
@@ -530,16 +653,31 @@ func ask_trust(action: String) -> void:
         trust_dialog.dialog_text += " Restart saves your edits before stopping the game, then launches only if the fresh build passes."
     if action in ["preview", "refresh preview"]:
         trust_dialog.dialog_text = "Preview saves your Gogo buffers and executes the validated application with your permissions. Refresh opens a fresh preview and resets its state."
+    elif action == "export":
+        trust_dialog.dialog_text = "Export saves Gogo, imports resources and validates a native Linux build with your permissions."
+    elif action == "import assets":
+        trust_dialog.dialog_text = "Godot imports the project assets using the locked engine with your permissions."
     trust_dialog.ok_button_text = "Trust and continue"
+    if action in ["import assets", "export"]:
+        project_tools.hide_tools()
     trust_dialog.popup_centered(Vector2i(485, 175))
 
 func cancel_confirmation() -> void:
+    if pending_action in ["import assets", "export"]:
+        project_tools.restore_tools()
     pending_action = ""
 
 func confirm_action() -> void:
     if pending_action == "switch":
         start_transfer()
-    elif pending_action in ["build", "run", "restart", "preview", "refresh preview"] and not busy:
+    elif pending_action in ["build", "run", "restart", "preview", "refresh preview", "export", "import assets"] and not busy:
+        if pending_action in ["import assets", "export"]:
+            project_tools.restore_tools()
+        if pending_action == "import assets":
+            play_after_build = false
+            preview_after_build = false
+            start_build()
+            return
         var error := editor.save_for_build(pending_root)
         if not error.is_empty():
             reset_operation(error)
@@ -547,14 +685,14 @@ func confirm_action() -> void:
         if pending_action in ["restart", "refresh preview"] and not stop_run():
             reset_operation("Could not stop the owned game. Restart cancelled.")
             return
-        play_after_build = pending_action != "build"
+        play_after_build = pending_action not in ["build", "export"]
         preview_after_build = pending_action in ["preview", "refresh preview"]
         start_build()
 
 func start_build() -> void:
     root = pending_root
     live_status = ""
-    if unsaved(root):
+    if pending_action != "import assets" and unsaved(root):
         reset_operation("Save or resolve all recovery drafts before Build or Run.")
         return
     record = Projects.manifest(root)
@@ -582,17 +720,18 @@ func start_build() -> void:
     editor.run_report([], {})
     request_dir = ProjectSettings.globalize_path("user://requests").path_join(Files.nonce())
     var preparation := Projects.prepare(root, record, payload, client.cache) if DirAccess.make_dir_recursive_absolute(request_dir) == OK else "Could not create a project request directory."
-    if not preparation.is_empty() or not save_snapshot():
+    if not preparation.is_empty() or pending_action != "import assets" and not save_snapshot():
         finish_build(false, preparation if not preparation.is_empty() else "Could not snapshot generated artifacts.")
         return
-    has_snapshot = true
+    has_snapshot = pending_action != "import assets"
     if not replacement.is_empty() and not Projects.stage_switch(root, replacement.data, replacement.sdk.files, switch_state):
         finish_build(false, "Could not stage the toolchain. Restoring the previous installation.")
         return
-    if FileAccess.file_exists(root.path_join(".godot/global_script_class_cache.cfg")):
-        start_worker()
-    else:
+    if pending_action in ["export", "import assets"] or not Assets.scan(root).assets.is_empty() \
+            or not FileAccess.file_exists(root.path_join(".godot/global_script_class_cache.cfg")):
         start_child("Import", ["--headless", "--import", "--recovery-mode"])
+    else:
+        start_worker()
 
 func reset_operation(message: String) -> void:
     replacement = {}
@@ -649,10 +788,10 @@ func start_worker() -> void:
     start_child("Build", ["--headless", "--script", payload.path_join("build-worker.gd"), "--",
         record.entry, request_dir.path_join("build.json"), retirement, request_dir.get_file()])
 
-func start_child(next_phase: String, flags: PackedStringArray) -> void:
+func start_child(next_phase: String, flags: PackedStringArray, context: String = "") -> void:
     phase = next_phase
     worker = Process.new()
-    if not worker.start(engine, root, request_dir, phase, flags):
+    if not worker.start(engine, root if context.is_empty() else context, request_dir, phase, flags):
         finish_build(false, "Could not start " + phase.to_lower() + ".")
         return
     deadline = Time.get_ticks_msec() + BUILD_TIMEOUT_MS
@@ -685,9 +824,22 @@ func check_child() -> void:
     collect_worker()
     if phase == "Import":
         if exit_code == 0 and FileAccess.file_exists(root.path_join(".godot/global_script_class_cache.cfg")) and not import_error:
-            start_worker()
+            if pending_action == "import assets":
+                finish_build(true, "Godot asset import finished.")
+                project_tools.refresh_assets()
+            else:
+                start_worker()
         else:
-            finish_build(false, "Cold import failed with status %d." % exit_code)
+            finish_build(false, "Godot import failed or reported a native error (status %d)." % exit_code)
+        return
+    if phase == "Export":
+        if exit_code == 0 and not import_error:
+            verify_export_pack()
+        else:
+            finish_build(false, "Godot export failed. No output was published.")
+        return
+    if phase == "Validate export":
+        complete_export(exit_code == 0 and not import_error)
         return
     var report: Variant = Files.read_json(request_dir.path_join("build.json"), 8388608)
     if not report is Dictionary or report.get("protocol") != 2 or report.get("request") != request_dir.get_file() \
@@ -702,6 +854,9 @@ func check_child() -> void:
         finish_build(false, "Source changed during Build. Run withheld.")
     elif ok and not verify_outputs(report):
         finish_build(false, "Generated files did not match the fresh build receipt. Run withheld.")
+    elif ok and pending_action == "export":
+        export_receipt = report
+        start_export()
     else:
         finish_build(ok, "Build passed." if ok else "Build rejected (status %d). Run withheld." % exit_code)
 
@@ -734,6 +889,7 @@ func verify_outputs(report: Dictionary) -> bool:
 func finish_build(ok: bool, message: String) -> void:
     timer.stop()
     collect_worker()
+    cleanup_export()
     if ok and not replacement.is_empty():
         var revised := record.duplicate(true)
         revised.sdk = replacement.sdk
@@ -768,6 +924,48 @@ func finish_build(ok: bool, message: String) -> void:
         owns_lock = false
     play_after_build = false
     preview_after_build = false
+
+func start_export() -> void:
+    exporting = DesktopExport.new()
+    var error := exporting.prepare(root, export_path, export_template, export_debug)
+    if not error.is_empty():
+        finish_build(false, error)
+        return
+    export_settings_digest = FileAccess.get_sha256(root.path_join("project.godot"))
+    export_assets = Assets.export_revision(root)
+    if export_assets.has("error"):
+        finish_build(false, export_assets.error)
+        return
+    var mode := "--export-debug" if export_debug else "--export-release"
+    start_child("Export", ["--headless", "--recovery-mode", mode, DesktopExport.NAME, exporting.stage.path_join(DesktopExport.BINARY)])
+
+func verify_export_pack() -> void:
+    var sandbox := request_dir.path_join("pack-check")
+    var receipt := request_dir.path_join("export-inventory.json")
+    var inventory := {"sources": source_digests.keys(), "scripts": export_receipt.outputs, "assets": export_assets.hashes.keys()}
+    if DirAccess.make_dir_absolute(sandbox) != OK or not Files.write_bytes(sandbox.path_join("project.godot"), "config_version=5\n".to_utf8_buffer()) \
+            or not Files.write_json(receipt, inventory):
+        finish_build(false, "Could not prepare the native export check.")
+        return
+    start_child("Validate export", ["--headless", "--script", payload.path_join("export-check.gd"), "--",
+        exporting.stage.path_join("Application.pck"), receipt], sandbox)
+
+func complete_export(ok: bool) -> void:
+    var inventory := SourceTree.inventory(root)
+    if not ok:
+        finish_build(false, "The native export pack did not pass its inventory validation.")
+    elif inventory.get("sources") != source_digests or record != Projects.manifest(root) \
+            or FileAccess.get_sha256(root.path_join("project.godot")) != export_settings_digest \
+            or Assets.export_revision(root) != export_assets or not exporting.preset_matches() or not verify_outputs(export_receipt):
+        finish_build(false, "The project changed during export. No output was published.")
+    else:
+        var error := exporting.publish(root)
+        finish_build(error.is_empty(), "Exported Linux application to " + export_path if error.is_empty() else error)
+
+func cleanup_export() -> void:
+    if exporting != null:
+        exporting.cleanup()
+        exporting = null
 
 func start_run() -> void:
     run_token = request_dir.get_file()
