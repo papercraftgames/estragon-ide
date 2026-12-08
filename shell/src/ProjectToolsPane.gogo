@@ -55,6 +55,7 @@ func build_view() -> Element:
                     </VBoxContainer>
                     <VBoxContainer name="Export">
                         <Label text={"Godot 4.7.0 · " + Platform.label()} />
+                        <Label visible={not Platform.project_export()} text="Managed project export is available on Linux x86-64." />
                         <HBoxContainer>
                             <Button text="Download editor" pressed={download_engine} disabled={self.blocked} />
                             <Button text="Install editor ZIP" pressed={install_engine} disabled={self.blocked} />

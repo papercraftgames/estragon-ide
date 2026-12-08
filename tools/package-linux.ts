@@ -88,7 +88,7 @@ try {
   writeFileSync(launch, scene.replace(root, '[node name="Application" type="Control" unique_id=1]'));
   if (all) {
     const project = join(host, "project.godot");
-    writeFileSync(project, readFileSync(project, "utf8") + "\ntextures/vram_compression/import_etc2_astc=true\n");
+    writeFileSync(project, readFileSync(project, "utf8").replace("[rendering]", "[rendering]\ntextures/vram_compression/import_etc2_astc=true"));
   }
   godot(["--import", "--recovery-mode"]);
   godot(["--script", join(build, "bootstrap/native-license.gd"), "--", commonNotices]);
@@ -146,11 +146,14 @@ try {
       cpSync(commonNotices, join(portable, "licenses"), { recursive: true });
     }
     copyFileSync(join(repo, "packaging/README.txt"), join(portable, "README.txt"));
+    let fileHelper;
     if (windows) {
       const helper = join(portable, "bootstrap/windows-files.exe");
-      execFileSync("x86_64-w64-mingw32-gcc", ["-municode", "-Wl,--subsystem,windows", "-Wl,--no-insert-timestamp",
-        "-Os", "-s", "-o", helper, join(repo, "packaging/windows-files.c")]);
+      execFileSync("x86_64-w64-mingw32-gcc", ["-nostdlib", "-Wl,--entry,entry", "-Wl,--subsystem,windows",
+        "-Wl,--no-insert-timestamp", "-Os", "-s", "-o", helper, join(repo, "packaging/windows-files.c"), "-lshell32", "-lkernel32"]);
       inspectNative(helper, platform.key);
+      fileHelper = { sha256: await sha256(helper), compiler: execFileSync("x86_64-w64-mingw32-gcc",
+        ["-dumpfullversion"], { encoding: "utf8" }).trim() };
     } else if (!mac) {
       copyFileSync(join(repo, "packaging/estragon-ide"), join(portable, "estragon-ide"));
       chmodSync(join(portable, "estragon-ide"), 0o755);
@@ -170,7 +173,7 @@ try {
           !readFileSync(info, "utf8").includes("com.papercraftgames.estragon-ide")) throw Error("Incomplete macOS app signature or metadata");
     }
     const executable = { size: statSync(binary).size, sha256: await sha256(binary) };
-    const details = { ...metadata, target: platform.key, template_sha256: releaseTemplates[platform.template as keyof typeof releaseTemplates], executable };
+    const details = { ...metadata, target: platform.key, template_sha256: releaseTemplates[platform.template as keyof typeof releaseTemplates], executable, windows_file_helper: fileHelper };
     writeFileSync(join(portable, "provenance.json"), JSON.stringify(details, null, 2) + "\n");
     const name = "Estragon-IDE-" + (version ? version + "-" : "") + platform.key + "." + platform.extension;
     const archive = join(result, name);
@@ -184,7 +187,7 @@ try {
     }
     const digest = await sha256(archive);
     const size = statSync(archive).size;
-    artifacts.push({ target: platform.key, name, size, sha256: digest, executable });
+    artifacts.push({ ...details, name, size, sha256: digest });
     checksums.push(digest + "  " + name);
     writeFileSync(archive + ".sha256", checksums.at(-1) + "\n");
     console.log(JSON.stringify({ archive: join(output, name), size, sha256: digest }));

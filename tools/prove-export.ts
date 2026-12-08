@@ -75,7 +75,8 @@ async function press(window: string, regex: RegExp, area: (word: Word) => boolea
   click(window, word.x, word.y);
 }
 
-const executable = join(work, "Estragon-IDE/estragon-ide");
+const executable = join(work, "Estragon-IDE",
+  process.env.ESTRAGON_PROVE_DIRECT === "1" ? "Estragon-IDE.x86_64" : "estragon-ide");
 const ide = spawn(executable, [], { cwd: home, env, stdio: "inherit" });
 let shell: string | undefined;
 let game: ReturnType<typeof spawn> | undefined;

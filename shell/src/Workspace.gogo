@@ -478,10 +478,11 @@ func open_submitted(_submitted: String) -> void:
 
 func open_project() -> void:
     if not busy and not running:
-        show_project(path_input.text.strip_edges().simplify_path())
+        show_project(path_input.text.strip_edges())
 
-func show_project(location: String) -> void:
+func show_project(path: String) -> void:
     var started := Time.get_ticks_usec()
+    var location := Files.project_location(path)
     var opened := Projects.manifest(location)
     if opened.is_empty():
         status = "This directory is unmanaged, legacy, or has an unsupported lock. Open was refused."
@@ -493,7 +494,8 @@ func show_project(location: String) -> void:
     project_path = location
     path_input.text = location
     project_label = "%s  /  %s  /  Godot 4.7.0  /  %s" % [opened.name, opened.sdk.tag, opened.sdk.source]
-    status = "Project opened with its existing lock. Build or Run requires trust."
+    status = "Project opened with its existing lock. Build or Run requires trust." if opened.engine == Platform.pin() \
+        else "Project opened with a %s lock. Use Change toolchain to validate on this host." % opened.engine.platform
     output = ""
     remember(location, opened.name)
     Timing.record("project_open", started)
@@ -630,7 +632,7 @@ func unsaved(project: String) -> bool:
     return editor.has_unsaved(project) if editor != null else Documents.has_recovery(project)
 
 func use_engine() -> bool:
-    var path := engine_input.text.strip_edges().replace("\\", "/").simplify_path()
+    var path := Files.location(engine_input.text.strip_edges())
     if not Projects.verify_engine(path):
         status = "Choose the verified Godot 4.7.0 editor for " + Platform.label() + "."
         return false
@@ -654,7 +656,7 @@ func install_inputs() -> bool:
 func create_project() -> void:
     if client == null or busy or running or not install_inputs():
         return
-    var parent := parent_input.text.strip_edges().simplify_path()
+    var parent := Files.project_location(parent_input.text.strip_edges())
     var name := name_input.text
     if not Files.safe_path(parent) or not DirAccess.dir_exists_absolute(parent) or not Projects.valid_name(name):
         status = "Choose an existing parent directory and a valid new project name."
@@ -680,8 +682,8 @@ func change_toolchain() -> void:
     pending_root = project_path
     pending_action = "switch"
     trust_dialog.title = "Validate toolchain change?"
-    trust_dialog.dialog_text = "SDK: %s → %s. Godot: %s. The candidate is compiled against your project. Beta versions may break sources. Building executes trusted project code with your user permissions." \
-            % [selected.sdk.tag, selection.tag, selected.engine.version]
+    trust_dialog.dialog_text = "SDK: %s → %s. Editor platform: %s → %s. The candidate is compiled against your project. Beta versions may break sources. Building executes trusted project code with your user permissions." \
+            % [selected.sdk.tag, selection.tag, selected.engine.platform, Platform.key()]
     trust_dialog.ok_button_text = "Validate change"
     trust_dialog.popup_centered(Vector2i(520, 200))
 
@@ -716,7 +718,7 @@ func install_failed(message: String) -> void:
     status = message
 
 func selected_path_matches() -> bool:
-    if path_input.text.strip_edges().simplify_path() == project_path:
+    if Files.same_location(Files.location(path_input.text.strip_edges()), project_path):
         return true
     status = "Open the entered path before starting a project action."
     return false
@@ -786,7 +788,7 @@ func start_build() -> void:
         reset_operation("Save or resolve all recovery drafts before Build or Run.")
         return
     record = Projects.manifest(root)
-    if record.is_empty() or record.engine != Platform.pin():
+    if record.is_empty() or (record.engine != Platform.pin() and replacement.is_empty()):
         reset_operation("The project requires its exact locked editor platform.")
         return
     var lock := root.path_join(Projects.LOCK)
@@ -983,6 +985,7 @@ func finish_build(ok: bool, message: String) -> void:
     if ok and not replacement.is_empty():
         var revised := record.duplicate(true)
         revised.sdk = replacement.sdk
+        revised.engine = Platform.pin()
         if Files.write_json(root.path_join(Projects.MANIFEST), revised):
             record = revised
             live_supported = record.sdk.tag == Catalog.LIVE_PIN

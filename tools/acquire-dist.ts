@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync } from "node:fs";
+import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync } from "node:fs";
 import { isAbsolute, join } from "node:path";
 import { sha256 } from "./dist-files.ts";
 import * as pins from "./dist-pins.ts";
@@ -12,7 +12,8 @@ const native = join(directory, "native");
 const templates = join(directory, "templates");
 mkdirSync(native, { recursive: true });
 const scratch = mkdtempSync(join(directory, ".acquire-"));
-const valid = async (path: string, expected: string) => existsSync(path) && await sha256(path) === expected;
+const regular = (path: string) => existsSync(path) && lstatSync(path).isFile();
+const valid = async (path: string, expected: string) => regular(path) && await sha256(path) === expected;
 
 function fetch(url: string, path: string) {
   execFileSync("curl", ["--fail", "--silent", "--show-error", "--location", "--retry", "2",
@@ -50,7 +51,7 @@ try {
   await archive(native, pins.sdkRelease, pins.sdkName, pins.sdkHash);
   const checksum = pins.sdkName + ".sha256";
   const path = join(native, checksum);
-  const matches = (file: string) => existsSync(file) &&
+  const matches = (file: string) => regular(file) && lstatSync(file).size <= 1024 &&
     readFileSync(file, "utf8").trim().split(/\s+/)[0] === pins.sdkHash;
   if (!matches(path)) {
     const staged = join(scratch, checksum);

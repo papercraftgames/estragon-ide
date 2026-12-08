@@ -1,16 +1,21 @@
 /* Win32 same-volume publication glue for the Godot host. */
 #include <windows.h>
-#include <wchar.h>
+#include <shellapi.h>
 
-int wmain(int argc, wchar_t **argv)
+void WINAPI entry(void)
 {
-    if (argc != 4)
-        return 2;
-    DWORD flags = MOVEFILE_WRITE_THROUGH;
-    if (wcscmp(argv[1], L"replace") == 0)
-        flags |= MOVEFILE_REPLACE_EXISTING;
-    else if (wcscmp(argv[1], L"publish") != 0)
-        return 2;
+    int argc;
+    wchar_t **argv = CommandLineToArgvW(GetCommandLineW(), &argc);
+    if (!argv || argc != 4)
+        ExitProcess(2);
 
-    return MoveFileExW(argv[2], argv[3], flags) ? 0 : 1;
+    DWORD flags = MOVEFILE_WRITE_THROUGH;
+    if (lstrcmpW(argv[1], L"replace") == 0)
+        flags |= MOVEFILE_REPLACE_EXISTING;
+    else if (lstrcmpW(argv[1], L"publish") != 0)
+        ExitProcess(2);
+
+    BOOL moved = MoveFileExW(argv[2], argv[3], flags);
+    LocalFree(argv);
+    ExitProcess(moved ? 0 : 1);
 }
