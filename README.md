@@ -65,7 +65,8 @@ for these zoom shortcuts. Manual zoom ranges from 75% to 250% of the
 automatic scale. On a small work area, scroll or use Tab to bring controls
 into view.
 
-**View → Maximize or restore** (F10) uses the native window manager.
+The **View** button inside the Project Manager or Editor offers
+**Maximize or restore** (F10) through the native window manager.
 The IDE remembers its normal size and its maximized state separately.
 [Desktop verification and diagnostics](docs/RELEASE.md#desktop-scale-and-native-window-geometry)
 

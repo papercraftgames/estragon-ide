@@ -1,0 +1,37 @@
+=== Forward+ IDE diagnostic | first launch ===
+Launch observed at 21:36:33 UTC
+{"alpha":1,"app":"Stock Godot","dragging":false,"pid":81802,"quartz":[656,381,480,357],"utc":"2026-12-08T21:37:27.500Z","windowID":8373}
+{"alpha":1,"app":"Stock Godot","ax":[416,234,960,682],"dragging":false,"pid":81802,"quartz":[416,234,960,682],"utc":"2026-12-08T21:37:31.628Z","windowID":8373}
+{"alpha":1,"app":"Stock Godot","ax":[0,30,1792,1090],"dragging":false,"pid":81802,"quartz":[0,30,1792,1090],"utc":"2026-12-08T21:37:35.377Z","windowID":8373}
+{"alpha":1,"app":"Stock Godot","ax":[394,162,1019,702],"dragging":false,"pid":81802,"quartz":[394,162,1019,702],"utc":"2026-12-08T21:37:44.076Z","windowID":8373}
+
+Selected startup sample symbols (3 seconds at 10 ms)
+    +         !       92 vkCreateComputePipelines  (in Estragon IDE Forward Plus Diagnostic) + 86  [0x101c6e106]
+    +                           72 __122-[MTLCompiler compileFunctionRequestInternal:frameworkLinking:linkDataSize:reflectionOnly:compilerTask:completionHandler:]_block_invoke  (in Metal) + 1537  [0x7ff820fdc39e]
+    +                           2 __122-[MTLCompiler compileFunctionRequestInternal:frameworkLinking:linkDataSize:reflectionOnly:compilerTask:completionHandler:]_block_invoke  (in Metal) + 988  [0x7ff820fdc179]
+
+=== Forward+ IDE diagnostic | relaunch ===
+Launch observed at 21:38:26 UTC
+{"alpha":1,"app":"Stock Godot","ax":[375,180,1020,703],"dragging":false,"pid":82237,"quartz":[375,180,1020,703],"utc":"2026-12-08T21:38:33.789Z","windowID":8388}
+{"alpha":1,"app":"Stock Godot","ax":[356,189,1021,704],"dragging":false,"pid":82237,"quartz":[356,189,1021,704],"utc":"2026-12-08T21:38:41.946Z","windowID":8388}
+start=2026-12-08T21:38:36Z
+82237 262792
+82237  0.0  215M 00:06.16
+82237  6.7  215M+ 00:06.51
+82237  1.6  215M  00:06.58
+82237  1.3  215M- 00:06.64
+end=2026-12-08T21:38:50Z
+82237 263712
+
+=== Existing Compatibility IDE | Launch Services ===
+Launch observed at 21:39:31 UTC
+{"alpha":1,"app":"Stock Godot","ax":[516,236,845,749],"dragging":false,"pid":82746,"quartz":[521,239,828,735],"utc":"2026-12-08T21:39:37.689Z","windowID":8405}
+{"alpha":1,"app":"Stock Godot","ax":[0,30,1792,1090],"dragging":false,"pid":82746,"quartz":[5,33,1755,1070],"utc":"2026-12-08T21:39:41.474Z","windowID":8405}
+{"alpha":1,"app":"Stock Godot","ax":[0,30,1792,1090],"dragging":true,"pid":82746,"quartz":[0,30,1792,1090],"utc":"2026-12-08T21:39:44.441Z","windowID":8405}
+{"alpha":1,"app":"Stock Godot","ax":[468,219,847,751],"dragging":false,"pid":82746,"quartz":[473,222,830,737],"utc":"2026-12-08T21:39:53.559Z","windowID":8405}
+start=2026-12-08T21:39:44Z
+82746 Tue Dec  8 16:39:31 2026     185964
+82746  0.0  89M 00:06.29
+82746  6.0  89M+ 00:06.61
+82746  8.2  89M+ 00:06.95
+end=2026-12-08T21:39:57Z

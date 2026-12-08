@@ -194,6 +194,7 @@ func observe() -> void:
         preferences_changed.emit()
     if diagnostics:
         var focus_box := focus_probe.get_theme_stylebox("focus") as StyleBoxFlat
+        var stretch := window.get_stretch_transform().get_scale()
         var report := JSON.stringify({
             "backend": DisplayServer.get_name(), "screen": screen,
             "screen_scale": DisplayServer.screen_get_scale(screen), "screen_dpi": DisplayServer.screen_get_dpi(screen),
@@ -204,6 +205,8 @@ func observe() -> void:
             "content_scale": window.content_scale_factor, "layout": rect_values(Rect2i(window.get_visible_rect())),
             "scale_mode": "manual" if zoom > 0.0 else "auto",
             "native_client_size": rect_values(Rect2i(Vector2i.ZERO, DisplayServer.window_get_size(window.get_window_id()))),
+            # Godot's Window ViewportTexture size also includes this stretch.
+            "viewport_stretch": [stretch.x, stretch.y],
             "viewport_texture": rect_values(Rect2i(Vector2i.ZERO, Vector2i(window.get_texture().get_size()))),
             "workspace": rect_values(Rect2i(workspace.get_global_rect())),
             "manager_scroll": rect_values(Rect2i(scroll_probe.get_global_rect())),

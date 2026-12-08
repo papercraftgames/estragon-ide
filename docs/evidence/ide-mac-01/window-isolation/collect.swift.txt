@@ -1,0 +1,76 @@
+import AppKit
+import ApplicationServices
+import CoreGraphics
+
+let stock = Int32(CommandLine.arguments[1]) ?? 0
+let captureDrag = CommandLine.arguments.dropFirst(2).contains("--drag")
+let sampleInterval = captureDrag ? 0.033 : 0.25
+let ids = [
+    "com.papercraftgames.estragon-ide.appkit-window-probe": "AppKit",
+    "com.apple.TextEdit": "TextEdit",
+    "games.papercraft.godo": "Go Do",
+    "com.papercraftgames.estragon-ide": "Estragon IDE",
+]
+let formatter = ISO8601DateFormatter()
+if captureDrag { formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds] }
+let axTrusted = AXIsProcessTrusted()
+print("AX trusted \(axTrusted), capture authorized \(CGPreflightScreenCaptureAccess()), screen \(CGDisplayBounds(CGMainDisplayID()))")
+fflush(stdout)
+var previous = Data()
+func axValue(_ object: AXUIElement, _ key: CFString) -> CFTypeRef? {
+    var value: CFTypeRef?
+    return AXUIElementCopyAttributeValue(object, key, &value) == .success ? value : nil
+}
+func focusedAX(_ pid: pid_t) -> (CGRect, String?)? {
+    guard axTrusted else { return nil }
+    let app = AXUIElementCreateApplication(pid)
+    guard let element = axValue(app, kAXFocusedWindowAttribute as CFString),
+          CFGetTypeID(element) == AXUIElementGetTypeID() else { return nil }
+    let window = unsafeBitCast(element, to: AXUIElement.self)
+    guard let posRef = axValue(window, kAXPositionAttribute as CFString),
+          let sizeRef = axValue(window, kAXSizeAttribute as CFString),
+          CFGetTypeID(posRef) == AXValueGetTypeID(), CFGetTypeID(sizeRef) == AXValueGetTypeID() else { return nil }
+    var pos = CGPoint.zero, size = CGSize.zero
+    guard AXValueGetValue(unsafeBitCast(posRef, to: AXValue.self), .cgPoint, &pos),
+          AXValueGetValue(unsafeBitCast(sizeRef, to: AXValue.self), .cgSize, &size) else { return nil }
+    return (CGRect(origin: pos, size: size), axValue(window, kAXTitleAttribute as CFString) as? String)
+}
+while true {
+    guard let app = NSWorkspace.shared.frontmostApplication,
+          let label = (app.processIdentifier == stock ? "Stock Godot" : ids[app.bundleIdentifier ?? ""]) else {
+        previous = Data()
+        RunLoop.current.run(until: Date().addingTimeInterval(sampleInterval))
+        continue
+    }
+    let pid = app.processIdentifier
+    let ax = focusedAX(pid)
+    if label == "TextEdit" && axTrusted && ax?.1?.contains("Window Coverage Probe") != true {
+        previous = Data()
+        RunLoop.current.run(until: Date().addingTimeInterval(sampleInterval))
+        continue
+    }
+    let all = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]] ?? []
+    guard let window = all.first(where: { ($0["kCGWindowOwnerPID"] as? Int32) == pid && ($0["kCGWindowLayer"] as? Int) == 0 }),
+          let bounds = window["kCGWindowBounds"] as? [String: NSNumber] else {
+        RunLoop.current.run(until: Date().addingTimeInterval(sampleInterval))
+        continue
+    }
+    let coordinates = ["X", "Y", "Width", "Height"].compactMap { bounds[$0]?.doubleValue }
+    var sample: [String: Any] = ["app": label, "pid": pid, "quartz": coordinates,
+                                 "windowID": window["kCGWindowNumber"] as? Int ?? 0,
+                                 "alpha": window["kCGWindowAlpha"] as? Double ?? 0]
+    if captureDrag { sample["dragging"] = CGEventSource.buttonState(.combinedSessionState, button: .left) }
+    if label == "Estragon IDE", let path = app.bundleURL?.path {
+        sample["launchPath"] = path.hasPrefix("/Applications/") ? "installed beta.3" : "temporary copy"
+    }
+    if let rect = ax?.0 { sample["ax"] = [rect.minX, rect.minY, rect.width, rect.height] }
+    if let data = try? JSONSerialization.data(withJSONObject: sample, options: .sortedKeys), data != previous {
+        previous = data
+        sample["utc"] = formatter.string(from: Date())
+        if let report = try? JSONSerialization.data(withJSONObject: sample, options: .sortedKeys) {
+            print(String(decoding: report, as: UTF8.self))
+            fflush(stdout)
+        }
+    }
+    RunLoop.current.run(until: Date().addingTimeInterval(sampleInterval))
+}

@@ -1,0 +1,10 @@
+PASS X11 normal bounds, native maximize with WM margins, exact restore, legacy auto and keyboard zoom
+PASS small Xvfb work area and X11 fallback, legacy 200%, off-screen recovery, picker, Tools and View menu reset
+PASS _NET_WM_ICON 256x256 matches the portable PNG pixel for pixel
+92bb0b7b15599046f479fcedec94ecf2fc4e958bb66ec3ec3f0530eb9760670d
+92bb0b7b15599046f479fcedec94ecf2fc4e958bb66ec3ec3f0530eb9760670d
+PASS portable launcher startup, clean close and exact packaged project inputs
+PASS portable exact folder creation with verified beta.61, managed lock and native Editor
+PASS archived Windows unsigned PE, helper and six Tree icon frames
+PASS archived macOS APPL identity, short/build version, 11 ICNS records and both ad-hoc CodeDirectories
+PASS archived macOS inspector rejects beta.3 build version

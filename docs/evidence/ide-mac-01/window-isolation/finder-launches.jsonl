@@ -1,0 +1,8 @@
+{"name":"original","launch":"Launch Services","profile":"existing","mode":2,"framePoints":[0,30,1792,1090],"windowServerPoints":[5,33,1755,1070],"driver":"opengl3"}
+{"name":"alias","launch":"Launch Services","profile":"temporary HOME through /tmp symlink","mode":0,"framePoints":[416,234,960,682],"windowServerPoints":[416,234,960,682],"driver":"opengl3"}
+{"name":"valid","launch":"Launch Services","profile":"temporary, saved valid normal rectangle, startup maximized","mode":2,"framePoints":[0,30,1792,1090],"windowServerPoints":[5,33,1755,1070],"driver":"opengl3"}
+{"name":"manual","launch":"Launch Services","profile":"temporary, same valid normal rectangle, startup windowed","mode":0,"framePoints":[324,279,1158,729],"windowServerPoints":[329,282,1134,716],"driver":"opengl3"}
+{"name":"clean","launch":"Launch Services","profile":"temporary, no desktop configuration, offline","mode":0,"framePoints":[416,234,960,682],"windowServerPoints":[421,237,940,670],"driver":"opengl3"}
+{"name":"unseeded","launch":"Launch Services","profile":"temporary, no preferences","mode":0,"framePoints":[416,234,960,682],"windowServerPoints":[421,237,940,670],"driver":"opengl3"}
+{"name":"direct","launch":"direct executable","profile":"temporary, no preferences","mode":0,"framePoints":[416,234,960,682],"windowServerPoints":[416,234,960,682],"driver":"opengl3"}
+{"name":"direct-original","launch":"direct executable","profile":"existing","mode":2,"framePoints":[0,30,1792,1090],"windowServerPoints":[0,30,1792,1090],"driver":"opengl3"}

@@ -1,0 +1,12 @@
+=== Exact production archive | Finder ===
+Launch observed at 21:55:34 UTC
+{"alpha":1,"app":"Stock Godot","ax":[468,219,847,751],"dragging":false,"pid":86329,"quartz":[468,219,847,751],"utc":"2026-12-08T21:56:26.501Z","windowID":8458}
+{"alpha":1,"app":"Stock Godot","ax":[0,30,1792,1090],"dragging":false,"pid":86329,"quartz":[0,30,1792,1090],"utc":"2026-12-08T21:56:31.198Z","windowID":8458}
+{"alpha":1,"app":"Stock Godot","ax":[465,142,848,752],"dragging":false,"pid":86329,"quartz":[465,142,848,752],"utc":"2026-12-08T21:56:40.532Z","windowID":8458}
+
+=== Exact production archive | Finder relaunch ===
+
+Launch observed at 21:56:50 UTC
+{"alpha":1,"app":"Stock Godot","ax":[465,142,848,752],"dragging":false,"pid":86783,"quartz":[465,142,848,752],"utc":"2026-12-08T21:56:57.767Z","windowID":8471}
+{"alpha":1,"app":"Stock Godot","ax":[0,30,1792,1090],"dragging":false,"pid":86783,"quartz":[0,30,1792,1090],"utc":"2026-12-08T21:57:04.004Z","windowID":8471}
+{"alpha":1,"app":"Stock Godot","ax":[467,160,850,754],"dragging":false,"pid":86783,"quartz":[467,160,850,754],"utc":"2026-12-08T21:57:11.167Z","windowID":8471}

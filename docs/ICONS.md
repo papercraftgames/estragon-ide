@@ -28,6 +28,7 @@ node --experimental-strip-types tools/generate-icons.ts
 
 The SVG is canonical. The generator rasterizes it with transparency, emits
 the nine PNG sizes, writes five BGRA DIB frames and a compressed 256 px frame
-into the ICO, and builds seven ICNS records through 1024 px. The native host
+into the ICO, and builds native-size and explicit Retina ICNS records
+through 1024 px from the same PNGs. The native host
 uses the 256 px PNG. The existing Linux packager reads the committed assets
 directly. [Visual and package verification](evidence/ide-brand-01/README.md)

@@ -406,3 +406,42 @@ The Windows helper supports native publication to an unused name.
 Windows requires the new-subfolder path because the helper cannot
 atomically replace an existing directory. Native Windows and macOS
 operation await owner verification. [Proof](evidence/ide-proj-01/README.md)
+
+## ADR 0013 · macOS bundle build identity and Dock icon
+
+**Proposed for IDE-MAC-01 owner review.**
+
+Keep the existing bundle identifier. Use the numeric tag version as the
+short version and the packaged commit's first-parent count as the
+numeric macOS build version. Releases built from successive reviewed
+commits have distinct build numbers. Packaging the same commit again
+gives the same number. The exact release tag and commit remain in
+provenance. The release workflow already fetches full history.
+
+Use the existing pixel data for the explicit Retina ICNS slots. At
+macOS startup the packaged IDE applies that signed ICNS through Godot's
+native icon API, which sets the running Cocoa application icon. Verify
+the icon structure, metadata and both signatures after export. The
+owner verified the candidate's running Dock icon on Intel Retina and
+accepted the icon evidence for the current review.
+[IDE-MAC-01 evidence](evidence/ide-mac-01/README.md)
+
+## ADR 0014 · macOS IDE host renderer
+
+**Owner-selected for IDE-MAC-01 and awaiting PR review.**
+
+Use Forward+ for the macOS IDE host with Godot's default driver
+selection. The owner-operated Forward+ diagnostic filled the usable
+area on Intel Retina and retained native maximize, restore and drag
+behavior. Its first launch took about 59 seconds, with Vulkan pipeline
+compilation visible in a process sample. Relaunch took about eight
+seconds. The owner accepted the first-launch tradeoff.
+
+The release packager reuses the compiled Gogo output in a clean host
+import stage for macOS. Linux and Windows package the Compatibility
+host. Managed projects, games, workers and previews retain their own
+existing renderer settings. Intel Vulkan was exercised in the
+diagnostic. The owner confirmed the production package's window
+coverage and Dock icon. Apple Silicon runtime verification remains open.
+[Owner decision](https://github.com/papercraftgames/estragon-ide/issues/28#owner-implementation-decision--december-8-2026) ·
+[Renderer evidence](evidence/ide-mac-01/window-isolation/README.md#forward-ide-trial)

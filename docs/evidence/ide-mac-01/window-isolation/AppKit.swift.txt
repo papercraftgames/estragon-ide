@@ -1,0 +1,49 @@
+import AppKit
+
+let app = NSApplication.shared
+app.setActivationPolicy(.regular)
+let mask: NSWindow.StyleMask = [.titled, .closable, .miniaturizable, .resizable]
+let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 960, height: 650),
+                      styleMask: mask, backing: .buffered, defer: false)
+window.title = "AppKit Window Probe"
+window.collectionBehavior = .fullScreenPrimary
+window.isOpaque = true
+window.backgroundColor = NSColor(srgbRed: 0.1, green: 0.6, blue: 0.42, alpha: 1)
+window.center()
+let mainMenu = NSMenu()
+let appRoot = NSMenuItem()
+let appMenu = NSMenu()
+appMenu.addItem(withTitle: "Quit AppKit Window Probe", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+appRoot.submenu = appMenu
+mainMenu.addItem(appRoot)
+let windowRoot = NSMenuItem(title: "Window", action: nil, keyEquivalent: "")
+let windowMenu = NSMenu(title: "Window")
+let zoom = NSMenuItem(title: "Zoom", action: #selector(NSWindow.performZoom(_:)), keyEquivalent: "\u{F70D}")
+zoom.keyEquivalentModifierMask = []
+zoom.target = window
+windowMenu.addItem(zoom)
+windowRoot.submenu = windowMenu
+mainMenu.addItem(windowRoot)
+app.mainMenu = mainMenu
+app.windowsMenu = windowMenu
+
+func rect(_ r: NSRect, top: CGFloat) -> [CGFloat] { [r.minX, top - r.maxY, r.width, r.height] }
+var previous = Data()
+Timer.scheduledTimer(withTimeInterval: 0.25, repeats: true) { _ in
+    guard let screen = window.screen, let top = NSScreen.screens.first?.frame.maxY else { return }
+    let content = window.contentRect(forFrameRect: window.frame)
+    let sample: [String: Any] = [
+        "frame": rect(window.frame, top: top), "visible": rect(screen.visibleFrame, top: top),
+        "client": rect(content, top: top), "backing": window.backingScaleFactor, "zoomed": window.isZoomed,
+        "windowID": window.windowNumber, "focus": window.isKeyWindow, "opaque": window.isOpaque,
+        "style": window.styleMask.rawValue
+    ]
+    guard let data = try? JSONSerialization.data(withJSONObject: sample, options: .sortedKeys),
+          data != previous else { return }
+    previous = data
+    print("AppKit window " + String(decoding: data, as: UTF8.self))
+    fflush(stdout)
+}
+window.makeKeyAndOrderFront(nil)
+app.activate(ignoringOtherApps: true)
+app.run()

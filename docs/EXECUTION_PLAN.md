@@ -15,6 +15,7 @@
 | IDE-BRAND-01 | [#23](https://github.com/papercraftgames/estragon-ide/issues/23) | Original Estragon Tree in the native host and portable packages |
 | IDE-UX-02 | [#25](https://github.com/papercraftgames/estragon-ide/issues/25) | Native focus outlines and macOS frame/draw diagnostics |
 | IDE-PROJ-01 | [#26](https://github.com/papercraftgames/estragon-ide/issues/26) | Explicit folder selection, safe creation and verified editor acquisition |
+| IDE-MAC-01 | [#28](https://github.com/papercraftgames/estragon-ide/issues/28) | Intel Retina window coverage and native Dock icon verification |
 
 IDE-01 gates are dependency identity, source-only launch, target-context native
 validation, trusted shell controls, rendered Counter interaction, edit and
@@ -85,3 +86,19 @@ creation and rollback. The window checks cover inset focus and event-driven
 geometry diagnostics. The macOS gap remains open pending the owner's
 native observations. [Project proof](evidence/ide-proj-01/README.md) ·
 [Focus and window proof](evidence/ide-ux-02/README.md)
+
+IDE-MAC-01 combines the two beta.3 reports in one owner review. Evidence
+includes the published bundle, candidate icon and signed metadata,
+deterministic Linux cross-packaging and focused Linux native checks.
+The owner confirmed the running Dock icon. On the Intel Retina Mac,
+the same owner-built Godot export filled the usable area on Vulkan
+Forward+ and reproduced the gap on native OpenGL Compatibility.
+The stock idle fixture still had the gap with ANGLE over Metal, and
+its Vulkan override froze. Fresh Mobile and Forward+ IDE diagnostics
+both reached full usable bounds in owner-operated trials. The owner
+selected Forward+ for the macOS IDE host. The packager imports the
+macOS host separately and uses Godot's platform driver selection.
+The owner verified the production package's window and Dock on Intel
+Retina. Native editing, Build/Run and Preview remain to be checked.
+[Evidence](evidence/ide-mac-01/README.md) ·
+[Window isolation](evidence/ide-mac-01/window-isolation/README.md)

@@ -1,0 +1,20 @@
+import AppKit
+import Foundation
+
+let names: Set<String> = ["org.example.stock-godot-ui", "com.apple.systemuiserver"]
+let clock = ISO8601DateFormatter()
+clock.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+let workspace = NSWorkspace.shared
+func record(_ event: String, _ app: NSRunningApplication) {
+    guard let id = app.bundleIdentifier, names.contains(id) else { return }
+    print("\(clock.string(from: Date())) \(event) \(id) \(app.processIdentifier)")
+    fflush(stdout)
+}
+for event in [NSWorkspace.didActivateApplicationNotification, NSWorkspace.didDeactivateApplicationNotification] {
+    workspace.notificationCenter.addObserver(forName: event, object: nil, queue: .main) { notification in
+        if let app = notification.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication {
+            record(notification.name.rawValue, app)
+        }
+    }
+}
+RunLoop.main.run()

@@ -1,8 +1,9 @@
 # Portable packages and release operations
 
 The verified IDE host is Linux x86-64. Windows x86-64 and macOS Universal 2
-are experimental. Linux inspects both packages. The owner launched the original beta.1
-on an Intel Retina Mac. The desktop scaling update awaits owner verification. The IDE uses independent Estragon beta.61. Managed projects
+are experimental. Linux inspects both packages. The owner reported a
+window gap and missing Dock icon in beta.3 on an Intel Retina Mac.
+The IDE uses independent Estragon beta.61. Managed projects
 lock official Godot 4.7.0 (`4.7.stable.official.5b4e0cb0f`) and the selected
 beta.61 or beta.62 SDK. Retained Run requires project beta.62 and explicit
 Live View opt-in.
@@ -59,8 +60,10 @@ Run this from the folder containing the extracted app to capture geometry.
 ESTRAGON_IDE_WINDOW_DIAGNOSTICS=1 ./Estragon-IDE.app/Contents/MacOS/Estragon-IDE
 ```
 
-Use F10 or the **View** action to maximize. Compare `frame` with `usable`
-in the latest `IDE window` line. `client` is the drawable window, `frame`
+Use F10 or **Maximize or restore** in the IDE's **View** button to
+maximize. In the Project Manager, the button sits beside **ESTRAGON**.
+In the Editor, it sits in the workspace toolbar. Compare `frame` with `usable`
+in the latest `IDE window` line. `client` is the native content rect, `frame`
 includes native decorations as reported by Godot, and `layout` is the
 IDE canvas after scaling. A matching frame can still have rounded corners
 or a shadow. A tiled window can have system-controlled margins. Compare
@@ -79,35 +82,24 @@ and maximized states to verify placement and restore. Include the
 geometry lines when reporting a gap. Diagnostic output is opt-in and
 contains geometry and scale data.
 
-### Remaining macOS gap diagnosis
+<a id="remaining-macos-gap-diagnosis"></a>
 
-For the owner comparison, run the reported beta.2 build and the candidate
-on the Intel Retina Mac. Use the diagnostic launch above for each build.
-Capture the normal window, then the result of F10 and a restore. Repeat
-with the OS action that produced the gap and record its name. Include the
-last geometry line and a screenshot for each state. Capture a second
-display transition if available.
+### Verify the window gap and Tree icon on macOS
 
-On the candidate, compare `frame` with `usable`, `native_client_size`
-with `viewport_texture`, and `workspace` with `layout`. Workspace margins
-are expected and the root viewport clear color fills them. The viewport
-texture measures the render target Godot exposes to the app. The Cocoa
-drawable and compositor coverage require the screenshot. The log includes
-renderer, driver, size-event count and frames drawn after the last resize.
+1. Quit any running copy of the IDE. Open the exact candidate app
+   from Finder. Check the running Dock tile for the original Tree and
+   allow time for first-launch shader preparation.
+2. Use the IDE's **View → Maximize or restore**, then drag the restored
+   window by its title bar. Verify full coverage when maximized and
+   steady size during and after the drag. Quit and reopen the same app
+   from Finder and repeat maximize and restore.
+3. Create or open a disposable **Design 2D** project with the pinned
+   Godot editor. Make a small edit, check Build and Run, then stop the
+   game and verify that **Open Preview** opens the native preview.
 
-For one comparison launch, enable continuous draw. Repeat the same
-sequence and record whether the gap changes. The override lasts for
-that launch and requires window diagnostics.
-
-```sh
-ESTRAGON_IDE_WINDOW_DIAGNOSTICS=1 ESTRAGON_IDE_DIAG_CONTINUOUS_DRAW=1 \
-  ./Estragon-IDE.app/Contents/MacOS/Estragon-IDE
-```
-
-Then test first-run creation on the same Mac. Browse to an unused empty
-folder, confirm the visible **Create in** path, choose an exact Estragon
-release and select the official Godot.app. Verify the ready state and
-check that **Create** opens the Editor for that folder.
+If a gap recurs, record the action, screenshot and geometry from the
+diagnostic launch above. The owner smoke check uses the Intel Retina Mac.
+[IDE-MAC-01 evidence](evidence/ide-mac-01/README.md)
 
 ## Project tools
 
@@ -173,7 +165,7 @@ stop attachment before upload. Inspect the cause and resolve the specific
 asset with owner approval before rerunning. A partially attached release
 stays visible on GitHub while recovery is in progress.
 
-For a local preview on Linux x86-64, use a clean checkout, Node 24.22.2,
+For a local preview on Linux x86-64, use a clean checkout with full history, Node 24.22.2,
 curl, zip, unzip, GNU tar and the MinGW x86-64 C compiler. This exercises
 versioned package names and verification without a tag or GitHub token.
 
@@ -188,6 +180,19 @@ node --experimental-strip-types tools/package-linux.ts \
 node --experimental-strip-types tools/attach-dist.ts /absolute/new-output \
   --dry-run ide-v0.1.0-beta.1 "$(git rev-parse HEAD)"
 ```
+
+macOS reports the tag's numeric release version as
+`CFBundleShortVersionString`. Its numeric `CFBundleVersion` is the
+first-parent commit count of the packaged source. It advances with
+reviewed main, including prerelease builds, and is stable if the same
+source is packaged again. The complete tag and commit remain in the
+release provenance. The bundle identifier stays the same across builds.
+
+The macOS IDE package uses Forward+ with Godot's platform driver
+selection. The packager reuses compiled Gogo output and imports it
+in a clean macOS host stage before export. Linux and Windows IDE
+packages use Compatibility. Managed project and preview renderer
+choices follow their existing configuration.
 
 The Linux smoke and packaging jobs share an exact-key cache for the
 official editor archive and executable and the SDK archive/checksum.

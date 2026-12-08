@@ -1,10 +1,55 @@
 # Work status
 
-**IDE-PROJ-01 and IDE-UX-02 · Owner review.** The branch
-`ide-proj-01-ux-02` separates selected and active folders, adds exact-folder
-creation and engine verification feedback, and contains the Linux-verified
-focus fix. The reported macOS gap and Mac first-run workflow await owner
-verification. ADR 0012 is proposed.
+**IDE-MAC-01 · Production macOS window and Dock verified.** The candidate packages
+explicit Retina representations of the original Tree, gives reviewed
+macOS builds distinct build numbers and applies the signed bundle icon
+to the running Dock tile. The window diagnostics report viewport
+stretch. The owner observed correct maximize on a repeat beta.3 launch,
+and logged restore returned to its prior bounds. The installed beta.3
+copy maximized correctly and reproduced the missing Dock icon.
+The owner confirmed the candidate Dock icon. The candidate window gap
+persisted with continuous draw and WindowServer reported a smaller
+composed window than AppKit. Follow-up controls reached matching
+settled bounds, and the owner saw full maximize in Go Do and the same
+IDE candidate. Both reports remain tracked in #28.
+The installed beta.3 later reproduced the gap after a Spotlight launch.
+During title-bar dragging, the AX size stayed fixed while WindowServer
+switched between full and reduced coverage. TextEdit and a 2× stock
+Godot control reached matching settled bounds in that session.
+The owner then reproduced the gap on a second Finder launch after
+reinstalling beta.3. Startup comparisons reproduced it with fresh
+preferences through Launch Services. The direct launches measured
+full coverage, including with the existing maximized profile.
+The standalone stock Godot export reproduced the gap in both
+Applications and Downloads. The user-operated Downloads trace
+also showed the reduction after switching back to the same window.
+Both process-local activation-predicate arms measured full bounds
+at startup. The owner's exported Basic Godot Demo filled the usable
+area on Vulkan Forward+ and reproduced the gap when launched with
+native OpenGL Compatibility in the same bundle. The stock idle
+fixture reproduced the gap on native OpenGL and ANGLE over Metal.
+Its Vulkan override froze during startup. Basic Godot Demo and a
+fresh Mobile/Vulkan IDE diagnostic reached matching maximized and
+settled normal bounds. The owner confirmed the Mobile diagnostic's
+Dock Tree. A genuine Forward+ IDE diagnostic also cleared the gap.
+The first launch took about 22 seconds on Mobile and 59 seconds on
+Forward+. Relaunches took about 8 seconds on both. The existing
+reviewed Compatibility build reproduced the gap again. The owner
+selected Forward+ for the macOS host and accepted the observed
+first-launch delay. The packager imports that host separately and
+leaves driver selection to Godot. The owner confirmed the gap was gone
+and the Tree was present in the Dock on the production candidate.
+Native editing, Build/Run and Preview await owner verification.
+ADRs 0013 and 0014 record the packaging decisions.
+[Assignment](https://github.com/papercraftgames/estragon-ide/issues/28) ·
+[Evidence](evidence/ide-mac-01/README.md) ·
+[Window isolation](evidence/ide-mac-01/window-isolation/README.md)
+
+**IDE-PROJ-01 and IDE-UX-02 · Merged.** The owner merged [#27](https://github.com/papercraftgames/estragon-ide/pull/27)
+at `fc0aed5410603aa93a3f3b79d35ffbefcafe15e0`. It adds explicit folder
+creation, engine verification feedback and the Linux-verified focus
+fix. Mac first-run verification remains pending. #28 tracks the
+remaining gap.
 [Project assignment](https://github.com/papercraftgames/estragon-ide/issues/26) ·
 [Focus and macOS gap](https://github.com/papercraftgames/estragon-ide/issues/25) ·
 [Project proof](evidence/ide-proj-01/README.md) ·

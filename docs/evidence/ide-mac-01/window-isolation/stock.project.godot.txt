@@ -1,0 +1,16 @@
+config_version=5
+
+[application]
+config/name="Stock Godot Window Probe"
+run/main_scene="res://window.tscn"
+run/low_processor_mode=true
+
+[display]
+window/size/viewport_width=1920
+window/size/viewport_height=1300
+window/dpi/allow_hidpi=true
+window/per_pixel_transparency/allowed=false
+
+[rendering]
+renderer/rendering_method="gl_compatibility"
+environment/defaults/default_clear_color=Color(0.1, 0.6, 0.42, 1)
