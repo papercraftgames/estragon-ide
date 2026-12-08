@@ -1,10 +1,17 @@
 # Work status
 
-**IDE-07 · Owner review.** Branch `ide-07-release-readiness` prepares the
-pinned Linux x86-64 portable review build and records the native export,
-performance, recovery and keyboard checks. ADR 0008 is proposed.
+**IDE-DIST-01 · Owner review.** Branch `ide-dist-01` prepares the owner-
+published release workflow and verified dependency caches. Windows and
+macOS runtime acceptance remains open. ADR 0009 is proposed.
+[Issue #19](https://github.com/papercraftgames/estragon-ide/issues/19) ·
+[Distribution evidence](evidence/ide-dist-01/README.md)
+
+**IDE-07 · Accepted.** The owner merged [#18](https://github.com/papercraftgames/estragon-ide/pull/18)
+at `554a7c06cbbda04252f2d1ac7bda4d42a2595461`. ADR 0008 applies to
+the pinned Linux readiness, export, performance, recovery and keyboard checks.
 [Issue #8](https://github.com/papercraftgames/estragon-ide/issues/8) ·
-[Readiness evidence](evidence/ide-07/README.md)
+[Readiness evidence](evidence/ide-07/README.md) ·
+[Merged-main CI](https://github.com/papercraftgames/estragon-ide/actions/runs/47977884528)
 
 **IDE-06 · Accepted.** The owner merged [#17](https://github.com/papercraftgames/estragon-ide/pull/17)
 at `a9da1418acb84070cf89357c268a1441e539c1d7`. ADR 0007 applies to the

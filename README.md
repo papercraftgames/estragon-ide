@@ -118,6 +118,11 @@ the artifact. [IDE-06 evidence](docs/evidence/ide-06/README.md)
 
 ## Package the IDE
 
+Owner-published releases package Linux x86-64, experimental Windows
+x86-64 and experimental macOS Universal 2 on a Linux runner. Managed
+project export remains a Linux workflow.
+[Portable packages and first launch](docs/RELEASE.md)
+
 On Linux x86-64, use the same verified engine and SDK ZIP as the contributor
 bootstrap, plus the official matching template TPZ.
 
@@ -133,9 +138,9 @@ corepack yarn@1.22.22 node --experimental-strip-types tools/package-linux.ts \
 Extract the resulting archive and run `Estragon-IDE/estragon-ide` from a
 Linux graphical session. This portable runtime has its own SDK. The
 project engine is selected or installed in **Tools**. Node and Yarn are
-required for contributor packaging only. The
-[Linux release guide](docs/RELEASE.md) covers installation, updates,
-keyboard shortcuts and owner-approved release preparation.
+required for contributor packaging only. Use `--all` with the local
+packager for cross-platform review artifacts. The
+[release guide](docs/RELEASE.md) covers the build prerequisites and dry run.
 
 Use `--build-only` as the last bootstrap argument to prepare the shell without
 opening a window. To launch an already built shell, set `XDG_CONFIG_HOME`,

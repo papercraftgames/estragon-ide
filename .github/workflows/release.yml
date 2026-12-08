@@ -31,7 +31,7 @@ jobs:
           [[ "$GITHUB_REF" == "refs/tags/$RELEASE_TAG" ]]
           [[ "$(git rev-parse "refs/tags/$RELEASE_TAG^{commit}")" == "$GITHUB_SHA" ]]
           [[ "$(git rev-parse HEAD)" == "$GITHUB_SHA" ]]
-          git merge-base --is-ancestor "$GITHUB_SHA" refs/remotes/origin/main
+          git rev-list --first-parent refs/remotes/origin/main | grep -Fx "$GITHUB_SHA"
       - uses: actions/setup-node@v4
         with:
           node-version: '24.22.2'

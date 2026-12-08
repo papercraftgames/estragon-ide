@@ -1,0 +1,5 @@
+PASS simulated new release, 5 upload calls
+PASS simulated partial release, 4 upload calls
+PASS simulated conflict release, 0 upload calls
+PASS simulated moved release, 0 upload calls
+PASS simulated edited release, 0 upload calls

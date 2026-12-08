@@ -1,0 +1,60 @@
+Estragon-IDE-0.1.0-beta.1-linux-x86_64.tar.gz: OK
+Estragon-IDE-0.1.0-beta.1-windows-x86_64.zip: OK
+Estragon-IDE-0.1.0-beta.1-macos-universal.zip: OK
+/tmp/dist-archive-inspection/Estragon-IDE/Estragon-IDE.x86_64: ELF 64-bit LSB executable, x86-64, version 1 (SYSV), dynamically linked, interpreter /lib64/ld-linux-x86-64.so.2, for GNU/Linux 5.15.0, stripped
+PASS Linux ELF dependencies resolved
+No errors detected in compressed data of Estragon-IDE-0.1.0-beta.1-windows-x86_64.zip.
+No errors detected in compressed data of Estragon-IDE-0.1.0-beta.1-macos-universal.zip.
+/tmp/dist-archive-inspection/windows/Estragon-IDE/Estragon-IDE.exe:                           PE32+ executable (GUI) x86-64 (stripped to external PDB), for MS Windows, 12 sections
+/tmp/dist-archive-inspection/windows/Estragon-IDE/bootstrap/windows-files.exe:                PE32+ executable (GUI) x86-64 (stripped to external PDB), for MS Windows, 5 sections
+/tmp/dist-archive-inspection/macos/Estragon-IDE/Estragon-IDE.app/Contents/MacOS/Estragon-IDE: Mach-O universal binary with 2 architectures: [x86_64:\012- Mach-O 64-bit x86_64 executable, flags:<NOUNDEFS|DYLDLINK|TWOLEVEL|WEAK_DEFINES|BINDS_TO_WEAK|PIE|HAS_TLV_DESCRIPTORS>] [\012- arm64]
+	DLL Name: api-ms-win-core-synch-l1-2-0.dll
+	DLL Name: kernel32.dll
+	DLL Name: ntdll.dll
+	DLL Name: oleaut32.dll
+	DLL Name: uiautomationcore.dll
+	DLL Name: user32.dll
+	DLL Name: ADVAPI32.dll
+	DLL Name: AVRT.dll
+	DLL Name: bcrypt.dll
+	DLL Name: CRYPT32.dll
+	DLL Name: dwmapi.dll
+	DLL Name: DWrite.dll
+	DLL Name: dxgi.dll
+	DLL Name: GDI32.dll
+	DLL Name: HID.DLL
+	DLL Name: IMM32.dll
+	DLL Name: IPHLPAPI.DLL
+	DLL Name: KERNEL32.dll
+	DLL Name: api-ms-win-core-processthreads-l1-1-0.dll
+	DLL Name: api-ms-win-core-registry-l1-1-0.dll
+	DLL Name: api-ms-win-core-winrt-error-l1-1-1.dll
+	DLL Name: api-ms-win-core-winrt-l1-1-0.dll
+	DLL Name: api-ms-win-security-base-l1-1-0.dll
+	DLL Name: api-ms-win-security-lsalookup-l2-1-0.dll
+	DLL Name: msvcrt.dll
+	DLL Name: ntdll.dll
+	DLL Name: ole32.dll
+	DLL Name: OLEAUT32.dll
+	DLL Name: SHCORE.dll
+	DLL Name: SHELL32.dll
+	DLL Name: SHLWAPI.dll
+	DLL Name: USER32.dll
+	DLL Name: WINMM.dll
+	DLL Name: WS2_32.dll
+	DLL Name: WSOCK32.dll
+	DLL Name: KERNEL32.dll
+	DLL Name: SHELL32.dll
+	<key>CFBundleIdentifier</key>
+	<string>com.papercraftgames.estragon-ide</string>
+--
+	<key>CFBundleShortVersionString</key>
+	<string>0.1.0</string>
+--
+	<key>CFBundleVersion</key>
+	<string>0.1.0</string>
+PASS signed slice 1000007 with 28 linked system libraries/frameworks
+PASS signed slice 100000c with 30 linked system libraries/frameworks
+PASS actual ad-hoc code pages plus packaged PCK, worker and license resource digests
+PASS resource envelope bound to signature for 1000007
+PASS resource envelope bound to signature for 100000c

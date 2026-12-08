@@ -107,7 +107,7 @@ try {
   await press("root", selectedSdk, item => item.x < 550);
   enter(w, 240, 333, "/bin/true");
   click(w, 80, 381);
-  await waitText(w, /Choose the verified official Linux/i, "wrong-engine");
+  await waitText(w, /Choose the verified Godot 4\.7\.0 editor for Linux x86-64/i, "wrong-engine");
   await tools();
   enter(w, 407, 260, engineZip);
   click(w, 383, 164);

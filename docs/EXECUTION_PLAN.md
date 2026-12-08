@@ -55,3 +55,10 @@ retained edits on beta.62. Actual measurements, prerequisites and gaps are
 recorded with the [native evidence](evidence/ide-07/README.md). The owner
 reviews ADR 0008, platform and product licensing decisions, and any
 publication separately.
+
+IDE-DIST-01 packages the three desktop hosts from the exact owner-published
+tag. Routine Linux smoke and Linux release work share a verified cache.
+Windows and macOS acceptance for this slice is package inspection, with
+manual runtime verification deferred to the owner. The managed project
+engine pin changes only after a trusted toolchain validation.
+[Distribution evidence](evidence/ide-dist-01/README.md)
