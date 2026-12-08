@@ -18,6 +18,8 @@ const DesktopExport = preload("DesktopExport.gd")
 const Assets = preload("ProjectAssets.gd")
 const ToolsPane = preload("ProjectToolsPane.gd")
 const SettingsFile = preload("ProjectSettingsFile.gd")
+const Timing = preload("Timing.gd")
+const Brand = preload("res://assets/estragon-logo.png")
 const OUTPUT_LIMIT = Process.OUTPUT_LIMIT
 const BUILD_TIMEOUT_MS = 120000
 
@@ -104,6 +106,8 @@ var pending_action: String
 var picker_target: String
 var preferences_file: String
 var recents_file: String
+var interface_scale: float = 1.0
+var build_started_us: int
 
 func _init() -> void:
     heading = LabelSettings.new()
@@ -120,6 +124,12 @@ func _init() -> void:
     paint.set_stylebox("hover", "Button", panel("#345676", 8, 20))
     paint.set_stylebox("pressed", "Button", panel("#194e4a", 8, 20))
     paint.set_stylebox("disabled", "Button", panel("#1b2738", 8, 20))
+    var focus_ring := StyleBoxFlat.new()
+    focus_ring.draw_center = false
+    focus_ring.set_border_width_all(2)
+    focus_ring.border_color = Color("#9aefdc")
+    focus_ring.set_corner_radius_all(8)
+    paint.set_stylebox("focus", "Button", focus_ring)
     paint.set_stylebox("normal", "LineEdit", panel("#142033", 8, 12))
     paint.set_stylebox("normal", "TextEdit", panel("#101a2b", 8, 14))
     paint.set_color("font_color", "TextEdit", Color("#bdcee1"))
@@ -154,7 +164,12 @@ func build_view() -> Element:
                 preview_requested={preview_project} preview_picked={preview_pick} />
           </PanelContainer>
           <VBoxContainer visible={not self.editing} size_flags_vertical={Control.SIZE_EXPAND_FILL}>
-            <Label text="ESTRAGON" modulate={Color("#63dab3")} />
+            <HBoxContainer>
+                <TextureRect texture={Brand} expand_mode={TextureRect.EXPAND_IGNORE_SIZE}
+                    stretch_mode={TextureRect.STRETCH_KEEP_ASPECT_CENTERED} custom_minimum_size={Vector2(22, 22)}
+                    mouse_filter={Control.MOUSE_FILTER_IGNORE} />
+                <Label text="ESTRAGON" modulate={Color("#63dab3")} />
+            </HBoxContainer>
             <Label text="Project manager" label_settings={heading} />
             <Label text={self.project_label} modulate={Color("#a6bbd1")} />
             <HBoxContainer>
@@ -208,7 +223,7 @@ func _ready() -> void:
     get_window().min_size = Vector2i(915, 640)
     get_tree().auto_accept_quit = false
     get_window().close_requested.connect(close_workspace)
-    get_window().focus_entered.connect(refresh_editor)
+    get_window().focus_entered.connect(queue_editor_refresh)
     timer = Timer.new()
     timer.wait_time = 0.15
     timer.timeout.connect(check_child)
@@ -229,6 +244,7 @@ func setup_manager() -> void:
     if preferences is Dictionary:
         offline = preferences.get("offline", false) == true
         preferred = str(preferences.get("engine_path", ""))
+        apply_scale(clampf(float(preferences.get("interface_scale", 1.0)), 0.85, 1.25))
     engine_path = Projects.discover_engine(args[1] if args.size() == 2 else "", preferred)
     if engine_path.is_empty() and Projects.verify_engine(NativeTools.editor_path()):
         engine_path = NativeTools.editor_path()
@@ -245,6 +261,9 @@ func setup_manager() -> void:
     template_list.add_item("Design 2D")
     template_list.add_item("Design 3D")
     template_list.select(0)
+    if DisplayServer.get_name() == "X11":
+        for option in [recent_list, template_list, release_list]:
+            option.get_popup().force_native = true
     client = ReleaseClient.new()
     toolchain = NativeTools.new()
     toolchain.completed.connect(native_acquired)
@@ -256,6 +275,8 @@ func setup_manager() -> void:
     client.progress.connect(show_progress)
     add_child(client)
     client.initialize(offline)
+    path_input.grab_focus()
+    Timing.record("workspace_ready", 0)
     if not offline:
         refresh_catalog()
 
@@ -337,7 +358,62 @@ func cancel_transfer() -> void:
         catalog_status = "Catalog refresh cancelled · showing cached entries"
 
 func save_preferences() -> void:
-    Files.write_json(preferences_file, {"engine_path": engine_path, "offline": offline})
+    Files.write_json(preferences_file, {"engine_path": engine_path, "offline": offline, "interface_scale": interface_scale})
+
+func apply_scale(value: float) -> void:
+    interface_scale = clampf(value, 0.85, 1.25)
+    get_window().content_scale_factor = interface_scale
+    get_window().min_size = Vector2i(Vector2(915, 640) * interface_scale)
+
+func queue_editor_refresh() -> void:
+    refresh_editor.call_deferred()
+
+func _input(event: InputEvent) -> void:
+    if not event is InputEventKey or not event.pressed or event.echo or client == null:
+        return
+    if trust_dialog.visible or picker.visible or project_tools.dialog.visible:
+        return
+    if event.ctrl_pressed and not event.alt_pressed and event.keycode in [KEY_EQUAL, KEY_PLUS, KEY_MINUS, KEY_KP_ADD, KEY_KP_SUBTRACT, KEY_0]:
+        var delta := -0.1 if event.keycode in [KEY_MINUS, KEY_KP_SUBTRACT] else 0.1
+        apply_scale(1.0 if event.keycode == KEY_0 else interface_scale + delta)
+        save_preferences()
+    elif event.alt_pressed and not event.ctrl_pressed:
+        match event.keycode:
+            KEY_E:
+                if not busy:
+                    show_editor()
+            KEY_M:
+                if editing and not busy:
+                    show_manager()
+                    path_input.grab_focus.call_deferred()
+            KEY_T:
+                show_project_tools()
+            KEY_1:
+                if editing:
+                    editor.focus_files()
+            KEY_2:
+                if editing:
+                    editor.focus_source()
+            KEY_3:
+                if editing:
+                    editor.focus_problems()
+            _:
+                return
+    elif not event.ctrl_pressed and not event.alt_pressed:
+        match event.keycode:
+            KEY_F5:
+                if event.shift_pressed:
+                    if worker != null or game != null or live != null:
+                        stop_project()
+                else:
+                    run_project()
+            KEY_F7:
+                build_project()
+            _:
+                return
+    else:
+        return
+    get_viewport().set_input_as_handled()
 
 func update_recents() -> void:
     recent_list.clear()
@@ -401,6 +477,7 @@ func open_project() -> void:
         show_project(path_input.text.strip_edges().simplify_path())
 
 func show_project(location: String) -> void:
+    var started := Time.get_ticks_usec()
     var opened := Projects.manifest(location)
     if opened.is_empty():
         status = "This directory is unmanaged, legacy, or has an unsupported lock. Open was refused."
@@ -415,6 +492,7 @@ func show_project(location: String) -> void:
     status = "Project opened with its existing lock. Build or Run requires trust."
     output = ""
     remember(location, opened.name)
+    Timing.record("project_open", started)
 
 func editor_message(text: String) -> void:
     if previewing and text == "Saved Gogo sources.":
@@ -519,22 +597,26 @@ func request_export(path: String, debug: bool) -> void:
 func show_editor() -> void:
     if project_path.is_empty() or not selected_path_matches():
         return
+    var started := Time.get_ticks_usec()
     editing = true
     editor.configure(project_path, payload, client.cache, engine_input.text.strip_edges())
     if game != null:
         editor.run_report(run_diagnostics.from_output(game_output), accepted_sources)
+    editor.focus_source.call_deferred()
+    Timing.record("editor_open", started)
 
 func show_manager() -> void:
     if editor.flush():
         if preview != null and not stop_run():
             status = "Could not stop the owned Preview."
             return
+        editor.pause_analysis()
         editing = false
     else:
         status = "Could not persist the recovery draft."
 
 func refresh_editor() -> void:
-    if editing and not busy:
+    if editing and not busy and not trust_dialog.visible and not picker.visible and not project_tools.dialog.visible:
         editor.refresh()
 
 func unsaved(project: String) -> bool:
@@ -664,7 +746,7 @@ func ask_trust(action: String) -> void:
 
 func cancel_confirmation() -> void:
     if pending_action in ["import assets", "export"]:
-        project_tools.restore_tools()
+        project_tools.restore_tools.call_deferred()
     pending_action = ""
 
 func confirm_action() -> void:
@@ -672,7 +754,7 @@ func confirm_action() -> void:
         start_transfer()
     elif pending_action in ["build", "run", "restart", "preview", "refresh preview", "export", "import assets"] and not busy:
         if pending_action in ["import assets", "export"]:
-            project_tools.restore_tools()
+            project_tools.restore_tools.call_deferred()
         if pending_action == "import assets":
             play_after_build = false
             preview_after_build = false
@@ -690,6 +772,7 @@ func confirm_action() -> void:
         start_build()
 
 func start_build() -> void:
+    build_started_us = Time.get_ticks_usec()
     root = pending_root
     live_status = ""
     if pending_action != "import assets" and unsaved(root):
@@ -914,6 +997,7 @@ func finish_build(ok: bool, message: String) -> void:
             message += " Generated artifact recovery failed. Project lock retained."
     has_snapshot = false
     output = transcript
+    Timing.record("operation_" + pending_action.replace(" ", "_"), build_started_us, int(ok))
     reset_operation(message)
     if recovered:
         if ok and play_after_build:
@@ -942,7 +1026,8 @@ func start_export() -> void:
 func verify_export_pack() -> void:
     var sandbox := request_dir.path_join("pack-check")
     var receipt := request_dir.path_join("export-inventory.json")
-    var inventory := {"sources": source_digests.keys(), "scripts": export_receipt.outputs, "assets": export_assets.hashes.keys()}
+    var inventory := {"sources": source_digests.keys(), "scripts": export_receipt.outputs,
+        "assets": export_assets.hashes.keys(), "excluded_sdk_dirs": DesktopExport.EXCLUDED_SDK_DIRS}
     if DirAccess.make_dir_absolute(sandbox) != OK or not Files.write_bytes(sandbox.path_join("project.godot"), "config_version=5\n".to_utf8_buffer()) \
             or not Files.write_json(receipt, inventory):
         finish_build(false, "Could not prepare the native export check.")
@@ -1300,6 +1385,8 @@ func record_live_result(outcome: String, restart_required: bool) -> void:
         evidence.save_to_draw_ms = live_draw_at - live_started
         evidence.commit_to_draw_usec = live_draw_usec
     Files.write_json(request_dir.path_join("live-state.json"), evidence)
+    if outcome == "applied" and live_draw_at > 0:
+        Timing.record("live_applied", live_started * 1000, live_applied)
 
 func end_live(message: String) -> bool:
     if not live.close(live_phase not in ["build", "plan"]):

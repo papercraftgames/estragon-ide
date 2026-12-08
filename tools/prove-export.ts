@@ -9,6 +9,8 @@ const [archive, work, engineZip, sdkZip, templates] = process.argv.slice(2);
 assert([archive, work, engineZip, sdkZip, templates].every(path => path && isAbsolute(path)) && process.env.DISPLAY,
   "Usage: prove-export.ts PORTABLE_TGZ NEW_WORKSPACE EDITOR_ZIP SDK_ZIP TEMPLATE_TPZ");
 mkdirSync(work);
+const sdkVersion = sdkZip.includes("0.1.0-beta.62") ? "62" : "61";
+const selectedSdk = new RegExp("^v0\\.1\\.0-beta\\." + sdkVersion + "$", "i");
 const evidence = join(work, "evidence");
 mkdirSync(evidence);
 execFileSync("tar", ["-xzf", archive, "-C", work]);
@@ -24,7 +26,8 @@ const source = join(project, "src/Counter.gogo");
 const marker = join(project, ".estragon-ide-running.json");
 const out = join(work, "Linux handoff");
 const run = (command: string, args: string[]) => execFileSync(command, args,
-  { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], timeout: 10000 }).trim();
+  { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], timeout: 10000,
+    env: { ...process.env, OMP_THREAD_LIMIT: "1" } }).trim();
 const x = (...args: (string | number)[]) => run("xdotool", args.map(String));
 const key = (...args: string[]) => x("key", ...args);
 const focus = (window: string) => x("windowactivate", "--sync", window);
@@ -100,7 +103,7 @@ try {
   }
 
   click(w, 510, 250);
-  await press("root", /^v0\.1\.0-beta\.61$/i, item => item.x < 485 && item.y < 330);
+  await press("root", selectedSdk, item => item.x < 550);
   enter(w, 240, 333, "/bin/true");
   click(w, 80, 381);
   await waitText(w, /Choose the verified official Linux/i, "wrong-engine");
@@ -115,11 +118,11 @@ try {
   enter(w, 160, 204, "Export Workshop");
   enter(w, 615, 204, work);
   click(w, 510, 250);
-  await press("root", /^v0\.1\.0-beta\.61$/i, item => item.x < 485 && item.y < 330);
+  await press("root", selectedSdk, item => item.x < 550);
   enter(w, 670, 333, sdkZip);
   click(w, 75, 380);
   await waitText(w, /Project created with the verified/i, "sdk-installed");
-  assert.equal(json(join(project, "estragon.ide.json")).sdk.tag, "v0.1.0-beta.61");
+  assert.equal(json(join(project, "estragon.ide.json")).sdk.tag, "v0.1.0-beta." + sdkVersion);
   assert.equal(json(join(project, "estragon.ide.json")).engine.sha256, sha(installed));
   appendFileSync(join(project, "project.godot"), "\n[physics]\n\ncommon/physics_ticks_per_second=61\n");
 
@@ -148,7 +151,9 @@ try {
   enter(w, 284, 228, "1024");
   key("Return");
   click(w, 567, 277);
-  await press(w, /^Space$/i, item => item.x > 475 && item.y > 215 && item.y < 420);
+  // The native X11 menu is a separate top-level window in this fixture.
+  await delay(200);
+  click("root", 536, 341);
   click(w, 478, 374);
   await waitText(w, /Settings saved/i, "project-settings");
   assert.equal(json(join(project, "estragon.ide.json")).name, "Packaged Counter");

@@ -49,6 +49,13 @@ func build_view() -> Element:
         </ConfirmationDialog>
     </VBoxContainer>
 
+func _ready() -> void:
+    render_complete.connect(configure_native_menu, CONNECT_ONE_SHOT)
+
+func configure_native_menu() -> void:
+    if DisplayServer.get_name() == "X11":
+        property_picker.get_popup().force_native = true
+
 func request_preview() -> void:
     preview_requested.emit()
 

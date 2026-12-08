@@ -16,7 +16,13 @@ func _initialize() -> void:
 	for path in request.scripts:
 		if not ResourceLoader.exists("res://" + str(path), "Script"):
 			scripts = false
-	var absent := not FileAccess.file_exists("res://estragon.ide.json") 		and not FileAccess.file_exists("res://gogo.config.json") 		and not ResourceLoader.exists("res://addons/estragon/editor/plugin.gd") 		and not ResourceLoader.exists("res://addons/estragon/compiler/compiler.gd")
+	var absent := not FileAccess.file_exists("res://estragon.ide.json") and not FileAccess.file_exists("res://gogo.config.json")
+	for name in request.excluded_sdk_dirs:
+		var sdk_directory := "res://addons/estragon/" + str(name)
+		# Inspect the packed directory itself, including remaps and raw files.
+		if DirAccess.dir_exists_absolute(sdk_directory):
+			absent = false
+	var runtime := ResourceLoader.exists("res://addons/estragon/runtime/composition/element.gd", "Script")
 	for path in request.sources:
 		if FileAccess.file_exists("res://" + str(path)):
 			absent = false
@@ -24,9 +30,11 @@ func _initialize() -> void:
 	for path in request.assets:
 		if not ResourceLoader.exists("res://" + str(path)):
 			resources = false
-	if not launched or not scripts or not absent or not resources:
-		push_error("Export inventory did not match (entry %s; scripts %s; assets %s; runtime-only %s)." 			% [launched, scripts, resources, absent])
+	if not launched or not scripts or not absent or not resources or not runtime:
+		var detail := "Export inventory did not match (entry %s; scripts %s; assets %s; runtime-only %s; SDK runtime %s)."
+		push_error(detail % [launched, scripts, resources, absent, runtime])
 		quit(1)
 		return
-	print("Verified Linux pack contains native entry, %d compiled scripts and %d project assets." 		% [request.scripts.size(), request.assets.size()])
+	var summary := "Verified Linux pack contains native entry, %d compiled scripts, %d project assets and SDK runtime. SDK tools excluded."
+	print(summary % [request.scripts.size(), request.assets.size()])
 	quit(0)

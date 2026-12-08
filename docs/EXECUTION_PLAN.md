@@ -41,8 +41,17 @@ input, view navigation, repeated IDs, literal edits, insertion, undo and redo,
 failed builds and cleanup.
 
 IDE-06 reuses the pinned worker for native import, build and Linux x86-64
-export. ADR 0007 proposes project-local settings, independently verified
+export. Accepted ADR 0007 covers project-local settings, independently verified
 editor and template acquisition, export inventory checking and a
 portable host. Acceptance follows a fresh portable launch through an exact
 SDK and engine installation, edited Counter, imported media, interactive
 export and source-only regeneration.
+
+IDE-07 verifies the pinned portable Linux x86-64 host through fresh XDG
+homes, two exact project SDK ZIPs, native launch and Linux export.
+Readiness checks include authored-source recovery after host termination,
+keyboard navigation and zoom, repeated packaging, and representative
+retained edits on beta.62. Actual measurements, prerequisites and gaps are
+recorded with the [native evidence](evidence/ide-07/README.md). The owner
+reviews ADR 0008, platform and product licensing decisions, and any
+publication separately.

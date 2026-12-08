@@ -33,6 +33,8 @@ The [IDE-05 evidence](docs/evidence/ide-05/README.md) records the Gogo
 Designer and separate native 2D and 3D Preview.
 The [IDE-06 evidence](docs/evidence/ide-06/README.md) records native assets,
 project settings, Linux export and the portable IDE.
+The [IDE-07 evidence](docs/evidence/ide-07/README.md) records Linux readiness,
+repeated packaging, export coverage and measured performance.
 
 ## Source links
 

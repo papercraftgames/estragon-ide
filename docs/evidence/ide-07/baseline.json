@@ -1,0 +1,23 @@
+{
+  "files": 181,
+  "sourceBytes": 1147012,
+  "coldStartupMs": 15115,
+  "warmStartupMs": 13603,
+  "idle": {
+    "durationMs": 5004,
+    "cpuPercentOfOneCore": 12.976658404391666,
+    "rssKiB": 247724,
+    "gpu": "unavailable (Mesa llvmpipe)"
+  },
+  "projectOpenMs": 3619,
+  "editorOpenMs": 3569,
+  "typingToDraftMs": 287,
+  "completionToReplyMs": [
+    5047,
+    2839,
+    2483,
+    2604
+  ],
+  "recoveryStartupMs": 5713,
+  "largeBuildMs": 47897
+}

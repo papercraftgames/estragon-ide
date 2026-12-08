@@ -275,7 +275,7 @@ adding another SDK pin.
 
 ## ADR 0007 · Native assets, project settings and Linux distribution
 
-**Proposed for IDE-06 owner review.**
+**Accepted after the owner merged IDE-06 in [#17](https://github.com/papercraftgames/estragon-ide/pull/17).**
 
 The asset browser reads filenames, native import sidecars and imported
 artifact status on the active Assets tab. The explicit Copy action uses a
@@ -304,3 +304,22 @@ host with its own beta.61 SDK. The portable archive contains the native
 runtime, external target-worker payload and upstream notices. Project
 engine and templates are acquired independently. Product license and
 distribution policy require owner approval.
+
+## ADR 0008 · Pinned Linux release review
+
+**Proposed for IDE-07 owner review.**
+
+The review target is the native Linux x86-64 portable host running its
+beta.61 SDK. Project locks select the known beta.61 or beta.62 SDK with
+official Godot 4.7.0. Export verifies the staged pack's runtime and
+excludes the SDK editor, compiler and development directories. On X11,
+option menus use native popups to avoid the embedded popup parent-focus
+lifecycle. The language mirror updates changed authored files, remains
+project-scoped and stops its active worker when leaving the Editor.
+
+Versioned release packages come from a clean checkout at a tag on
+reviewed main. Package and publish operations are separate. The operator
+verifies the upstream tag, provenance, checksum and approved notes before
+publication. Release authorization, Windows, macOS, product licensing and
+the independently updateable compatibility catalog remain separate owner
+decisions.

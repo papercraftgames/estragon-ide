@@ -19,6 +19,7 @@ const LanguageClient = preload("LanguageClient.gd")
 const Highlight = preload("WorkspaceHighlight.gd")
 const Design = preload("DesignSource.gd")
 const DesignerPane = preload("DesignerPane.gd")
+const Timing = preload("Timing.gd")
 
 @bindable var active: String = ""
 @bindable var editable_source: bool = false
@@ -257,6 +258,7 @@ func update_tabs() -> void:
 func edited() -> void:
     if replacing or documents == null or not TreeFiles.valid(active) or not documents.entries.has(active):
         return
+    var started := Time.get_ticks_usec()
     var before: bool = documents.entries[active].dirty
     documents.edit(active, code.text, code.get_caret_line(), code.get_caret_column())
     generation += 1
@@ -266,6 +268,7 @@ func edited() -> void:
     if before != documents.entries[active].dirty:
         update_tabs()
     debounce.start()
+    Timing.record("editor_edit", started, code.get_line_count())
 
 func sync_current_buffer() -> void:
     if not replacing and documents != null and TreeFiles.valid(active) and documents.entries.has(active) \
@@ -431,6 +434,7 @@ func format_current() -> void:
         message.emit("Formatted Gogo source.")
 
 func analyze_local() -> void:
+    var started := Time.get_ticks_usec()
     syntax.clear()
     if TreeFiles.valid(active):
         var source := Source.new(code.text, active)
@@ -440,6 +444,26 @@ func analyze_local() -> void:
                 "column": diagnostic.span.start.column, "message": diagnostic.message})
     show_problems()
     refresh_design()
+    Timing.record("editor_syntax", started, code.get_line_count())
+
+func pause_analysis() -> void:
+    debounce.stop()
+    language.cancel()
+    code.cancel_code_completion()
+
+func focus_files() -> void:
+    if designing:
+        designer.outline.grab_focus()
+    else:
+        files.grab_focus()
+
+func focus_source() -> void:
+    code.grab_focus()
+
+func focus_problems() -> void:
+    problems.grab_focus()
+    if problems.item_count > 0 and problems.get_selected_items().is_empty():
+        problems.select(0)
 
 func toggle_designer() -> void:
     designing = not designing

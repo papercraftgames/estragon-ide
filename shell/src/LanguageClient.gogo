@@ -7,6 +7,7 @@ const Files = preload("ProjectFiles.gd")
 const Tree = preload("SourceTree.gd")
 const Projects = preload("Projects.gd")
 const Archive = preload("SdkArchive.gd")
+const Timing = preload("Timing.gd")
 
 var workspace: String
 var mirror: String
@@ -18,6 +19,8 @@ var pid: int = -1
 var timer: Timer
 var request: Dictionary
 var deadline: int
+var staged_sources: Dictionary
+var started_us: int
 
 func setup(project: String, bootstrap: String, sdk_cache: String, engine: String) -> void:
     close()
@@ -33,6 +36,7 @@ func setup(project: String, bootstrap: String, sdk_cache: String, engine: String
 
 func close() -> void:
     cancel()
+    staged_sources.clear()
     if not mirror.is_empty():
         Files.remove_tree(mirror)
         mirror = ""
@@ -66,6 +70,7 @@ func prepare() -> bool:
     return true
 
 func analyze(job: Dictionary, documents: Dictionary) -> void:
+    started_us = Time.get_ticks_usec()
     cancel()
     if not mirror.is_empty() and Projects.manifest(workspace).get("sdk", {}).get("tag") != mirror_tag:
         close()
@@ -76,14 +81,10 @@ func analyze(job: Dictionary, documents: Dictionary) -> void:
     if state.has("error") or not state.sources.has(job.source):
         failed.emit("Language request refused because the source inventory changed.")
         return
-    Files.remove_tree(mirror.path_join("src"))
-    for path in state.sources:
-        var bytes: PackedByteArray = documents[path].text.to_utf8_buffer() if documents.has(path) else Files.read_bytes(workspace.path_join(path), Tree.MAX_SOURCE)
-        var destination := mirror.path_join(path)
-        if bytes.size() > Tree.MAX_SOURCE or DirAccess.make_dir_recursive_absolute(destination.get_base_dir()) != OK \
-                or not Files.write_bytes(destination, bytes):
-            failed.emit("Could not stage the source buffer for analysis.")
-            return
+    if not stage_sources(state.sources, documents):
+        close()
+        failed.emit("Could not stage the source buffer for analysis.")
+        return
     export_class_index(state.sources)
     request = job
     var input := mirror.path_join("request.json")
@@ -100,6 +101,30 @@ func analyze(job: Dictionary, documents: Dictionary) -> void:
         return
     deadline = Time.get_ticks_msec() + 10000
     timer.start()
+
+func stage_sources(sources: Dictionary, documents: Dictionary) -> bool:
+    var started := Time.get_ticks_usec()
+    var next := {}
+    var written := 0
+    for path in staged_sources:
+        if not sources.has(path) and DirAccess.remove_absolute(mirror.path_join(path)) != OK:
+            return false
+    for path in sources:
+        var document: Dictionary = documents.get(path, {})
+        var digest: String = document.text.sha256_text() if not document.is_empty() else sources[path]
+        next[path] = digest
+        if staged_sources.get(path, "") == digest:
+            continue
+        var bytes: PackedByteArray = document.text.to_utf8_buffer() if not document.is_empty() else Files.read_bytes(workspace.path_join(path), Tree.MAX_SOURCE)
+        var destination := mirror.path_join(path)
+        if bytes.size() > Tree.MAX_SOURCE or Files.sha(bytes) != digest \
+                or DirAccess.make_dir_recursive_absolute(destination.get_base_dir()) != OK \
+                or not Files.write_bytes(destination, bytes):
+            return false
+        written += 1
+    staged_sources = next
+    Timing.record("language_stage", started, written)
+    return true
 
 func export_class_index(sources: Dictionary) -> void:
     var output := mirror.path_join(".godot/global_script_class_cache.cfg")
@@ -146,4 +171,5 @@ func check() -> void:
             or reply.get("engine") != Projects.ENGINE_VERSION.split(".")[-1] or reply.get("capabilities") != ["completion", "imports", "definition"]:
         failed.emit("The target language worker did not provide the required capabilities.")
         return
+    Timing.record("language_" + str(request.operation), started_us, reply.get("options", []).size())
     result.emit(reply, request)

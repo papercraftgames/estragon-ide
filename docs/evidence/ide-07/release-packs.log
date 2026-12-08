@@ -1,0 +1,17 @@
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+
+Verified Linux pack contains native entry, 1 compiled scripts, 1 project assets and SDK runtime. SDK tools excluded.
+68c55e9070916fe14422f30197078534dfe012e7907583ceaa71b3748263e673  /tmp/estragon-ide07-proof/release-packs/out-61/Application.pck
+3154bb4465f616e24b811dd576e9230022872cd80f8d5ab854efed2716b926d4  /tmp/estragon-ide07-proof/release-packs/out-61/Application.x86_64
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+
+Verified Linux pack contains native entry, 1 compiled scripts, 1 project assets and SDK runtime. SDK tools excluded.
+692318928a7616163886d6a7521a569af26834fe9db8dd4561bcc3989285720d  /tmp/estragon-ide07-proof/release-packs/out-62/Application.pck
+3154bb4465f616e24b811dd576e9230022872cd80f8d5ab854efed2716b926d4  /tmp/estragon-ide07-proof/release-packs/out-62/Application.x86_64
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+
+ERROR: Export inventory did not match (entry true; scripts true; assets true; runtime-only false; SDK runtime true).
+   at: push_error (core/variant/variant_utility.cpp:1023)
+   GDScript backtrace (most recent call first):
+       [0] _initialize (res://export-check.gd:35)
+PASS validator rejected a real beta.62 pack containing the development directory

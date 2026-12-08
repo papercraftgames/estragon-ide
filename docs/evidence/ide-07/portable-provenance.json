@@ -1,0 +1,16 @@
+{
+  "version": null,
+  "source": {
+    "commit": "09ea24f8d94a3d7e0778001d9d98cef401be2c61",
+    "tag": null,
+    "dirty": false,
+    "inputs_sha256": "58dc7dba252942ec1ffc3ee705d8882728192c5fde69a3fdc046016643c1ccc3"
+  },
+  "engine_sha256": "f85bbc6b15e22416c7d797cd60b63286dd67b9cb13498847056c18520ae55a75",
+  "sdk_sha256": "5faea000da4c10a7f1fbdb35758ec4a2beacc92dde1a9a6652669a6f47bd3fb3",
+  "template_archive_sha256": "9714459dc071907c0f3d5f17d608faf69e7cda21331fc5d39c4503ffa4e99eec",
+  "executable": {
+    "size": 74347400,
+    "sha256": "0331e62527aa8d0caade8e6d812c350df75f244fc61afeb1615be22a409744a5"
+  }
+}
