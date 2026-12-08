@@ -48,6 +48,19 @@ continue editing and saving Gogo while it runs. **Restart** saves edits and
 validates a fresh build before launching a new session. Beta.61 applies
 saved changes through Restart.
 
+## Desktop scale and window size
+
+The IDE starts with automatic interface scaling. In **View**, choose
+**Zoom in**, **Zoom out**, or **Automatic scale**. Ctrl+Plus, Ctrl+Minus
+and Ctrl+0 are the keyboard equivalents. On macOS, Command also works
+for these zoom shortcuts. Manual zoom ranges from 75% to 250% of the
+automatic scale. On a small work area, scroll or use Tab to bring controls
+into view.
+
+**View → Maximize or restore** (F10) uses the native window manager.
+The IDE remembers its normal size and its maximized state separately.
+[Desktop verification and diagnostics](docs/RELEASE.md#desktop-scale-and-native-window-geometry)
+
 ## Live View
 
 For a beta.62 project, open **Editor**, enable **Live View**, then choose

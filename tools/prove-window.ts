@@ -27,10 +27,15 @@ interface WindowReport {
 const xdo = (...args: string[]) => execFileSync("xdotool", args, { encoding: "utf8", timeout: 5000 }).trim();
 const key = (...keys: string[]) => xdo("key", "--clearmodifiers", ...keys);
 const capture = (name: string) => execFileSync("import", ["-window", "root", join(work, name + ".png")]);
-const ocr = (name: string) => {
+const ocr = (name: string, tsv = false) => {
   capture(name);
-  return execFileSync("tesseract", [join(work, name + ".png"), "stdout", "--psm", "11"], { encoding: "utf8" });
+  return execFileSync("tesseract", [join(work, name + ".png"), "stdout", "--psm", "11", ...(tsv ? ["tsv"] : [])], { encoding: "utf8" });
 };
+function word(name: string, label: string) {
+  const row = ocr(name, true).split("\n").map(line => line.split("\t"))
+    .find(fields => fields[0] === "5" && fields[11] === label);
+  if (row) return [Math.round(+row[6] + +row[8] / 2), Math.round(+row[7] + +row[9] / 2)].map(String);
+}
 const home = join(work, "home");
 const data = join(home, "data");
 const preferences = join(data, "godot/app_userdata/Estragon IDE Proof/preferences.json");
@@ -142,16 +147,23 @@ try {
     assert(Math.abs(dense.layout[2] * 2 - dense.client[2]) <= 1);
     inside(dense.frame, dense.usable);
     capture("small-at-200-percent");
-    key("alt+t");
+    key("Tab", "Return");
+    await until("both picker actions visible at 200% IDE scale", () => {
+      const text = ocr("picker-at-200-percent");
+      return /Cancel/i.test(text) && /Select Current Folder/i.test(text);
+    });
+    key("Escape", "alt+t");
     await until("Tools and its keyboard-accessible Close button at 200%", () =>
       /Close/i.test(ocr("tools-at-200-percent")));
     key("Escape");
-    await until("Tools closed by Escape", () => !/Project tools/i.test(ocr("tools-closed")));
-    key("ctrl+0");
+    const view = await until("View after closing Tools with Escape", () => word("tools-closed", "View"));
+    xdo("mousemove", ...view, "click", "1");
+    const automatic = await until("automatic scale in the native View menu", () => word("view-at-200-percent", "Automatic"));
+    xdo("mousemove", ...automatic, "click", "1");
     await report(r => r.content_scale === 1 && r.scale_mode === "auto");
     await close();
     assert.equal(saved().scale_mode, "auto");
-    console.log("PASS small Xvfb work area and X11 fallback, legacy 200%, off-screen recovery, Tools dialog and automatic reset");
+    console.log("PASS small Xvfb work area and X11 fallback, legacy 200%, off-screen recovery, picker, Tools and View menu reset");
   }
 } finally {
   if (child?.exitCode === null) child.kill("SIGTERM");

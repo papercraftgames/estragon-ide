@@ -1,9 +1,16 @@
 # Work status
 
-**IDE-DIST-01 · Owner review.** Branch `ide-dist-01` prepares the owner-
-published release workflow and verified dependency caches. Windows and
-macOS runtime acceptance remains open. ADR 0009 is proposed.
-[Issue #19](https://github.com/papercraftgames/estragon-ide/issues/19) ·
+**IDE-UX-01 · Owner review.** Branch `ide-ux-01` implements automatic
+desktop scale, manual zoom and native window restore. ADR 0010 is proposed.
+The candidate's macOS and Windows runtime remain untested.
+[Issue #21](https://github.com/papercraftgames/estragon-ide/issues/21) ·
+[Desktop window evidence](evidence/ide-ux-01/README.md)
+
+**IDE-DIST-01 · Accepted.** The owner merged [#20](https://github.com/papercraftgames/estragon-ide/pull/20)
+at `2cebc80d47d141fce8242a2f4d24f39c42ab6e` and published beta.1. The owner
+launched its Universal 2 package on an Intel Retina Mac and recorded the
+desktop behavior in #21. ADR 0009 applies to distribution.
+[Release](https://github.com/papercraftgames/estragon-ide/releases/tag/ide-v0.1.0-beta.1) ·
 [Distribution evidence](evidence/ide-dist-01/README.md)
 
 **IDE-07 · Accepted.** The owner merged [#18](https://github.com/papercraftgames/estragon-ide/pull/18)
