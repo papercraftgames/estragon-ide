@@ -1,6 +1,6 @@
 # Work status
 
-**IDE-MAC-01 · Forward+ macOS host, final owner smoke check pending.** The candidate packages
+**IDE-MAC-01 · Production macOS window and Dock verified.** The candidate packages
 explicit Retina representations of the original Tree, gives reviewed
 macOS builds distinct build numbers and applies the signed bundle icon
 to the running Dock tile. The window diagnostics report viewport
@@ -37,9 +37,9 @@ Forward+. Relaunches took about 8 seconds on both. The existing
 reviewed Compatibility build reproduced the gap again. The owner
 selected Forward+ for the macOS host and accepted the observed
 first-launch delay. The packager imports that host separately and
-leaves driver selection to Godot. The final packaged candidate
-awaits owner verification of geometry, the Dock icon, and the native
-editor, Build/Run and Preview workflow.
+leaves driver selection to Godot. The owner confirmed the gap was gone
+and the Tree was present in the Dock on the production candidate.
+Native editing, Build/Run and Preview await owner verification.
 ADRs 0013 and 0014 record the packaging decisions.
 [Assignment](https://github.com/papercraftgames/estragon-ide/issues/28) ·
 [Evidence](evidence/ide-mac-01/README.md) ·

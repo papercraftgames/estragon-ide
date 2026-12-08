@@ -60,9 +60,19 @@ the native Editor. The picker replay passed after switching its
 folder selection to an explicit double-click on the directory row.
 
 The archive SHA-256 values are in [the preview checksum list](production-SHA256SUMS).
-The exact Mac package is available locally for the owner smoke check.
-The packaged Intel window, Dock and native project workflow results
-are pending. Apple Silicon and Windows runtime remain untested.
+The owner opened the exact Mac preview twice from Finder on the
+Intel Retina Mac at macOS 26.6.2 (25G83). The first responsive
+Project Manager window appeared about 52 seconds after launch, with
+the relaunch taking about eight seconds. Accessibility and WindowServer
+both reported the full usable bounds of `[0,30,1792,1090]` at maximize
+on both runs. After restore and drag, the reported sizes matched at
+848 × 752 and 850 × 754 points, respectively. The owner confirmed
+that the gap was gone and the correct Tree appeared in the Dock.
+
+Verification of native editing, Build/Run and Preview on the exact
+Mac candidate remains pending. Apple Silicon and Windows runtime
+remain untested.
+[Production Finder samples](production-finder.log) ·
 [Owner verification steps](../../RELEASE.md#verify-the-window-gap-and-tree-icon-on-macos)
 
 Base `fc0aed5410603aa93a3f3b79d35ffbefcafe15e0`, branch `ide-mac-01`.

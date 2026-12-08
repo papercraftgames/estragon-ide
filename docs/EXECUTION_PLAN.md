@@ -98,6 +98,7 @@ its Vulkan override froze. Fresh Mobile and Forward+ IDE diagnostics
 both reached full usable bounds in owner-operated trials. The owner
 selected Forward+ for the macOS IDE host. The packager imports the
 macOS host separately and uses Godot's platform driver selection.
-The production package awaits the final owner smoke check.
+The owner verified the production package's window and Dock on Intel
+Retina. Native editing, Build/Run and Preview remain to be checked.
 [Evidence](evidence/ide-mac-01/README.md) ·
 [Window isolation](evidence/ide-mac-01/window-isolation/README.md)

@@ -428,7 +428,7 @@ accepted the icon evidence for the current review.
 
 ## ADR 0014 · macOS IDE host renderer
 
-**Owner-selected for IDE-MAC-01, pending final package verification.**
+**Owner-selected for IDE-MAC-01 and awaiting PR review.**
 
 Use Forward+ for the macOS IDE host with Godot's default driver
 selection. The owner-operated Forward+ diagnostic filled the usable
@@ -441,6 +441,7 @@ The release packager reuses the compiled Gogo output in a clean host
 import stage for macOS. Linux and Windows package the Compatibility
 host. Managed projects, games, workers and previews retain their own
 existing renderer settings. Intel Vulkan was exercised in the
-diagnostic. Apple Silicon runtime verification remains open.
+diagnostic. The owner confirmed the production package's window
+coverage and Dock icon. Apple Silicon runtime verification remains open.
 [Owner decision](https://github.com/papercraftgames/estragon-ide/issues/28#owner-implementation-decision--december-8-2026) ·
 [Renderer evidence](evidence/ide-mac-01/window-isolation/README.md#forward-ide-trial)
