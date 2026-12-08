@@ -406,3 +406,21 @@ The Windows helper supports native publication to an unused name.
 Windows requires the new-subfolder path because the helper cannot
 atomically replace an existing directory. Native Windows and macOS
 operation await owner verification. [Proof](evidence/ide-proj-01/README.md)
+
+## ADR 0013 · macOS bundle build identity and Dock icon
+
+**Proposed for IDE-MAC-01 owner review.**
+
+Keep the existing bundle identifier. Use the numeric tag version as the
+short version and the packaged commit's first-parent count as the
+numeric macOS build version. Releases built from successive reviewed
+commits have distinct build numbers. Packaging the same commit again
+gives the same number. The exact release tag and commit remain in
+provenance. The release workflow already fetches full history.
+
+Use the existing pixel data for the explicit Retina ICNS slots. At
+macOS startup the packaged IDE applies that signed ICNS through Godot's
+native icon API, which sets the running Cocoa application icon. Verify
+the icon structure, metadata and both signatures after export. Intel
+Retina Dock appearance remains the owner check.
+[IDE-MAC-01 evidence](evidence/ide-mac-01/README.md)

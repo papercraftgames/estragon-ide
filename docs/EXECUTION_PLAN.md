@@ -15,6 +15,7 @@
 | IDE-BRAND-01 | [#23](https://github.com/papercraftgames/estragon-ide/issues/23) | Original Estragon Tree in the native host and portable packages |
 | IDE-UX-02 | [#25](https://github.com/papercraftgames/estragon-ide/issues/25) | Native focus outlines and macOS frame/draw diagnostics |
 | IDE-PROJ-01 | [#26](https://github.com/papercraftgames/estragon-ide/issues/26) | Explicit folder selection, safe creation and verified editor acquisition |
+| IDE-MAC-01 | [#28](https://github.com/papercraftgames/estragon-ide/issues/28) | Intel Retina window coverage and native Dock icon verification |
 
 IDE-01 gates are dependency identity, source-only launch, target-context native
 validation, trusted shell controls, rendered Counter interaction, edit and
@@ -85,3 +86,10 @@ creation and rollback. The window checks cover inset focus and event-driven
 geometry diagnostics. The macOS gap remains open pending the owner's
 native observations. [Project proof](evidence/ide-proj-01/README.md) ·
 [Focus and window proof](evidence/ide-ux-02/README.md)
+
+IDE-MAC-01 combines the two beta.3 reports in one owner review. Evidence
+includes the published bundle, candidate icon and signed metadata,
+deterministic Linux cross-packaging and focused Linux native checks.
+Window coverage and the running Dock icon require the owner's Intel
+Retina reproduction and confirmation.
+[Evidence](evidence/ide-mac-01/README.md)

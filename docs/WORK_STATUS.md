@@ -1,10 +1,25 @@
 # Work status
 
-**IDE-PROJ-01 and IDE-UX-02 · Owner review.** The branch
-`ide-proj-01-ux-02` separates selected and active folders, adds exact-folder
-creation and engine verification feedback, and contains the Linux-verified
-focus fix. The reported macOS gap and Mac first-run workflow await owner
-verification. ADR 0012 is proposed.
+**IDE-MAC-01 · Owner verification pending.** The candidate packages
+explicit Retina representations of the original Tree, gives reviewed
+macOS builds distinct build numbers and applies the signed bundle icon
+to the running Dock tile. The window diagnostics report viewport
+stretch. The owner observed correct maximize on a repeat beta.3 launch,
+and logged restore returned to its prior bounds. The installed beta.3
+copy maximized correctly and reproduced the missing Dock icon.
+The owner confirmed the candidate Dock icon. The candidate window gap
+persisted with continuous draw and WindowServer reported a smaller
+composed window than AppKit. A window correction remains blocked on
+isolating that discrepancy. Both reports remain tracked in #28.
+ADR 0013 is proposed.
+[Assignment](https://github.com/papercraftgames/estragon-ide/issues/28) ·
+[Evidence](evidence/ide-mac-01/README.md)
+
+**IDE-PROJ-01 and IDE-UX-02 · Merged.** The owner merged [#27](https://github.com/papercraftgames/estragon-ide/pull/27)
+at `fc0aed5410603aa93a3f3b79d35ffbefcafe15e0`. It adds explicit folder
+creation, engine verification feedback and the Linux-verified focus
+fix. Mac first-run verification remains pending. #28 tracks the
+remaining gap.
 [Project assignment](https://github.com/papercraftgames/estragon-ide/issues/26) ·
 [Focus and macOS gap](https://github.com/papercraftgames/estragon-ide/issues/25) ·
 [Project proof](evidence/ide-proj-01/README.md) ·
