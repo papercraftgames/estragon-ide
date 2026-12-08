@@ -1,0 +1,17 @@
+extends Node2D
+const Element = preload("../../addons/estragon/runtime/composition/element.gd")
+const ROWS = [0, 1]
+
+@bindable var presses: int = 0
+
+func build_view() -> Element:
+    return <Node2D id="canvas">
+        <!-- The selected caption remains an ordinary GGX tag. -->
+        <Label id="caption" text="Native 2D" position={Vector2(94, 61)} scale={Vector2(2, 2)} />
+        <ColorRect id="swatch" color={Color("#32b99c")} position={Vector2(94, 122)} size={Vector2(280, 96)} mouse_filter={2} />
+        <Button id="counter_button" text={"Presses: %d" % self.presses} position={Vector2(94, 243)} size={Vector2(170, 42)} pressed={increment} />
+        {ROWS.map(func(index): return <Label id="runtime_label" key={index} text={"Dynamic row %d" % index} position={Vector2(94, 321 + index * 28)} />)}
+    </Node2D>
+
+func increment() -> void:
+    presses += 1

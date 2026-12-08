@@ -28,16 +28,17 @@ const payload = join(output, "bootstrap");
 mkdirSync(output);
 const copy = (source: string, target: string) => writeFileSync(target, readFileSync(source), { flag: "wx" });
 mkdirSync(join(host, "src"), { recursive: true });
-mkdirSync(join(payload, "counter", "src"), { recursive: true });
 copy(join(repo, "shell/estragon.ide.json"), join(host, "estragon.ide.json"));
 for (const name of readdirSync(join(repo, "shell/src")).filter(name => name.endsWith(".gogo"))) {
   copy(join(repo, "shell/src", name), join(host, "src", name));
 }
-mkdirSync(join(payload, "blank", "src"), { recursive: true });
-copy(join(repo, "blank/src/Blank.gogo"), join(payload, "blank/src/Blank.gogo"));
-copy(join(repo, "counter/src/Counter.gogo"), join(payload, "counter/src/Counter.gogo"));
+for (const [template, name] of [["counter", "Counter"], ["blank", "Blank"], ["design2d", "Design2D"], ["design3d", "Design3D"]]) {
+  const file = join(template, "src", name + ".gogo");
+  mkdirSync(join(payload, template, "src"), { recursive: true });
+  copy(join(repo, file), join(payload, file));
+}
 copy(archive, join(payload, "estragon.zip"));
-for (const worker of ["build-worker.gd", "language-worker.gd", "live-wire.gd", "live-worker.gd", "live-game.gd"]) {
+for (const worker of ["build-worker.gd", "language-worker.gd", "live-wire.gd", "live-worker.gd", "live-game.gd", "preview-game.gd"]) {
   copy(join(repo, "bootstrap", worker + ".txt"), join(payload, worker));
 }
 for (const [source, target] of [["project.godot.in", "project.godot"], ["gogo.config.json", "gogo.config.json"]]) {

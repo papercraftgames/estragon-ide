@@ -146,7 +146,7 @@ stock ScriptEditor, EditorSettings, native editor-only highlighting and
 Live View to their separate integrations. Completion follows the upstream
 source-mode bounds. Native GDScript analysis is authoritative at Build.
 
-## ADR 0004 · Project process ownership and Live View dependency
+## ADR 0004 · Project build and process ownership
 
 **Accepted for Build and Run through the owner merge of [IDE-04 #14](https://github.com/papercraftgames/estragon-ide/pull/14).**
 
@@ -186,14 +186,10 @@ Restart. Saving during Run leaves the running revision in place. Restart
 saves first, stops the old game, and launches only after fresh validation.
 Ordinary restart begins a new game state.
 
-The scoped upstream prerequisite is an editor-independent, target-context
-API for compatibility and native fragment staging, plus a supported
-transport-neutral runtime revision entry that retains the existing
-validation and acknowledgement. The stock editor adapter should consume
-the same API. Once a reviewed release exposes it, the standalone follow-up
-should negotiate capabilities, use a bounded authenticated loopback
-channel with one revision in flight, reject stale replies, and prove
-native Counter state retention and incompatible-edit restart semantics.
+ADR 0005 records the separate retained Run capability available on beta.62.
+Designer Preview reuses the native worker and starts from a fresh build as
+described in ADR 0006. The pinned worker and engine cover initial Preview
+on beta.61 and beta.62.
 [Follow-up #13](https://github.com/papercraftgames/estragon-ide/issues/13) ·
 [Upstream HOT-01](https://github.com/papercraftgames/Estragon/issues/259) ·
 [Released editor adapter](https://github.com/papercraftgames/Estragon/blob/v0.1.0-beta.61/addons/estragon/editor/live_view.gd) ·
@@ -201,7 +197,7 @@ native Counter state retention and incompatible-edit restart semantics.
 
 ## ADR 0005 · SDK-owned Live View in the IDE
 
-**Proposed for IDE-04B owner review.**
+**Accepted through the owner merge of [IDE-04B #15](https://github.com/papercraftgames/estragon-ide/pull/15).**
 
 The host stays on beta.61. An explicitly selected beta.62 project uses the
 released SDK from `a3279f9bd2d8578939830414bacdae31e9eeca56` and the
@@ -241,3 +237,38 @@ First-draw observations correlate with the same SDK serial. There is no
 automatic filesystem watch or compile while idle. Owned process and
 connection observers run during an opted-in game session.
 [Released API](https://github.com/papercraftgames/Estragon/blob/v0.1.0-beta.62/docs/LIVE_VIEW_SDK.md)
+
+## ADR 0006 · Source outline and native Preview
+
+**Proposed for IDE-05 owner review.**
+
+The released GGX parser supplies tag, attribute and expression ranges for
+the active CodeEdit buffer. Its lexer supplies declaration locations. The
+IDE derives a transient outline from those ranges. Open the designer
+without running or loading project scripts. ClassDB and the shipped host
+SDK supply writable metadata for native nodes and recognizable SDK aliases.
+The editor accepts quoted strings, booleans, finite numbers, hex colors,
+Vector2 and Vector3 literals and supported SDK Length values. It applies
+bounded patches inside one native undo operation. GGX expressions, spreads,
+custom component properties, layouts and arbitrary function bodies are
+read-only in the inspector. The trusted build provides native semantic
+validation.
+
+A trusted Preview starts with the same save, source digest, native build,
+artifact receipt, run marker and owned PID as Run. It launches a separate
+window with a native SubViewport for camera and input controls. Refresh
+opens a fresh preview from the saved build. The released runtime mounts
+the normal generated entry; the development adapter adds view navigation,
+selection and translation handles. There is one owned Run or Preview per
+workspace. The stock plugin stays disabled.
+
+The host gives the preview a bounded index of literal GGX IDs in the
+accepted source revision. The adapter reads the pinned SDK's published ID
+members and internal mounted records to find current native instances and
+detect repeated IDs, without changing the SDK or reconciling another scene.
+Authenticated local messages carry ID sites, ambiguity counts and bounded
+translation requests. The IDE makes source edits only against the matching
+buffer and disk digest. Repeat instances, unmanaged nodes and stale or
+absent sites cannot produce a handle edit. The text buffer and project lock
+stay authoritative. This use of the mounted record shape needs review when
+adding another SDK pin.

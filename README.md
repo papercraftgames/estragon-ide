@@ -78,6 +78,24 @@ or the IDE keeps recovery drafts in IDE user data. Rename and delete can be
 refused when the workspace detects a possible source dependency. Delete
 requires confirmation and keeps a recovery copy.
 
+## Designer and Preview
+
+Create **Design 2D** or **Design 3D** to try the source-only samples. Open
+**Designer** beside the project files. Select a tag to locate it in CodeEdit.
+Edit a supported property as a literal, including quotes for strings and
+unit lengths. **Add child** accepts a native node or a component alias. To add
+an alias at the same time, provide a managed Gogo path under `src/`. **Up**
+and **Down** move adjacent static siblings separated by whitespace. Save and
+undo work through the same source buffer.
+
+Choose **Open Preview** and confirm trust to build and render the entry in a
+separate Godot window. Literal GGX IDs link supported native instances back
+to their source. Repeated instances report their shared site as read only.
+In **Select** mode, right-drag to pan or orbit, and scroll to zoom. Turn off
+**Select** to send input to the application. In 3D, drag an axis endpoint on
+a selected node with an editable literal position. The handle edits the Gogo
+buffer. **Refresh Preview** builds the buffer and starts a fresh preview.
+
 Use `--build-only` as the last bootstrap argument to prepare the shell without
 opening a window. To launch an already built shell, set `XDG_CONFIG_HOME`,
 `XDG_CACHE_HOME` and `XDG_DATA_HOME` to the proof directory's `config`,
@@ -103,7 +121,8 @@ LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a -s '-screen 0 1280x900x24' bash -c '
 The focused proof downloads from public GitHub before switching to offline
 mode. Omit `--install-only` to run the worker regression.
 
-See the [IDE-04B Live View evidence](docs/evidence/ide-04b/README.md),
+See the [IDE-05 Designer evidence](docs/evidence/ide-05/README.md),
+[IDE-04B Live View evidence](docs/evidence/ide-04b/README.md),
 [IDE-04 Build and Run evidence](docs/evidence/ide-04/README.md),
 [IDE-03 evidence](docs/evidence/ide-03/README.md), [IDE-02 evidence](docs/evidence/ide-02/README.md),
 [execution plan](docs/EXECUTION_PLAN.md), [work status](docs/WORK_STATUS.md)

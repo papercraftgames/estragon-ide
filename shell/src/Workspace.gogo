@@ -12,6 +12,7 @@ const Process = preload("ProjectProcess.gd")
 const Lease = preload("RunLease.gd")
 const RuntimeDiagnostics = preload("RunDiagnostics.gd")
 const Live = preload("LiveRun.gd")
+const Preview = preload("PreviewRun.gd")
 const OUTPUT_LIMIT = Process.OUTPUT_LIMIT
 const BUILD_TIMEOUT_MS = 120000
 
@@ -32,6 +33,7 @@ const BUILD_TIMEOUT_MS = 120000
 @bindable var live_supported: bool = false
 @bindable var live_publishing: bool = false
 @bindable var live_status: String = ""
+@bindable var previewing: bool = false
 
 var paint: Theme
 var heading: LabelSettings
@@ -41,6 +43,8 @@ var root: String
 var record: Dictionary
 var pending_root: String
 var play_after_build: bool
+var preview_after_build: bool
+var preview: Preview
 var live: Live
 var live_phase: String
 var live_attempt: String
@@ -121,7 +125,7 @@ func build_view() -> Element:
     return <MarginContainer name="Workspace" anchor_right={1.0} anchor_bottom={1.0} offset_left={32.0} offset_top={20.0} offset_right={-32.0} offset_bottom={-20.0} theme={paint}>
         <VBoxContainer>
           <HBoxContainer visible={self.editing}>
-            <Button text="Project manager" pressed={show_manager} />
+            <Button text="Project manager" pressed={show_manager} disabled={self.busy} />
             <Label text={self.project_label} size_flags_horizontal={Control.SIZE_EXPAND_FILL} text_overrun_behavior={TextServer.OVERRUN_TRIM_ELLIPSIS} />
             <CheckButton text="Live View" button_pressed={self.live_opt_in} toggled={choose_live} disabled={not self.live_supported or self.busy or self.running} />
             <Button text="Build" pressed={build_project} disabled={self.busy or self.running} />
@@ -131,7 +135,9 @@ func build_view() -> Element:
           <Label visible={self.editing} text={self.status} modulate={Color("#80ddc1")} />
           <Label visible={self.editing and not self.live_status.is_empty()} text={self.live_status} autowrap_mode={TextServer.AUTOWRAP_WORD_SMART} modulate={Color("#80ddc1")} />
           <PanelContainer visible={self.editing} size_flags_vertical={Control.SIZE_EXPAND_FILL}>
-            <EditorPane id="editor" locked={self.busy} log_text={self.output} message={editor_message} sources_saved={schedule_live} />
+            <EditorPane id="editor" locked={self.busy} log_text={self.output} message={editor_message} sources_saved={schedule_live}
+                preview_label={"Refresh Preview" if self.previewing else "Open Preview"} preview_blocked={self.running and not self.previewing}
+                preview_requested={preview_project} preview_picked={preview_pick} />
           </PanelContainer>
           <VBoxContainer visible={not self.editing} size_flags_vertical={Control.SIZE_EXPAND_FILL}>
             <Label text="ESTRAGON" modulate={Color("#63dab3")} />
@@ -216,6 +222,8 @@ func setup_manager() -> void:
     update_recents()
     template_list.add_item("Counter")
     template_list.add_item("Blank 2D")
+    template_list.add_item("Design 2D")
+    template_list.add_item("Design 3D")
     template_list.select(0)
     client = ReleaseClient.new()
     client.catalog_ready.connect(catalog_ready)
@@ -380,7 +388,10 @@ func show_project(location: String) -> void:
     remember(location, opened.name)
 
 func editor_message(text: String) -> void:
-    status = text + " Restart to apply saved changes." if running and live == null and text == "Saved Gogo sources." else text
+    if previewing and text == "Saved Gogo sources.":
+        status = text + " Refresh Preview to render the saved revision."
+    else:
+        status = text + " Restart to apply saved changes." if running and live == null and text == "Saved Gogo sources." else text
 
 func show_editor() -> void:
     if project_path.is_empty() or not selected_path_matches():
@@ -392,6 +403,9 @@ func show_editor() -> void:
 
 func show_manager() -> void:
     if editor.flush():
+        if preview != null and not stop_run():
+            status = "Could not stop the owned Preview."
+            return
         editing = false
     else:
         status = "Could not persist the recovery draft."
@@ -501,8 +515,12 @@ func build_project() -> void:
 func run_project() -> void:
     ask_trust("restart" if running else "run")
 
+func preview_project() -> void:
+    ask_trust("refresh preview" if previewing else "preview")
+
 func ask_trust(action: String) -> void:
-    if busy or live_publishing or (running != (action == "restart")) or project_path.is_empty() or not selected_path_matches() or not use_engine():
+    if busy or live_publishing or (running != (action in ["restart", "refresh preview"])) \
+            or project_path.is_empty() or not selected_path_matches() or not use_engine():
         return
     pending_root = project_path
     pending_action = action
@@ -510,6 +528,8 @@ func ask_trust(action: String) -> void:
     trust_dialog.dialog_text = "Build and Run can execute project code with your user permissions. The separate process is not a security sandbox."
     if action == "restart":
         trust_dialog.dialog_text += " Restart saves your edits before stopping the game, then launches only if the fresh build passes."
+    if action in ["preview", "refresh preview"]:
+        trust_dialog.dialog_text = "Preview saves your Gogo buffers and executes the validated application with your permissions. Refresh opens a fresh preview and resets its state."
     trust_dialog.ok_button_text = "Trust and continue"
     trust_dialog.popup_centered(Vector2i(485, 175))
 
@@ -519,15 +539,16 @@ func cancel_confirmation() -> void:
 func confirm_action() -> void:
     if pending_action == "switch":
         start_transfer()
-    elif pending_action in ["build", "run", "restart"] and not busy:
+    elif pending_action in ["build", "run", "restart", "preview", "refresh preview"] and not busy:
         var error := editor.save_for_build(pending_root)
         if not error.is_empty():
             reset_operation(error)
             return
-        play_after_build = pending_action != "build"
-        if pending_action == "restart" and not stop_run():
+        if pending_action in ["restart", "refresh preview"] and not stop_run():
             reset_operation("Could not stop the owned game. Restart cancelled.")
             return
+        play_after_build = pending_action != "build"
+        preview_after_build = pending_action in ["preview", "refresh preview"]
         start_build()
 
 func start_build() -> void:
@@ -610,7 +631,7 @@ func release_lock() -> void:
     owns_lock = false
 
 func start_worker() -> void:
-    if play_after_build and live_opt_in and record.sdk.tag == Catalog.LIVE_PIN and replacement.is_empty():
+    if play_after_build and not preview_after_build and live_opt_in and record.sdk.tag == Catalog.LIVE_PIN and replacement.is_empty():
         live = Live.new()
         if not live.open(engine, root, payload, request_dir, record.entry):
             fail_live("Could not start the Live View worker.", true)
@@ -649,7 +670,9 @@ func check_child() -> void:
             output = (transcript + live_worker_output + game_output).right(OUTPUT_LIMIT)
             editor.run_report(run_diagnostics.from_output(game_output), accepted_sources)
         if not game.alive():
-            finish_run("Project exited with status %d." % OS.get_process_exit_code(game.pid))
+            finish_run("%s exited with status %d." % ["Preview" if previewing else "Project", OS.get_process_exit_code(game.pid)])
+        elif preview != null:
+            check_preview()
     if worker == null:
         return
     worker.poll_output()
@@ -743,6 +766,8 @@ func finish_build(ok: bool, message: String) -> void:
             release_lock()
     else:
         owns_lock = false
+    play_after_build = false
+    preview_after_build = false
 
 func start_run() -> void:
     run_token = request_dir.get_file()
@@ -752,13 +777,22 @@ func start_run() -> void:
     game = Process.new()
     var flags := PackedStringArray(["--audio-driver", "Dummy"])
     var environment := {"ESTRAGON_STANDALONE_LIVE_VIEW": "", "ESTRAGON_LOCAL_LIVE_VIEW": "", "ESTRAGON_IDE_LIVE": ""}
-    if live != null:
+    var role := "Run"
+    if preview_after_build:
+        preview = Preview.new()
+        if not preview.open(root, payload, request_dir, accepted_sources):
+            finish_run("Could not prepare the Preview for the validated revision.")
+            return
+        role = "Preview"
+        flags.append_array(["--script", payload.path_join("preview-game.gd"), "--", request_dir.path_join("preview.json")])
+        environment = preview.environment()
+    elif live != null:
         flags.append_array(["--script", payload.path_join("live-game.gd")])
         environment = live.environment("game", root)
         live_phase = "game"
         live_deadline = Time.get_ticks_msec() + 15000
-    if not game.start(engine, root, request_dir, "Run", flags, environment):
-        finish_run("Could not launch the project.")
+    if not game.start(engine, root, request_dir, role, flags, environment):
+        finish_run("Could not launch " + role + ".")
         return
     if not Lease.record(root, game.pid, run_token):
         if stop_run():
@@ -769,8 +803,11 @@ func start_run() -> void:
             status = "Could not record or stop the owned game."
         return
     running = true
-    status = "Project is running."
-    if live == null:
+    previewing = preview != null
+    status = "Connecting native Preview…" if previewing else "Project is running."
+    if previewing:
+        live_status = ""
+    elif live == null:
         live_status = "Live View is off. Restart to apply saved changes." if live_supported else "Live View unavailable with this SDK. Restart to apply saved changes."
     else:
         live_status = "Live View: connecting game…"
@@ -801,6 +838,10 @@ func finish_run(message: String) -> void:
         return
     if live_status == message:
         live_status = ""
+    if preview != null:
+        preview.close()
+        preview = null
+    previewing = false
     timer.stop()
     game.finish()
     game_output = game.output()
@@ -817,6 +858,36 @@ func finish_run(message: String) -> void:
     elif DirAccess.make_dir_absolute(lock) == OK:
         Lease.release(root, run_token)
         DirAccess.remove_absolute(lock)
+
+func preview_pick(path: String, id: String) -> void:
+    if preview != null and editor.code.text.sha256_text() == accepted_sources.get(path, ""):
+        preview.send_selection(path, id)
+
+func check_preview() -> void:
+    for event in preview.poll():
+        if event.size() == 2 and event[0] == "ready" and event[1] in ["2D", "3D"] and not preview.ready:
+            preview.ready = true
+            status = "Native %s Preview is ready." % event[1]
+            var selected: Dictionary = editor.designer.current()
+            if not str(selected.get("id", "")).is_empty():
+                preview_pick(editor.active, selected.id)
+        elif preview.ready and event.size() == 4 and event[1] is String and event[2] is String \
+                and preview.mapping.get(event[1], {}).has(event[2]):
+            if event[0] in ["pick", "selection"] and event[3] is int:
+                if event[3] == 1 and (event[0] == "selection" or editor.select_from_preview(event[1], event[2], accepted_sources[event[1]])):
+                    status = "Preview selected #" + event[2] + "."
+                elif event[3] > 1:
+                    status = "Preview has several instances for #" + event[2] + ". The source site is read only."
+                elif event[0] == "pick":
+                    status = "Preview is showing an older revision. Refresh before selecting changed source."
+            elif event[0] == "move" and event[3] is Vector2 and event[3].is_finite() \
+                    and event[3].x in [0.0, 1.0, 2.0] and absf(event[3].y) <= 25.0 and preview.mapping[event[1]][event[2]] == true:
+                if editor.select_from_preview(event[1], event[2], accepted_sources[event[1]]):
+                    editor.move_preview_handle(int(event[3].x), event[3].y)
+                else:
+                    status = "Refresh Preview before moving a changed source tag."
+    if not preview.fault.is_empty() and game.stop():
+        finish_run(preview.fault)
 
 func choose_live(value: bool) -> void:
     if not running and not busy and live_supported:

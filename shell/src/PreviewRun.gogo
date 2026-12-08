@@ -1,0 +1,110 @@
+extends RefCounted
+
+const Files = preload("ProjectFiles.gd")
+const Tree = preload("SourceTree.gd")
+const Design = preload("DesignSource.gd")
+const MAX_MAPPED_IDS = 512
+const MAPPING_SOURCE_BYTES = 4194304
+
+var server: TCPServer
+var protocol: Script
+var candidate: RefCounted
+var peer: RefCounted
+var challenge: String
+var manifest_path: String
+var until_msec: int
+var candidate_deadline: int
+var mapping: Dictionary
+var fault: String
+var ready: bool
+
+func open(root: String, payload: String, request: String, sources: Dictionary) -> bool:
+    protocol = load(payload.path_join("live-wire.gd"))
+    if protocol == null or FileAccess.set_unix_permissions(request, 448) != OK:
+        return false
+    var scripts := {}
+    var remaining := MAX_MAPPED_IDS
+    var remaining_bytes := MAPPING_SOURCE_BYTES
+    var paths := sources.keys()
+    paths.sort()
+    for path in paths:
+        if remaining == 0 or remaining_bytes <= 0:
+            break
+        var absolute := root.path_join(path)
+        var bytes := Files.read_bytes(absolute, Tree.MAX_SOURCE)
+        remaining_bytes -= bytes.size()
+        if Files.sha(bytes) != sources[path]:
+            return false
+        var file := Design.new(bytes.get_string_from_utf8(), path)
+        var ids := {}
+        for row in file.rows:
+            var id: String = row.get("id", "")
+            if remaining > 0 and not id.is_empty() and id.length() <= 128 and file.ids[id] == 1:
+                var transform := false
+                if row.native and not row.dynamic and ClassDB.is_parent_class(row.tag, &"Node3D"):
+                    for attribute in file.native_fields(row):
+                        if attribute.name == "position":
+                            var spec := file.property(row, attribute)
+                            transform = spec.present and spec.editable and attribute.type == TYPE_VECTOR3
+                            break
+                ids[id] = transform
+                remaining -= 1
+        if not ids.is_empty():
+            scripts["res://" + Tree.generated_path(path)] = {"path": path, "ids": ids}
+            mapping[path] = ids
+    manifest_path = request.path_join("preview.json")
+    if not Files.write_json(manifest_path, scripts):
+        return false
+    server = TCPServer.new()
+    if server.listen(0, "127.0.0.1") != OK:
+        return false
+    challenge = Crypto.new().generate_random_bytes(32).hex_encode()
+    until_msec = Time.get_ticks_msec() + 15000
+    return true
+
+func environment() -> Dictionary:
+    return {"ESTRAGON_IDE_PREVIEW": "%d:%s:%s" % [server.get_local_port(), challenge, challenge],
+        "ESTRAGON_IDE_LIVE": "", "ESTRAGON_LOCAL_LIVE_VIEW": "", "ESTRAGON_STANDALONE_LIVE_VIEW": ""}
+
+func poll() -> Array:
+    if not ready and Time.get_ticks_msec() >= until_msec:
+        fault = "Preview did not finish connecting."
+        return []
+    if peer != null:
+        var messages: Array = peer.poll()
+        if peer.failed:
+            fault = "Preview connection closed."
+        return messages
+    if candidate == null and server.is_connection_available():
+        var socket := server.take_connection()
+        if socket != null:
+            candidate = protocol.new(socket)
+            candidate_deadline = Time.get_ticks_msec() + 2000
+    if candidate != null:
+        var messages: Array = candidate.poll()
+        if not messages.is_empty():
+            if messages.size() == 1 and messages[0] == ["hello", 1, challenge]:
+                peer = candidate
+                server.stop()
+                peer.send(["mount"])
+            else:
+                candidate.close()
+            candidate = null
+        elif candidate.failed or Time.get_ticks_msec() >= candidate_deadline:
+            candidate.close()
+            candidate = null
+    return []
+
+func send_selection(path: String, id: String) -> void:
+    if ready and mapping.get(path, {}).has(id):
+        peer.send(["select", path, id])
+
+func close() -> void:
+    if peer != null:
+        peer.close()
+    if candidate != null:
+        candidate.close()
+    if server != null:
+        server.stop()
+    if not manifest_path.is_empty() and Files.safe_path(manifest_path):
+        DirAccess.remove_absolute(manifest_path)

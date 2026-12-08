@@ -11,7 +11,8 @@ const ENGINE_PIN = {"version": ENGINE_VERSION, "sha256": ENGINE_HASH, "platform"
 const LOCK = ".estragon-ide-lock"
 const PREVIOUS_PROJECT_CONFIG = "9710b59b0de524ed07e68344019a7bd889a110467172003574283035ff2de267"
 const LAYOUT = "addons/estragon"
-const ENTRIES = ["src/Counter.gogo", "src/Blank.gogo"]
+const ENTRIES = ["src/Counter.gogo", "src/Blank.gogo", "src/Design2D.gogo", "src/Design3D.gogo"]
+const TEMPLATES = ["counter", "blank", "design2d", "design3d"]
 
 static func compatible(tag: String, engine: Dictionary) -> bool:
     return not Catalog.reviewed_digest(tag).is_empty() and engine == ENGINE_PIN
@@ -184,7 +185,7 @@ static func create(parent: String, name: String, entry: String, sdk: Dictionary,
     if DirAccess.make_dir_absolute(stage) != OK:
         directory.remove(name)
         return "Could not create a private project stage."
-    var template := "counter" if entry == ENTRIES[0] else "blank"
+    var template: String = TEMPLATES[ENTRIES.find(entry)]
     var record := {"schema": 2, "entry": entry, "name": name, "engine": ENGINE_PIN, "sdk": sdk}
     var ready := FileAccess.set_unix_permissions(stage, 448) == OK \
             and DirAccess.make_dir_absolute(stage.path_join("src")) == OK \

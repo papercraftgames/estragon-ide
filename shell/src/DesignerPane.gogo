@@ -1,0 +1,215 @@
+extends VBoxContainer
+
+signal locate(offset: int)
+signal patch(edits: Array)
+signal picked(id: String)
+signal preview_requested()
+
+const Element = preload("../../addons/estragon/runtime/composition/element.gd")
+const Design = preload("DesignSource.gd")
+const TreeFiles = preload("SourceTree.gd")
+const Files = preload("ProjectFiles.gd")
+
+@bindable var blocked: bool = false
+@bindable var preview_blocked: bool = false
+@bindable var preview_button: String = "Open Preview"
+@bindable var note: String = "Open a Gogo source to inspect its structure."
+var design: Design
+var path: String
+var project_root: String
+var items: Array[TreeItem]
+var properties: Array
+var selected: int = -1
+var updating: bool
+
+func build_view() -> Element:
+    return <VBoxContainer size_flags_vertical={Control.SIZE_EXPAND_FILL}>
+        <HBoxContainer>
+            <Button text={self.preview_button} pressed={request_preview} disabled={self.blocked or self.preview_blocked} />
+            <Button text="Locate" pressed={locate_tag} />
+        </HBoxContainer>
+        <Label text={self.note} autowrap_mode={TextServer.AUTOWRAP_WORD_SMART} />
+        <Tree id="outline" hide_root={true} size_flags_vertical={Control.SIZE_EXPAND_FILL} custom_minimum_size={Vector2(0, 160)}
+            item_selected={choose_outline} />
+        <OptionButton id="property_picker" fit_to_longest_item={false} item_selected={choose_property} />
+        <HBoxContainer>
+            <LineEdit id="property_value" size_flags_horizontal={Control.SIZE_EXPAND_FILL} text_submitted={submit_property} />
+            <Button text="Apply" pressed={apply_property} disabled={self.blocked} />
+        </HBoxContainer>
+        <HBoxContainer>
+            <Button text="Add child" pressed={ask_child} disabled={self.blocked} />
+            <Button text="Up" pressed={move_up} disabled={self.blocked} />
+            <Button text="Down" pressed={move_down} disabled={self.blocked} />
+        </HBoxContainer>
+        <ConfirmationDialog id="child_dialog" title="Add a GGX child" ok_button_text="Add child" confirmed={add_child_tag}>
+            <VBoxContainer>
+                <LineEdit id="tag_input" placeholder_text="Native tag or component alias" />
+                <LineEdit id="source_input" placeholder_text="Source for a new alias (optional src/…)" />
+            </VBoxContainer>
+        </ConfirmationDialog>
+    </VBoxContainer>
+
+func request_preview() -> void:
+    preview_requested.emit()
+
+func rebuild(model: Design, file: String, cursor: int, preferred: int = -1) -> void:
+    var previous := current()
+    var id: String = previous.get("id", "") if file == path else ""
+    var anchor: int = previous.get("start", -1) if file == path else -1
+    var property_name := ""
+    if property_picker.selected >= 0 and property_picker.selected < properties.size():
+        property_name = str(properties[property_picker.selected].name)
+    design = model
+    path = file
+    updating = true
+    selected = -1
+    outline.clear()
+    items.clear()
+    var root := outline.create_item()
+    if model != null and model.valid:
+        for row in model.rows:
+            var parent: TreeItem = root if row.parent < 0 else items[row.parent]
+            var item := outline.create_item(parent)
+            item.set_metadata(0, row.index)
+            item.set_text(0, row.label)
+            item.set_tooltip_text(0, row.label)
+            item.collapsed = row.get("collapsed", false)
+            items.append(item)
+        selected = preferred if preferred >= 0 else model.identity(id)
+        if selected < 0 and anchor >= 0:
+            selected = model.at(anchor)
+        if selected < 0:
+            selected = model.at(cursor)
+    if selected >= 0 and selected < items.size():
+        items[selected].select(0)
+        outline.scroll_to_item(items[selected])
+    updating = false
+    update_properties(property_name)
+
+func select_index(index: int) -> void:
+    if index < 0 or index >= items.size() or index == selected:
+        return
+    updating = true
+    selected = index
+    items[index].select(0)
+    outline.scroll_to_item(items[index])
+    updating = false
+    update_properties()
+
+func current() -> Dictionary:
+    return design.rows[selected] if design != null and selected >= 0 and selected < design.rows.size() else {}
+
+func choose_outline() -> void:
+    var item := outline.get_selected()
+    if updating or item == null:
+        return
+    selected = int(item.get_metadata(0))
+    update_properties()
+    locate_tag()
+
+func locate_tag() -> void:
+    var row := current()
+    if not row.is_empty():
+        locate.emit(row.start)
+        if not str(row.get("id", "")).is_empty():
+            picked.emit(row.id)
+
+func update_properties(previous_name: String = "") -> void:
+    var row := current()
+    property_picker.clear()
+    properties = [] if row.is_empty() else design.native_fields(row)
+    var chosen := -1
+    for info in properties:
+        if info.name == previous_name or chosen < 0 and design.property(row, info).present:
+            chosen = property_picker.item_count
+        property_picker.add_item(str(info.name) + " · " + ("Length" if info.type == Design.LENGTH_TYPE else type_string(info.type)))
+    if chosen < 0 and not properties.is_empty():
+        chosen = 0
+    if chosen >= 0:
+        property_picker.select(chosen)
+    property_picker.disabled = properties.is_empty()
+    if design == null:
+        note = "Open a Gogo source to inspect its structure."
+    elif not design.valid:
+        note = "Fix the source syntax to restore the outline."
+    elif design.truncated:
+        note = "Outline limited to the first %d rows." % Design.MAX_NODES
+    elif row.get("dynamic", false):
+        note = "Dynamic structure is read only."
+    elif row.has("tag"):
+        note = "Edit supported literals in the inspector."
+    else:
+        note = "Select a GGX tag to inspect it."
+    choose_property(chosen)
+
+func choose_property(index: int) -> void:
+    var enabled := index >= 0 and index < properties.size()
+    var spec := design.property(current(), properties[index]) if enabled else {}
+    property_value.text = spec.get("value", "")
+    property_value.editable = spec.get("editable", false)
+    property_value.placeholder_text = "Literal value" if property_value.editable else "Read only"
+
+func submit_property(_text: String) -> void:
+    apply_property()
+
+func apply_property() -> void:
+    var index := property_picker.selected
+    if blocked or index < 0 or index >= properties.size():
+        return
+    var edits := design.property_edit(current(), properties[index], property_value.text)
+    if edits.is_empty():
+        note = "Enter a supported literal. Bindings and expressions stay read only."
+        return
+    patch.emit(edits)
+
+func add_child_tag() -> void:
+    if blocked or design == null:
+        return
+    var name := tag_input.text.strip_edges()
+    var target := source_input.text.strip_edges()
+    var edits := design.insert_child(current(), name)
+    if edits.is_empty():
+        note = "Choose a static parent and a simple tag name."
+        return
+    if not target.is_empty():
+        if not TreeFiles.valid(target) or target == path or ClassDB.class_exists(name) or design.has_identifier(name) \
+                or not Files.safe_path(project_root.path_join(target)) or not FileAccess.file_exists(project_root.path_join(target)):
+            note = "Choose a new alias and a different managed Gogo source."
+            return
+        var from := "res://" + TreeFiles.generated_path(path).get_base_dir()
+        var to := "res://" + TreeFiles.generated_path(target)
+        var relative := Design.Source.relative_path(from, to)
+        var offset := design.import_offset()
+        if offset < 0:
+            note = "Add this import in code when the file uses a custom header."
+            return
+        edits.append([offset, offset, "const " + name + " = preload(" + JSON.stringify(relative) + ")" + design.newline])
+    elif not design.aliases.has(name) and not (ClassDB.class_exists(name) and ClassDB.is_parent_class(name, &"Node") and ClassDB.can_instantiate(name)):
+        note = "Choose a native type, an existing alias, or a managed Gogo source."
+        return
+    patch.emit(edits)
+
+func ask_child() -> void:
+    var row := current()
+    if not row.has("tag") or row.dynamic:
+        note = "Choose a static parent tag."
+        return
+    tag_input.clear()
+    source_input.clear()
+    child_dialog.popup_centered(Vector2i(455, 165))
+    tag_input.grab_focus()
+
+func move_up() -> void:
+    move(-1)
+
+func move_down() -> void:
+    move(1)
+
+func move(step: int) -> void:
+    if blocked or design == null:
+        return
+    var edits := design.move_sibling(current(), step)
+    if edits.is_empty():
+        note = "Move supported between static siblings separated only by whitespace."
+        return
+    patch.emit(edits)

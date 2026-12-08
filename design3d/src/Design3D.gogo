@@ -1,0 +1,24 @@
+extends Node3D
+const Element = preload("../../addons/estragon/runtime/composition/element.gd")
+
+var cube_mesh: PrimitiveMesh
+var sphere_mesh: PrimitiveMesh
+var floor_mesh: PrimitiveMesh
+
+func _ready() -> void:
+    cube_mesh = painted(BoxMesh.new(), Color("#63dab3"))
+    sphere_mesh = painted(SphereMesh.new(), Color("#ff987a"))
+    floor_mesh = painted(BoxMesh.new(), Color("#41627b"))
+
+func build_view() -> Element:
+    return <Node3D id="stage">
+        <MeshInstance3D id="cube" position={Vector3(-1.05, 0.4, 0)} mesh={cube_mesh} />
+        <MeshInstance3D id="sphere" position={Vector3(1.1, 0.45, -0.25)} mesh={sphere_mesh} />
+        <MeshInstance3D position={Vector3(0, -0.32, 0)} scale={Vector3(5, 0.25, 4)} mesh={floor_mesh} />
+    </Node3D>
+
+func painted(mesh: PrimitiveMesh, color: Color) -> PrimitiveMesh:
+    var surface := StandardMaterial3D.new()
+    surface.albedo_color = color
+    mesh.material = surface
+    return mesh
