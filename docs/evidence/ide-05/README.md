@@ -71,3 +71,17 @@ leaves the last valid generated files available for the next build.
 The proof covers Linux x86-64 only. Embedded preview, complex custom
 render targets and camera arrangements, and platforms outside the
 pinned Linux pair were not exercised.
+
+## Results
+
+| Check | Result |
+| --- | --- |
+| Exact pinned standalone host bootstrap | PASS · [18 validated Gogo scripts](host-build.log) |
+| Static outline and native writable properties, SDK Length validation, native insertion, static sibling moves, expression and dynamic read-only behavior | PASS · [Source model probe](source-model.log) |
+| Real interactive 2D composition, pan and zoom, source-to-preview and preview-to-source, repeated native instances | PASS · [2D](native-2d.png) · [Input](native-input.png) · [Navigation](2d-pan-zoom.png) · [From source](source-to-preview.png) · [From preview](preview-to-source.png) · [Repeated site](repeated-read-only.png) |
+| Literal editing with native undo and redo, component and import insertion, fresh state on refresh, unrelated source preserved | PASS · [2D log](native-2d.log) · [Inserted component](2d-imported-child.png) · [2D source diff](2d-source.diff) |
+| Rejected build leaves previous generated Godot script, repair and direct code edit refresh, owned preview crash cleanup | PASS · [Build rejection](invalid-build.png) · [Code refresh](code-refresh.png) · [Crash recovery](preview-crash.png) |
+| Real 3D meshes, orbit and zoom, source-to-preview and preview-to-source | PASS · [3D](native-3d.png) · [Orbit](3d-orbit-zoom.png) · [From source](3d-source-to-preview.png) · [From preview](3d-preview-to-source.png) |
+| 3D handle edits only the authored X coordinate, undo and redo, refresh and project close | PASS · [Handle](3d-handles.png) · [Refreshed view](3d-refreshed.png) · [3D source diff](3d-source.diff) · [3D log](native-3d.log) |
+| Existing beta.61 Build/Run, syntax and semantic rollback, crash and source-only reopen | PASS · [Regression log](beta61-regression.log) |
+| Embedded previews, other engines/platforms and complex scenes outside the scoped geometry | UNTESTED |

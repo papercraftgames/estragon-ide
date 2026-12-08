@@ -1,0 +1,5 @@
+--- before/src/Design3D.gogo
++++ after/src/Design3D.gogo
+@@ -15 +15 @@
+-        <MeshInstance3D id="cube" position={Vector3(-1.05, 0.4, 0)} mesh={cube_mesh} />
++        <MeshInstance3D id="cube" position={Vector3(-0.2, 0.4, 0)} mesh={cube_mesh} />
