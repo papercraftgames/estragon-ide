@@ -150,7 +150,7 @@ try {
   enter(w, 284, 228, "1024");
   key("Return");
   click(w, 567, 277);
-  await press("root", /^Space$/i, item => item.x > 580 && item.y > 280);
+  await press("root", /^Space$/i);
   click(w, 478, 374);
   await waitText(w, /Settings saved/i, "project-settings");
   assert.equal(json(join(project, "estragon.ide.json")).name, "Packaged Counter");

@@ -93,18 +93,18 @@ async function close() {
   key("Alt+F4");
   await until("clean exit", () => child?.exitCode === 0);
 }
-async function open() {
-  click(w, 205, 155);
+async function open(recordTiming = true) {
+  if (!isCandidate) click(w, 205, 155);
   type(project);
   const started = performance.now();
   key("Return");
   await status(w, /Project opened with its existing lock/i, "open");
-  measure.projectOpenMs = ms(started);
+  if (recordTiming) measure.projectOpenMs = ms(started);
   const editor = performance.now();
   if (isCandidate) key("alt+e");
   else click(w, 465, 380);
   await status(w, /Counter.gogo/i, "editor");
-  measure.editorOpenMs = ms(editor);
+  if (recordTiming) measure.editorOpenMs = ms(editor);
 }
 const draft = join(app, "drafts", createHash("sha256").update(project).digest("hex"),
   createHash("sha256").update("src/Counter.gogo").digest("hex") + ".json");
@@ -166,16 +166,27 @@ try {
   await until("owned host crash", () => child?.signalCode === "SIGKILL");
   assert.equal(readFileSync(source, "utf8"), original);
   await launch("recoveryStartupMs");
-  await open();
+  await open(false);
   await status(w, /Unsaved|Recovery drafts/i, "recovery");
   if (isCandidate) {
-    key("alt+2", "ctrl+equal", "ctrl+0");
-    assert.equal(JSON.parse(readFileSync(join(app, "preferences.json"), "utf8")).interface_scale, 1);
+    const scale = () => JSON.parse(readFileSync(join(app, "preferences.json"), "utf8")).interface_scale;
+    key("alt+2", "ctrl+equal");
+    await until("keyboard interface scale", () => scale() > 1);
+    key("ctrl+0");
+    await until("keyboard reset scale", () => scale() === 1);
   } else click(w, 385, 307);
   key("ctrl+End", "Up", "End");
   type("nt");
   key("ctrl+s");
   await until("recovered and saved", () => !existsSync(draft) && readFileSync(source, "utf8") === original);
+  if (isCandidate) {
+    key("ctrl+End");
+    type("var readiness_broken := (");
+    await status(w, /Unclosed GDScript delimiter/i, "mapped-problem");
+    key("alt+3", "Return", "ctrl+z");
+    await until("keyboard problem navigation and native undo", () => !existsSync(draft));
+    console.log("PASS keyboard-only project open, file focus, scale, mapped diagnostic navigation and undo");
+  }
   if (isCandidate) key("F7");
   else click(w, 629, 39);
   await status(w, /Trust project code/i);

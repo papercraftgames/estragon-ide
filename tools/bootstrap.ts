@@ -31,6 +31,9 @@ mkdirSync(join(host, "src"), { recursive: true });
 copy(join(repo, "shell/estragon.ide.json"), join(host, "estragon.ide.json"));
 mkdirSync(join(host, "assets"));
 copy(join(repo, "shell/assets/estragon-logo.png"), join(host, "assets/estragon-logo.png"));
+// Preserve the attributed texture's upstream UID across fresh native imports.
+writeFileSync(join(host, "assets/estragon-logo.png.import"),
+  '[remap]\n\nimporter="texture"\ntype="CompressedTexture2D"\nuid="uid://di85tdbsb21uf"\n', { flag: "wx" });
 for (const name of readdirSync(join(repo, "shell/src")).filter(name => name.endsWith(".gogo"))) {
   copy(join(repo, "shell/src", name), join(host, "src", name));
 }

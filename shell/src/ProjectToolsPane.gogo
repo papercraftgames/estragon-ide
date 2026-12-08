@@ -114,7 +114,7 @@ func show_tools(root: String, record: Dictionary, page: int) -> void:
 
 func restore_tools() -> void:
     dialog.popup_centered(Vector2i(760, 510))
-    pages.grab_focus()
+    pages.get_tab_bar().grab_focus()
 
 func hide_tools() -> void:
     dialog.hide()

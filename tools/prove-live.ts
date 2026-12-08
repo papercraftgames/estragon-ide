@@ -117,8 +117,14 @@ try {
 
   // Real manager install. The exact pin is first among the released betas.
   click(window, 451, 252);
-  await delay(250);
-  click(window, 220, 45);
+  const release = await until("beta.62 menu row", () => {
+    const row = run("tesseract", [capture("root"), "stdout", "--psm", "11", "tsv"])
+      .split("\n").find(line => line.startsWith("5\t") && /\bv0\.1\.0-beta\.62\b/.test(line));
+    if (!row) return false;
+    const fields = row.split("\t");
+    return [Math.round(+fields[6] + +fields[8] / 2), Math.round(+fields[7] + +fields[9] / 2)];
+  });
+  xdo("mousemove", String(release[0]), String(release[1]), "click", "1");
   await status(window, /v0\.1\.0-beta\.62/i, "release");
   enter(window, 160, 204, "Live Counter");
   enter(window, 600, 204, work);
@@ -181,7 +187,7 @@ func sample() -> void:
   }
   async function start(name: string) {
     const before = entries(requests);
-    await trusted(800, name);
+    await trusted(719, name);
     const request = await newRequest(before);
     const screen = await until("game window", () => visible("Estragon Counter"));
     await status(window, /Live View connected/i);
@@ -198,7 +204,7 @@ func sample() -> void:
 
   click(window, 465, 380);
   await status(window, /Save all/i);
-  click(window, 615, 39);
+  click(window, 513, 39);
   await status(window, /next trusted Run/i, "opt-in");
   const first = await start("trusted-run");
   const firstWorker = await until("owned live worker", () => child("live-worker"));
@@ -320,7 +326,7 @@ func sample() -> void:
     const stopped = await start("before-stop");
     const stopPid = await until("game worker before Stop", () => child("live-worker"));
     focus(window);
-    click(window, 890, 39);
+    click(window, 800, 39);
     await status(window, /Project stopped/i, "stopped");
     assert(!alive(stopPid) && !visible("Estragon Counter") && !existsSync(marker));
     assert.deepEqual(entries(artifactRoot), []);
