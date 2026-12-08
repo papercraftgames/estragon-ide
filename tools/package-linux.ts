@@ -108,6 +108,8 @@ try {
     }
     chmodSync(template, 0o755);
     if (mac) {
+      const project = join(host, "project.godot");
+      writeFileSync(project, readFileSync(project, "utf8").replace('config/name="Estragon IDE Proof"', 'config/name="Estragon-IDE"'));
       const derived = join(scratch, "mac-template");
       mkdirSync(derived);
       execFileSync("unzip", ["-q", template, "-d", derived]);
