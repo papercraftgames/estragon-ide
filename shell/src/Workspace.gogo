@@ -219,7 +219,7 @@ func build_view() -> Element:
         </ScrollContainer>
         <ConfirmationDialog id="trust_dialog" dialog_autowrap={true} confirmed={confirm_action} canceled={cancel_confirmation} />
         <FileDialog id="picker" access={FileDialog.ACCESS_FILESYSTEM} dir_selected={directory_selected} file_selected={file_selected} />
-        <ToolsPane id="project_tools" blocked={self.busy} notice={self.status} add_asset={add_project_asset}
+        <ToolsPane id="project_tools" mouse_filter={Control.MOUSE_FILTER_IGNORE} blocked={self.busy} notice={self.status} add_asset={add_project_asset}
             import_assets={import_project_assets} save_settings={save_project_settings} acquire={acquire_native}
             export_project={request_export} cancel={cancel_project_tools} />
     </MarginContainer>

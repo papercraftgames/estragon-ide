@@ -23,7 +23,7 @@ var observer: Timer
 const Platform = preload("HostPlatform.gd")
 
 func build_view() -> Element:
-    return <Control>
+    return <Control mouse_filter={Control.MOUSE_FILTER_IGNORE}>
         <Window id="dialog" title="Project tools" visible={false} close_requested={hide_tools} window_input={dialog_input}>
             <VBoxContainer anchor_right={1.0} anchor_bottom={1.0} offset_left={16.0} offset_top={12.0} offset_right={-16.0} offset_bottom={-12.0}>
                 <TabContainer id="pages" size_flags_vertical={Control.SIZE_EXPAND_FILL}>
