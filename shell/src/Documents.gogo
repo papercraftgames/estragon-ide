@@ -141,7 +141,7 @@ func save(paths: Array) -> String:
         var entry: Dictionary = entries[path]
         var temporary := root.path_join(Projects.LOCK).path_join(Files.nonce())
         if not Files.write_bytes(temporary, entry.text.to_utf8_buffer()) or disk_hash(path) != entry.disk \
-                or DirAccess.rename_absolute(temporary, root.path_join(path)) != OK:
+                or Files.rename(temporary, root.path_join(path)) != OK:
             result = "Save stopped at " + path + ". Unwritten edits are still drafts."
             DirAccess.remove_absolute(temporary)
             break
@@ -169,7 +169,7 @@ func new_file(path: String, text: String) -> String:
     var temporary := root.path_join(Projects.LOCK).path_join(Files.nonce())
     var ok := DirAccess.make_dir_recursive_absolute(target.get_base_dir()) == OK \
             and Files.write_bytes(temporary, text.to_utf8_buffer()) and not FileAccess.file_exists(target) \
-            and not DirAccess.dir_exists_absolute(target) and DirAccess.rename_absolute(temporary, target) == OK
+            and not DirAccess.dir_exists_absolute(target) and Files.rename(temporary, target) == OK
     if not ok:
         DirAccess.remove_absolute(temporary)
     release()
@@ -202,7 +202,7 @@ func mutate(path: String, destination: String, entry_path: String) -> String:
         return "The project is locked by another operation."
     var moved: bool = DirAccess.make_dir_recursive_absolute(target.get_base_dir()) == OK \
             and disk_hash(path) == inventory.sources[path] and not FileAccess.file_exists(target) \
-            and DirAccess.rename_absolute(root.path_join(path), target) == OK
+            and Files.rename(root.path_join(path), target) == OK
     # A user's state directory may be a different filesystem. Copy and verify
     # before removing the source, so an incomplete removal retains both copies.
     if not moved and destination.is_empty() and DirAccess.dir_exists_absolute(target.get_base_dir()) \

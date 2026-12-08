@@ -3,6 +3,7 @@ import { mkdirSync, readFileSync, writeFileSync, readdirSync } from "node:fs";
 import { isAbsolute, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { execFileSync, spawnSync } from "node:child_process";
+import { engineVersion, engineHash, sdkHash } from "./dist-pins.ts";
 
 const [engine, archive, checksum, output, mode] = process.argv.slice(2);
 if (!engine || !archive || !checksum || !output ||
@@ -10,9 +11,6 @@ if (!engine || !archive || !checksum || !output ||
     (mode !== undefined && mode !== "--build-only")) {
   throw new Error("Usage: bootstrap.ts ENGINE ZIP CHECKSUM NEW_OUTPUT [--build-only], all paths absolute");
 }
-const engineVersion = "4.7.stable.official.5b4e0cb0f";
-const sdkHash = "5faea000da4c10a7f1fbdb35758ec4a2beacc92dde1a9a6652669a6f47bd3fb3";
-const engineHash = "f85bbc6b15e22416c7d797cd60b63286dd67b9cb13498847056c18520ae55a75";
 const sha256 = (file: string) => createHash("sha256").update(readFileSync(file)).digest("hex");
 if (process.platform !== "linux" || process.arch !== "x64" ||
     sha256(engine) !== engineHash || execFileSync(engine, ["--version"], { encoding: "utf8" }).trim() !== engineVersion) {

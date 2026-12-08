@@ -9,6 +9,7 @@ const EditorPane = preload("EditorPane.gd")
 const Catalog = preload("ReleaseCatalog.gd")
 const ReleaseClient = preload("ReleaseClient.gd")
 const Process = preload("ProjectProcess.gd")
+const Platform = preload("HostPlatform.gd")
 const Lease = preload("RunLease.gd")
 const RuntimeDiagnostics = preload("RunDiagnostics.gd")
 const Live = preload("LiveRun.gd")
@@ -191,7 +192,7 @@ func build_view() -> Element:
             </HBoxContainer>
             <Label text={self.catalog_status} modulate={Color("#a6bbd1")} autowrap_mode={TextServer.AUTOWRAP_WORD_SMART} />
             <HBoxContainer>
-                <LineEdit id="engine_input" placeholder_text="Godot 4.7.0 Linux x86-64 executable" text={self.engine_path} size_flags_horizontal={Control.SIZE_EXPAND_FILL} editable={not self.busy and not self.running} />
+                <LineEdit id="engine_input" placeholder_text={"Godot 4.7.0 · " + Platform.label()} text={self.engine_path} size_flags_horizontal={Control.SIZE_EXPAND_FILL} editable={not self.busy and not self.running} />
                 <Button text="Engine" pressed={browse_engine} disabled={self.busy or self.running} />
                 <LineEdit id="zip_input" placeholder_text="Optional local ZIP (+ .sha256)" text={self.local_zip} size_flags_horizontal={Control.SIZE_EXPAND_FILL} editable={not self.busy and not self.running} />
                 <Button text="Local ZIP" pressed={browse_zip} disabled={self.busy or self.running} />
@@ -232,10 +233,13 @@ func _ready() -> void:
 
 func setup_manager() -> void:
     var args := OS.get_cmdline_user_args()
-    if args.is_empty() or args.size() > 2 or not args[0].is_absolute_path():
+    if args.size() > 2 or (not args.is_empty() and not Files.safe_path(args[0])):
         status = "Launch with the absolute bootstrap directory and an optional Godot executable."
         return
-    payload = args[0]
+    payload = Platform.portable_root().path_join("bootstrap") if args.is_empty() else args[0]
+    if not FileAccess.file_exists(payload.path_join("build-worker.gd")):
+        status = "Keep the bootstrap directory beside the portable application."
+        return
     var home := ProjectSettings.globalize_path("user://")
     preferences_file = home.path_join("preferences.json")
     recents_file = home.path_join("recent.json")
@@ -249,7 +253,7 @@ func setup_manager() -> void:
     if engine_path.is_empty() and Projects.verify_engine(NativeTools.editor_path()):
         engine_path = NativeTools.editor_path()
     if engine_path.is_empty():
-        status = "Select the pinned official Linux x86-64 Godot 4.7.0 executable."
+        status = "Select the pinned Godot 4.7.0 editor for " + Platform.label() + "."
     var saved: Variant = Files.read_json(recents_file)
     if saved is Array:
         for item in saved.slice(0, 10):
@@ -512,7 +516,7 @@ func lock_tools() -> Dictionary:
     if current.is_empty() or DirAccess.make_dir_absolute(lock) != OK:
         status = "The project is unavailable or another operation holds its lock."
         return {}
-    if FileAccess.set_unix_permissions(lock, 448) != OK or not Lease.available(project_path) \
+    if not Files.private_directory(lock) or not Lease.available(project_path) \
             or Projects.manifest(project_path) != current:
         Files.remove_tree(lock)
         status = "The project has an active session or changed on disk."
@@ -579,6 +583,9 @@ func import_project_assets() -> void:
         ask_trust("import assets")
 
 func request_export(path: String, debug: bool) -> void:
+    if not Platform.project_export():
+        status = "Managed project export is available on Linux x86-64."
+        return
     if busy or running or project_tools.project != project_path:
         return
     if not Files.safe_path(path) or path != path.simplify_path() or not DirAccess.dir_exists_absolute(path.get_base_dir()) \
@@ -623,9 +630,9 @@ func unsaved(project: String) -> bool:
     return editor.has_unsaved(project) if editor != null else Documents.has_recovery(project)
 
 func use_engine() -> bool:
-    var path := engine_input.text.strip_edges().simplify_path()
+    var path := engine_input.text.strip_edges().replace("\\", "/").simplify_path()
     if not Projects.verify_engine(path):
-        status = "Choose the verified official Linux x86-64 Godot 4.7.0 editor executable."
+        status = "Choose the verified Godot 4.7.0 editor for " + Platform.label() + "."
         return false
     engine_path = path
     engine = path
@@ -639,7 +646,7 @@ func install_inputs() -> bool:
     if selection.draft or (not selection.available and zip_input.text.strip_edges().is_empty()):
         status = "That release is unavailable through the published ZIP route."
         return false
-    if not Projects.compatible(selection.tag, Projects.ENGINE_PIN):
+    if not Projects.compatible(selection.tag, Platform.pin()):
         status = "This release and engine pair is outside the verified compatibility set."
         return false
     return use_engine()
@@ -779,8 +786,8 @@ func start_build() -> void:
         reset_operation("Save or resolve all recovery drafts before Build or Run.")
         return
     record = Projects.manifest(root)
-    if record.is_empty():
-        reset_operation("The project path or lock changed.")
+    if record.is_empty() or record.engine != Platform.pin():
+        reset_operation("The project requires its exact locked editor platform.")
         return
     var lock := root.path_join(Projects.LOCK)
     if DirAccess.make_dir_absolute(lock) != OK:
@@ -792,7 +799,7 @@ func start_build() -> void:
         reset_operation("This project has an active Run or a session marker that needs inspection.")
         return
     has_snapshot = false
-    if FileAccess.set_unix_permissions(lock, 448) != OK:
+    if not Files.private_directory(lock):
         finish_build(false, "Could not make the project stage private.")
         return
     busy = true
@@ -1226,7 +1233,7 @@ func start_candidate() -> void:
         live_status = "Live View: another source operation holds the project lock. Save again to retry."
         return
     owns_lock = true
-    if FileAccess.set_unix_permissions(lock, 448) != OK or not save_snapshot():
+    if not Files.private_directory(lock) or not save_snapshot():
         release_lock()
         live_status = "Live View: could not snapshot generated artifacts."
         return

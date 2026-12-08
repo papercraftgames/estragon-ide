@@ -30,7 +30,7 @@ func prepare(root: String, path: String, template: String, debug: bool) -> Strin
     if DirAccess.make_dir_absolute(folder) != OK:
         return "Could not create a private export stage."
     stage = folder
-    if FileAccess.set_unix_permissions(stage, 448) != OK:
+    if not Files.private_directory(stage):
         return "Could not protect the export stage."
     var config := ConfigFile.new()
     config.set_value("preset.0", "name", NAME)

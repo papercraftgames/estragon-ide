@@ -50,7 +50,7 @@ func cancel() -> void:
 
 func prepare() -> bool:
     var record := Projects.manifest(workspace)
-    if record.is_empty() or record.engine != Projects.ENGINE_PIN \
+    if record.is_empty() or record.engine != Projects.Platform.pin() \
             or not Projects.verify_engine(binary):
         return false
     var verified := Projects.locked_contents(record.sdk, cache)
@@ -60,7 +60,7 @@ func prepare() -> bool:
     if DirAccess.make_dir_recursive_absolute(location) != OK:
         return false
     mirror = location
-    if FileAccess.set_unix_permissions(mirror, 448) != OK or not Archive.extract(verified.data, mirror.path_join(Projects.LAYOUT)) \
+    if not Files.private_directory(mirror) or not Archive.extract(verified.data, mirror.path_join(Projects.LAYOUT)) \
             or not Archive.audit(mirror.path_join(Projects.LAYOUT), verified.hashes) \
             or not Files.write_bytes(mirror.path_join("project.godot"), "config_version=5\n[application]\nconfig/name=\"Estragon Source Analysis\"\n".to_utf8_buffer()) \
             or DirAccess.copy_absolute(payload.path_join("gogo.config.json"), mirror.path_join("gogo.config.json")) != OK:

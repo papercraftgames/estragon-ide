@@ -19,6 +19,8 @@ var identity: Dictionary
 var inventory: Dictionary
 var observer: Timer
 
+const Platform = preload("HostPlatform.gd")
+
 func build_view() -> Element:
     return <Control>
         <Window id="dialog" title="Project tools" visible={false} close_requested={hide_tools}>
@@ -27,7 +29,7 @@ func build_view() -> Element:
                     <VBoxContainer name="Assets">
                         <HBoxContainer>
                             <LineEdit id="asset_path" placeholder_text="Absolute media or resource path" size_flags_horizontal={Control.SIZE_EXPAND_FILL} />
-                            <Button text="Copy asset" pressed={copy_asset} disabled={self.blocked or not self.can_use_project} />
+                            <Button text="Copy asset" pressed={copy_asset} disabled={self.blocked or not self.can_use_project or OS.get_name() == "macOS"} />
                             <Button text="Import assets" pressed={request_import} disabled={self.blocked or not self.can_use_project} />
                         </HBoxContainer>
                         <ItemList id="asset_list" size_flags_vertical={Control.SIZE_EXPAND_FILL} item_activated={copy_resource_path} />
@@ -52,20 +54,20 @@ func build_view() -> Element:
                         <Button text="Save project settings" pressed={apply_settings} disabled={self.blocked or not self.can_use_project} />
                     </VBoxContainer>
                     <VBoxContainer name="Export">
-                        <Label text="Godot 4.7.0 · Linux x86-64" />
+                        <Label text={"Godot 4.7.0 · " + Platform.label()} />
                         <HBoxContainer>
                             <Button text="Download editor" pressed={download_engine} disabled={self.blocked} />
                             <Button text="Install editor ZIP" pressed={install_engine} disabled={self.blocked} />
                         </HBoxContainer>
                         <HBoxContainer>
-                            <Button text="Download templates" pressed={download_templates} disabled={self.blocked} />
-                            <Button text="Install template TPZ" pressed={install_templates} disabled={self.blocked} />
+                            <Button visible={Platform.project_export()} text="Download templates" pressed={download_templates} disabled={self.blocked} />
+                            <Button visible={Platform.project_export()} text="Install template TPZ" pressed={install_templates} disabled={self.blocked} />
                         </HBoxContainer>
                         <LineEdit id="archive_path" placeholder_text="Absolute path to the official local ZIP or TPZ" />
                         <HBoxContainer>
                             <LineEdit id="destination" placeholder_text="Absolute path for a new export directory" size_flags_horizontal={Control.SIZE_EXPAND_FILL} />
                             <OptionButton id="profile" />
-                            <Button text="Export Linux" pressed={request_export} disabled={self.blocked or not self.can_use_project} />
+                            <Button text="Export Linux" pressed={request_export} disabled={self.blocked or not self.can_use_project or not Platform.project_export()} />
                         </HBoxContainer>
                     </VBoxContainer>
                 </TabContainer>
@@ -133,7 +135,7 @@ func update_settings(record: Dictionary) -> void:
     height_input.value = fields.height
     renderer_input.select(Settings.RENDERERS.find(fields.renderer))
     key_input.select(Settings.KEYS.find(int(fields.action_key)))
-    pin_label.text = "%s   /   Godot 4.7.0 Linux x86-64" % record.sdk.tag if not record.is_empty() else ""
+    pin_label.text = "%s   /   Godot 4.7.0 · %s" % [record.sdk.tag, record.engine.platform] if not record.is_empty() else ""
 
 func tab_changed(_index: int) -> void:
     watch_assets()

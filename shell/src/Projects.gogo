@@ -5,10 +5,9 @@ const Tree = preload("SourceTree.gd")
 const Archive = preload("SdkArchive.gd")
 const Catalog = preload("ReleaseCatalog.gd")
 const SettingsFile = preload("ProjectSettingsFile.gd")
+const Platform = preload("HostPlatform.gd")
 const MANIFEST = "estragon.ide.json"
-const ENGINE_VERSION = "4.7.stable.official.5b4e0cb0f"
-const ENGINE_HASH = "f85bbc6b15e22416c7d797cd60b63286dd67b9cb13498847056c18520ae55a75"
-const ENGINE_PIN = {"version": ENGINE_VERSION, "sha256": ENGINE_HASH, "platform": "linux.x86_64"}
+const ENGINE_VERSION = Platform.VERSION
 const LOCK = ".estragon-ide-lock"
 const PREVIOUS_PROJECT_CONFIG = "9710b59b0de524ed07e68344019a7bd889a110467172003574283035ff2de267"
 const LAYOUT = "addons/estragon"
@@ -16,22 +15,24 @@ const ENTRIES = ["src/Counter.gogo", "src/Blank.gogo", "src/Design2D.gogo", "src
 const TEMPLATES = ["counter", "blank", "design2d", "design3d"]
 
 static func compatible(tag: String, engine: Dictionary) -> bool:
-    return not Catalog.reviewed_digest(tag).is_empty() and engine == ENGINE_PIN
+    return not Catalog.reviewed_digest(tag).is_empty() and not engine.is_empty() and engine == Platform.pin(str(engine.get("platform", "")))
 
 static func discover_engine(supplied: String, preferred: String) -> String:
-    var direct := PackedStringArray([preferred, supplied, "/usr/local/bin/godot", "/usr/bin/godot"])
-    for folder in OS.get_environment("PATH").split(":", false):
-        if folder.begins_with("/"):
-            direct.append(folder.path_join("godot"))
-            direct.append(folder.path_join("godot4"))
+    var direct := PackedStringArray([preferred, supplied])
+    if OS.get_name() == "Linux":
+        direct.append_array(["/usr/local/bin/godot", "/usr/bin/godot"])
+        for folder in OS.get_environment("PATH").split(":", false):
+            if folder.begins_with("/"):
+                direct.append(folder.path_join("godot"))
+                direct.append(folder.path_join("godot4"))
     for candidate in direct:
         if verify_engine(candidate):
             return candidate
     return ""
 
 static func verify_engine(path: String) -> bool:
-    if OS.get_name() != "Linux" or Engine.get_architecture_name() != "x86_64" \
-            or not path.is_absolute_path() or not FileAccess.file_exists(path) or FileAccess.get_sha256(path) != ENGINE_HASH:
+    var expected: String = Platform.tool().get("sha256", "")
+    if expected.is_empty() or not Files.safe_path(path) or not FileAccess.file_exists(path) or FileAccess.get_sha256(path) != expected:
         return false
     # The pipe API passes argv directly. The executable has already matched
     # the official digest before we ask it to report its version.
@@ -129,7 +130,7 @@ static func prepare(root: String, record: Dictionary, payload: String, cache: St
         var stage := root.path_join(LOCK).path_join("project.godot")
         if DirAccess.copy_absolute(previous_config, stage) != OK \
                 or FileAccess.get_sha256(target) != PREVIOUS_PROJECT_CONFIG \
-                or DirAccess.rename_absolute(stage, target) != OK:
+                or Files.rename(stage, target) != OK:
             return "Could not update the previous generated project configuration."
     return SettingsFile.generate(root, record)
 
@@ -158,7 +159,7 @@ static func restore_missing(root: String, verified: Dictionary, has_addon: bool,
     var restored_addon := has_addon
     for name in missing:
         var target := root.path_join(name)
-        if FileAccess.file_exists(target) or DirAccess.rename_absolute(stage.path_join(name), target) != OK:
+        if FileAccess.file_exists(target) or Files.rename(stage.path_join(name), target, false) != OK:
             break
         published.append(target)
     var owns_addons := false
@@ -166,7 +167,7 @@ static func restore_missing(root: String, verified: Dictionary, has_addon: bool,
     if published.size() == missing.size() and not has_addon:
         if not DirAccess.dir_exists_absolute(addons):
             owns_addons = DirAccess.make_dir_absolute(addons) == OK
-        restored_addon = not DirAccess.dir_exists_absolute(root.path_join(LAYOUT)) and DirAccess.rename_absolute(stage.path_join("estragon"), root.path_join(LAYOUT)) == OK
+        restored_addon = not DirAccess.dir_exists_absolute(root.path_join(LAYOUT)) and Files.rename(stage.path_join("estragon"), root.path_join(LAYOUT)) == OK
     if published.size() == missing.size() and restored_addon:
         return ""
     for path in published:
@@ -191,15 +192,15 @@ static func create(parent: String, name: String, entry: String, sdk: Dictionary,
         directory.remove(name)
         return "Could not create a private project stage."
     var template: String = TEMPLATES[ENTRIES.find(entry)]
-    var record := {"schema": 2, "entry": entry, "name": name, "engine": ENGINE_PIN, "sdk": sdk}
-    var ready := FileAccess.set_unix_permissions(stage, 448) == OK \
+    var record := {"schema": 2, "entry": entry, "name": name, "engine": Platform.pin(), "sdk": sdk}
+    var ready := Files.private_directory(stage) \
             and DirAccess.make_dir_absolute(stage.path_join("src")) == OK \
                     and DirAccess.copy_absolute(payload.path_join(template).path_join(entry), stage.path_join(entry)) == OK \
                     and DirAccess.copy_absolute(payload.path_join("project.godot.in"), stage.path_join("project.godot")) == OK \
                     and DirAccess.copy_absolute(payload.path_join("gogo.config.json"), stage.path_join("gogo.config.json")) == OK \
                     and Archive.extract(data, stage.path_join(LAYOUT)) and Archive.audit(stage.path_join(LAYOUT), sdk.files) \
                     and Files.write_json(stage.path_join(MANIFEST), record)
-    if ready and DirAccess.rename_absolute(stage, target) == OK:
+    if ready and Files.rename(stage, target, false) == OK:
         return ""
     Files.remove_tree(stage)
     directory.remove(name)
@@ -212,14 +213,14 @@ static func stage_switch(root: String, data: Dictionary, hashes: Dictionary, sta
     var engine_cache := root.path_join(".godot")
     if not Archive.extract(data, incoming) or not Archive.audit(incoming, hashes):
         return false
-    if DirAccess.rename_absolute(installed, stage.path_join("previous-addon")) != OK:
+    if Files.rename(installed, stage.path_join("previous-addon")) != OK:
         return false
     state.old_addon = true
     if DirAccess.dir_exists_absolute(engine_cache):
-        if DirAccess.rename_absolute(engine_cache, stage.path_join("previous-godot")) != OK:
+        if Files.rename(engine_cache, stage.path_join("previous-godot")) != OK:
             return false
         state.old_cache = true
-    if DirAccess.rename_absolute(incoming, installed) != OK:
+    if Files.rename(incoming, installed) != OK:
         return false
     state.new_addon = true
     return true
@@ -230,12 +231,12 @@ static func restore_switch(root: String, state: Dictionary) -> bool:
     var engine_cache := root.path_join(".godot")
     var ok := true
     if state.get("new_addon", false):
-        if DirAccess.rename_absolute(installed, stage.path_join("rejected-addon")) != OK:
+        if Files.rename(installed, stage.path_join("rejected-addon")) != OK:
             ok = false
-        if DirAccess.dir_exists_absolute(engine_cache) and DirAccess.rename_absolute(engine_cache, stage.path_join("rejected-godot")) != OK:
+        if DirAccess.dir_exists_absolute(engine_cache) and Files.rename(engine_cache, stage.path_join("rejected-godot")) != OK:
             ok = false
-    if state.get("old_addon", false) and DirAccess.rename_absolute(stage.path_join("previous-addon"), installed) != OK:
+    if state.get("old_addon", false) and Files.rename(stage.path_join("previous-addon"), installed) != OK:
         ok = false
-    if state.get("old_cache", false) and DirAccess.rename_absolute(stage.path_join("previous-godot"), engine_cache) != OK:
+    if state.get("old_cache", false) and Files.rename(stage.path_join("previous-godot"), engine_cache) != OK:
         ok = false
     return ok
