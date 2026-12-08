@@ -198,3 +198,58 @@ of this occurrence. The earlier candidate also failed from a
 separate Launch Services path. A supported window correction
 remains **BLOCKED** on identifying the trigger or a minimal
 application-level reproduction of the reduced composed bounds.
+
+## Finder reinstall and startup comparisons
+
+The owner removed the old copies, downloaded beta.3 again, extracted
+it, moved the application to `/Applications`, and completed the macOS
+approval prompts. They saw full window coverage on the first Finder
+launch and the gap on the second after quitting. The application icon
+was wrong on both launches. The installed executable and ICNS
+matched the published beta.3 digests and the installed signature
+verified. Recent Launch Services exit records from the reinstall
+interval show the installed path. The exact first passing process
+has no geometry capture. The documented macOS translocation behavior
+does not predict path randomization when Finder moves the app before
+launch. [Apple distribution guidance](https://developer.apple.com/documentation/xcode/packaging-mac-software-for-distribution)
+
+The owner confirmed the gap on a follow-up launch of the installed
+app via `open -W --env ESTRAGON_IDE_WINDOW_DIAGNOSTICS=1`. The saved
+geometry available at that point had `maximized=true` and a normal
+client rectangle already the size of the maximized client. To evaluate
+that clue without resetting the owner's state, subsequent Launch
+Services launches set `--env HOME=<temporary profile>`. Godot uses
+`$HOME/Library/Application Support` on this platform. Use a canonical
+path for seeded trials, because the IDE's preference reader rejects
+symlinked path components. A first trial using the `/tmp` alias
+fell back to default geometry and passed both startup and a manual
+maximize observed by the owner.
+[Godot macOS data path](https://github.com/godotengine/godot/blob/5b4e0cb0f/platform/macos/os_macos.mm#L433)
+
+| Canonical profile and launch | Godot frame in points | WindowServer in points |
+| --- | --- | --- |
+| Existing profile, Launch Services, maximized | `[0,30,1792,1090]` | `[5,33,1755,1070]` |
+| Valid saved restore rectangle, Launch Services, startup maximized | `[0,30,1792,1090]` | `[5,33,1755,1070]` |
+| Same valid restore rectangle, Launch Services, startup windowed | `[324,279,1158,729]` | `[329,282,1134,716]` |
+| No desktop configuration, offline, Launch Services | `[416,234,960,682]` | `[421,237,940,670]` |
+| Empty profile, Launch Services | `[416,234,960,682]` | `[421,237,940,670]` |
+| Empty profile, installed executable started directly | `[416,234,960,682]` | `[416,234,960,682]` |
+| Existing profile, installed executable started directly | `[0,30,1792,1090]` | `[0,30,1792,1090]` |
+
+The direct launches invoked
+`/Applications/Estragon-IDE.app/Contents/MacOS/Estragon-IDE` with
+`ESTRAGON_IDE_WINDOW_DIAGNOSTICS=1`. Only the empty-profile direct
+launch supplied a temporary `HOME`. The existing geometry values
+compared equal before the diagnostics and after the last direct
+launch. All frame/bounds comparisons are settled startup samples
+on the same Intel display with the pinned OpenGL driver. The owner
+reported the original Finder and alias-profile visual results.
+[Startup samples](finder-launches.jsonl)
+
+The gap can occur with fresh preferences and in either startup window
+mode. Both direct launches matched, including the same existing profile
+and maximized frame that failed through Launch Services. The launch
+sequence is a stronger comparison variable than the saved rectangle,
+but the passing Finder launch shows that Launch Services alone is
+insufficient to reproduce the gap. A production change still requires
+isolating the native condition that yields the reduced bounds.

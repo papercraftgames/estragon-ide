@@ -17,6 +17,10 @@ The installed beta.3 later reproduced the gap after a Spotlight launch.
 During title-bar dragging, the AX size stayed fixed while WindowServer
 switched between full and reduced coverage. TextEdit and a 2× stock
 Godot control reached matching settled bounds in that session.
+The owner then reproduced the gap on a second Finder launch after
+reinstalling beta.3. Startup comparisons reproduced it with fresh
+preferences through Launch Services. The direct launches measured
+full coverage, including with the existing maximized profile.
 ADR 0013 is proposed.
 [Assignment](https://github.com/papercraftgames/estragon-ide/issues/28) ·
 [Evidence](evidence/ide-mac-01/README.md) ·
