@@ -96,6 +96,45 @@ In **Select** mode, right-drag to pan or orbit, and scroll to zoom. Turn off
 a selected node with an editable literal position. The handle edits the Gogo
 buffer. **Refresh Preview** builds the buffer and starts a fresh preview.
 
+## Assets, project settings and export
+
+Open **Tools**. In **Assets**, enter the path to media or a native resource outside the
+project and use **Copy asset**. The IDE copies it into `assets/` using the
+original basename. **Import assets** runs Godot headlessly after trust.
+The browser refreshes its file and import status while the Assets tab is
+open. Double-click a row to copy its `res://` path.
+
+In **Settings**, choose the display name, Gogo entry, viewport size,
+renderer and optional `ide_action` key. The IDE records the selections in
+the project lock and generates the corresponding `project.godot` settings
+on the next trusted operation. Other allowed native settings are retained.
+
+In **Export**, enter the path to the official Godot editor ZIP or template
+TPZ and use the corresponding Install button. The tools can also download
+the official archives. Choose **Debug** or **Release** and an unused output
+directory outside the project. Successful export writes the native
+executable, its PCK and the license notices. Keep these together when moving
+the artifact. [IDE-06 evidence](docs/evidence/ide-06/README.md)
+
+## Package the IDE
+
+On Linux x86-64, use the same verified engine and SDK ZIP as the contributor
+bootstrap, plus the official matching template TPZ.
+
+```sh
+corepack yarn@1.22.22 node --experimental-strip-types tools/package-linux.ts \
+  /absolute/Godot_v4.7-stable_linux.x86_64 \
+  /absolute/estragon-0.1.0-beta.61.zip \
+  /absolute/estragon-0.1.0-beta.61.zip.sha256 \
+  /absolute/Godot_v4.7-stable_export_templates.tpz \
+  /absolute/new-package-output
+```
+
+Extract the resulting archive and run `Estragon-IDE/estragon-ide` from a
+Linux graphical session. This portable runtime has its own SDK. The
+project engine is selected or installed in **Tools**. Node and Yarn are
+required for contributor packaging only.
+
 Use `--build-only` as the last bootstrap argument to prepare the shell without
 opening a window. To launch an already built shell, set `XDG_CONFIG_HOME`,
 `XDG_CACHE_HOME` and `XDG_DATA_HOME` to the proof directory's `config`,

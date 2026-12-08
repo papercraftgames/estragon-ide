@@ -1,0 +1,139 @@
+extends Node
+
+signal completed(kind: String, path: String, message: String)
+signal progress(message: String)
+
+const Files = preload("ProjectFiles.gd")
+const Projects = preload("Projects.gd")
+const VERSION := "4.7.stable"
+const RELEASE := "https://github.com/godotengine/godot-builds/releases/download/4.7-stable/"
+const EDITOR := "Godot_v4.7-stable_linux.x86_64"
+const TEMPLATE := "Godot_v4.7-stable_export_templates.tpz"
+const EDITOR_ARCHIVE_SHA := "0b1a6c54c2c619c12e169fe9241edda4b81080b519451cec2984bf0d2c6cb73c"
+const TEMPLATE_ARCHIVE_SHA := "9714459dc071907c0f3d5f17d608faf69e7cda21331fc5d39c4503ffa4e99eec"
+const DEBUG_SHA := "edaf3670eefe230dc711319e7bd4d08e546652a1c93922910d07baaf2d775fa0"
+const RELEASE_SHA := "3154bb4465f616e24b811dd576e9230022872cd80f8d5ab854efed2716b926d4"
+const MEMBERS := {"engine": {EDITOR: Projects.ENGINE_HASH},
+    "templates": {"linux_debug.x86_64": DEBUG_SHA, "linux_release.x86_64": RELEASE_SHA}}
+
+var request: HTTPRequest
+var stage: String
+var job: String
+var thread: Thread
+var timer: Timer
+
+static func cache() -> String:
+    return OS.get_cache_dir().path_join("estragon-ide/native").path_join(VERSION)
+
+static func editor_path() -> String:
+    return cache().path_join(EDITOR)
+
+static func template_path(debug: bool) -> String:
+    var target := cache().path_join("linux_debug.x86_64" if debug else "linux_release.x86_64")
+    if not Files.safe_path(target) or not FileAccess.file_exists(target) \
+            or FileAccess.get_sha256(target) != (DEBUG_SHA if debug else RELEASE_SHA):
+        return ""
+    return target
+
+func _ready() -> void:
+    timer = Timer.new()
+    timer.wait_time = 0.25
+    timer.timeout.connect(observe)
+    add_child(timer)
+
+func acquire(kind: String, local: String = "") -> void:
+    if not job.is_empty():
+        return
+    job = kind
+    var root := cache()
+    stage = root.path_join(".install-" + Files.nonce())
+    if not Files.safe_path(stage) or DirAccess.make_dir_recursive_absolute(root) != OK \
+            or DirAccess.make_dir_absolute(stage) != OK or FileAccess.set_unix_permissions(stage, 448) != OK:
+        complete(false, "Could not create a private toolchain cache stage.")
+        return
+    if not local.is_empty():
+        unpack(local)
+        return
+    request = HTTPRequest.new()
+    request.download_file = stage.path_join("archive")
+    request.use_threads = true
+    request.timeout = 900
+    request.body_size_limit = 1600 * 1024 * 1024 if kind == "templates" else 192 * 1024 * 1024
+    request.accept_gzip = false
+    request.max_redirects = 4
+    request.request_completed.connect(downloaded)
+    add_child(request)
+    if request.request(RELEASE + (TEMPLATE if kind == "templates" else EDITOR + ".zip")) != OK:
+        complete(false, "Could not start the official Godot download.")
+        return
+    timer.start()
+
+func observe() -> void:
+    if request != null:
+        progress.emit("Downloading Godot %s · %d MiB" % [job, request.get_downloaded_bytes() / 1048576])
+    elif thread != null and not thread.is_alive():
+        var message: String = thread.wait_to_finish()
+        thread = null
+        complete(message.is_empty(), message)
+
+func downloaded(result: int, code: int, _headers: PackedStringArray, _body: PackedByteArray) -> void:
+    if request == null:
+        return
+    var path := request.download_file
+    request.queue_free()
+    request = null
+    if result != HTTPRequest.RESULT_SUCCESS or code != 200:
+        complete(false, "Godot download failed (HTTP %d, transport %d)." % [code, result])
+    else:
+        unpack(path)
+
+func unpack(path: String) -> void:
+    progress.emit("Verifying the official " + job + " archive and Linux x86-64 files…")
+    thread = Thread.new()
+    if thread.start(install.bind(job, path, stage, cache())) != OK:
+        thread = null
+        complete(false, "Could not start archive verification.")
+        return
+    timer.start()
+
+static func install(kind: String, path: String, temporary: String, target: String) -> String:
+    var expected := TEMPLATE_ARCHIVE_SHA if kind == "templates" else EDITOR_ARCHIVE_SHA
+    if not Files.safe_path(path) or not FileAccess.file_exists(path) or FileAccess.get_sha256(path) != expected:
+        return "The archive did not match the pinned official Godot " + kind + " checksum."
+    var zip := ZIPReader.new()
+    if zip.open(path) != OK:
+        return "Could not open the verified Godot archive."
+    if kind == "templates" and zip.read_file("templates/version.txt").get_string_from_utf8().strip_edges() != VERSION:
+        return "The templates do not match the pinned Godot version."
+    for name in MEMBERS[kind]:
+        var file: String = temporary.path_join(name)
+        var member: String = "templates/" + name if kind == "templates" else name
+        if not Files.write_bytes(file, zip.read_file(member)) or FileAccess.get_sha256(file) != MEMBERS[kind][name] \
+                or FileAccess.set_unix_permissions(file, 493) != OK:
+            return "Could not verify or prepare " + name + "."
+    zip.close()
+    for name in MEMBERS[kind]:
+        var destination := target.path_join(name)
+        if not Files.safe_path(destination) or DirAccess.rename_absolute(temporary.path_join(name), destination) != OK:
+            return "Could not publish " + name + " to the native toolchain cache."
+    return ""
+
+func cancel() -> bool:
+    if thread != null:
+        return false
+    if not job.is_empty():
+        complete(false, "Godot download cancelled.")
+    return true
+
+func complete(ok: bool, failure: String) -> void:
+    timer.stop()
+    if request != null:
+        request.cancel_request()
+        request.queue_free()
+        request = null
+    if Files.safe_path(stage):
+        Files.remove_tree(stage)
+    var kind := job
+    job = ""
+    var path := editor_path() if kind == "engine" else cache()
+    completed.emit(kind, path if ok else "", ("Verified Godot " + kind + " installed.") if ok else failure)

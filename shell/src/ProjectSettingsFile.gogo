@@ -1,0 +1,56 @@
+extends RefCounted
+
+const Files = preload("ProjectFiles.gd")
+const DEFAULTS := {"width": 960, "height": 650, "renderer": "gl_compatibility", "action_key": 0}
+const KEYS := [0, KEY_SPACE, KEY_ENTER, KEY_ESCAPE]
+const RENDERERS := ["gl_compatibility", "mobile", "forward_plus"]
+const SCENE := "res://src/generated/launch.tscn"
+const MAX_CONFIG := 256 * 1024
+
+static func valid(fields: Variant) -> bool:
+    if not fields is Dictionary or fields.size() != DEFAULTS.size():
+        return false
+    for name in ["width", "height", "action_key"]:
+        var value: Variant = fields.get(name)
+        if typeof(value) not in [TYPE_INT, TYPE_FLOAT] or not is_finite(value) or float(value) != floorf(value):
+            return false
+    return fields.width >= 240 and fields.width <= 3840 and fields.height >= 180 and fields.height <= 2160 \
+        and int(fields.action_key) in KEYS and fields.get("renderer") in RENDERERS
+
+# Only called by the explicitly trusted worker path. Browsing reads the lock
+# and raw source without loading native project config Variants.
+static func generate(root: String, record: Dictionary) -> String:
+    var path := root.path_join("project.godot")
+    var bytes := Files.read_bytes(path, MAX_CONFIG)
+    if bytes.is_empty():
+        return "The project configuration is unreadable or too large."
+    var config := ConfigFile.new()
+    if config.parse(bytes.get_string_from_utf8()) != OK or config.get_value("", "config_version", 0) != 5 \
+            or config.get_value("application", "run/main_scene", "") != SCENE \
+            or config.has_section("editor_plugins") or config.has_section("autoload"):
+        return "The project configuration changed its managed launch or enabled unsupported plugins or autoloads."
+    # Older manifests preserve their current display/input settings until the
+    # user makes an explicit Settings edit.
+    if record.has("settings"):
+        var edited: Dictionary = record.settings
+        config.set_value("application", "config/name", record.name)
+        config.set_value("display", "window/size/viewport_width", int(edited.width))
+        config.set_value("display", "window/size/viewport_height", int(edited.height))
+        config.set_value("rendering", "renderer/rendering_method", edited.renderer)
+        if int(edited.action_key) != 0:
+            var key := InputEventKey.new()
+            key.device = -1
+            key.physical_keycode = int(edited.action_key)
+            config.set_value("input", "ide_action", {"deadzone": 0.5, "events": [key]})
+        elif config.has_section_key("input", "ide_action"):
+            config.erase_section_key("input", "ide_action")
+    else:
+        return ""
+    var next := config.encode_to_text().to_utf8_buffer()
+    if next == bytes:
+        return ""
+    var temporary := root.path_join(".estragon-ide-lock/project-settings.new")
+    if not Files.write_bytes(temporary, next) or not Files.safe_path(path) \
+            or FileAccess.get_sha256(path) != Files.sha(bytes) or DirAccess.rename_absolute(temporary, path) != OK:
+        return "The configuration changed or could not be published."
+    return ""

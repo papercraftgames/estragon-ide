@@ -240,7 +240,7 @@ connection observers run during an opted-in game session.
 
 ## ADR 0006 · Source outline and native Preview
 
-**Proposed for IDE-05 owner review.**
+**Accepted through the owner merge of [IDE-05 #16](https://github.com/papercraftgames/estragon-ide/pull/16).**
 
 The released GGX parser supplies tag, attribute and expression ranges for
 the active CodeEdit buffer. Its lexer supplies declaration locations. The
@@ -272,3 +272,35 @@ buffer and disk digest. Repeat instances, unmanaged nodes and stale or
 absent sites cannot produce a handle edit. The text buffer and project lock
 stay authoritative. This use of the mounted record shape needs review when
 adding another SDK pin.
+
+## ADR 0007 · Native assets, project settings and Linux distribution
+
+**Proposed for IDE-06 owner review.**
+
+The asset browser reads filenames, native import sidecars and imported
+artifact status on the active Assets tab. The explicit Copy action uses a
+private project stage and a same-filesystem, no-clobber publish. Native
+import runs under the locked Godot executable after trust. Normal project
+settings live in the optional schema 2 settings record. Trusted generation
+updates the managed name, viewport, renderer and `ide_action` fields
+while preserving other settings. The generated launcher remains fixed.
+
+The exact official Linux editor ZIP and template TPZ can be acquired over
+HTTPS or from local files. The independent native cache checks archive and
+extracted executable hashes against the reviewed 4.7-stable versions.
+Templates install separately from the editor and from each project's
+Estragon SDK. Downloads stream into a private stage.
+
+Export acquires the project lock, imports assets, validates a fresh
+Gogo build, and runs the native Linux CLI using a temporary generated
+preset. A separate native check opens the staged PCK to verify the entry,
+compiled scripts and assets. It checks the exclusions for authoring and
+SDK tools. The IDE checks the project revision again before publishing the
+reserved output directory. A failed or cancelled operation removes its
+own temporary preset and output stage.
+
+The contributor package uses the official release template to export the
+host with its own beta.61 SDK. The portable archive contains the native
+runtime, external target-worker payload and upstream notices. Project
+engine and templates are acquired independently. Product license and
+distribution policy require owner approval.

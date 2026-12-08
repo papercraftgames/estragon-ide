@@ -31,6 +31,8 @@ language services. The [IDE-04 evidence](docs/evidence/ide-04/README.md)
 records the native Build and Run lifecycle and the Live View dependency.
 The [IDE-05 evidence](docs/evidence/ide-05/README.md) records the Gogo
 Designer and separate native 2D and 3D Preview.
+The [IDE-06 evidence](docs/evidence/ide-06/README.md) records native assets,
+project settings, Linux export and the portable IDE.
 
 ## Source links
 
