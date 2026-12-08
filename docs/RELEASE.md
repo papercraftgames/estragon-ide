@@ -86,37 +86,20 @@ contains geometry and scale data.
 
 ### Verify the window gap and Tree icon on macOS
 
-1. Extract the verified beta.3 and candidate archives into separate
-   folders on the Intel Retina Mac. Quit the previous copy before each
-   comparison. Find the exact extracted `.app` in Finder, open it there,
-   and check the running Dock tile. Report whether the original Tree
-   appears. If an older pinned Dock tile differs from the running tile,
-   record the path it represents.
-2. Quit and use the diagnostic launch from above for each build. Record
-   the exact action that shows the window gap, a screenshot, and the
-   `IDE window` lines before and after. Try F10 and restore, and identify
-   native zoom, tiling, drag-resize or fullscreen by name if involved.
-3. If the gap appears, repeat that action in one continuous-draw launch.
-   Report whether coverage changes. This override applies to one launch.
+1. Quit any running copy of the IDE. Open the exact candidate app
+   from Finder. Check the running Dock tile for the original Tree and
+   allow time for first-launch shader preparation.
+2. Use the IDE's **View → Maximize or restore**, then drag the restored
+   window by its title bar. Verify full coverage when maximized and
+   steady size during and after the drag. Quit and reopen the same app
+   from Finder and repeat maximize and restore.
+3. Create or open a disposable Counter project with the pinned Godot
+   editor. Make a small edit and check that Build and Run work. Open a
+   Designer project and verify that Preview opens.
 
-```sh
-ESTRAGON_IDE_WINDOW_DIAGNOSTICS=1 ESTRAGON_IDE_DIAG_CONTINUOUS_DRAW=1 \
-  ./Estragon-IDE.app/Contents/MacOS/Estragon-IDE
-```
-
-Compare `frame` with `usable`, and `client` with `native_client_size`.
-The client is Godot's native content extent. The candidate reports
-`viewport_stretch` because Godot includes it in `viewport_texture`.
-At 2×, a texture report twice the native size is expected. The
-`workspace` inset leaves a border filled by the root's opaque clear
-color. Use the screenshot to assess actual drawable coverage. Record
-the renderer, driver and resize/draw counts alongside the geometry.
+If a gap recurs, record the action, screenshot and geometry from the
+diagnostic launch above. The owner smoke check uses the Intel Retina Mac.
 [IDE-MAC-01 evidence](evidence/ide-mac-01/README.md)
-
-Then test first-run creation on the same Mac. Browse to an unused empty
-folder, confirm the visible **Create in** path, choose an exact Estragon
-release and select the official Godot.app. Verify the ready state and
-check that **Create** opens the Editor for that folder.
 
 ## Project tools
 
@@ -204,6 +187,12 @@ first-parent commit count of the packaged source. It advances with
 reviewed main, including prerelease builds, and is stable if the same
 source is packaged again. The complete tag and commit remain in the
 release provenance. The bundle identifier stays the same across builds.
+
+The macOS IDE package uses Forward+ with Godot's platform driver
+selection. The packager reuses compiled Gogo output and imports it
+in a clean macOS host stage before export. Linux and Windows IDE
+packages use Compatibility. Managed project and preview renderer
+choices follow their existing configuration.
 
 The Linux smoke and packaging jobs share an exact-key cache for the
 official editor archive and executable and the SDK archive/checksum.

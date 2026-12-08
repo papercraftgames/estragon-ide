@@ -425,3 +425,22 @@ the icon structure, metadata and both signatures after export. The
 owner verified the candidate's running Dock icon on Intel Retina and
 accepted the icon evidence for the current review.
 [IDE-MAC-01 evidence](evidence/ide-mac-01/README.md)
+
+## ADR 0014 · macOS IDE host renderer
+
+**Owner-selected for IDE-MAC-01, pending final package verification.**
+
+Use Forward+ for the macOS IDE host with Godot's default driver
+selection. The owner-operated Forward+ diagnostic filled the usable
+area on Intel Retina and retained native maximize, restore and drag
+behavior. Its first launch took about 59 seconds, with Vulkan pipeline
+compilation visible in a process sample. Relaunch took about eight
+seconds. The owner accepted the first-launch tradeoff.
+
+The release packager reuses the compiled Gogo output in a clean host
+import stage for macOS. Linux and Windows package the Compatibility
+host. Managed projects, games, workers and previews retain their own
+existing renderer settings. Intel Vulkan was exercised in the
+diagnostic. Apple Silicon runtime verification remains open.
+[Owner decision](https://github.com/papercraftgames/estragon-ide/issues/28#owner-implementation-decision--december-8-2026) ·
+[Renderer evidence](evidence/ide-mac-01/window-isolation/README.md#forward-ide-trial)

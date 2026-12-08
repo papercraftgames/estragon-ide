@@ -95,9 +95,9 @@ the same owner-built Godot export filled the usable area on Vulkan
 Forward+ and reproduced the gap on native OpenGL Compatibility.
 The stock idle fixture still had the gap with ANGLE over Metal, and
 its Vulkan override froze. Fresh Mobile and Forward+ IDE diagnostics
-both reached full usable bounds in owner-operated trials. Mobile
-opened sooner on the first observed launch. Compare idle costs and
-verify editor, Build/Run and Preview before selecting a macOS host
-renderer.
+both reached full usable bounds in owner-operated trials. The owner
+selected Forward+ for the macOS IDE host. The packager imports the
+macOS host separately and uses Godot's platform driver selection.
+The production package awaits the final owner smoke check.
 [Evidence](evidence/ide-mac-01/README.md) ·
 [Window isolation](evidence/ide-mac-01/window-isolation/README.md)
