@@ -133,7 +133,9 @@ corepack yarn@1.22.22 node --experimental-strip-types tools/package-linux.ts \
 Extract the resulting archive and run `Estragon-IDE/estragon-ide` from a
 Linux graphical session. This portable runtime has its own SDK. The
 project engine is selected or installed in **Tools**. Node and Yarn are
-required for contributor packaging only.
+required for contributor packaging only. The
+[Linux release guide](docs/RELEASE.md) covers installation, updates,
+keyboard shortcuts and owner-approved release preparation.
 
 Use `--build-only` as the last bootstrap argument to prepare the shell without
 opening a window. To launch an already built shell, set `XDG_CONFIG_HOME`,

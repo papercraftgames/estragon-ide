@@ -1,0 +1,43 @@
+{
+  "before": {
+    "button": "53032781444",
+    "count": 1,
+    "label": "52126811743",
+    "node": "50230986218",
+    "pid": 41355,
+    "title": "Counter"
+  },
+  "after": {
+    "button": "53032781444",
+    "count": 1,
+    "label": "52126811743",
+    "node": "50230986218",
+    "pid": 41355,
+    "title": "Retained title"
+  },
+  "applied": {
+    "commit_to_draw_usec": 11751,
+    "entry": "src/Counter.gogo",
+    "last_applied": 1,
+    "outcome": "applied",
+    "pid": 41355,
+    "protocol": 1,
+    "receipt": {
+      "created": 0,
+      "deferred": {},
+      "freed": 0,
+      "hosts": 1,
+      "native_load_us": 83360,
+      "rejected": 0,
+      "render_commit_us": 80701,
+      "renders": 1,
+      "touched": 1,
+      "writes": 1
+    },
+    "restart_required": false,
+    "revision": 1,
+    "save_to_ack_ms": 3374,
+    "save_to_draw_ms": 3224,
+    "sdk": "v0.1.0-beta.62"
+  }
+}

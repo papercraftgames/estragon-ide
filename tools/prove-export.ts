@@ -150,7 +150,9 @@ try {
   enter(w, 284, 228, "1024");
   key("Return");
   click(w, 567, 277);
-  await press("root", /^Space$/i);
+  // The native X11 menu is a separate top-level window in this fixture.
+  await delay(200);
+  click("root", 536, 341);
   click(w, 478, 374);
   await waitText(w, /Settings saved/i, "project-settings");
   assert.equal(json(join(project, "estragon.ide.json")).name, "Packaged Counter");

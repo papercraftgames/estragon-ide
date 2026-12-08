@@ -22,6 +22,13 @@ the new launcher. Saved preferences, drafts and verified caches use XDG
 directories. Projects retain their SDK and engine locks. Keep the older
 portable directory if it is needed to reopen an earlier supported workflow.
 
+If the launcher cannot find the editor, open **Tools → Export** and install
+the verified editor ZIP, or pass the absolute path to that executable.
+If export reports missing templates, install the matching TPZ in the same
+tab and retry with an unused output directory outside the project. To
+work without network access, enable **Work offline** and use the exact
+SDK ZIP and its companion checksum.
+
 ## Keyboard
 
 | Action | Shortcut |

@@ -6,11 +6,14 @@ import { isAbsolute, join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 
 const [archive, work, engine, sdk, seed] = process.argv.slice(2);
+const isCandidate = process.env.ESTRAGON_READINESS_KEYS === "1";
 assert([archive, work, engine, sdk, seed].every(p => p && isAbsolute(p)) && process.env.DISPLAY,
   "Usage: prove-readiness.ts PORTABLE_TGZ NEW_WORK ENGINE SDK_ZIP SEED_MANAGED_PROJECT");
 mkdirSync(work);
 execFileSync("tar", ["-xzf", archive, "-C", work]);
 const packageDir = join(work, "Estragon-IDE");
+// The IDE-06 baseline archive may carry write-only modes from the packager's mount.
+if (!isCandidate) execFileSync("chmod", ["-R", "u+rX", packageDir]);
 const bootstrap = join(packageDir, "bootstrap");
 const env = { ...process.env, ESTRAGON_IDE_PROFILE: "1", XDG_CACHE_HOME: join(work, "cache"),
   XDG_CONFIG_HOME: join(work, "config"), XDG_DATA_HOME: join(work, "data"), HOME: work };
@@ -47,7 +50,7 @@ const run = (command: string, args: string[]) => execFileSync(command, args, {
   encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], timeout: 10000,
 }).trim();
 const x = (...args: (string | number)[]) => run("xdotool", args.map(String));
-const key = (...keys: string[]) => x("key", ...keys);
+const key = (...keys: string[]) => x("key", "--clearmodifiers", ...keys);
 const focus = (window: string) => x("windowactivate", "--sync", window);
 const click = (w: string, cx: number, cy: number) => x("mousemove", "--window", w, cx, cy, "click", 1);
 const type = (value: string) => x("type", "--delay", 0, "--clearmodifiers", "--", value);
@@ -79,22 +82,22 @@ const status = (w: string, pattern: RegExp, name?: string, timeout?: number) =>
 const ms = (since: number) => Math.round(performance.now() - since);
 let child: ChildProcess | undefined;
 let w = "";
-const isCandidate = process.env.ESTRAGON_READINESS_KEYS === "1";
 async function launch(label: string) {
   const started = performance.now();
   child = spawn(join(packageDir, "estragon-ide"), [engine], { env, stdio: "inherit" });
   w = await until("IDE window", visible);
   focus(w);
-  await status(w, /Project manager/i);
+  await status(w, /Offline.*cached and local ZIPs/i);
   measure[label] = ms(started);
 }
 async function close() {
   focus(w);
-  key("Alt+F4");
+  key("alt+F4");
   await until("clean exit", () => child?.exitCode === 0);
 }
 async function open(recordTiming = true) {
   if (!isCandidate) click(w, 205, 155);
+  key("ctrl+a");
   type(project);
   const started = performance.now();
   key("Return");

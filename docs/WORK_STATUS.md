@@ -1,8 +1,16 @@
 # Work status
 
-**IDE-06 · Review candidate.** Branch `ide-06-assets-export` adds the asset
-browser, project settings, native Linux export and portable host under
-proposed ADR 0007. [Issue #7](https://github.com/papercraftgames/estragon-ide/issues/7)
+**IDE-07 · Owner review.** Branch `ide-07-release-readiness` prepares the
+pinned Linux x86-64 portable review build and records the native export,
+performance, recovery and keyboard checks. ADR 0008 is proposed.
+[Issue #8](https://github.com/papercraftgames/estragon-ide/issues/8) ·
+[Readiness evidence](evidence/ide-07/README.md)
+
+**IDE-06 · Accepted.** The owner merged [#17](https://github.com/papercraftgames/estragon-ide/pull/17)
+at `a9da1418acb84070cf89357c268a1441e539c1d7`. ADR 0007 applies to the
+verified beta.61 project workflow.
+[Native evidence](evidence/ide-06/README.md) ·
+[Merged-main CI](https://github.com/papercraftgames/estragon-ide/actions/runs/47973832624)
 
 **IDE-05 · Accepted.** The owner merged [#16](https://github.com/papercraftgames/estragon-ide/pull/16)
 at `32b8fa11307bd7b99b96a44f94950b222650496d`. ADR 0006 records the
@@ -41,4 +49,4 @@ ADR 0002 is accepted within its beta.61 and Linux 4.7.0 scope.
 at `b2ccb55fa5dc24680ee33c67bac1a160f41a125d`. Merged-main CI passed.
 ADR 0001 is accepted. [Native launch evidence](evidence/ide-01/README.md)
 
-IDE-07 and compatibility catalog #11 remain queued.
+The independently updateable compatibility catalog [#11](https://github.com/papercraftgames/estragon-ide/issues/11) remains queued.

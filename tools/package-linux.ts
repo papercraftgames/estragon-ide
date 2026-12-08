@@ -103,6 +103,7 @@ try {
     "Estragon-IDE-linux-x86_64.tar.gz";
   const archive = join(published, basename);
   execFileSync("tar", ["--sort=name", "--mtime=@0", "--owner=0", "--group=0", "--numeric-owner",
+    "--mode=u+rwX,go+rX,go-w",
     "-czf", archive, "-C", published, "Estragon-IDE"], { stdio: "inherit" });
   const archiveHash = await digest(archive);
   const bytes = statSync(archive).size;
