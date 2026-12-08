@@ -57,10 +57,12 @@ const platforms = [
   { key: "macos-universal", godot: "macOS", template: "macos.zip", binary: "Estragon-IDE.app/Contents/MacOS/Estragon-IDE", extension: "zip" },
 ];
 
+// Self-contained editor mode keeps Godot's fixed macOS signing paths in this scratch directory.
+const editor = join(scratch, "godot");
 const env = { ...process.env, XDG_DATA_HOME: join(build, "data"), XDG_CACHE_HOME: join(build, "cache"),
   XDG_CONFIG_HOME: join(build, "config") };
 function godot(args: string[]) {
-  const run = spawnSync(engine, ["--headless", "--path", host, ...args], { env, encoding: "utf8", timeout: 180000 });
+  const run = spawnSync(editor, ["--headless", "--path", host, ...args], { env, encoding: "utf8", timeout: 180000 });
   if (run.stdout) process.stdout.write(run.stdout);
   if (run.stderr) process.stderr.write(run.stderr);
   if (run.status !== 0 || run.error || /^(?:SCRIPT )?ERROR:/m.test(run.stderr ?? "")) {
@@ -79,6 +81,9 @@ function zipEntries(root: string, path: string): string[] {
 
 try {
   mkdirSync(result);
+  copyFileSync(engine, editor);
+  chmodSync(editor, 0o755);
+  writeFileSync(join(scratch, "_sc_"), "");
   mkdirSync(templateDir);
   mkdirSync(commonNotices);
   execFileSync(process.execPath, ["--experimental-strip-types", join(repo, "tools/bootstrap.ts"),
@@ -120,7 +125,7 @@ try {
       const resources = join(derived, "macos_template.app/Contents/Resources");
       cpSync(join(build, "bootstrap"), join(resources, "bootstrap"), { recursive: true });
       cpSync(commonNotices, join(resources, "licenses"), { recursive: true });
-      template = join(env.XDG_DATA_HOME, "godot/export_templates/4.7.stable/macos.zip");
+      template = join(scratch, "editor_data/export_templates/4.7.stable/macos.zip");
       mkdirSync(dirname(template), { recursive: true });
       execFileSync("zip", ["-X", "-q", "-y", template, "-@"], { cwd: derived,
         env: { ...process.env, TZ: "UTC" }, input: zipEntries(derived, "macos_template.app").join("\n") + "\n" });
