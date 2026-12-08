@@ -4,6 +4,7 @@ const Files = preload("ProjectFiles.gd")
 const NAME := "Estragon IDE Linux"
 const PRESET := "export_presets.cfg"
 const BINARY := "Application.x86_64"
+const EXCLUDED_SDK_DIRS := ["editor", "compiler", "development"]
 
 var target: String
 var stage: String
@@ -37,7 +38,10 @@ func prepare(root: String, path: String, template: String, debug: bool) -> Strin
     config.set_value("preset.0", "runnable", true)
     config.set_value("preset.0", "export_filter", "all_resources")
     config.set_value("preset.0", "include_filter", "")
-    config.set_value("preset.0", "exclude_filter", "*.gogo,*.gd.map.json,estragon.ide.json,gogo.config.json,addons/estragon/editor/*,addons/estragon/compiler/*,.estragon-ide-*")
+    var excluded := PackedStringArray(["*.gogo", "*.gd.map.json", "estragon.ide.json", "gogo.config.json", ".estragon-ide-*"])
+    for directory in EXCLUDED_SDK_DIRS:
+        excluded.append("addons/estragon/" + directory + "/*")
+    config.set_value("preset.0", "exclude_filter", ",".join(excluded))
     config.set_value("preset.0.options", "binary_format/architecture", "x86_64")
     config.set_value("preset.0.options", "binary_format/embed_pck", false)
     config.set_value("preset.0.options", "custom_template/debug" if debug else "custom_template/release", template)

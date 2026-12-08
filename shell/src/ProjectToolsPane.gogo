@@ -88,6 +88,9 @@ func initialize() -> void:
         key_input.add_item(name)
     for name in ["Debug", "Release"]:
         profile.add_item(name)
+    if DisplayServer.get_name() == "X11":
+        for option in [renderer_input, key_input, profile]:
+            option.get_popup().force_native = true
     observer = Timer.new()
     observer.wait_time = 2.0
     observer.timeout.connect(refresh_assets)
@@ -111,9 +114,15 @@ func show_tools(root: String, record: Dictionary, page: int) -> void:
 
 func restore_tools() -> void:
     dialog.popup_centered(Vector2i(760, 510))
+    pages.grab_focus()
 
 func hide_tools() -> void:
     dialog.hide()
+
+func _unhandled_key_input(event: InputEvent) -> void:
+    if dialog != null and dialog.visible and event.is_action_pressed("ui_cancel"):
+        hide_tools()
+        get_viewport().set_input_as_handled()
 
 func update_settings(record: Dictionary) -> void:
     identity = record

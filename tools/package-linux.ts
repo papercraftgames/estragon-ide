@@ -1,14 +1,15 @@
 import { createHash } from "node:crypto";
 import { execFileSync, spawnSync } from "node:child_process";
 import { chmodSync, copyFileSync, cpSync, createReadStream, existsSync, mkdirSync, mkdtempSync,
-  renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+  readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirname, isAbsolute, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-const [engine, sdk, checksum, templates, output] = process.argv.slice(2);
+const [engine, sdk, checksum, templates, output, tagFlag, tag] = process.argv.slice(2);
 if (![engine, sdk, checksum, templates, output].every(path => path && isAbsolute(path)) || existsSync(output) ||
-    process.platform !== "linux" || process.arch !== "x64") {
-  throw Error("Usage: package-linux.ts ENGINE SDK_ZIP SDK_CHECKSUM TEMPLATE_TPZ NEW_OUTPUT, absolute Linux x86-64 paths");
+    process.platform !== "linux" || process.arch !== "x64" ||
+    (tagFlag !== undefined && (tagFlag !== "--tag" || !tag || !/^ide-v\d+\.\d+\.\d+(?:-[a-z0-9.-]+)?$/.test(tag)))) {
+  throw Error("Usage: package-linux.ts ENGINE SDK_ZIP SDK_CHECKSUM TEMPLATE_TPZ NEW_OUTPUT [--tag ide-vX.Y.Z], absolute Linux x86-64 paths");
 }
 async function digest(path: string) {
   const hash = createHash("sha256");
@@ -20,6 +21,21 @@ const release = "3154bb4465f616e24b811dd576e9230022872cd80f8d5ab854efed2716b926d
 if (await digest(templates) !== official) throw Error("Expected the exact official 4.7-stable template archive");
 
 const repo = fileURLToPath(new URL("../", import.meta.url));
+const git = (...args: string[]) => execFileSync("git", args, { cwd: repo, encoding: "utf8" }).trimEnd();
+const commit = git("rev-parse", "HEAD");
+const dirty = git("status", "--porcelain") !== "";
+if (tag) {
+  if (dirty || git("rev-parse", "refs/tags/" + tag + "^{commit}") !== commit) {
+    throw Error("Package the release from a clean checkout at its exact tag");
+  }
+  execFileSync("git", ["merge-base", "--is-ancestor", commit, "refs/remotes/origin/main"], { cwd: repo, stdio: "inherit" });
+}
+const inputs = git("ls-files", "-z", "--", "shell", "bootstrap", "counter", "blank", "design2d", "design3d",
+  "packaging", "tools/bootstrap.ts", "tools/package-linux.ts").split("\0").filter(Boolean).sort();
+const hashInputs = () => createHash("sha256").update(JSON.stringify(inputs.map(path => [
+  path, createHash("sha256").update(readFileSync(join(repo, path))).digest("hex"),
+]))).digest("hex");
+const inputHash = hashInputs();
 const scratch = mkdtempSync(join(dirname(output), ".estragon-package-"));
 const build = join(scratch, "build");
 const portable = join(scratch, "portable");
@@ -63,7 +79,12 @@ try {
   copyFileSync(join(repo, "packaging/README.txt"), join(portable, "README.txt"));
   copyFileSync(join(repo, "packaging/estragon-ide"), join(portable, "estragon-ide"));
   chmodSync(join(portable, "estragon-ide"), 0o755);
+  if (commit !== git("rev-parse", "HEAD") || inputHash !== hashInputs()) {
+    throw Error("Source inputs changed during packaging");
+  }
   writeFileSync(join(portable, "provenance.json"), JSON.stringify({
+    version: tag?.slice("ide-v".length) ?? null,
+    source: { commit, tag: tag ?? null, dirty, inputs_sha256: inputHash },
     engine_sha256: await digest(engine),
     sdk_sha256: await digest(sdk),
     template_archive_sha256: official,
@@ -72,7 +93,9 @@ try {
   const published = join(scratch, "result");
   mkdirSync(published);
   renameSync(portable, join(published, "Estragon-IDE"));
-  const archive = join(published, "Estragon-IDE-linux-x86_64.tar.gz");
+  const basename = tag ? "Estragon-IDE-" + tag.slice("ide-v".length) + "-linux-x86_64.tar.gz" :
+    "Estragon-IDE-linux-x86_64.tar.gz";
+  const archive = join(published, basename);
   execFileSync("tar", ["--sort=name", "--mtime=@0", "--owner=0", "--group=0", "--numeric-owner",
     "-czf", archive, "-C", published, "Estragon-IDE"], { stdio: "inherit" });
   const archiveHash = await digest(archive);
@@ -80,7 +103,7 @@ try {
   writeFileSync(archive + ".sha256", archiveHash + "  " + archive.split("/").at(-1) + "\n");
   mkdirSync(output);
   renameSync(published, output);
-  console.log(JSON.stringify({ archive: join(output, "Estragon-IDE-linux-x86_64.tar.gz"), size: bytes, sha256: archiveHash }));
+  console.log(JSON.stringify({ archive: join(output, basename), size: bytes, sha256: archiveHash }));
 } finally {
   rmSync(scratch, { recursive: true, force: true });
 }

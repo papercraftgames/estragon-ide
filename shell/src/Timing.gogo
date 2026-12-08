@@ -1,0 +1,24 @@
+extends RefCounted
+
+# The opt-in journal contains event names, timings and counts. Source,
+# paths, arguments, runtime output and connection credentials stay out.
+static var enabled := OS.get_environment("ESTRAGON_IDE_PROFILE") == "1"
+static var output: FileAccess
+static var remaining := 4000
+
+static func record(event: String, started_us: int, count: int = 0) -> void:
+    if not enabled or remaining <= 0:
+        return
+    var now := Time.get_ticks_usec()
+    if output == null:
+        var file := "user://performance-%d.jsonl" % OS.get_process_id()
+        if FileAccess.file_exists(file):
+            enabled = false
+            return
+        output = FileAccess.open(file, FileAccess.WRITE)
+        if output == null:
+            enabled = false
+            return
+    remaining -= 1
+    output.store_line(JSON.stringify({"event": event, "elapsed_us": now - started_us, "uptime_us": now, "count": count}))
+    output.flush()
