@@ -1,23 +1,23 @@
 {
   "files": 181,
   "sourceBytes": 1147012,
-  "coldStartupMs": 11192,
-  "warmStartupMs": 10306,
+  "coldStartupMs": 15115,
+  "warmStartupMs": 13603,
   "idle": {
-    "durationMs": 5003,
-    "cpuPercentOfOneCore": 4.794335239773304,
-    "rssKiB": 230268,
+    "durationMs": 5004,
+    "cpuPercentOfOneCore": 12.976658404391666,
+    "rssKiB": 247724,
     "gpu": "unavailable (Mesa llvmpipe)"
   },
-  "projectOpenMs": 1186,
-  "editorOpenMs": 1532,
-  "typingToDraftMs": 158,
+  "projectOpenMs": 3619,
+  "editorOpenMs": 3569,
+  "typingToDraftMs": 287,
   "completionToReplyMs": [
-    4707,
-    2986,
-    3051,
-    3171
+    5047,
+    2839,
+    2483,
+    2604
   ],
-  "recoveryStartupMs": 10537,
-  "largeBuildMs": 27974
+  "recoveryStartupMs": 5713,
+  "largeBuildMs": 47897
 }

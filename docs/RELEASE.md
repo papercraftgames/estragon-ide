@@ -70,10 +70,10 @@ corepack yarn@1.22.22 node --experimental-strip-types tools/publish-linux.ts \
 ```
 
 After the owner approves publication, rerun that command with `--publish`.
-It checks the upstream tag and package checksum and uploads only the
-prepared archive and checksum. It runs no CI, packaging, signing or
-registry polling. The GitHub CLI uses the operator's authorized session.
-This review contains no release or product license approval.
+It checks the upstream tag and package checksum and uploads the
+prepared archive and checksum. Packaging and certification are completed
+before this step. The GitHub CLI uses the operator's authorized session.
+The owner approves product licensing and publication separately.
 
 ## Future host slices
 

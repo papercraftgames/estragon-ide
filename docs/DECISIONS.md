@@ -320,6 +320,6 @@ project-scoped and stops its active worker when leaving the Editor.
 Versioned release packages come from a clean checkout at a tag on
 reviewed main. Package and publish operations are separate. The operator
 verifies the upstream tag, provenance, checksum and approved notes before
-publication. No release is authorized by this decision. Windows, macOS,
-product licensing and the independently updateable compatibility catalog
-require separate owner decisions.
+publication. Release authorization, Windows, macOS, product licensing and
+the independently updateable compatibility catalog remain separate owner
+decisions.

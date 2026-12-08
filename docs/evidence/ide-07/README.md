@@ -1,11 +1,11 @@
 # IDE-07 Linux release readiness
 
-The proof uses Debian 12 x86-64 in Docker Desktop with Xvfb at 1280×900×24,
-Openbox, Mesa 22.3.6 llvmpipe, Node 24.22.2 and Yarn 1.22.22. Each portable
-replay creates fresh XDG homes. Export replays launch without an editor
-argument and with only system utilities on the application's PATH.
-This is a fresh Linux user environment with the desktop libraries already
-installed.
+The proof uses Debian 12 x86-64 in Docker Desktop on an Intel Core i7-9750H
+with Xvfb at 1280×900×24, Openbox, Mesa 22.3.6 llvmpipe, Node 24.22.2 and
+Yarn 1.22.22. The final replays use an unprivileged account and fresh XDG
+homes on the container's Linux filesystem. Export replays launch without
+an editor argument and with only system utilities on the application's
+PATH. The desktop libraries were already installed.
 
 | Input | SHA-256 |
 | --- | --- |
@@ -28,14 +28,15 @@ verified beta.61 lock. The performance harness creates 181 Gogo files
 and trusted build receipts.
 
 ```bash
-engine=/old/Godot_v4.7-stable_linux.x86_64
+dir=/tmp/estragon-ide07-proof
+engine="$dir/godot"
 engine_zip=/old/Godot_v4.7-stable_linux.x86_64.zip
 sdk61=/old/estragon-0.1.0-beta.61.zip
 sdk62=/proof/estragon-0.1.0-beta.62.zip
 tpz=/old/Godot_v4.7-stable_export_templates.tpz
 seed='/proof/export-proof-h/Export Workshop'
 baseline=/proof/portable-h/Estragon-IDE-linux-x86_64.tar.gz
-package=/proof/readiness-portable-3
+package="$dir/portable-clean"
 archive="$package/Estragon-IDE-linux-x86_64.tar.gz"
 
 native() {
@@ -44,23 +45,79 @@ native() {
     exec corepack yarn@1.22.22 node --experimental-strip-types "$@"
   ' bash "$@"
 }
-for output in "$package" /proof/readiness-portable-4; do
+for output in "$package" "$dir/portable-clean-repeat"; do
   corepack yarn@1.22.22 node --experimental-strip-types tools/package-linux.ts \
     "$engine" "$sdk61" "$sdk61.sha256" "$tpz" "$output"
 done
-cmp "$archive" /proof/readiness-portable-4/Estragon-IDE-linux-x86_64.tar.gz
+cmp "$archive" "$dir/portable-clean-repeat/Estragon-IDE-linux-x86_64.tar.gz"
 
-native tools/prove-export.ts "$archive" /proof/readiness-final-export-61 "$engine_zip" "$sdk61" "$tpz"
-native tools/prove-export.ts "$archive" /proof/readiness-final-export-62 "$engine_zip" "$sdk62" "$tpz"
-native tools/prove-readiness.ts "$baseline" /proof/readiness-baseline "$engine" "$sdk61" "$seed"
+native tools/prove-export.ts "$archive" "$dir/export-clean-61" "$engine_zip" "$sdk61" "$tpz"
+native tools/prove-export.ts "$archive" "$dir/export-clean-62" "$engine_zip" "$sdk62" "$tpz"
+native tools/prove-readiness.ts "$baseline" "$dir/baseline-local" "$engine" "$sdk61" "$seed"
 ESTRAGON_READINESS_KEYS=1 native tools/prove-readiness.ts \
-  "$archive" /proof/readiness-candidate-final "$engine" "$sdk61" "$seed"
+  "$archive" "$dir/candidate-complete" "$engine" "$sdk61" "$seed"
 
 host=/proof/readiness-build-b
 corepack yarn@1.22.22 node --experimental-strip-types tools/bootstrap.ts \
   "$engine" "$sdk61" "$sdk61.sha256" "$host" --build-only
 native tools/prove-live.ts "$engine" "$host" "$sdk62" --isolation "$seed"
 ```
+
+The `godot` executable in the Linux scratch directory is a copy of the
+verified editor binary. The IDE-06 baseline comes from merged main
+`a9da1418acb84070cf89357c268a1441e539c1d7`. The measurement harness restores
+owner read permission on its extracted baseline payload when necessary.
+
+The two final packages match byte for byte from clean source commit
+`09ea24f8d94a3d7e0778001d9d98cef401be2c61`. The native texture UID and
+generated host root node ID are stable across packages. Tar entries have
+normalized timestamps, owner, group and modes. The archive is 29,520,672
+bytes. [Provenance](portable-provenance.json) ·
+[Archive checksum](Estragon-IDE-linux-x86_64.tar.gz.sha256)
+
+Separate CLI Release exports from copies of the built beta.61 and beta.62
+projects also passed the pinned native pack checker. A second beta.62
+Release export with the development exclusion removed reached the checker
+with the entry, script, asset and SDK runtime present and was rejected
+for retaining development files. Both release executables displayed the
+edited title and incremented the Counter with actual pointer input.
+[Release pack evidence](release-packs.log) · [Release launch](release-launch.log)
+
+## Native results
+
+| Check | Result |
+| --- | --- |
+| Two clean portable packages with byte-identical output, normalized modes, launch from a fresh account and verified provenance | PASS · [Archive checksum](Estragon-IDE-linux-x86_64.tar.gz.sha256) · [Provenance](portable-provenance.json) |
+| beta.61 portable workflow, exact toolchain acquisition, local TPZ, trusted Build/Run, Debug export, real Counter input and source-only regeneration | PASS · [Replay](export-beta61.log) · [Pack validation](export-beta61-pack.log) · [Artifact](export-beta61.json) · [Exported Counter](exported-beta61.png) |
+| beta.62 portable workflow with the same checks and verified removal of the SDK development directory | PASS · [Replay](export-beta62.log) · [Pack validation](export-beta62-pack.log) · [Artifact](export-beta62.json) · [Exported Counter](exported-beta62.png) |
+| Wrong engine, asset overwrite, missing templates and existing export preset refused. Cancelled export cleaned up its output and preset | PASS · [beta.61 replay](export-beta61.log) · [beta.62 replay](export-beta62.log) |
+| Release export and live Counter on both pins, with a deliberately unfiltered beta.62 development directory rejected | PASS · [Release pack evidence](release-packs.log) · [Release launch](release-launch.log) |
+| Retained beta.62 title edit, invalid-source rollback, native preflight rejection, rapid saves, external conflict, restart, owned game and worker crash cleanup, unrelated project isolation | PASS · [Live replay](live.log) |
+| Linux picker and Tools keyboard flow | PASS · [Picker replay](keyboard-picker.log) |
+| Keyboard project open, source focus, scale, mapped diagnostics, native undo, dirty recovery after SIGKILL, and a trusted Build of all 181 sources | PASS · [Replay](readiness.log) · [Mapped diagnostic](mapped-problem.png) · [Recovered draft](recovery.png) |
+| Publication prerequisite for an absent upstream tag | PASS · Verification refused the unpublished tag |
+
+## Measurements
+
+| Operation | IDE-06 baseline | IDE-07 portable review build |
+| --- | ---: | ---: |
+| Cold startup | 15,115 ms | 4,532 ms |
+| Warm startup | 13,603 ms | 3,749 ms |
+| Project open | 3,619 ms | 1,511 ms |
+| Editor open | 3,569 ms | 2,235 ms |
+| Typing to durable draft | 287 ms | 42 ms |
+| Completion to SDK reply over four requests | 5,047 / 2,839 / 2,483 / 2,604 ms | 2,782 / 1,627 / 1,624 / 1,624 ms |
+| Recovery startup | 5,713 ms | 3,439 ms |
+| Trusted 181-source Build | 47,897 ms | 21,235 ms |
+| Idle CPU and RSS | 12.98% of one core, 247,724 KiB | 4.79% of one core, 251,576 KiB |
+
+The baseline rewrites the full source mirror for every completion. The
+candidate wrote 181 files in 75.9 ms on the first request and zero files
+in under 1 ms on each unchanged repeat. The target language process still
+runs per request. Other wall times are individual observations with
+different levels of concurrent VM work.
+[Baseline](baseline.json) · [Candidate](measurements.json) · [Profile](profile.jsonl) ·
+[Native completion](completion.png)
 
 ## Method and limits
 
@@ -84,7 +141,12 @@ The previous portable replay recorded two duplicate and eight missing
 `focus_entered`/`tree_exited` parent connections around dialogs. Godot's
 embedded Popup registers those parent callbacks. The IDE switches
 OptionButton menus to native X11 popups, defers focus-driven refresh and
-modal restoration, and focuses the actual Tools tab bar. [IDE-06 replay](../ide-06/portable-replay.log) ·
+modal restoration, and focuses the actual Tools tab bar. The Linux picker
+replay still logged one missing `focus_entered` disconnect when closing
+Godot's embedded FileDialog. Tab, Enter and Escape opened and closed that
+picker successfully. Alt+T opened Tools, and Shift+Tab and Enter closed
+it. Both portable export replays logged zero duplicate or missing parent
+connections. [Keyboard picker](keyboard-picker.log) · [IDE-06 replay](../ide-06/portable-replay.log) ·
 [Pinned Godot Popup source](https://github.com/godotengine/godot/blob/5b4e0cb0f/scene/gui/popup.cpp)
 
 Full HTTPS template transfer and physical audio output are UNTESTED. The

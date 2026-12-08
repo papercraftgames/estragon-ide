@@ -188,9 +188,11 @@ try {
   key("ctrl+s");
   await until("recovered and saved", () => !existsSync(draft) && readFileSync(source, "utf8") === original);
   if (isCandidate) {
+    // Give CodeEdit's native typing group time to close before a separate edit.
+    await delay(3500);
     key("ctrl+End");
     type("var readiness_broken := (");
-    await status(w, /Unclosed GDScript delimiter/i, "mapped-problem");
+    await status(w, /Syntax\s+src\/Counter\.gogo:38:25\s+Unclosed/i, "mapped-problem");
     key("alt+3", "Return", "ctrl+z");
     await until("keyboard problem navigation and native undo", () => !existsSync(draft));
     console.log("PASS keyboard-only project open, file focus, scale, mapped diagnostic navigation and undo");
