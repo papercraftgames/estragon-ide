@@ -13,6 +13,8 @@
 | IDE-DIST-01 | [#19](https://github.com/papercraftgames/estragon-ide/issues/19) | Owner-triggered portable distribution |
 | IDE-UX-01 | [#21](https://github.com/papercraftgames/estragon-ide/issues/21) | Desktop scaling, window restore and native maximize |
 | IDE-BRAND-01 | [#23](https://github.com/papercraftgames/estragon-ide/issues/23) | Original Estragon Tree in the native host and portable packages |
+| IDE-UX-02 | [#25](https://github.com/papercraftgames/estragon-ide/issues/25) | Native focus outlines and macOS frame/draw diagnostics |
+| IDE-PROJ-01 | [#26](https://github.com/papercraftgames/estragon-ide/issues/26) | Explicit folder selection, safe creation and verified editor acquisition |
 
 IDE-01 gates are dependency identity, source-only launch, target-context native
 validation, trusted shell controls, rendered Counter interaction, edit and
@@ -76,3 +78,10 @@ IDE-BRAND-01 verifies the upstream Tree source, the native Linux window icon
 and the embedded icon resources in all three portable packages. Windows
 and macOS shell appearance await owner verification.
 [Application icon evidence](evidence/ide-brand-01/README.md)
+
+IDE-PROJ-01 and IDE-UX-02 share one owner review. The project checks cover
+the native picker, editor verification, exact-folder publication, new-child
+creation and rollback. The window checks cover inset focus and event-driven
+geometry diagnostics. The macOS gap remains open pending the owner's
+native observations. [Project proof](evidence/ide-proj-01/README.md) ·
+[Focus and window proof](evidence/ide-ux-02/README.md)

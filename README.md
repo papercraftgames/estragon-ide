@@ -28,17 +28,25 @@ corepack yarn@1.22.22 node --experimental-strip-types tools/bootstrap.ts \
   /absolute/new-proof-directory
 ```
 
-For a new project, choose a parent folder, enter a new project name and select
-**Counter** or **Blank 2D**. Select an exact Estragon release and the verified
-local Godot executable. Choose **Create** and the manager downloads and verifies
-the SDK, installs a project-local copy and opens the project.
+To create directly in an empty directory, choose **Browse → Select Current
+Folder**. Confirm the **Create in** path, edit the display name if needed,
+choose a template, then select an exact Estragon release and a verified Godot
+editor. **Create** installs the SDK in that folder and opens the Editor.
+For a new child directory, choose **New subfolder**, pick the parent with
+**Folder**, and enter an unused name. On Windows, use **New subfolder** so
+the existing native helper can publish to an unused name atomically.
+
+**Choose Godot** accepts the pinned executable and, on macOS, the official
+Godot.app bundle. **Get Godot** opens the editor download and local ZIP
+installation tools. The manager shows the editor verification result
+alongside the creation controls.
 
 The reviewed project ZIPs are **v0.1.0-beta.61** and **v0.1.0-beta.62**.
 Both prereleases require explicit selection. The IDE host stays on beta.61. **Work offline** uses the
 last-good catalog and verified SDK cache. You can also pick a local ZIP with
 its published checksum beside it as `<archive>.zip.sha256`.
 
-Reopen a schema 2 project with **Open** or **Recent projects**. Its lock fixes
+Browse to select a schema 2 project and choose **Open**, or use **Recent projects**. Its lock fixes
 the toolchain. **Change toolchain** shows the old and candidate versions and
 validates the candidate against the project before saving the new lock. Projects
 with an IDE-01 or foreign manifest are reported as legacy or unmanaged.

@@ -1,10 +1,20 @@
 # Work status
 
-**IDE-BRAND-01 · Owner review.** Branch `ide-brand-01` integrates the
-original Estragon Tree into the native IDE and portable packages. ADR 0011
-is proposed. Windows and macOS shell appearance await owner verification.
-[Issue #23](https://github.com/papercraftgames/estragon-ide/issues/23) ·
-[Icon evidence](evidence/ide-brand-01/README.md)
+**IDE-PROJ-01 and IDE-UX-02 · Owner review.** The branch
+`ide-proj-01-ux-02` separates selected and active folders, adds exact-folder
+creation and engine verification feedback, and contains the Linux-verified
+focus fix. The reported macOS gap and Mac first-run workflow await owner
+verification. ADR 0012 is proposed.
+[Project assignment](https://github.com/papercraftgames/estragon-ide/issues/26) ·
+[Focus and macOS gap](https://github.com/papercraftgames/estragon-ide/issues/25) ·
+[Project proof](evidence/ide-proj-01/README.md) ·
+[Window proof](evidence/ide-ux-02/README.md)
+
+**IDE-BRAND-01 · Accepted.** The owner merged [#24](https://github.com/papercraftgames/estragon-ide/pull/24)
+at `45c9b391500f3cfab49095c7ca0fcf379ecae28c`. ADR 0011 records the verified
+packaging and native Linux icon. Windows shell appearance remains untested.
+[Icon evidence](evidence/ide-brand-01/README.md) ·
+[Merged-main CI](https://github.com/papercraftgames/estragon-ide/actions/runs/48004134675)
 
 **IDE-UX-01 · Accepted.** The owner merged [#22](https://github.com/papercraftgames/estragon-ide/pull/22)
 at `41b836fbc488b37b3620998855f8aeb653b1f591`. ADR 0010 applies to the

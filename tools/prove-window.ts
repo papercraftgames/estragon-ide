@@ -23,6 +23,10 @@ interface WindowReport {
   frame: Rect;
   client: Rect;
   layout: Rect;
+  manager_field: Rect;
+  manager_scroll: Rect;
+  manager_field_focused: boolean;
+  focus_expand: number[];
 }
 const xdo = (...args: string[]) => execFileSync("xdotool", args, { encoding: "utf8", timeout: 5000 }).trim();
 const key = (...keys: string[]) => xdo("key", "--clearmodifiers", ...keys);
@@ -106,6 +110,9 @@ try {
     assert.deepEqual(first.client.slice(2), [960, 650]);
     assert.notDeepEqual(first.usable, first.screen_rect);
     inside(first.frame, first.usable);
+    assert.equal(first.manager_field_focused, true);
+    assert.equal(first.manager_field[0], first.manager_scroll[0]);
+    assert.deepEqual(first.focus_expand, [0, 0, 0, 0]);
     capture("normal");
     await close();
     seed({ interface_scale: 1 });
@@ -146,8 +153,14 @@ try {
     assert.equal(dense.scale_mode, "manual");
     assert(Math.abs(dense.layout[2] * 2 - dense.client[2]) <= 1);
     inside(dense.frame, dense.usable);
+    assert.equal(dense.manager_field_focused, true);
+    assert.equal(dense.manager_field[0], dense.manager_scroll[0]);
+    assert.deepEqual(dense.focus_expand, [0, 0, 0, 0]);
     capture("small-at-200-percent");
-    key("Tab", "Return");
+    key("Tab", "Tab", "Tab");
+    await delay(250);
+    capture("tab-at-200-percent");
+    key("shift+Tab", "shift+Tab", "shift+Tab", "Tab", "Return");
     await until("both picker actions visible at 200% IDE scale", () => {
       const text = ocr("picker-at-200-percent");
       return /Cancel/i.test(text) && /Select Current Folder/i.test(text);

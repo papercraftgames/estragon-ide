@@ -15,6 +15,11 @@ var normal_scale := 1.0
 var maximized := false
 var diagnostics := false
 var last_diagnostics := ""
+var workspace: Control
+var focus_probe: Control
+var scroll_probe: ScrollContainer
+var resize_events := 0
+var frames_at_resize := 0
 
 static func display_scale(backend: String, screen_scale: float, coordinate_scale: float, dpi: int) -> float:
     match backend:
@@ -86,9 +91,14 @@ func _notification(what: int) -> void:
     if what == NOTIFICATION_WM_POSITION_CHANGED:
         queue_update()
 
-func setup(root: Window, saved: Dictionary) -> void:
+func setup(root: Window, saved: Dictionary, scroll: ScrollContainer, focus_control: Control) -> void:
     window = root
+    workspace = scroll.get_parent()
+    scroll_probe = scroll
+    focus_probe = focus_control
     diagnostics = OS.get_environment("ESTRAGON_IDE_WINDOW_DIAGNOSTICS") == "1"
+    if diagnostics and OS.get_environment("ESTRAGON_IDE_DIAG_CONTINUOUS_DRAW") == "1":
+        OS.low_processor_usage_mode = false
     zoom = manual_zoom(saved)
     var geometry: Variant = saved.get("desktop", {})
     if not geometry is Dictionary:
@@ -104,7 +114,7 @@ func setup(root: Window, saved: Dictionary) -> void:
     settle.wait_time = 0.22
     settle.timeout.connect(observe)
     add_child(settle)
-    root.size_changed.connect(queue_update)
+    root.size_changed.connect(queue_resize)
     root.dpi_changed.connect(queue_update)
     root.focus_entered.connect(queue_update)
     queue_update()
@@ -146,6 +156,12 @@ func restore(want_maximized: bool) -> void:
         window.mode = Window.MODE_MAXIMIZED
     maximized = window.mode == Window.MODE_MAXIMIZED
 
+func queue_resize() -> void:
+    if diagnostics:
+        resize_events += 1
+        frames_at_resize = Engine.get_frames_drawn()
+    queue_update()
+
 func queue_update() -> void:
     if settle != null:
         settle.start()
@@ -177,6 +193,7 @@ func observe() -> void:
     if before != preferences():
         preferences_changed.emit()
     if diagnostics:
+        var focus_box := focus_probe.get_theme_stylebox("focus") as StyleBoxFlat
         var report := JSON.stringify({
             "backend": DisplayServer.get_name(), "screen": screen,
             "screen_scale": DisplayServer.screen_get_scale(screen), "screen_dpi": DisplayServer.screen_get_dpi(screen),
@@ -186,6 +203,19 @@ func observe() -> void:
             "client": rect_values(Rect2i(window.position, window.size)), "frame": rect_values(frame),
             "content_scale": window.content_scale_factor, "layout": rect_values(Rect2i(window.get_visible_rect())),
             "scale_mode": "manual" if zoom > 0.0 else "auto",
+            "native_client_size": rect_values(Rect2i(Vector2i.ZERO, DisplayServer.window_get_size(window.get_window_id()))),
+            "viewport_texture": rect_values(Rect2i(Vector2i.ZERO, Vector2i(window.get_texture().get_size()))),
+            "workspace": rect_values(Rect2i(workspace.get_global_rect())),
+            "manager_scroll": rect_values(Rect2i(scroll_probe.get_global_rect())),
+            "manager_field": rect_values(Rect2i(focus_probe.get_global_rect())),
+            "manager_field_focused": focus_probe.has_focus(),
+            "focus_expand": [focus_box.expand_margin_left, focus_box.expand_margin_top,
+                focus_box.expand_margin_right, focus_box.expand_margin_bottom] if focus_box != null else [],
+            "renderer": RenderingServer.get_current_rendering_method(),
+            "driver": RenderingServer.get_current_rendering_driver_name(),
+            "low_processor_mode": OS.low_processor_usage_mode,
+            "resize_events": resize_events,
+            "frames_since_resize": Engine.get_frames_drawn() - frames_at_resize,
         })
         if report != last_diagnostics:
             last_diagnostics = report

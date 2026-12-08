@@ -1,0 +1,8 @@
+WARNING: Could not set V-Sync mode, as changing V-Sync mode is not supported by the graphics driver.
+     at: set_use_vsync (platform/linuxbsd/x11/gl_manager_x11.cpp:372)
+IDE window {"automatic_scale":1.0,"backend":"X11","client":[160,132,960,650],"content_scale":1.0,"driver":"opengl3","focus_expand":[0.0,0.0,0.0,0.0],"frame":[159,112,962,675],"frames_since_resize":1,"layout":[0,0,960,650],"low_processor_mode":false,"manager_field":[32,153,528,39],"manager_field_focused":true,"manager_scroll":[32,20,896,610],"native_client_size":[0,0,960,650],"native_mode":0,"renderer":"gl_compatibility","resize_events":0,"scale_mode":"auto","screen":0,"screen_dpi":95,"screen_rect":[0,0,1280,900],"screen_scale":1.0,"usable":[0,0,1280,900],"viewport_texture":[0,0,960,650],"workspace":[32,20,896,610]}
+IDE window {"automatic_scale":1.0,"backend":"X11","client":[160,132,960,650],"content_scale":1.0,"driver":"opengl3","focus_expand":[0.0,0.0,0.0,0.0],"frame":[159,112,962,675],"frames_since_resize":3975,"layout":[0,0,960,650],"low_processor_mode":false,"manager_field":[32,153,528,39],"manager_field_focused":true,"manager_scroll":[32,20,896,610],"native_client_size":[0,0,960,650],"native_mode":0,"renderer":"gl_compatibility","resize_events":0,"scale_mode":"auto","screen":0,"screen_dpi":95,"screen_rect":[0,0,1280,900],"screen_scale":1.0,"usable":[0,0,1280,900],"viewport_texture":[0,0,960,650],"workspace":[32,20,896,610]}
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+OpenGL API 4.5 (Core Profile) Mesa 22.3.6 - Compatibility - Using Device: Mesa/X.org - llvmpipe (LLVM 15.0.6, 256 bits)
+
+PASS portable Linux launch and opt-in diagnostics from a fresh XDG home without an editor argument

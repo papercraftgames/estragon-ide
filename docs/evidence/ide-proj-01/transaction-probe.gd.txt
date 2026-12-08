@@ -1,0 +1,97 @@
+extends SceneTree
+
+const Projects = preload("res://src/generated/Projects.gd")
+const Files = preload("res://src/generated/ProjectFiles.gd")
+const Archive = preload("res://src/generated/SdkArchive.gd")
+const Catalog = preload("res://src/generated/ReleaseCatalog.gd")
+
+func check(ok: bool, label: String) -> bool:
+	if not ok:
+		push_error(label)
+	else:
+		print("PASS ", label)
+	return ok
+
+func _initialize() -> void:
+	var args := OS.get_cmdline_user_args()
+	var base := args[0]
+	var payload := args[1]
+	var zip := args[2]
+	var bytes := FileAccess.get_file_as_bytes(zip)
+	var contents := Archive.contents(zip, Archive.inspect(bytes, Catalog.PIN_HASH, "0.1.0-beta.61"))
+	var sdk := {"tag": Catalog.PIN, "sha256": Catalog.PIN_HASH, "source": "local",
+		"url": Catalog.zip_url(Catalog.PIN), "layout": "addons/estragon", "files": contents.hashes}
+	var entry := "src/Counter.gogo"
+	var results := []
+	var explicit := base.path_join("Exact Folder")
+	var replaced := base.path_join("Replaced Folder")
+	var hidden := base.path_join("Hidden Folder")
+	var child := base.path_join("New Child")
+	for folder in [explicit, replaced, hidden]:
+		DirAccess.make_dir_absolute(folder)
+
+	var request := Projects.create_request(explicit, true, "Independent Name", entry)
+	Files.write_bytes(explicit.path_join(".foreign"), "test".to_utf8_buffer())
+	var message := Projects.create(request, sdk, contents.data, payload)
+	Projects.release_destination(request)
+	results.append(check(not message.is_empty() and FileAccess.get_file_as_string(explicit.path_join(".foreign")) == "test"
+		and Projects.manifest(explicit).is_empty() and DirAccess.get_directories_at(explicit).is_empty(),
+		"unrelated hidden file added after acquisition is retained"))
+	request = Projects.create_request(replaced, true, "Replaced Folder", entry)
+	DirAccess.rename_absolute(replaced, base.path_join("Original Folder"))
+	DirAccess.make_dir_absolute(replaced)
+	message = Projects.create(request, sdk, contents.data, payload)
+	Projects.release_destination(request)
+	results.append(check(not message.is_empty() and Projects.empty_directory(replaced),
+		"replacement during acquisition is refused because the marker is absent"))
+
+	Files.write_bytes(hidden.path_join(".keep"), "keep".to_utf8_buffer())
+	results.append(check(Projects.create_request(hidden, true, "Hidden Folder", entry).has("error")
+		and Projects.create_request(base.path_join("Linked Folder"), true, "Linked Folder", entry).has("error")
+		and Projects.create_request("relative/path", true, "Name", entry).has("error"),
+		"hidden files, symlinks and unsupported relative paths refused"))
+
+	request = Projects.create_request(replaced, true, "Stage Failure", entry)
+	message = Projects.create(request, sdk, contents.data, base.path_join("missing-payload"))
+	Projects.release_destination(request)
+	results.append(check(not message.is_empty() and Projects.empty_directory(replaced),
+		"failed stage and marker cleanup preserve the user's empty destination"))
+	request = Projects.create_request(child, false, "New Child", entry)
+	message = Projects.create(request, sdk, contents.data, base.path_join("missing-payload"))
+	results.append(check(not message.is_empty() and not DirAccess.dir_exists_absolute(child),
+		"failed child stage leaves no empty or partial project"))
+	request = Projects.create_request(child, false, "New Child", entry)
+	DirAccess.make_dir_absolute(child)
+	Files.write_bytes(child.path_join("external"), "child".to_utf8_buffer())
+	results.append(check(not Projects.create(request, sdk, contents.data, payload).is_empty()
+		and FileAccess.get_file_as_string(child.path_join("external")) == "child",
+		"new child occupation is refused with external files intact"))
+	var staged := base.path_join("While Staging")
+	DirAccess.make_dir_absolute(staged)
+	request = Projects.create_request(staged, true, "While Staging", entry)
+	var thread := Thread.new()
+	thread.start(Projects.create.bind(request, sdk, contents.data, payload))
+	var parent := DirAccess.open(base)
+	parent.include_hidden = true
+	var seen := false
+	while thread.is_alive():
+		for item in parent.get_directories():
+			if item.begins_with(".estragon-create-"):
+				seen = Files.write_bytes(staged.path_join("external"), "during stage".to_utf8_buffer())
+				break
+		if seen:
+			break
+		OS.delay_usec(100)
+	message = thread.wait_to_finish()
+	Projects.release_destination(request)
+	results.append(check(seen and not message.is_empty() and Projects.manifest(staged).is_empty()
+		and FileAccess.get_file_as_string(staged.path_join("external")) == "during stage",
+		"concurrent population during extraction refuses publication"))
+	request = Projects.create_request(replaced, true, "Cancellation", entry)
+	Projects.release_destination(request)
+	results.append(check(Projects.empty_directory(replaced), "cancel reservation removes only the owned marker"))
+	results.append(check(Projects.engine_executable(" /Applications/Godot.app/ ", "macOS") == "/Applications/Godot.app/Contents/MacOS/Godot"
+		and Projects.engine_executable("/Applications/Godot.app/Contents/MacOS/Godot", "macOS") == "/Applications/Godot.app/Contents/MacOS/Godot"
+		and Projects.engine_executable("/tmp/Godot.app", "Linux") == "/tmp/Godot.app",
+		"synthetic macOS bundle and executable normalization on Linux"))
+	quit(1 if false in results else 0)

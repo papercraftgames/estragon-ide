@@ -26,28 +26,44 @@ static func discover_engine(supplied: String, preferred: String) -> String:
                 direct.append(folder.path_join("godot"))
                 direct.append(folder.path_join("godot4"))
     for candidate in direct:
-        if verify_engine(candidate):
-            return candidate
+        var result := inspect_engine(candidate)
+        if result.has("path"):
+            return result.path
     return ""
 
+static func engine_executable(path: String, platform: String) -> String:
+    var location := Files.location(path.strip_edges())
+    if platform == "macOS" and location.get_extension().to_lower() == "app":
+        return location.path_join("Contents/MacOS/Godot")
+    return location
+
 static func verify_engine(path: String) -> bool:
+    return inspect_engine(path).has("path")
+
+static func inspect_engine(candidate: String) -> Dictionary:
+    var path := engine_executable(candidate, OS.get_name())
     var expected: String = Platform.tool().get("sha256", "")
-    if expected.is_empty() or not Files.safe_path(path) or not FileAccess.file_exists(path) or FileAccess.get_sha256(path) != expected:
-        return false
-    # The pipe API passes argv directly. The executable has already matched
-    # the official digest before we ask it to report its version.
+    if expected.is_empty():
+        return {"error": "A pinned Godot editor is unavailable for this host."}
+    if not Files.safe_path(path) or not FileAccess.file_exists(path):
+        return {"error": "Choose a local Godot editor executable without symlinks, or the official Godot.app bundle on macOS."}
+    if FileAccess.get_sha256(path) != expected:
+        return {"error": "The editor checksum differs from the pinned official Godot 4.7.0 build. Use Get Godot or choose the exact release."}
+    # Only run the version probe after accepting the official digest.
     var probe := OS.execute_with_pipe(path, ["--version"], false)
     if probe.is_empty():
-        return false
+        return {"error": "The verified Godot editor could not be started. Check file permissions."}
     var deadline := Time.get_ticks_msec() + 2000
     while OS.is_process_running(probe.pid):
         if Time.get_ticks_msec() >= deadline:
             OS.kill(probe.pid)
-            return false
+            return {"error": "The verified Godot editor did not respond to the version check."}
         OS.delay_msec(2)
     var stream: FileAccess = probe.stdio
     var reported := stream.get_buffer(256).get_string_from_utf8().strip_edges()
-    return reported == ENGINE_VERSION and OS.get_process_exit_code(probe.pid) == 0
+    if reported != ENGINE_VERSION or OS.get_process_exit_code(probe.pid) != 0:
+        return {"error": "The editor did not report the pinned Godot version " + ENGINE_VERSION + "."}
+    return {"path": path}
 
 static func valid_name(value: String) -> bool:
     var pattern := RegEx.create_from_string("^[A-Za-z0-9][A-Za-z0-9 _.-]{0,63}$")
@@ -176,20 +192,60 @@ static func restore_missing(root: String, verified: Dictionary, has_addon: bool,
         DirAccess.remove_absolute(addons)
     return "Could not publish missing managed files."
 
-static func create(parent: String, name: String, entry: String, sdk: Dictionary, data: Dictionary, payload: String) -> String:
-    if not Files.safe_path(parent) or not DirAccess.dir_exists_absolute(parent) or not valid_name(name):
-        return "Choose an existing, symlink-free parent directory and a valid project name."
-    var target := parent.path_join(name)
-    var directory := DirAccess.open(parent)
-    if directory.is_link(name) or directory.dir_exists(name) or directory.file_exists(name):
-        return "The destination already exists. Choose a new project name or parent."
-    # Claim the final name for this operation. The sibling stage is never a project
-    # that the manager opens, and rename publishes it over our own empty directory.
-    if directory.make_dir(name) != OK:
-        return "Could not reserve the project directory."
-    var stage := parent.path_join(".estragon-create-" + Files.nonce())
+static func empty_directory(target: String, marker: String = "") -> bool:
+    var directory := DirAccess.open(target) if Files.safe_path(target) else null
+    if directory == null:
+        return false
+    directory.include_hidden = true
+    var folders := directory.get_directories()
+    if not directory.get_files().is_empty():
+        return false
+    if marker.is_empty():
+        return folders.is_empty()
+    return folders.size() == 1 and folders[0] == marker and not directory.is_link(marker)
+
+static func unused_destination(target: String) -> bool:
+    var parent := DirAccess.open(target.get_base_dir()) if Files.safe_path(target) else null
+    var name := target.get_file()
+    return parent != null and not name.is_empty() and not parent.dir_exists(name) and not parent.file_exists(name)
+
+static func create_request(target: String, existing: bool, name: String, entry: String) -> Dictionary:
+    if not valid_name(name) or not entry in ENTRIES:
+        return {"error": "Enter a valid project display name and choose a template."}
+    if existing:
+        if not empty_directory(target):
+            return {"error": "Choose a symlink-free empty folder. Hidden files and existing projects cannot be initialized."}
+        if OS.get_name() == "Windows":
+            return {"error": "Windows cannot atomically replace an existing folder. Choose New subfolder and an unused name."}
+    elif not unused_destination(target):
+        return {"error": "Choose an existing, symlink-free parent and an unused project folder name."}
+    # A private empty marker detects replacement or population while the SDK is acquired.
+    var marker := ".estragon-create-" + Files.nonce() if existing else ""
+    if existing and DirAccess.make_dir_absolute(target.path_join(marker)) != OK:
+        return {"error": "Could not reserve the selected folder."}
+    if existing and not empty_directory(target, marker):
+        if Files.safe_path(target.path_join(marker)):
+            DirAccess.remove_absolute(target.path_join(marker))
+        return {"error": "The selected folder changed or could not be reserved."}
+    return {"target": target, "existing": existing, "marker": marker, "name": name, "entry": entry}
+
+static func release_destination(request: Dictionary) -> void:
+    var marker: String = request.get("marker", "")
+    if not marker.is_empty():
+        var path: String = request.target.path_join(marker)
+        if Files.safe_path(path):
+            DirAccess.remove_absolute(path)
+
+static func create(request: Dictionary, sdk: Dictionary, data: Dictionary, payload: String) -> String:
+    var target: String = request.target
+    var existing: bool = request.existing
+    var marker: String = request.marker
+    var name: String = request.name
+    var entry: String = request.entry
+    if (existing and not empty_directory(target, marker)) or (not existing and not unused_destination(target)):
+        return "The destination changed during acquisition. Its contents were left in place."
+    var stage := target.get_base_dir().path_join(".estragon-create-" + Files.nonce())
     if DirAccess.make_dir_absolute(stage) != OK:
-        directory.remove(name)
         return "Could not create a private project stage."
     var template: String = TEMPLATES[ENTRIES.find(entry)]
     var record := {"schema": 2, "entry": entry, "name": name, "engine": Platform.pin(), "sdk": sdk}
@@ -200,11 +256,26 @@ static func create(parent: String, name: String, entry: String, sdk: Dictionary,
                     and DirAccess.copy_absolute(payload.path_join("gogo.config.json"), stage.path_join("gogo.config.json")) == OK \
                     and Archive.extract(data, stage.path_join(LAYOUT)) and Archive.audit(stage.path_join(LAYOUT), sdk.files) \
                     and Files.write_json(stage.path_join(MANIFEST), record)
-    if ready and Files.rename(stage, target, false) == OK:
-        return ""
+    if ready and existing and empty_directory(target, marker):
+        # POSIX rename replaces only an empty directory. A newly added entry makes it fail.
+        var permissions := FileAccess.get_unix_permissions(target)
+        if FileAccess.set_unix_permissions(stage, permissions) == OK \
+                and DirAccess.remove_absolute(target.path_join(marker)) == OK \
+                and Files.safe_path(target) and Files.rename(stage, target, false) == OK:
+            return ""
+    elif ready and not existing and unused_destination(target):
+        if OS.get_name() == "Windows":
+            # The Windows helper publishes only to an unused name.
+            if Files.rename(stage, target, false) == OK:
+                return ""
+        elif DirAccess.make_dir_absolute(target) == OK:
+            # Reserve this otherwise-unused name before POSIX publication.
+            if Files.safe_path(target) and Files.rename(stage, target, false) == OK:
+                return ""
+            if Files.safe_path(target):
+                DirAccess.remove_absolute(target)
     Files.remove_tree(stage)
-    directory.remove(name)
-    return "Project staging or publication failed. No managed project was installed."
+    return "Project staging or publication failed. Check that the target is still empty and writable."
 
 static func stage_switch(root: String, data: Dictionary, hashes: Dictionary, state: Dictionary) -> bool:
     var stage := root.path_join(LOCK)

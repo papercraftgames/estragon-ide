@@ -29,6 +29,8 @@ const BUILD_TIMEOUT_MS = 120000
 @bindable var output: String = ""
 @bindable var project_path: String = ""
 @bindable var parent_path: String = ""
+@bindable var create_target: String = ""
+@bindable var engine_status: String = ""
 @bindable var local_zip: String = ""
 @bindable var engine_path: String = ""
 @bindable var catalog_status: String = "Loading release catalog…"
@@ -104,6 +106,7 @@ var selection: Dictionary
 var new_project: Dictionary
 var replacement: Dictionary
 var switch_state: Dictionary
+var candidate_path: String
 var pending_action: String
 var picker_target: String
 var preferences_file: String
@@ -131,7 +134,9 @@ func _init() -> void:
     focus_ring.set_border_width_all(2)
     focus_ring.border_color = Color("#9aefdc")
     focus_ring.set_corner_radius_all(8)
-    paint.set_stylebox("focus", "Button", focus_ring)
+    for control in ["Button", "MenuButton", "OptionButton", "CheckButton", "LineEdit", "TextEdit", "CodeEdit", "Tree", "ItemList"]:
+        paint.set_stylebox("focus", control, focus_ring)
+    paint.set_stylebox("tab_focus", "TabBar", focus_ring)
     paint.set_stylebox("normal", "LineEdit", panel("#142033", 8, 12))
     paint.set_stylebox("normal", "TextEdit", panel("#101a2b", 8, 14))
     paint.set_color("font_color", "TextEdit", Color("#bdcee1"))
@@ -148,7 +153,7 @@ func panel(color: String, radius: int, padding: int) -> StyleBoxFlat:
 
 func build_view() -> Element:
     return <MarginContainer name="Workspace" anchor_right={1.0} anchor_bottom={1.0} offset_left={32.0} offset_top={20.0} offset_right={-32.0} offset_bottom={-20.0} theme={paint}>
-        <ScrollContainer follow_focus={true}>
+        <ScrollContainer id="workspace_scroll" follow_focus={true}>
           <VBoxContainer size_flags_horizontal={Control.SIZE_EXPAND_FILL} size_flags_vertical={Control.SIZE_EXPAND_FILL}>
             <HBoxContainer visible={self.editing}>
               <Button text="Project manager" pressed={show_manager} disabled={self.busy} />
@@ -178,15 +183,16 @@ func build_view() -> Element:
               <Label text="Project manager" label_settings={heading} />
               <Label text={self.project_label} modulate={Color("#a6bbd1")} />
               <HFlowContainer>
-                  <LineEdit id="path_input" placeholder_text="Open an existing managed project" text={self.project_path} size_flags_horizontal={Control.SIZE_EXPAND_FILL} editable={not self.busy and not self.running} text_submitted={open_submitted} />
+                  <LineEdit id="path_input" placeholder_text="Open an existing managed project" size_flags_horizontal={Control.SIZE_EXPAND_FILL} editable={not self.busy and not self.running} text_changed={candidate_changed} text_submitted={open_submitted} />
                   <Button text="Browse" pressed={browse_project} disabled={self.busy or self.running} />
                   <Button text="Open" pressed={open_project} disabled={self.busy or self.running} />
                   <OptionButton id="recent_list" item_selected={open_recent} disabled={self.busy or self.running} />
               </HFlowContainer>
               <HFlowContainer>
-                  <LineEdit id="name_input" placeholder_text="New project name" size_flags_horizontal={Control.SIZE_EXPAND_FILL} editable={not self.busy and not self.running} />
+                  <OptionButton id="create_mode" disabled={self.busy or self.running} item_selected={creation_mode_changed} />
+                  <LineEdit id="name_input" placeholder_text="New project name" size_flags_horizontal={Control.SIZE_EXPAND_FILL} editable={not self.busy and not self.running} text_changed={creation_text_changed} />
                   <OptionButton id="template_list" disabled={self.busy or self.running} />
-                  <LineEdit id="parent_input" placeholder_text="Parent directory" text={self.parent_path} size_flags_horizontal={Control.SIZE_EXPAND_FILL} editable={not self.busy and not self.running} />
+                  <LineEdit id="parent_input" placeholder_text="Parent directory" text={self.parent_path} size_flags_horizontal={Control.SIZE_EXPAND_FILL} editable={not self.busy and not self.running} text_changed={creation_text_changed} />
                   <Button text="Folder" pressed={browse_parent} disabled={self.busy or self.running} />
               </HFlowContainer>
               <HFlowContainer>
@@ -194,13 +200,16 @@ func build_view() -> Element:
                   <Button text="Refresh" pressed={refresh_catalog} disabled={self.busy or self.running or self.offline} />
                   <Button text={"Go online" if self.offline else "Work offline"} pressed={toggle_offline} disabled={self.busy or self.running} />
               </HFlowContainer>
+              <Label text={self.create_target} autowrap_mode={TextServer.AUTOWRAP_WORD_SMART} />
               <Label text={self.catalog_status} modulate={Color("#a6bbd1")} autowrap_mode={TextServer.AUTOWRAP_WORD_SMART} />
               <HFlowContainer>
-                  <LineEdit id="engine_input" placeholder_text={"Godot 4.7.0 · " + Platform.label()} text={self.engine_path} size_flags_horizontal={Control.SIZE_EXPAND_FILL} editable={not self.busy and not self.running} />
-                  <Button text="Engine" pressed={browse_engine} disabled={self.busy or self.running} />
+                  <LineEdit id="engine_input" placeholder_text={"Godot 4.7.0 · " + Platform.label()} text={self.engine_path} size_flags_horizontal={Control.SIZE_EXPAND_FILL} editable={not self.busy and not self.running} text_changed={engine_changed} />
+                  <Button text="Choose Godot" pressed={browse_engine} disabled={self.busy or self.running} />
+                  <Button text="Get Godot" pressed={show_engine_tools} disabled={self.busy or self.running} />
                   <LineEdit id="zip_input" placeholder_text="Optional local ZIP (+ .sha256)" text={self.local_zip} size_flags_horizontal={Control.SIZE_EXPAND_FILL} editable={not self.busy and not self.running} />
                   <Button text="Local ZIP" pressed={browse_zip} disabled={self.busy or self.running} />
               </HFlowContainer>
+              <Label text={self.engine_status} autowrap_mode={TextServer.AUTOWRAP_WORD_SMART} />
               <HFlowContainer>
                   <Button text="Create" pressed={create_project} disabled={self.busy or self.running} />
                   <Button text="Change toolchain" pressed={change_toolchain} disabled={self.project_path.is_empty() or self.busy or self.running} />
@@ -255,8 +264,7 @@ func setup_manager() -> void:
     engine_path = Projects.discover_engine(args[1] if args.size() == 2 else "", preferred)
     if engine_path.is_empty() and Projects.verify_engine(NativeTools.editor_path()):
         engine_path = NativeTools.editor_path()
-    if engine_path.is_empty():
-        status = "Select the pinned Godot 4.7.0 editor for " + Platform.label() + "."
+    engine_status = "Choose Godot 4.7.0 or use Get Godot to install the verified editor." if engine_path.is_empty() else "Godot 4.7.0 editor ready."
     var saved: Variant = Files.read_json(recents_file)
     if saved is Array:
         for item in saved.slice(0, 10):
@@ -268,7 +276,11 @@ func setup_manager() -> void:
     template_list.add_item("Design 2D")
     template_list.add_item("Design 3D")
     template_list.select(0)
-    for option in [recent_list, template_list, release_list]:
+    create_mode.add_item("New subfolder")
+    create_mode.add_item("Selected empty folder")
+    create_mode.select(0)
+    refresh_create_target()
+    for option in [recent_list, template_list, release_list, create_mode]:
         DesktopWindow.configure_menu(option.get_popup())
     for view in [manager_view, editor_view]:
         var menu: PopupMenu = view.get_popup()
@@ -281,12 +293,12 @@ func setup_manager() -> void:
         menu.id_pressed.connect(view_action)
     desktop = DesktopWindow.new()
     add_child(desktop)
-    desktop.setup(get_window(), preferences if preferences is Dictionary else {})
+    desktop.setup(get_window(), preferences if preferences is Dictionary else {}, workspace_scroll, path_input)
     desktop.preferences_changed.connect(save_preferences)
     client = ReleaseClient.new()
     toolchain = NativeTools.new()
     toolchain.completed.connect(native_acquired)
-    toolchain.progress.connect(show_progress)
+    toolchain.progress.connect(native_progress)
     add_child(toolchain)
     client.catalog_ready.connect(catalog_ready)
     client.package_ready.connect(package_ready)
@@ -307,6 +319,7 @@ func close_workspace() -> void:
         editor.language.close()
     if transferring:
         client.cancel()
+        Projects.release_destination(new_project)
     if toolchain != null and not toolchain.cancel():
         status = "Godot archive verification is still running. Close again after it finishes."
         return
@@ -466,7 +479,7 @@ func open_recent(index: int) -> void:
         show_project(recent[index - 1].path)
 
 func browse_project() -> void:
-    show_picker("project", "Open managed project", FileDialog.FILE_MODE_OPEN_DIR, path_input.text)
+    show_picker("project", "Select project folder", FileDialog.FILE_MODE_OPEN_DIR, path_input.text)
 
 func browse_parent() -> void:
     show_picker("parent", "Choose parent directory", FileDialog.FILE_MODE_OPEN_DIR, parent_input.text)
@@ -475,12 +488,13 @@ func browse_zip() -> void:
     show_picker("zip", "Choose Estragon ZIP", FileDialog.FILE_MODE_OPEN_FILE, zip_input.text)
 
 func browse_engine() -> void:
-    show_picker("engine", "Choose Godot executable", FileDialog.FILE_MODE_OPEN_FILE, engine_input.text)
+    var mode := FileDialog.FILE_MODE_OPEN_ANY if OS.get_name() == "macOS" else FileDialog.FILE_MODE_OPEN_FILE
+    show_picker("engine", "Choose Godot editor", mode, engine_input.text)
 
 func show_picker(target: String, title: String, mode: int, initial: String) -> void:
     picker_target = target
-    picker.title = title
     picker.file_mode = mode
+    picker.title = title
     picker.filters = PackedStringArray(["*.zip ; Estragon ZIP"]) if target == "zip" else PackedStringArray()
     if DirAccess.dir_exists_absolute(initial):
         picker.current_dir = initial
@@ -491,8 +505,14 @@ func show_picker(target: String, title: String, mode: int, initial: String) -> v
 func directory_selected(path: String) -> void:
     if picker_target == "parent":
         parent_path = path
+        parent_input.text = path
+        create_mode.select(0)
+        refresh_create_target()
     elif picker_target == "project":
-        show_project(path)
+        select_project_folder(path)
+    elif picker_target == "engine":
+        engine_input.text = path
+        use_engine()
 
 func file_selected(path: String) -> void:
     if picker_target == "zip":
@@ -501,12 +521,50 @@ func file_selected(path: String) -> void:
         engine_input.text = path
         use_engine()
 
+func candidate_changed(path: String) -> void:
+    candidate_path = path
+    refresh_create_target()
+
+func creation_mode_changed(_index: int) -> void:
+    refresh_create_target()
+
+func creation_text_changed(_value: String) -> void:
+    refresh_create_target()
+
+func creation_destination() -> String:
+    if create_mode.selected == 1:
+        return Files.location(path_input.text.strip_edges())
+    var parent := Files.location(parent_input.text.strip_edges())
+    return parent.path_join(name_input.text) if Files.safe_path(parent) and Projects.valid_name(name_input.text) else ""
+
+func refresh_create_target() -> void:
+    var target := creation_destination()
+    create_target = "Create in " + target if not target.is_empty() else "Choose a creation location and enter a project name."
+
+func select_project_folder(path: String) -> void:
+    candidate_path = Files.location(path)
+    path_input.text = candidate_path
+    if not Projects.manifest(candidate_path).is_empty():
+        status = "Managed project selected. Choose Open."
+    elif Projects.empty_directory(candidate_path):
+        create_mode.select(1)
+        if name_input.text.is_empty() and Projects.valid_name(candidate_path.get_file()):
+            name_input.text = candidate_path.get_file()
+        status = "Empty folder selected. Choose an Estragon release and Godot editor, then Create."
+    else:
+        status = "This folder is unavailable or contains files. Choose an empty folder or a new subfolder to create a project."
+    refresh_create_target()
+
 func open_submitted(_submitted: String) -> void:
     open_project()
 
 func open_project() -> void:
     if not busy and not running:
-        show_project(path_input.text.strip_edges())
+        select_project_folder(path_input.text.strip_edges())
+        if not Projects.manifest(candidate_path).is_empty():
+            show_project(candidate_path)
+        elif not Projects.empty_directory(candidate_path):
+            status = "Open requires a supported managed project lock. Existing files were left in place."
 
 func show_project(path: String) -> void:
     var started := Time.get_ticks_usec()
@@ -515,12 +573,17 @@ func show_project(path: String) -> void:
     if opened.is_empty():
         status = "This directory is unmanaged, legacy, or has an unsupported lock. Open was refused."
         return
+    if editor != null and not editor.flush():
+        status = "Could not preserve the active project’s recovery drafts."
+        return
     project_tools.hide_tools()
     live_supported = opened.sdk.tag == Catalog.LIVE_PIN
     live_opt_in = false
     live_status = ""
     project_path = location
+    candidate_path = location
     path_input.text = location
+    refresh_create_target()
     project_label = "%s  /  %s  /  Godot 4.7.0  /  %s" % [opened.name, opened.sdk.tag, opened.sdk.source]
     status = "Project opened with its existing lock. Build or Run requires trust." if opened.engine == Platform.pin() \
         else "Project opened with a %s lock. Use Change toolchain to validate on this host." % opened.engine.platform
@@ -538,8 +601,12 @@ func show_project_tools() -> void:
     if not busy and not running:
         project_tools.show_tools(project_path, Projects.manifest(project_path), 0)
 
+func show_engine_tools() -> void:
+    if not busy and not running:
+        project_tools.show_tools(project_path, Projects.manifest(project_path), 2)
+
 func lock_tools() -> Dictionary:
-    if busy or running or project_path.is_empty() or project_tools.project != project_path or not selected_path_matches():
+    if busy or running or project_path.is_empty() or project_tools.project != project_path:
         return {}
     var current := Projects.manifest(project_path)
     var lock := project_path.path_join(Projects.LOCK)
@@ -587,24 +654,31 @@ func acquire_native(kind: String, local: String) -> void:
     if busy or running:
         return
     if offline and local.is_empty():
-        status = "Work offline is enabled. Select the official local archive or go online."
+        native_progress_message(kind, "Work offline is enabled. Select the official local archive or go online.")
         return
     busy = true
     toolchain.acquire(kind, local)
 
+func native_progress(message: String) -> void:
+    native_progress_message(toolchain.job, message)
+
+func native_progress_message(kind: String, message: String) -> void:
+    if kind == "engine":
+        engine_status = message
+    status = message
+
 func native_acquired(kind: String, path: String, message: String) -> void:
     busy = false
-    status = message
-    if kind == "engine" and not path.is_empty() and Projects.verify_engine(path):
-        engine_path = path
+    native_progress_message(kind, message)
+    if kind == "engine" and not path.is_empty():
         engine_input.text = path
-        engine = path
-        save_preferences()
+        if use_engine():
+            status = "Godot 4.7.0 editor ready. Close Tools and choose Create." if project_path.is_empty() else engine_status
 
 func cancel_project_tools() -> void:
     if not toolchain.job.is_empty():
         if not toolchain.cancel():
-            status = "Archive verification is finishing."
+            native_progress_message(toolchain.job, "Archive verification is finishing.")
     else:
         stop_project()
 
@@ -632,11 +706,11 @@ func request_export(path: String, debug: bool) -> void:
     ask_trust("export")
 
 func show_editor() -> void:
-    if project_path.is_empty() or not selected_path_matches():
+    if project_path.is_empty():
         return
     var started := Time.get_ticks_usec()
     editing = true
-    editor.configure(project_path, payload, client.cache, engine_input.text.strip_edges())
+    editor.configure(project_path, payload, client.cache, engine_path)
     if game != null:
         editor.run_report(run_diagnostics.from_output(game_output), accepted_sources)
     editor.focus_source.call_deferred()
@@ -659,13 +733,19 @@ func refresh_editor() -> void:
 func unsaved(project: String) -> bool:
     return editor.has_unsaved(project) if editor != null else Documents.has_recovery(project)
 
+func engine_changed(path: String) -> void:
+    engine_status = "Godot 4.7.0 editor ready." if path == engine_path and not path.is_empty() else "Choose Godot or validate the path when creating a project."
+
 func use_engine() -> bool:
-    var path := Files.location(engine_input.text.strip_edges())
-    if not Projects.verify_engine(path):
-        status = "Choose the verified Godot 4.7.0 editor for " + Platform.label() + "."
+    var result := Projects.inspect_engine(engine_input.text)
+    if result.has("error"):
+        engine_status = result.error
+        status = result.error
         return false
-    engine_path = path
-    engine = path
+    engine_path = result.path
+    engine_input.text = engine_path
+    engine_status = "Godot 4.7.0 editor ready."
+    engine = engine_path
     save_preferences()
     return true
 
@@ -684,24 +764,24 @@ func install_inputs() -> bool:
 func create_project() -> void:
     if client == null or busy or running or not install_inputs():
         return
-    var parent := Files.project_location(parent_input.text.strip_edges())
-    var name := name_input.text
-    if not Files.safe_path(parent) or not DirAccess.dir_exists_absolute(parent) or not Projects.valid_name(name):
-        status = "Choose an existing parent directory and a valid new project name."
+    if editor != null and not editor.flush():
+        status = "Could not preserve the active project’s recovery drafts."
         return
-    var directory := DirAccess.open(parent)
-    if directory.is_link(name) or directory.dir_exists(name) or directory.file_exists(name):
-        status = "The destination already exists. Choose a new project name or parent."
+    var request := Projects.create_request(creation_destination(), create_mode.selected == 1,
+        name_input.text, Projects.ENTRIES[template_list.selected])
+    if request.has("error"):
+        status = request.error
         return
-    new_project = {"parent": parent, "name": name, "entry": Projects.ENTRIES[template_list.selected]}
+    new_project = request
     pending_action = "create"
+    status = "Installing the selected SDK in " + request.target
     start_transfer()
 
 func change_toolchain() -> void:
     if unsaved(project_path):
         status = "Save or resolve all recovery drafts before changing toolchain."
         return
-    if client == null or busy or running or not selected_path_matches() or not install_inputs():
+    if client == null or busy or running or not install_inputs():
         return
     var selected := Projects.manifest(project_path)
     if selected.is_empty():
@@ -727,29 +807,30 @@ func package_ready(sdk: Dictionary, data: Dictionary) -> void:
         play_after_build = false
         start_build()
         return
-    var error := Projects.create(new_project.parent, new_project.name, new_project.entry, sdk, data, payload)
-    if error.is_empty():
-        show_project(new_project.parent.path_join(new_project.name))
-        status = "Project created with the verified " + sdk.tag + " add-on."
-        name_input.clear()
-    else:
-        status = error
+    var target: String = new_project.target
+    var error := Projects.create(new_project, sdk, data, payload)
+    Projects.release_destination(new_project)
     new_project = {}
     pending_action = ""
     busy = false
+    if error.is_empty():
+        show_project(target)
+        if Files.same_location(project_path, target):
+            name_input.clear()
+            create_mode.select(0)
+            refresh_create_target()
+            status = "Project ready with the verified " + sdk.tag + " SDK. Build or Run requires trust."
+            show_editor()
+    else:
+        status = error
 
 func install_failed(message: String) -> void:
+    Projects.release_destination(new_project)
     new_project = {}
     pending_action = ""
     transferring = false
     busy = false
     status = message
-
-func selected_path_matches() -> bool:
-    if Files.same_location(Files.location(path_input.text.strip_edges()), project_path):
-        return true
-    status = "Open the entered path before starting a project action."
-    return false
 
 func build_project() -> void:
     ask_trust("build")
@@ -762,7 +843,7 @@ func preview_project() -> void:
 
 func ask_trust(action: String) -> void:
     if busy or live_publishing or (running != (action in ["restart", "refresh preview"])) \
-            or project_path.is_empty() or not selected_path_matches() or not use_engine():
+            or project_path.is_empty() or not use_engine():
         return
     pending_root = project_path
     pending_action = action
