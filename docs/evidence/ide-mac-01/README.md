@@ -4,6 +4,67 @@ The [window isolation follow-up](window-isolation/README.md) records
 the owner-operated stock Godot, AppKit, Go Do, TextEdit and IDE
 comparisons. The earlier failure below remains part of the evidence.
 
+## Production Forward+ package
+
+The owner selected Forward+ for the macOS IDE host after the native
+Compatibility build reproduced the gap and both RenderingDevice
+diagnostics cleared it. The package built from
+`fb5fde52c6d4e867e554639818f13987965335d6` on `ide-mac-01` uses
+a fresh macOS host import with the compiled Gogo output. It retains
+low-processor mode and leaves the RenderingDevice driver to Godot.
+The Linux and Windows packs verified as Compatibility. All three
+preserve the worker project configuration and Preview bootstrap.
+
+Two independent builds ran in the local Debian 12 x86-64 Linux
+container with Node 24.22.2 and the exact reviewed host inputs.
+The packager validated 26 Gogo outputs using Estragon beta.61
+(`5faea000da4c10a7f1fbdb35758ec4a2beacc92dde1a9a6652669a6f47bd3fb3`)
+and Godot `4.7.stable.official.5b4e0cb0f` (Linux x86-64 executable
+`f85bbc6b15e22416c7d797cd60b63286dd67b9cb13498847056c18520ae55a75`).
+The official template archive matched
+`9714459dc071907c0f3d5f17d608faf69e7cda21331fc5d39c4503ffa4e99eec`.
+
+```sh
+cache=/tmp/ide-dist-cache
+stage=/tmp/mac29-production.Se3eXd
+node --experimental-strip-types tools/acquire-dist.ts "$cache" release
+for build in first repeat; do
+  node --experimental-strip-types tools/package-linux.ts \
+    "$cache/native/Godot_v4.7-stable_linux.x86_64" \
+    "$cache/native/estragon-0.1.0-beta.61.zip" \
+    "$cache/native/estragon-0.1.0-beta.61.zip.sha256" \
+    "$cache/templates/Godot_v4.7-stable_export_templates.tpz" \
+    "$stage/$build" --all --preview-version ide-v0.1.0-pr.29
+done
+for file in "$stage"/first/*; do cmp "$file" "$stage/repeat/${file##*/}"; done
+(cd "$stage/first" && sha256sum -c SHA256SUMS)
+node --experimental-strip-types tools/attach-dist.ts "$stage/first" \
+  --dry-run ide-v0.1.0-pr.29 "$(git rev-parse HEAD)"
+```
+
+The archives, checksums and provenance matched byte for byte. The
+extracted ELF, unsigned Windows PE and helper, and signed Universal 2
+bundle passed existing inspectors. A second inspection of the archived
+Mac PCK verified Forward+ with default driver selection. The verifier
+rejected the same PCK when Compatibility was expected. Apple
+`codesign --verify --all-architectures --deep --strict` passed after
+local extraction. The bundle identifier remains `com.papercraftgames.estragon-ide`
+and this local preview has build number `24`.
+
+The extracted Linux launcher passed an Xvfb/Openbox smoke at
+1280 × 900 and 96 requested DPI. The native X11 Tree icon matched its
+portable PNG pixel for pixel. F10 maximized and restored the window,
+and the launcher closed cleanly. The packaged IDE also created a
+beta.61 Counter project in the selected empty directory and entered
+the native Editor. The picker replay passed after switching its
+folder selection to an explicit double-click on the directory row.
+
+The archive SHA-256 values are in [the preview checksum list](production-SHA256SUMS).
+The exact Mac package is available locally for the owner smoke check.
+The packaged Intel window, Dock and native project workflow results
+are pending. Apple Silicon and Windows runtime remain untested.
+[Owner verification steps](../../RELEASE.md#verify-the-window-gap-and-tree-icon-on-macos)
+
 Base `fc0aed5410603aa93a3f3b79d35ffbefcafe15e0`, branch `ide-mac-01`.
 The owner reported both defects on published beta.3 on an Intel Retina Mac.
 The owner identified the Dock as the failing icon surface. They saw no

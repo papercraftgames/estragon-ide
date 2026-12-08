@@ -93,9 +93,9 @@ contains geometry and scale data.
    window by its title bar. Verify full coverage when maximized and
    steady size during and after the drag. Quit and reopen the same app
    from Finder and repeat maximize and restore.
-3. Create or open a disposable Counter project with the pinned Godot
-   editor. Make a small edit and check that Build and Run work. Open a
-   Designer project and verify that Preview opens.
+3. Create or open a disposable **Design 2D** project with the pinned
+   Godot editor. Make a small edit, check Build and Run, then stop the
+   game and verify that **Open Preview** opens the native preview.
 
 If a gap recurs, record the action, screenshot and geometry from the
 diagnostic launch above. The owner smoke check uses the Intel Retina Mac.
