@@ -366,7 +366,7 @@ and tiling presentation handled by the OS. [Proof and source analysis](evidence/
 
 ## ADR 0011 · Estragon Tree application icon
 
-**Proposed for IDE-BRAND-01 owner review.**
+**Accepted after the owner merged IDE-BRAND-01 in [#24](https://github.com/papercraftgames/estragon-ide/pull/24).**
 
 The app mark uses the original upstream Tree vector on a white backing
 with transparent corners. The contributor generator produces the PNG set,
@@ -382,3 +382,27 @@ ICNS before ad-hoc signing both Universal 2 slices. The existing archive
 pipeline verifies the packaged PNG, PE frames, ICNS, Info.plist and resource
 seal. [Asset source and regeneration](ICONS.md) ·
 [Package evidence](evidence/ide-brand-01/README.md)
+
+## ADR 0012 · Selected folders and atomic project publication
+
+**Proposed for IDE-PROJ-01 owner review.**
+
+The manager tracks the candidate separately from the active lock. Actions
+that operate on a project use the already-opened root. Explicit Create
+records the chosen destination, its creation mode, the display name and
+the template. The SDK and editor retain their existing reviewed pins.
+
+For an existing empty POSIX directory, Create claims the operation with a
+unique empty marker. The marker catches a replaced destination and exposes
+intervening files, including hidden files. SDK acquisition and staging
+finish before the marker is removed and the sibling stage is published
+through one native rename. POSIX refuses replacement of a populated
+directory. Failed or cancelled operations remove only their own marker
+and stage. A moved directory may retain the marker. Successful publication
+uses the same path and preserves POSIX mode bits. Folder identity, custom
+ACLs and extended metadata are outside that guarantee.
+
+The Windows helper supports native publication to an unused name.
+Windows requires the new-subfolder path because the helper cannot
+atomically replace an existing directory. Native Windows and macOS
+operation await owner verification. [Proof](evidence/ide-proj-01/README.md)

@@ -79,6 +79,36 @@ and maximized states to verify placement and restore. Include the
 geometry lines when reporting a gap. Diagnostic output is opt-in and
 contains geometry and scale data.
 
+### Remaining macOS gap diagnosis
+
+For the owner comparison, run the reported beta.2 build and the candidate
+on the Intel Retina Mac. Use the diagnostic launch above for each build.
+Capture the normal window, then the result of F10 and a restore. Repeat
+with the OS action that produced the gap and record its name. Include the
+last geometry line and a screenshot for each state. Capture a second
+display transition if available.
+
+On the candidate, compare `frame` with `usable`, `native_client_size`
+with `viewport_texture`, and `workspace` with `layout`. Workspace margins
+are expected and the root viewport clear color fills them. The viewport
+texture measures the render target Godot exposes to the app. The Cocoa
+drawable and compositor coverage require the screenshot. The log includes
+renderer, driver, size-event count and frames drawn after the last resize.
+
+For one comparison launch, enable continuous draw. Repeat the same
+sequence and record whether the gap changes. The override lasts for
+that launch and requires window diagnostics.
+
+```sh
+ESTRAGON_IDE_WINDOW_DIAGNOSTICS=1 ESTRAGON_IDE_DIAG_CONTINUOUS_DRAW=1 \
+  ./Estragon-IDE.app/Contents/MacOS/Estragon-IDE
+```
+
+Then test first-run creation on the same Mac. Browse to an unused empty
+folder, confirm the visible **Create in** path, choose an exact Estragon
+release and select the official Godot.app. Verify the ready state and
+check that **Create** opens the Editor for that folder.
+
 ## Project tools
 
 **Tools → Export** installs the verified official editor ZIP for the

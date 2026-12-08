@@ -1,0 +1,2 @@
+PASS X11 normal bounds, native maximize with WM margins, exact restore, legacy auto and keyboard zoom
+PASS small Xvfb work area and X11 fallback, legacy 200%, off-screen recovery, picker, Tools and View menu reset
