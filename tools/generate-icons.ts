@@ -2,6 +2,7 @@ import { execFileSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { macIconFrames } from "./inspect-dist.ts";
 
 const directory = fileURLToPath(new URL("../packaging/icons/", import.meta.url));
 const base = join(directory, "estragon-tree");
@@ -55,9 +56,7 @@ function bitmapFrame(size: number) {
   return frame;
 }
 
-const macTypes = new Map([[16, "icp4"], [32, "icp5"], [64, "icp6"],
-  [128, "ic07"], [256, "ic08"], [512, "ic09"], [1024, "ic10"]]);
-const icns = Buffer.concat(Array.from(macTypes, ([size, type]) => {
+const icns = Buffer.concat(macIconFrames.map(([type, size]) => {
   const image = images.get(size)!;
   const header = Buffer.alloc(8);
   header.write(type);

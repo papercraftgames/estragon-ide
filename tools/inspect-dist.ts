@@ -2,6 +2,12 @@ import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 
+// The Retina representations use pixel dimensions but distinct ICNS record types.
+export const macIconFrames = [
+  ["icp4", 16], ["icp5", 32], ["icp6", 64], ["ic07", 128], ["ic08", 256], ["ic09", 512],
+  ["ic11", 32], ["ic12", 64], ["ic13", 256], ["ic14", 512], ["ic10", 1024],
+] as const;
+
 interface BundleMetadata {
   info: Buffer;
   resources: Buffer;
@@ -85,7 +91,30 @@ function verifySignature(slice: Buffer, bundle?: BundleMetadata) {
   throw Error("Missing verifiable ad-hoc macOS CodeDirectory");
 }
 
-export function inspectMacIcon(binary: string, expected: Buffer) {
+function inspectIcns(icon: Buffer) {
+  if (icon.length < 8 || icon.toString("ascii", 0, 4) !== "icns" || icon.readUInt32BE(4) !== icon.length) {
+    throw Error("Invalid macOS ICNS header");
+  }
+  const sizes = new Map<string, number>(macIconFrames);
+  const pngIhdr = Buffer.from("89504e470d0a1a0a0000000d49484452", "hex");
+  for (let offset = 8; offset < icon.length;) {
+    if (icon.length - offset < 41) throw Error("Incomplete macOS ICNS record");
+    const type = icon.toString("ascii", offset, offset + 4);
+    const length = icon.readUInt32BE(offset + 4);
+    const size = sizes.get(type);
+    const png = offset + 8;
+    if (size === undefined || length < 41 || length > icon.length - offset ||
+        !icon.subarray(png, png + pngIhdr.length).equals(pngIhdr) ||
+        icon.readUInt32BE(png + 16) !== size || icon.readUInt32BE(png + 20) !== size) {
+      throw Error("Invalid macOS ICNS record " + type);
+    }
+    sizes.delete(type);
+    offset += length;
+  }
+  if (sizes.size) throw Error("Missing macOS ICNS records: " + [...sizes.keys()].join(", "));
+}
+
+export function inspectMacIcon(binary: string, expected: Buffer, shortVersion: string, buildVersion: string) {
   const contents = dirname(dirname(binary));
   const info = readFileSync(join(contents, "Info.plist"));
   const resources = readFileSync(join(contents, "_CodeSignature/CodeResources"));
@@ -94,11 +123,16 @@ export function inspectMacIcon(binary: string, expected: Buffer) {
   const icon = readFileSync(join(contents, "Resources/icon.icns"));
   const iconSeal = seal.match(/<key>Resources\/icon\.icns<\/key>\s*<dict>([\s\S]*?)<\/dict>/)?.[1];
   const iconDigest = iconSeal?.match(/<key>hash2<\/key>\s*<data>\s*(\S+)\s*<\/data>/)?.[1];
+  const plistString = (key: string) => plist.match(new RegExp("<key>" + key + "</key>\\s*<string>([^<]*)</string>"))?.[1];
   if (!icon.equals(expected) || iconDigest !== createHash("sha256").update(icon).digest("base64") ||
       !/<key>CFBundleIconFile<\/key>\s*<string>icon\.icns<\/string>/.test(plist) ||
-      !plist.includes("com.papercraftgames.estragon-ide") || !seal.includes("Resources/Estragon-IDE.pck") ||
+      plistString("CFBundleIdentifier") !== "com.papercraftgames.estragon-ide" ||
+      plistString("CFBundleExecutable") !== "Estragon-IDE" || plistString("CFBundlePackageType") !== "APPL" ||
+      plistString("CFBundleShortVersionString") !== shortVersion || plistString("CFBundleVersion") !== buildVersion ||
+      !seal.includes("Resources/Estragon-IDE.pck") ||
       !seal.includes("Resources/bootstrap/build-worker.gd") || !seal.includes("Resources/licenses/Estragon-MIT.txt")) {
     throw Error("Incomplete or mismatched macOS icon, resource seal or bundle metadata");
   }
+  inspectIcns(icon);
   inspectNative(binary, "macos-universal", { info, resources });
 }

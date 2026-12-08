@@ -30,6 +30,12 @@ if (mode === "--tag") {
   if (git("rev-parse", "refs/tags/" + tag + "^{commit}") !== commit) throw Error("Checkout must match the tag");
   git("merge-base", "--is-ancestor", commit, "refs/remotes/origin/main");
 }
+// The short version follows the tag. The build number advances with the reviewed source.
+if (all && tag && git("rev-parse", "--is-shallow-repository") === "true") {
+  throw Error("Package a named macOS build from a checkout with full history");
+}
+const macShortVersion = version?.split("-")[0] ?? "0.0.0";
+const macBuildVersion = all && tag ? git("rev-list", "--count", "--first-parent", commit) : "0.0.0";
 const inputs = git("ls-files", "-z", "--", "shell", "bootstrap", "counter", "blank", "design2d", "design3d",
   "packaging", "tools/bootstrap.ts", "tools/package-linux.ts", "tools/dist-pins.ts", "tools/dist-files.ts",
   "tools/inspect-dist.ts", "tools/windows-icon.ts", "tools/verify-host-pack.gd").split("\0").filter(Boolean).sort();
@@ -140,8 +146,8 @@ try {
       'application/app_category="Developer-tools"',
       'application/icon=' + JSON.stringify(join(icons, "estragon-tree.icns")), 'codesign/codesign=1', 'notarization/notarization=0',
       'binary_format/architecture="universal"',
-      "application/short_version=" + JSON.stringify(version?.split("-")[0] ?? "0.0.0"),
-      "application/version=" + JSON.stringify(version?.split("-")[0] ?? "0.0.0"),
+      "application/short_version=" + JSON.stringify(macShortVersion),
+      "application/version=" + JSON.stringify(macBuildVersion),
       'texture_format/s3tc_bptc=true', 'texture_format/etc2_astc=true',
     ] : ['binary_format/architecture="x86_64"', "binary_format/embed_pck=" + !windows];
     if (windows) packageOptions.push('application/modify_resources=false', "codesign/enable=false", "debug/export_console_wrapper=0");
@@ -174,7 +180,7 @@ try {
       copyFileSync(join(repo, "packaging/estragon-ide"), join(portable, "estragon-ide"));
       chmodSync(join(portable, "estragon-ide"), 0o755);
     }
-    if (mac) inspectMacIcon(binary, readFileSync(join(icons, "estragon-tree.icns")));
+    if (mac) inspectMacIcon(binary, readFileSync(join(icons, "estragon-tree.icns")), macShortVersion, macBuildVersion);
     else inspectNative(binary, platform.key);
     if (!windows && !(statSync(binary).mode & 0o111)) throw Error("Missing executable permission");
     const pack = windows ? join(portable, "Estragon-IDE.pck") :
