@@ -1,6 +1,6 @@
 # Work status
 
-**IDE-MAC-01 · Owner verification pending.** The candidate packages
+**IDE-MAC-01 · Dock verified, window cause unresolved.** The candidate packages
 explicit Retina representations of the original Tree, gives reviewed
 macOS builds distinct build numbers and applies the signed bundle icon
 to the running Dock tile. The window diagnostics report viewport
@@ -9,11 +9,14 @@ and logged restore returned to its prior bounds. The installed beta.3
 copy maximized correctly and reproduced the missing Dock icon.
 The owner confirmed the candidate Dock icon. The candidate window gap
 persisted with continuous draw and WindowServer reported a smaller
-composed window than AppKit. A window correction remains blocked on
-isolating that discrepancy. Both reports remain tracked in #28.
+composed window than AppKit. Follow-up controls reached matching
+settled bounds, and the owner saw full maximize in Go Do and the same
+IDE candidate. The trigger remains unisolated. Both reports remain
+tracked in #28.
 ADR 0013 is proposed.
 [Assignment](https://github.com/papercraftgames/estragon-ide/issues/28) ·
-[Evidence](evidence/ide-mac-01/README.md)
+[Evidence](evidence/ide-mac-01/README.md) ·
+[Window isolation](evidence/ide-mac-01/window-isolation/README.md)
 
 **IDE-PROJ-01 and IDE-UX-02 · Merged.** The owner merged [#27](https://github.com/papercraftgames/estragon-ide/pull/27)
 at `fc0aed5410603aa93a3f3b79d35ffbefcafe15e0`. It adds explicit folder

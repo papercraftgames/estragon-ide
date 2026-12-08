@@ -1,5 +1,9 @@
 # IDE-MAC-01 · Window coverage and native application icon
 
+The [window isolation follow-up](window-isolation/README.md) records
+the owner-operated stock Godot, AppKit, Go Do, TextEdit and IDE
+comparisons. The earlier failure below remains part of the evidence.
+
 Base `fc0aed5410603aa93a3f3b79d35ffbefcafe15e0`, branch `ide-mac-01`.
 The owner reported both defects on published beta.3 on an Intel Retina Mac.
 The owner identified the Dock as the failing icon surface. They saw no

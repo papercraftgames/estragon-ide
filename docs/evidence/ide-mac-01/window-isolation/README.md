@@ -1,0 +1,144 @@
+# Intel Retina window isolation
+
+Follow-up for [IDE-MAC-01 #28](https://github.com/papercraftgames/estragon-ide/issues/28)
+on the existing [PR #29](https://github.com/papercraftgames/estragon-ide/pull/29).
+This compares the previously verified candidate with a stock Godot window,
+a minimal AppKit window, the installed Go Do, and a blank TextEdit document.
+The owner operated the windows. The collectors only observed geometry and
+sampled composed pixels. The probes are disposable diagnostics outside the
+IDE and managed projects.
+
+## Inputs and context
+
+Intel x86-64 macOS 26.6.2 (25G83), 2× Retina. Core Graphics screen
+`[0,0,1792,1120]` points, AppKit usable frame `[0,30,1792,1090]`
+in top-left screen coordinates. Native probes used system Swift 6.3.2
+in Swift 5 language mode. Pixel strips used ImageMagick 7.1.2-12 and
+Node 24.16.0. The owner operated the native controls with Option-click
+on the green button. The IDE also exposes **Maximize or restore** through
+its in-window **View** button beside **ESTRAGON** or through F10.
+
+| Input | Identity and launch |
+| --- | --- |
+| Stock Godot probe | Verified installed editor binary `4.7.stable.official.5b4e0cb0f`, SHA-256 `445c6f95030e2ca767dd921be1e91bd99e50c3703f91d22a22cd31216c93a80f`. Direct executable launch into an empty temporary project with one diagnostic node. |
+| Minimal AppKit probe | Ordinary titled, closable, miniaturizable, resizable buffered `NSWindow`, opaque fill, Launch Services. |
+| Go Do | Installed Universal 2 `1.0.0`, executable `4.7.stable.official.5b4e0cb0f`, SHA-256 `95168b75dce9b248e6fab10775c0aabb62063a3d64b73aee07759710b7ac4018`. Launch Services on `/Applications/Go Do.app`, normal launch with no renderer flags. |
+| Estragon IDE | Installed beta.3 and the same temporary PR candidate from source `e5f2b36bd0e0b8e81337be86b8ed299514cacdb5`, launched through Launch Services with window diagnostics. See the [prior candidate provenance](../candidate-provenance.json). |
+| Existing native control | System TextEdit with a disposable plain-text document. |
+
+The installed Go Do PCK (SHA-256
+`2a857230e264e536ea1bed4483b318dbdf4617678c3505b8caeabe856fcc6d58`)
+sets Compatibility, low-processor mode, a 1200×780 initial client,
+and project stretch scale 2. Its process mapped the AMD Radeon OpenGL driver,
+consistent with the pinned macOS `opengl3` default. Both IDE PCKs set
+Compatibility and low-processor mode, with a 960×650 base client.
+The IDE applies 2× at runtime through its desktop policy. Both packages
+leave transparency, borderless and title-extension settings at the
+engine defaults. The observed windows had native decorations and
+WindowServer alpha 1. The installed bundles both advertise
+`NSHighResolutionCapable`. The stock probe explicitly disallows
+per-pixel transparency and reports `opengl3`, low-processor mode,
+and a 2× backing factor with a 1× content scale.
+[Pinned driver and window defaults](https://github.com/godotengine/godot/blob/5b4e0cb0f/main/main.cpp#L2398)
+
+PCK settings were read directly from `project.binary` in the actual
+bundles. The inspection mounted the PCK for file reads in a separate
+headless process, with only the supplied inspector script executed.
+
+## Replay
+
+From this evidence directory, create the two manual controls in a
+fresh temporary directory.
+
+```sh
+stage=$(mktemp -d /tmp/estragon-window-isolation.XXXXXX)
+engine=/Applications/Godot.app/Contents/MacOS/Godot
+mkdir -p "$stage/stock" "$stage/AppKit Window Probe.app/Contents/MacOS"
+cp stock.project.godot.txt "$stage/stock/project.godot"
+cp stock.window.tscn.txt "$stage/stock/window.tscn"
+cp stock.geometry.gd.txt "$stage/stock/geometry.gd"
+cp read-pack.gd.txt "$stage/stock/read-pack.gd"
+cp AppKit.swift.txt "$stage/AppKit.swift"
+cp AppKit.Info.plist.txt "$stage/AppKit Window Probe.app/Contents/Info.plist"
+cp collect.swift.txt "$stage/collect.swift"
+cp compare-strips.mjs.txt "$stage/compare-strips.mjs"
+shasum -a 256 "$engine"
+"$engine" --headless --path "$stage/stock" --script "$stage/stock/read-pack.gd" -- \
+  '/Applications/Go Do.app/Contents/Resources/Go Do.pck'
+swiftc -swift-version 5 "$stage/AppKit.swift" \
+  -o "$stage/AppKit Window Probe.app/Contents/MacOS/AppKit Window Probe"
+codesign -s - "$stage/AppKit Window Probe.app"
+swiftc -swift-version 5 "$stage/collect.swift" -o "$stage/collect"
+"$engine" --path "$stage/stock" --audio-driver Dummy > "$stage/stock.log" 2>&1 &
+stock_pid=$!
+open --stdout "$stage/appkit.log" "$stage/AppKit Window Probe.app"
+printf '%s\n' 'Window Coverage Probe' > "$stage/Window Coverage Probe.txt"
+open -a /System/Applications/TextEdit.app "$stage/Window Coverage Probe.txt"
+"$stage/collect" "$stock_pid" | tee "$stage/collector.log"
+```
+
+Use Option-click on the native green button to zoom and restore, or
+the IDE's View action to compare its programmatic path. Hold each
+settled state long enough to read the capture. The collector records
+only the named foreground windows. The Godot probe reports decorated
+frame and usable area in backing pixels, which divide by the reported
+backing factor for comparison with AppKit, AX and WindowServer points.
+The AppKit probe measures `NSWindow.frame` and `NSScreen.visibleFrame`
+in-process. Go Do and TextEdit use AX position/size as a frame proxy
+and share the collector's Core Graphics sample.
+[Core Graphics window bounds API](https://developer.apple.com/documentation/coregraphics/cgwindowlistcopywindowinfo(_:_:))
+
+From another shell, use `node "$stage/compare-strips.mjs" "$stage"`
+while the target is frontmost and settled. This compares three
+horizontal rows below the title bar from the composited screen with
+a window-only capture at the reported origin. Only match counts and
+spans are retained. The sampled images are removed with the disposable
+comparison directory. Treat a frame sampled mid-animation as transient
+and use the owner's whole-window observation for areas outside those rows.
+
+## Observations
+
+Coordinates below are in points as `[x,y,width,height]`. The settled
+window values agreed across the listed frame APIs for both normal and
+maximized states. During animations the AX and WindowServer samples
+sometimes differed and then converged.
+
+| Comparison | Normal frame | Maximized or zoomed frame | Composed observation |
+| --- | --- | --- | --- |
+| Minimal AppKit | `[416,132,960,682]` | `[0,30,1792,1090]` | AppKit, AX and WindowServer agreed. |
+| Stock Godot | `[416,218,960,682]` | `[0,30,1792,1090]` | Godot, AX and WindowServer agreed. A composited row at y=500 contained green body pixels from x=5 through x=1787, with equal edge widths. |
+| Installed Go Do | `[596,348,600,422]` | `[0,30,1792,1090]` | AX and WindowServer agreed. The owner reported proper maximize. |
+| IDE candidate, same package and Launch Services path as the earlier failure | `[324,279,1158,729]` | `[0,30,1792,1090]` | Godot, AX and WindowServer agreed. The owner confirmed full maximize and restore from the in-window View control. |
+| TextEdit | `[206,121,656,422]` | `[0,30,1792,1090]` | AX and WindowServer agreed. |
+
+Three composited body rows of the maximized IDE and TextEdit both
+matched the window from x=1 through x=1791, 3580 of 3584 pixels per row.
+That symmetric one-point border is the native-control baseline for
+this capture, distinct from the earlier 5-point left and 32-point right
+uncovered areas. The current IDE returned to the recorded normal
+frame after the View action.
+[Foreground geometry](window-bounds.jsonl) ·
+[Composited strip comparisons](screen-strips.jsonl) ·
+[Stock Godot reports](stock-window.jsonl) ·
+[AppKit reports](appkit-window.jsonl) ·
+[IDE reports](ide-window.jsonl)
+
+The stock window's native client at maximize was `3584×2116` pixels,
+as in the IDE. The shared engine revision, native decorations, legacy
+OpenGL, backing factor and low-processor mode therefore suffice for a
+working maximize on this Mac. Go Do also passed with its 2× content
+scale in the installed application. The candidate's earlier failed
+samples remain distinct from the current passing measurements.
+
+**Window correction BLOCKED.** No stable reduced compositor bounds or
+asymmetric gap recurred in these controls or in the identical candidate.
+The reproduction is intermittent. The comparison supports neither a
+general Godot or AppKit limitation nor a specific change to IDE
+geometry, renderer or scale. If the gap returns, keep that window open
+and collect the diagnostic frame, AX/Quartz bounds and composited strips
+while it is active. Then repeat the same action on the two disposable
+controls in that session. Keeping the failing process alive preserves
+the state that distinguishes it from these passing launches.
+
+The owner-verified Dock result and prior Linux/package evidence carry
+forward from [the original proof](../README.md).

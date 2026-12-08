@@ -60,7 +60,9 @@ Run this from the folder containing the extracted app to capture geometry.
 ESTRAGON_IDE_WINDOW_DIAGNOSTICS=1 ./Estragon-IDE.app/Contents/MacOS/Estragon-IDE
 ```
 
-Use F10 or the **View** action to maximize. Compare `frame` with `usable`
+Use F10 or **Maximize or restore** in the IDE's **View** button to
+maximize. In the Project Manager, the button sits beside **ESTRAGON**.
+In the Editor, it sits in the workspace toolbar. Compare `frame` with `usable`
 in the latest `IDE window` line. `client` is the native content rect, `frame`
 includes native decorations as reported by Godot, and `layout` is the
 IDE canvas after scaling. A matching frame can still have rounded corners

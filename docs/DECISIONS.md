@@ -421,6 +421,7 @@ provenance. The release workflow already fetches full history.
 Use the existing pixel data for the explicit Retina ICNS slots. At
 macOS startup the packaged IDE applies that signed ICNS through Godot's
 native icon API, which sets the running Cocoa application icon. Verify
-the icon structure, metadata and both signatures after export. Intel
-Retina Dock appearance remains the owner check.
+the icon structure, metadata and both signatures after export. The
+owner verified the candidate's running Dock icon on Intel Retina and
+accepted the icon evidence for the current review.
 [IDE-MAC-01 evidence](evidence/ide-mac-01/README.md)

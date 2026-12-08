@@ -1,0 +1,44 @@
+import { execFileSync } from "node:child_process";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { join } from "node:path";
+const folder = process.argv[2];
+const latest = () => readFileSync(join(folder, "collector.log"), "utf8").trimEnd().split("\n").at(-1);
+const line = latest();
+const record = JSON.parse(line);
+function targetIsFrontmost() {
+  const front = execFileSync("lsappinfo", ["front"], { encoding: "utf8" }).trim();
+  const info = execFileSync("lsappinfo", ["info", "-only", "pid", front], { encoding: "utf8" });
+  return Number(info.match(/"pid"=(\d+)/)?.[1]) === record.pid;
+}
+if (!targetIsFrontmost()) throw Error("The measured window is no longer frontmost");
+const [x,y,w,h] = record.quartz;
+const scratch = mkdtempSync(join(folder, "strips."));
+const window = join(scratch, "window.png");
+const strip = join(scratch, "strip.png");
+function pixels(path, geometry) {
+  return execFileSync("magick", [path, "-colorspace", "sRGB", "-alpha", "off", "-crop", geometry, "-depth", "8", "RGB:-"]);
+}
+try {
+  execFileSync("screencapture", ["-x", "-o", "-l", String(record.windowID), window]);
+  const rows = [];
+  for (const fraction of [0.2, 0.5, 0.8]) {
+    const row = Math.floor(h * fraction);
+    execFileSync("screencapture", ["-x", "-R" + [0, y + row, 1792, 1].join(","), strip]);
+    const screenRGB = pixels(strip, "3584x1+0+0");
+    const windowRGB = pixels(window, (w*2) + "x1+0+" + (row*2));
+    let compared = 0, matched = 0;
+    const matches = [];
+    for (let pos = 0; pos < windowRGB.length/3; pos++) {
+      const offset = 6*x + 3*pos;
+      if (offset < 0 || offset+2 >= screenRGB.length) continue;
+      compared++;
+      const delta = [0,1,2].reduce((d,c) => Math.max(d,Math.abs(screenRGB[offset+c]-windowRGB[3*pos+c])),0);
+      if (delta <= 7) { matches.push(pos); matched++; }
+    }
+    if (matched) rows.push({y:y+row, screenMatchesPoints:[x+matches[0]/2,x+(matches.at(-1)+1)/2], matched, compared});
+  }
+  if (latest() === line && targetIsFrontmost()) console.log(JSON.stringify({app:record.app, quartz:record.quartz, rows}));
+  else process.stderr.write("Window changed while collecting screen samples.\n");
+} finally {
+  rmSync(scratch,{recursive:true});
+}

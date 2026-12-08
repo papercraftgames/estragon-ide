@@ -90,6 +90,8 @@ native observations. [Project proof](evidence/ide-proj-01/README.md) ·
 IDE-MAC-01 combines the two beta.3 reports in one owner review. Evidence
 includes the published bundle, candidate icon and signed metadata,
 deterministic Linux cross-packaging and focused Linux native checks.
-Window coverage and the running Dock icon require the owner's Intel
-Retina reproduction and confirmation.
-[Evidence](evidence/ide-mac-01/README.md)
+The owner confirmed the running Dock icon. Window coverage remains
+intermittent after comparisons with stock Godot, AppKit and Go Do on
+the Intel Retina Mac.
+[Evidence](evidence/ide-mac-01/README.md) ·
+[Window isolation](evidence/ide-mac-01/window-isolation/README.md)
