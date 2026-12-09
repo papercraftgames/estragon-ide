@@ -200,6 +200,11 @@ first-parent commit count of the packaged source. It advances with
 reviewed main, including prerelease builds, and is stable if the same
 source is packaged again. The complete tag and commit remain in the
 release provenance. The bundle identifier stays the same across builds.
+Versioned macOS archives also advance the app bundle's modification
+time using reviewed commit history and the ZIP format's two-second
+precision. This lets macOS detect an updated bundle at the existing
+installation path. Repackaging the same commit produces the same
+timestamps and preserves the executable and resource permissions.
 
 The macOS IDE package uses Forward+ with Godot's platform driver
 selection. The packager reuses compiled Gogo output and imports it
