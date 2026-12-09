@@ -4,6 +4,124 @@ The [window isolation follow-up](window-isolation/README.md) records
 the owner-operated stock Godot, AppKit, Go Do, TextEdit and IDE
 comparisons. The earlier failure below remains part of the evidence.
 
+## Released beta.4 permanent icon
+
+The owner confirmed that the released beta.4 window gap is gone.
+The Tree appeared in the running Dock tile, then the tile showed
+the stock Godot icon after quit at the existing installation path.
+The same signed release passed at a fresh Applications path.
+The merged source is `3a1cb8318a01e440e0cc1dc0135fc8499e03b02d`.
+The downloaded macOS archive SHA-256 matched
+`7d72b23f327af9924805b18e6071299416fd5ffac9dc2e8242575ac33ad4b9e3`.
+[Owner beta.4 findings](https://github.com/papercraftgames/estragon-ide/issues/28#latest-owner-verification--released-beta4-december-8-2026)
+
+Read-only checks on the owner's Intel Mac (26.6.2, build 25G83):
+
+- The installed `/Applications/Estragon-IDE.app` matched a fresh
+  extraction on the plist, executable, PCK, ICNS and resource seal.
+  Both copies passed strict signature verification on both
+  architectures. The existing archive inspector also passed.
+- The signed plist declares `CFBundleIconFile=icon.icns`,
+  `CFBundleIdentifier=com.papercraftgames.estragon-ide`, short version
+  `0.1.0` and build `15`. The bundle has one ICNS, with no
+  `CFBundleIconName`, asset catalog or custom Finder icon on the
+  installed app. Apple `iconutil` decoded all 11 ICNS slots.
+  The Tree ICNS SHA-256 is
+  `008222f9eb6bd40e824bb61eaa04aec2b74c015528ee0da3f3e9e7a7ee896149`.
+- `NSWorkspace.icon(forFile:)` produced identical Tree renders for
+  the installed and newly extracted apps at 32, 128, 256 and 512
+  pixels, with the IDE fully quit. A disposable re-export of the
+  owner's Basic Godot Demo used the same `CFBundleIconFile=icon.icns`
+  declaration and resolved its own project icon through AppKit.
+- The existing pinned Dock tile and its bookmark both resolved to
+  `/Applications/Estragon-IDE.app`. That was also Launch Services'
+  preferred application. Historical registration entries are present,
+  and the current pinned tile resolves to the installed beta.4 bytes.
+  Accessibility reported the tile was inactive. The owner confirmed
+  that it still showed the stock Godot icon at that point.
+
+Installed beta.4, fresh beta.4 extraction, and Godot export-template
+stock icon, left to right:
+
+![Installed and fresh beta.4 resolve the Tree, beside the stock Godot reference](beta4-inactive-icons.png)
+
+The owner removed only the inactive IDE pin and dragged the same
+installed app back into the Dock. The replacement still showed
+Godot before launch, showed the Tree during execution, and returned
+to Godot on quit. The Dock samples confirm all three states on the
+replacement tile, whose URL was still the verified Applications path.
+
+![Re-pinned beta.4 before launch, during execution, and after quit, followed by the Godot-generated candidate after quit](beta4-dock-repin.png)
+
+Re-pinning the original path reproduced the problem. A fresh copy of
+the exact signed beta.4 in Downloads showed the Tree in the inactive
+Dock tile. The Accessibility URL identified the fresh path, and
+the owner confirmed that copy worked. Since the two bundles have
+identical bytes and use the same icon declaration, the result depends
+on the installation path or macOS state associated with it. The
+underlying cache mechanism was not identified.
+
+With the owner's approval, a fresh copy of the exact archive was
+staged at `/Applications/Estragon IDE.app`, beside the previous
+hyphenated path. Its executable, ICNS and resource seal matched
+the release. Both architectures passed strict signature validation
+and AppKit resolved the Tree. The owner verified the pinned Tree
+before launch, during execution and after complete quit. The Dock
+showed Godot for the original path and the Tree for the fresh path
+side by side. Accessibility confirmed both URLs and their inactive
+state. The new copy remains at `/Applications/Estragon IDE.app`.
+
+![The inactive Dock shows Godot for the old path and the Tree for the fresh path](beta4-applications-paths.png)
+
+![The fresh Applications copy shows the Tree before launch, during execution and after quit](beta4-dock-fresh-cycle.png)
+
+### Compare the macOS editor export path
+
+Godot 4.7's macOS export icon resolves from the export preset's
+**Application → Icon** field, then the project **macOS Native Icon**,
+then the general project icon. The graphical Export button and
+`--export-release` call the same platform exporter. The regular
+export copies a supplied ICNS or generates an ICNS from an image
+source. The separate Liquid Glass field can add a macOS 26 asset
+catalog and `CFBundleIconName` when exported with Xcode 26.
+Godot's game startup also treats an embedded bundle icon as present
+and skips its project icon override in that case. Estragon's explicit
+runtime call is separate from the icon in the signed bundle.
+[Godot macOS export properties](https://docs.godotengine.org/en/4.7/classes/class_editorexportplatformmacos.html) ·
+[Pinned GUI export](https://github.com/godotengine/godot/blob/5b4e0cb0f/editor/export/project_export.cpp#L1477) ·
+[Pinned command-line export](https://github.com/godotengine/godot/blob/5b4e0cb0f/editor/editor_node.cpp#L1405) ·
+[Pinned runtime icon selection](https://github.com/godotengine/godot/blob/5b4e0cb0f/main/main.cpp#L4766-L4794)
+
+Two disposable native macOS DMG exports used the pinned Godot
+editor and official template, the reviewed IDE host sources and
+the owner's Basic Godot Demo export preset with the IDE's identity
+and app settings. The template also contained the signed release's
+existing worker resources and notices. The first export supplied
+the release Tree ICNS. Its finished plist and ICNS matched the
+published beta.4 bundle. It used the preset's Xcode ad-hoc signing
+with CodeDirectory flags `0x2`. Published beta.4 uses the built-in
+signer with flags `0x10002`.
+
+The second export supplied the original 1024-pixel Tree PNG in
+the preset's Icon field and let Godot encode it. Both native
+exports have identical plists and PCKs. The second ICNS retains
+the same artwork and adds the legacy small-icon and mask records
+`il32`, `l8mk`, `is32` and `s8mk` in place of the release
+ICNS's `icp4`, `icp5` and `icp6` slots. Apple decoded both
+variants and the ad-hoc signatures passed for both architectures.
+The generated ICNS SHA-256 is
+`09cc8a7ebda78089d3897c6f906a21a0444246a8e9608430c9a50d4891be6959`.
+The owner confirmed both native export variants showed the Tree
+while inactive, and the Godot-generated variant kept it after quit.
+Cropped Dock captures corroborated those results. The same beta.4
+ICNS worked in the native export and in an unchanged copy of the
+released ZIP at a new path. This provides a targeted installation
+remedy without an exporter, ICNS or signing change. The owner
+confirmed that native editing, Build, Run and Preview worked in
+the release at the fresh Applications path.
+[Pinned Godot icon encoder](https://github.com/godotengine/godot/blob/5b4e0cb0f/platform/macos/export/export_plugin.cpp#L674-L700)
+[Owner verification steps](../../RELEASE.md#verify-the-window-gap-and-tree-icon-on-macos)
+
 ## Production Forward+ package
 
 The owner selected Forward+ for the macOS IDE host after the native
