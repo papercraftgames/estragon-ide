@@ -1,6 +1,6 @@
 # Work status
 
-**IDE-MAC-01 · Production macOS window and Dock verified.** The candidate packages
+**IDE-MAC-01 · Released window verified, same-path Dock recovery reproduced.** The candidate packages
 explicit Retina representations of the original Tree, gives reviewed
 macOS builds distinct build numbers and applies the signed bundle icon
 to the running Dock tile. The window diagnostics report viewport
@@ -38,8 +38,20 @@ reviewed Compatibility build reproduced the gap again. The owner
 selected Forward+ for the macOS host and accepted the observed
 first-launch delay. The packager imports that host separately and
 leaves driver selection to Godot. The owner confirmed the gap was gone
-and the Tree was present in the Dock on the production candidate.
-Native editing, Build/Run and Preview await owner verification.
+and the Tree was present in the running Dock tile. Published beta.4
+cleared the gap, but the owner saw the stock Godot icon after quit.
+The installed beta.4 bundle and a fresh extraction both resolve the
+Tree while inactive through AppKit. The pinned Dock tile points to
+the installed bundle. Removing and re-pinning that copy reproduced
+the same inactive icon. The owner confirmed that the exact released
+beta.4 copy showed the Tree at a new path. Both native macOS export
+controls also showed the Tree. The owner verified the same signed
+package at `/Applications/Estragon IDE.app` before launch, while
+running and after quit. The owner also confirmed native editing,
+Build, Run and Preview on that copy. At the original path, changing
+only modification times allowed a replacement pin to show the Tree
+while closed. The release packager now advances the macOS archive
+timestamp for each reviewed build.
 ADRs 0013 and 0014 record the packaging decisions.
 [Assignment](https://github.com/papercraftgames/estragon-ide/issues/28) ·
 [Evidence](evidence/ide-mac-01/README.md) ·

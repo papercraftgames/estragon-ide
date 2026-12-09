@@ -409,7 +409,7 @@ operation await owner verification. [Proof](evidence/ide-proj-01/README.md)
 
 ## ADR 0013 · macOS bundle build identity and Dock icon
 
-**Proposed for IDE-MAC-01 owner review.**
+**Merged in PR #29. Verified at a fresh Applications path on Intel Retina.**
 
 Keep the existing bundle identifier. Use the numeric tag version as the
 short version and the packaged commit's first-parent count as the
@@ -422,13 +422,22 @@ Use the existing pixel data for the explicit Retina ICNS slots. At
 macOS startup the packaged IDE applies that signed ICNS through Godot's
 native icon API, which sets the running Cocoa application icon. Verify
 the icon structure, metadata and both signatures after export. The
-owner verified the candidate's running Dock icon on Intel Retina and
-accepted the icon evidence for the current review.
+owner verified the running Dock icon on Intel Retina. Released beta.4
+reproduced the previous icon on the inactive Dock tile. AppKit resolves
+the Tree from the installed app and a fresh extraction while the IDE
+is quit. The owner and Dock captures verified the original Tree
+before launch, while running and after quit at a new Applications path.
+[Beta.4 icon follow-up](evidence/ide-mac-01/README.md#released-beta4-permanent-icon)
+
+The owner confirmed that a fresh copy of the exact beta.4 archive
+showed the Tree at a new path. Native exports with the prebuilt
+ICNS and the Godot-generated ICNS also showed the Tree. The
+available remedy targets the affected installation path.
 [IDE-MAC-01 evidence](evidence/ide-mac-01/README.md)
 
 ## ADR 0014 · macOS IDE host renderer
 
-**Owner-selected for IDE-MAC-01 and awaiting PR review.**
+**Merged in PR #29 and verified on Intel Retina.**
 
 Use Forward+ for the macOS IDE host with Godot's default driver
 selection. The owner-operated Forward+ diagnostic filled the usable
@@ -441,7 +450,7 @@ The release packager reuses the compiled Gogo output in a clean host
 import stage for macOS. Linux and Windows package the Compatibility
 host. Managed projects, games, workers and previews retain their own
 existing renderer settings. Intel Vulkan was exercised in the
-diagnostic. The owner confirmed the production package's window
-coverage and Dock icon. Apple Silicon runtime verification remains open.
+diagnostic. The owner confirmed the released window coverage.
+Apple Silicon runtime verification remains open.
 [Owner decision](https://github.com/papercraftgames/estragon-ide/issues/28#owner-implementation-decision--december-8-2026) ·
 [Renderer evidence](evidence/ide-mac-01/window-isolation/README.md#forward-ide-trial)

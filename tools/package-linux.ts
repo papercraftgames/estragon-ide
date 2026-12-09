@@ -35,7 +35,12 @@ if (all && tag && git("rev-parse", "--is-shallow-repository") === "true") {
   throw Error("Package a named macOS build from a checkout with full history");
 }
 const macShortVersion = version?.split("-")[0] ?? "0.0.0";
-const macBuildVersion = all && tag ? git("rev-list", "--count", "--first-parent", commit) : "0.0.0";
+const zipEpoch = 315532800;
+const macCommitTimes = all && tag ? git("log", "--first-parent", "--reverse", "--format=%ct", commit).split("\n").map(Number) : [];
+const macBuildVersion = macCommitTimes.length ? String(macCommitTimes.length) : "0.0.0";
+// Dock can reuse the previous icon when an update keeps the bundle's old timestamp.
+// ZIP stores time in two-second increments. Give each reviewed build a newer stamp.
+const macArchiveTimestamp = macCommitTimes.reduce((previous, time) => Math.max(previous + 2, time - time % 2), zipEpoch);
 const inputs = git("ls-files", "-z", "--", "shell", "bootstrap", "counter", "blank", "design2d", "design3d",
   "packaging", "tools/bootstrap.ts", "tools/package-linux.ts", "tools/dist-pins.ts", "tools/dist-files.ts",
   "tools/inspect-dist.ts", "tools/windows-icon.ts", "tools/verify-host-pack.gd").split("\0").filter(Boolean).sort();
@@ -76,13 +81,32 @@ function godot(args: string[], project = host) {
   }
 }
 
-function zipEntries(root: string, path: string): string[] {
+function zipEntries(root: string, path: string, timestamp = zipEpoch): string[] {
   const info = lstatSync(join(root, path));
   if (info.isSymbolicLink()) return [path];
   chmodSync(join(root, path), info.isDirectory() || info.mode & 0o111 ? 0o755 : 0o644);
-  utimesSync(join(root, path), 315532800, 315532800);
+  utimesSync(join(root, path), timestamp, timestamp);
   if (!info.isDirectory()) return [path];
-  return [path, ...readdirSync(join(root, path)).sort().flatMap(child => zipEntries(root, path + "/" + child))];
+  return [path, ...readdirSync(join(root, path)).sort().flatMap(child => zipEntries(root, path + "/" + child, timestamp))];
+}
+
+function inspectMacArchiveEntries(archive: string) {
+  const app = "Estragon-IDE/Estragon-IDE.app/";
+  const entries = new Map([
+    [app, "drwxr-xr-x"],
+    [app + "Contents/", "drwxr-xr-x"],
+    [app + "Contents/Resources/", "drwxr-xr-x"],
+    [app + "Contents/Resources/icon.icns", "-rw-r--r--"],
+    [app + "Contents/Info.plist", "-rw-r--r--"],
+    [app + "Contents/MacOS/Estragon-IDE", "-rwxr-xr-x"],
+  ]);
+  const timestamp = new Date(macArchiveTimestamp * 1000).toISOString().slice(0, 19).replace(/[-:]/g, "").replace("T", ".");
+  const listing = execFileSync("unzip", ["-Z", "-T", archive, ...entries.keys()], { encoding: "utf8" });
+  for (const [path, mode] of entries) {
+    if (!listing.split("\n").some(line => line.startsWith(mode + " ") && line.endsWith(" " + timestamp + " " + path))) {
+      throw Error("Incorrect macOS ZIP permissions or timestamp: " + path);
+    }
+  }
 }
 
 try {
@@ -209,7 +233,8 @@ try {
       if (!all) renameSync(portable, join(result, "Estragon-IDE"));
     } else {
       execFileSync("zip", ["-X", "-q", "-y", archive, "-@"], { cwd: staging,
-        env: { ...process.env, TZ: "UTC" }, input: zipEntries(staging, "Estragon-IDE").join("\n") + "\n" });
+        env: { ...process.env, TZ: "UTC" }, input: zipEntries(staging, "Estragon-IDE", mac ? macArchiveTimestamp : zipEpoch).join("\n") + "\n" });
+      if (mac) inspectMacArchiveEntries(archive);
     }
     const digest = await sha256(archive);
     const size = statSync(archive).size;

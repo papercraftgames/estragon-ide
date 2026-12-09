@@ -86,13 +86,14 @@ contains geometry and scale data.
 
 ### Verify the window gap and Tree icon on macOS
 
-1. Quit any running copy of the IDE. Open the exact candidate app
-   from Finder. Check the running Dock tile for the original Tree and
-   allow time for first-launch shader preparation.
+1. Quit any running copy of the IDE. Check that the exact app in
+   Finder and its retained Dock tile show the Tree while the app is
+   closed. Open that app from Finder and check the running Dock tile.
+   Allow time for first-launch shader preparation.
 2. Use the IDE's **View → Maximize or restore**, then drag the restored
    window by its title bar. Verify full coverage when maximized and
-   steady size during and after the drag. Quit and reopen the same app
-   from Finder and repeat maximize and restore.
+   steady size during and after the drag. Quit completely and verify
+   the Dock still shows the Tree. Reopen the same app from Finder.
 3. Create or open a disposable **Design 2D** project with the pinned
    Godot editor. Make a small edit, check Build and Run, then stop the
    game and verify that **Open Preview** opens the native preview.
@@ -100,6 +101,18 @@ contains geometry and scale data.
 If a gap recurs, record the action, screenshot and geometry from the
 diagnostic launch above. The owner smoke check uses the Intel Retina Mac.
 [IDE-MAC-01 evidence](evidence/ide-mac-01/README.md)
+
+If Finder shows the Tree while the app is closed and an older pinned
+tile shows a different icon, Command-click the tile to confirm its
+Finder location. With the IDE quit, remove just that tile and drag the
+verified app from Applications back into the apps side of the Dock.
+Check the tile before opening, while running and after quitting.
+If it still shows the older icon, extract a verified copy of the same
+release to a fresh path, such as `/Applications/Estragon IDE.app`,
+and pin that copy while it is closed. Check all three states again.
+Confirm the pinned tile's path before removing or replacing any older
+copy of the app.
+[Apple Dock instructions](https://support.apple.com/guide/mac-help/open-apps-from-the-dock-mh35859/mac)
 
 ## Project tools
 
@@ -187,6 +200,11 @@ first-parent commit count of the packaged source. It advances with
 reviewed main, including prerelease builds, and is stable if the same
 source is packaged again. The complete tag and commit remain in the
 release provenance. The bundle identifier stays the same across builds.
+Versioned macOS archives also advance the app bundle's modification
+time using reviewed commit history and the ZIP format's two-second
+precision. This lets macOS detect an updated bundle at the existing
+installation path. Repackaging the same commit produces the same
+timestamps and preserves the executable and resource permissions.
 
 The macOS IDE package uses Forward+ with Godot's platform driver
 selection. The packager reuses compiled Gogo output and imports it
