@@ -1,6 +1,6 @@
 # Work status
 
-**IDE-MAC-01 · Released window and permanent Dock verified at a fresh install path.** The candidate packages
+**IDE-MAC-01 · Released window verified, same-path Dock recovery reproduced.** The candidate packages
 explicit Retina representations of the original Tree, gives reviewed
 macOS builds distinct build numbers and applies the signed bundle icon
 to the running Dock tile. The window diagnostics report viewport
@@ -48,8 +48,10 @@ beta.4 copy showed the Tree at a new path. Both native macOS export
 controls also showed the Tree. The owner verified the same signed
 package at `/Applications/Estragon IDE.app` before launch, while
 running and after quit. The owner also confirmed native editing,
-Build, Run and Preview on that copy. The recovery instructions
-and evidence await owner review.
+Build, Run and Preview on that copy. At the original path, changing
+only modification times allowed a replacement pin to show the Tree
+while closed. The release packager now advances the macOS archive
+timestamp for each reviewed build.
 ADRs 0013 and 0014 record the packaging decisions.
 [Assignment](https://github.com/papercraftgames/estragon-ide/issues/28) ·
 [Evidence](evidence/ide-mac-01/README.md) ·

@@ -15,6 +15,55 @@ The downloaded macOS archive SHA-256 matched
 `7d72b23f327af9924805b18e6071299416fd5ffac9dc2e8242575ac33ad4b9e3`.
 [Owner beta.4 findings](https://github.com/papercraftgames/estragon-ide/issues/28#latest-owner-verification--released-beta4-december-8-2026)
 
+### Timestamp refresh at the original installation path
+
+The failing and working installed copies had matching permissions on
+all 40 bundle entries and neither had ACL entries. The published ZIP
+and both copies use `0755` on bundle directories and the executable,
+and `0644` on the signed icon and plist. The group, quarantine metadata
+and filesystem identity differ between copies. Both the beta.3 and
+beta.4 ZIPs gave the bundle and icon the same January 1980 date even
+though their signed icon bytes differ.
+
+With the owner's approval, we changed only the modification times
+of the dashed Applications copy, its Contents and Resources
+directories, icon and plist. All signed bytes and permission bits
+remained in place and both signatures verified. The pinned tile
+initially still showed Godot. When re-pinned at the same path with
+the updated timestamps, it showed the Tree while closed. By
+comparison, re-pinning that path with the archive timestamp
+still showed Godot. Dock recorded the updated modification time
+in the new pin.
+
+![The same installed beta.4 path shows Godot with archived timestamps and the Tree when re-pinned after the timestamp update](beta4-same-path-timestamp.png)
+
+The release packager now assigns versioned macOS ZIP entries a
+deterministic timestamp that advances with first-parent history,
+even for commits in the same two-second ZIP timestamp interval.
+It checks the final archive's relevant mode and timestamp fields.
+The one-time re-pin tested recovery of the already affected tile.
+[Related Mozilla investigation](https://bugzilla.mozilla.org/show_bug.cgi?id=493503#c43)
+
+Two independent Linux release-preview builds from
+`f6b5e218961b6fab3043c61a8e658155d9225643` matched byte for byte
+across all three archives, checksums and provenance. The pinned
+Godot 4.7 and Estragon beta.61 cache inputs were reverified.
+The macOS archive SHA-256 was
+`68f05acf073dd80f4b33678afa7377eadfdb74f0628dcb0a1687bc1229d31059`.
+`unzip -Z -T` reported `20261209.005324` for the app and ICNS,
+versus `19800101.000000` in released beta.4. The app directory
+and executable remained `0755` and the icon remained `0644`.
+The existing host pack checks and release attachment dry run passed.
+The preview passed strict signature validation on both architectures
+after an owner-authorized installation at the original path.
+Dock retained the same pin GUID and recorded the preview's newer
+bundle timestamp after launch. The owner confirmed the Tree remained
+after quitting. This reinstall started from a tile already corrected
+by the timestamp test. It shows that the packaged update preserves
+the corrected tile.
+
+### Bundle and Dock controls
+
 Read-only checks on the owner's Intel Mac (26.6.2, build 25G83):
 
 - The installed `/Applications/Estragon-IDE.app` matched a fresh
