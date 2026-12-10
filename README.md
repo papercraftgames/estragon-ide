@@ -167,26 +167,30 @@ and **Stop** ends the owned process.
 
 ## Assets, project settings and export
 
-Open **Tools**. In **Assets**, enter the path to media or a native resource outside the
-project and use **Copy asset**. The IDE copies it into `assets/` using the
-original basename. **Import assets** runs Godot headlessly after trust.
-The browser refreshes its file and import status while the Assets tab is
-open. Double-click a row to copy its `res://` path.
+Open **Assets**, **Project settings** or **Project export** from the
+workbench or its **Project** menu. In **Assets**, filter the project's
+media and Gogo sources in a grid or list. Select an item to copy its
+`res://` path, reveal it in the system file manager or open its Gogo
+source. **Import assets…** opens the native picker and copies the
+selected files into `assets/` or the selected asset folder. **Import
+copied resources** runs Godot headlessly after trust. On macOS, copy
+files into `assets/` in Finder, then use **Import copied resources**.
 
-In **Settings**, choose the display name, Gogo entry, viewport size,
-renderer and optional `ide_action` key. The IDE records the selections in
-the project lock and generates the corresponding `project.godot` settings
-on the next trusted operation. Other allowed native settings are retained.
+In **Project settings**, choose the display name, Gogo entry, viewport
+size, renderer and optional `ide_action` key. **Apply changes** saves
+these values in the project lock. The next trusted operation generates
+the corresponding `project.godot` settings and preserves other allowed
+configuration. Open **Toolchain → Change versions…** to validate a
+different exact pin.
 
 In **Export**, choose **Debug** or **Release** and an unused output directory
 outside the project. Save any source edits before exporting. The IDE verifies
 the reviewed templates for the project's locked Godot editor and acquires
 them when needed and downloads are enabled. For offline use, reuse the
-verified cache or install the matching official TPZ from a local file. You
-can prepare the native editor and templates explicitly in Project tools.
-Export writes the Linux x86-64
-executable, its PCK and the license notices. Keep them together when moving
-the artifact. [Export template evidence](docs/evidence/ide-uxr-ff04/README.md)
+verified cache or choose **Advanced export settings → Install local
+templates…** for the matching official TPZ. Export writes the Linux
+x86-64 executable, its PCK and the license notices. Keep them together
+when moving the artifact. [Project tools evidence](docs/evidence/ide-uxr-06/README.md)
 
 ## Package the IDE
 
