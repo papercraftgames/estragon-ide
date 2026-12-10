@@ -1,0 +1,294 @@
+extends SceneTree
+
+const Workspace = preload("res://src/generated/Workspace.gd")
+const Projects = preload("res://src/generated/Projects.gd")
+var work := OS.get_environment("FF05_WORK")
+var project := work.path_join("Counter")
+var ws: Workspace
+var failed := false
+var startup_captured := false
+var setup_captured := false
+
+func _initialize() -> void:
+    run.call_deferred()
+
+func check(ok: bool, label: String) -> bool:
+    print(("PASS " if ok else "FAIL ") + label)
+    failed = failed or not ok
+    return ok
+
+func until(label: String, ready: Callable, seconds := 35) -> bool:
+    var deadline := Time.get_ticks_msec() + seconds * 1000
+    while not ready.call() and Time.get_ticks_msec() < deadline:
+        await create_timer(0.06).timeout
+    return check(ready.call(), label)
+
+func save_picture(name: String) -> void:
+    var picture := root.get_texture().get_image()
+    check(not picture.is_empty() and picture.save_png(work.path_join(name + ".png")) == OK,
+        "%s · %d×%d" % [name, picture.get_width(), picture.get_height()])
+
+func capture(name: String, delay := 0.30) -> void:
+    await create_timer(delay).timeout
+    RenderingServer.force_draw()
+    save_picture(name)
+
+func startup_frame() -> void:
+    if not ws.startup or ws.client == null or ws.startup_layout.size.y < 100:
+        return
+    RenderingServer.frame_post_draw.disconnect(startup_frame)
+    startup_captured = true
+    save_picture("startup-light")
+
+func setup_frame() -> void:
+    if not ws.project_setup.is_visible_in_tree() or not ws.project_setup.active:
+        return
+    RenderingServer.frame_post_draw.disconnect(setup_frame)
+    setup_captured = true
+    save_picture("setup-light")
+
+func key(code: Key, control := false) -> void:
+    var event := InputEventKey.new()
+    event.keycode = code
+    event.physical_keycode = code
+    event.ctrl_pressed = control
+    event.pressed = true
+    Input.parse_input_event(event)
+    var release := event.duplicate() as InputEventKey
+    release.pressed = false
+    Input.parse_input_event(release)
+
+func run() -> void:
+    ws = load("res://src/generated/launch.tscn").instantiate()
+    RenderingServer.frame_post_draw.connect(startup_frame)
+    root.add_child(ws)
+    if await until("Native host restored local readiness", func(): return not ws.startup and not ws.busy):
+        check(startup_captured, "Startup capture came from actual initialization")
+        await workflow()
+    if failed:
+        printerr("FAIL workspace: ", ws.status)
+    ws.close_workspace()
+    quit(1 if failed else 0)
+
+func form() -> void:
+    ws.name_input.text = "Counter"
+    ws.parent_input.text = work
+    ws.choose_template(0)
+    ws.refresh_create_target()
+
+func workflow() -> void:
+    root.size = Vector2i(1440, 900)
+    ws.change_preference("zoom", 1.0)
+    await capture("welcome-empty")
+    key(KEY_N, true)
+    if not await until("Ctrl+N opens the real New Project form", func(): return ws.project_screen == "new", 4):
+        return
+    form()
+    await capture("new-light")
+    var engine: String = ws.engine_path
+    var holding := engine + ".held"
+    if not check(engine.begins_with(work + "/") and DirAccess.rename_absolute(engine, holding) == OK,
+            "Isolated the disposable editor to exercise a cold offline setup"):
+        return
+    RenderingServer.frame_post_draw.connect(setup_frame)
+    ws.submit_form()
+    check(ws.project_setup.active and ws.transferring, "Setup is displaying real exact-dependency work")
+    await until("Cold offline setup finishes with a real failure", func(): return not ws.busy and not ws.project_setup.problem.is_empty())
+    await capture("setup-offline")
+    ws.offline = false
+    ws.client.offline = false
+    for index in ws.exact_rows.size():
+        if ws.exact_rows[index].tag == "v0.1.0-beta.62":
+            ws.select_release(index + 1)
+            break
+    ws.project_setup.retry_requested.emit()
+    if await until("Cold setup starts the official editor transfer", func(): return ws.toolchain.request != null, 15):
+        await capture("setup-transfer")
+        ws.cancel_transfer()
+        await until("Cancelled setup leaves its destination uncommitted", func():
+            return not ws.busy and not DirAccess.dir_exists_absolute(project), 15)
+    ws.offline = true
+    ws.client.offline = true
+    if not check(DirAccess.rename_absolute(holding, engine) == OK, "Restored the verified disposable editor"):
+        return
+    ws.project_setup.retry_requested.emit()
+    if not await until("Native create opens the managed Counter", func(): return ws.editing and not ws.busy and ws.project_path == project):
+        return
+    check(setup_captured, "Setup frame was captured while native acquisition was active")
+    var record := Projects.manifest(project)
+    check(not record.is_empty() and ws.game == null and ws.worker == null, "Source opens with a reviewed lock and no owned execution")
+    for entry in [["design2d", "Design2D.gogo"], ["design3d", "Design3D.gogo"]]:
+        var path: String = "src/" + entry[1]
+        check(DirAccess.copy_absolute(ws.payload.path_join(entry[0]).path_join(path), project.path_join(path)) == OK, "Copied " + path)
+    ws.editor.refresh()
+    ws.editor.open_path("src/Design2D.gogo")
+    ws.editor.open_path("src/Design3D.gogo")
+    ws.editor.open_path("src/Counter.gogo")
+    await until("Native Outline contains the real Counter symbols", func(): return ws.editor.symbol_count > 0)
+    await capture("editor-light")
+    await resize_explorer()
+    ws.change_preference("theme", "Dark")
+    await capture("editor-dark")
+    var hover := root.position + Vector2i(ws.mode_2d.get_global_rect().get_center())
+    OS.execute("xdotool", ["mousemove", str(hover.x), str(hover.y)])
+    await until("Native Designer mode has a hover state alongside selected Code", func():
+        return ws.mode_2d.is_hovered() and ws.mode_code.button_pressed, 6)
+    await capture("editor-hover-dark")
+    ws.toggle_preferences()
+    ws.preferences.show_section(0)
+    await capture("preferences-dark")
+    ws.preferences.navigation.get_child(1).grab_focus()
+    key(KEY_TAB)
+    await until("Tab reaches the next native Preferences control", func():
+        return root.gui_get_focus_owner() == ws.preferences.navigation.get_child(2), 4)
+    ws.change_preference("theme", "Light")
+    await capture("preferences-light")
+    ws.preferences.show_section(1)
+    await capture("appearance-light")
+    ws.change_preference("ui_size", 16)
+    ws.change_preference("code_size", 18)
+    check(ws.theme.get_default_font_size() == 16 and ws.editor.code.get_theme_font_size("font_size") == 18,
+        "Interface and code sizes change independently")
+    ws.change_preference("ui_size", 14)
+    ws.change_preference("code_size", 14)
+    ws.toggle_preferences()
+    ws.show_engine_tools()
+    await capture("toolchains-light")
+    ws.toolchains_view.offered.pressed.emit()
+    check(ws.toolchains_view.available and ws.toolchains_view.offered.button_pressed, "Available tab shows the real catalog inventory")
+    ws.toolchains_view.installed.pressed.emit()
+    ws.manager_command()
+    await capture("welcome-light")
+    ws.change_preference("theme", "Dark")
+    await capture("welcome-dark")
+    root.size = Vector2i(1024, 768)
+    ws.change_preference("zoom", 1.25)
+    await capture("welcome-compact")
+    ws.new_command()
+    form()
+    await capture("new-compact")
+    var action: Button = ws.pinned_create if ws.pinned_create.is_visible_in_tree() else ws.create_button
+    check(Rect2(Vector2.ZERO, root.get_visible_rect().size).encloses(action.get_global_rect()),
+        "Compact zoomed Create action is visible within the logical viewport")
+    ws.leave_form()
+    ws.request_open(project)
+    if not await until("Native reopen activates the managed Counter", func(): return ws.editing and not ws.busy):
+        return
+    await capture("editor-compact")
+    check(Rect2(Vector2.ZERO, root.get_visible_rect().size).encloses(ws.workbench_run_button.get_global_rect()),
+        "Compact workbench keeps the native Run action in the viewport")
+    ws.toggle_preferences()
+    ws.preferences.show_section(0)
+    await capture("preferences-compact")
+    ws.toggle_preferences()
+    ws.editor.open_path("src/Counter.gogo")
+    var source_path := project.path_join("src/Counter.gogo")
+    var saved := Projects.Files.read_bytes(source_path, 65536)
+    ws.editor.code.insert_text_at_caret("# FF05 visual replay\n")
+    ws.editor.edited()
+    check(ws.editor.code.has_undo() and ws.editor.documents.entries["src/Counter.gogo"].dirty, "Native source edit updates the current tab")
+    await capture("editor-dirty")
+    check(Projects.Files.write_atomic(source_path, saved + "\n# Independent disk revision\n".to_utf8_buffer()),
+        "Wrote a separate disk revision in the disposable project")
+    ws.editor.refresh()
+    check(ws.editor.has_conflict and ws.editor.document_state == "Conflict", "Native source labels expose the actual recovery conflict")
+    await capture("editor-recovery")
+    check(Projects.Files.write_atomic(source_path, saved), "Restored the disposable disk fixture without modifying the draft")
+    ws.editor.refresh()
+    ws.editor.undo_edit()
+    check(not ws.editor.documents.entries["src/Counter.gogo"].dirty and Projects.manifest(project) == record,
+        "Native undo restores saved source and preserves the exact lock")
+    ws.change_preference("theme", "Light")
+    ws.change_preference("zoom", 1.0)
+    root.size = Vector2i(1440, 900)
+    if not await preview("2d", "Design2D.gogo", "caption", "designer"):
+        return
+    if not await preview("3d", "Design3D.gogo", "cube", "scene"):
+        return
+    await run_counter()
+
+func resize_explorer() -> void:
+    var pane := ws.editor
+    var region := pane.explorer_split.get_drag_area_control().get_global_rect()
+    var at := root.position + Vector2i(region.get_center())
+    var before: int = pane.pane_sizes.left
+    OS.execute("xdotool", ["mousemove", str(at.x), str(at.y), "mousedown", "1",
+        "sleep", "0.12", "mousemove", str(at.x + 36), str(at.y), "sleep", "0.12", "mouseup", "1"])
+    await until("Native Explorer splitter remains draggable", func(): return pane.pane_sizes.left > before, 5)
+    pane.resize_pane("left", before - int(pane.pane_sizes.left))
+
+func trust(action: String) -> bool:
+    if not check(ws.trust_dialog.visible, action + " requires explicit trust"):
+        return false
+    ws.trust_dialog.hide()
+    ws.confirm_action()
+    return true
+
+func preview(mode: String, file: String, selected: String, label: String) -> bool:
+    var pane := ws.editor
+    pane.open_path("src/" + file)
+    ws.dispatch("mode_" + mode)
+    if not await until(mode + " reconciles the pinned Designer analysis", func():
+            return pane.design_current and pane.previewable):
+        return false
+    ws.preview_project()
+    if not trust(mode + " Preview") or not await until(mode + " preview receives native frames", func():
+            return ws.preview_connected and ws.game != null and pane.preview_has_frame, 70):
+        return false
+    var index: int = pane.designer.design.identity(selected)
+    check(index >= 0, "Native hierarchy resolves " + selected)
+    pane.designer.select_index(index)
+    pane.designer.choose_outline()
+    await until("Renderer acknowledges the selected " + selected, func():
+        return ws.status.contains("Preview selected #" + selected), 8)
+    await capture(label + "-light")
+    if mode == "2d":
+        ws.change_preference("theme", "Dark")
+        await capture(label + "-dark")
+        ws.change_preference("theme", "Light")
+    var view: Array = pane.preview_views.get(pane.active, []).duplicate()
+    pane.set_canvas_tool("navigate")
+    ws.control_preview("zoom_in")
+    await until("Native preview reports a changed view after zoom", func():
+        return pane.preview_views.get(pane.active, []) != view, 8)
+    if mode == "3d":
+        root.size = Vector2i(1024, 768)
+        ws.change_preference("zoom", 1.25)
+        await capture("scene-compact")
+        check(pane.preview_has_frame and pane.canvas_texture.is_visible_in_tree(), "Zoomed compact Designer retains the native canvas")
+        ws.change_preference("zoom", 1.0)
+        root.size = Vector2i(1440, 900)
+    ws.control_preview("close")
+    return await until("Closing Preview clears its texture and process", func():
+        return ws.game == null and not pane.preview_has_frame, 12)
+
+func run_counter() -> void:
+    ws.dispatch("mode_code")
+    ws.editor.open_path("src/Counter.gogo")
+    ws.choose_live(true)
+    ws.run_project()
+    if not trust("Run") or not await until("Real Counter opens with its SDK Live View session", func():
+            return ws.run_state == "Running" and ws.live != null and ws.run_session_open, 70):
+        return
+    await capture("run-light")
+    root.size = Vector2i(1024, 768)
+    ws.change_preference("zoom", 1.25)
+    await capture("run-compact")
+    ws.change_preference("zoom", 1.0)
+    root.size = Vector2i(1440, 900)
+    var rows := []
+    var pid: int = ws.game.pid
+    OS.execute("xdotool", ["search", "--onlyvisible", "--pid", str(pid), "--name", "^Estragon Counter$"], rows, true)
+    var window := str(rows[0]).strip_edges().get_slice("\n", 0)
+    if check(not window.is_empty(), "Counter has its own native window and process"):
+        OS.execute("xdotool", ["mousemove", "--window", window, "155", "228", "click", "1"])
+        await create_timer(0.45).timeout
+        var image := work.path_join("run-game.png")
+        check(OS.execute("import", ["-window", window, image]) == 0, "Captured the interactive Counter window")
+        var recognized := []
+        OS.execute("tesseract", [image, "stdout", "--psm", "11"], recognized)
+        check(str(recognized[0]).contains("Count: 1"), "The real Counter responds to native input")
+    ws.leave_run_session()
+    check(ws.game != null and ws.game.pid == pid and not ws.run_session_open, "Return to editor keeps the owned game running")
+    ws.stop_project()
+    await until("Stop releases the owned Run and Live View processes", func(): return ws.game == null and ws.live == null, 12)

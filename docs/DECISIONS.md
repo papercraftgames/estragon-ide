@@ -681,7 +681,7 @@ filesystem race between the last identity check and atomic replacement.
 
 ## ADR 0023 · Reviewed templates for the locked project engine
 
-**Proposed for IDE-UXR-FF04 owner review.** Project export resolves a
+**Accepted through the owner merge of [PR #51](https://github.com/papercraftgames/estragon-ide/pull/51).** Project export resolves a
 reviewed SDK/editor lock, native target and export profile through
 one service. Optional catalog rows identify template capabilities
 independently of the embedded host, with official Godot release URLs
@@ -705,3 +705,19 @@ engine pair requires review before being advertised. Exact-tag IDE
 release builds retain their own dependency pins and workflow.
 [Issue #45](https://github.com/papercraftgames/estragon-ide/issues/45) ·
 [Catalog contract](../catalog/README.md)
+
+## ADR 0024 · Native visual fidelity
+
+**Proposed for IDE-UXR-FF05 owner review.** Use the approved monochrome
+tokens in the shared Godot theme. Use high-contrast mode selection,
+separate keyboard focus, compact surface variants and one-pixel workbench
+rules with a larger native grab target. Keep the native controls and
+the existing command and state bindings. Use independent UI and code
+size settings and the same theme across normal and compact layouts.
+
+UI comparison uses the immutable design contract with the browser review
+bar excluded. Actual startup, acquisition and project execution supply
+the states used for evidence. Embedded Designer frames and the owned
+native Run window preserve the project's renderer and appearance.
+[Issue #46](https://github.com/papercraftgames/estragon-ide/issues/46) ·
+[Native gallery](evidence/ide-uxr-ff05/README.md)
