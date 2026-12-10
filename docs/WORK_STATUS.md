@@ -2,8 +2,10 @@
 
 **IDE-UXR-07 · Candidate acceptance.** The whole-product review includes
 native light and dark captures, a 200% compact workflow, measured Designer
-and source tools, and portable package inspection. Owner visual and
-manual macOS acceptance remain open.
+and source tools, and portable package inspection. Linux recovery and
+compact GTK picker checks passed, and the complete three-platform package
+repeat matched all archive hashes and provenance. Owner visual and manual
+macOS acceptance remain open.
 [Issue #37](https://github.com/papercraftgames/estragon-ide/issues/37) ·
 [Evidence](evidence/ide-uxr-07/README.md) ·
 [ADR 0026](DECISIONS.md#adr-0026--embedded-preview-demand-and-compact-layout)

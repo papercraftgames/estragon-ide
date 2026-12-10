@@ -23,12 +23,12 @@ Retina. The 2D and 3D content consists of the actual authored fixtures.
 | [Setup](../../design/approved-ux/previews/setup.png) | [Transfer](setup-transfer.png) · [Offline failure](setup-offline-dark.png) | The real reviewed editor download, missing editor error and cancellation supply the displayed states. | PASS |
 | [Toolchains](../../design/approved-ux/previews/toolchains.png) | [Light](toolchains-light.png) · [Dark](toolchains-dark.png) | Reviewed inventory and catalog state reflect the current profile. | PASS |
 | [Code](../../design/approved-ux/previews/editor.png) | [Light](editor-light.png) · [Dark](editor-dark.png) · [200%](code-200.png) | Native controls show actual code, symbols and recovery state. | PASS |
-| [Designer 2D](../../design/approved-ux/previews/designer.png) | [Light](designer-light.png) · [Dark](designer-dark.png) · [200% review copy](2d-200-review.jpg) | The live project keeps its own palette and the compact viewport fits an intact frame. | PASS |
-| [Designer 3D](../../design/approved-ux/previews/scene.png) | [Light](scene-light.png) · [Dark](scene-dark.png) | The frame shows actual Godot geometry, camera and selected authored nodes. | PASS |
+| [Designer 2D](../../design/approved-ux/previews/designer.png) | [Light](designer-light.png) · [Dark](designer-dark.png) · [200%](2d-200.png) | The live project keeps its own palette and the compact viewport fits an intact frame. | PASS |
+| [Designer 3D](../../design/approved-ux/previews/scene.png) | [Light](scene-light.png) · [Dark](scene-dark.png) · [200%](3d-200.png) | The frame shows actual Godot geometry, camera and selected authored nodes. | PASS |
 | [Run](../../design/approved-ux/previews/run.png) | [Light](run-light.png) · [Dark](run-dark.png) · [Game](run-game.png) | The IDE owns and reports the native game process. The game window accepts normal native input. | PASS |
-| [Assets](../../design/approved-ux/previews/assets.png) | [Light](assets-light.png) · [Dark](assets-dark.png) | The native grid and detail pane show authored files and actual raster data. | PASS |
-| [Project Settings](../../design/approved-ux/previews/project.png) | [Light](project-light.png) · [Dark](project-dark.png) | Display, viewport, renderer, pin and key values belong to the selected project. | PASS |
-| [Export](../../design/approved-ux/previews/export.png) | [Light](export-light.png) · [Dark](export-dark.png) | The form shows the real target, reviewed template availability and expected output. | PASS |
+| [Assets](../../design/approved-ux/previews/assets.png) | [Light](assets-light.png) · [Dark](assets-dark.png) · [200%](assets-200.png) | The native grid and detail pane show authored files and actual raster data. | PASS |
+| [Project Settings](../../design/approved-ux/previews/project.png) | [Light](project-light.png) · [Dark](project-dark.png) · [200%](settings-200.png) | Display, viewport, renderer, pin and key values belong to the selected project. | PASS |
+| [Export](../../design/approved-ux/previews/export.png) | [Light](export-light.png) · [Dark](export-dark.png) · [200%](export-200.png) | The form shows the real target, reviewed template availability and expected output. | PASS |
 | [Preferences](../../design/approved-ux/previews/preferences.png) | [Light](preferences-light.png) · [Dark](preferences-dark.png) | Native controls show actual preferences and update capability. | PASS |
 
 The 200% baseline automatically opened the Inspector and rendered the 2D
@@ -39,6 +39,7 @@ workbench controls. The renderer retains a verified bounded loopback
 session and backs off while another IDE view covers the canvas.
 
 [Side-by-side comparison](comparison.jpg) · [200% baseline 2D](2d-200-baseline.png) ·
+[200% Explorer](explorer-200.png) · [200% Outline](outline-200.png) ·
 [200% 2D trust dialog](trust-2d-200.png) · [200% 3D trust dialog](trust-3d-200.png)
 
 | Preferences subsection | Light | Dark |
@@ -52,7 +53,10 @@ session and backs off while another IDE view covers the canvas.
 
 [Empty Welcome](welcome-empty.png) · [Offline setup](setup-offline.png) ·
 [Mode hover](editor-hover-dark.png) · [Dirty source](editor-dirty.png) ·
-[External conflict](editor-recovery.png)
+[External conflict](editor-recovery.png) · [Cached offline reopen](restored-offline.png) ·
+[Recovered draft](restored-draft.png) · [Missing recent project](welcome-missing.png) ·
+[Native asset chooser](picker-assets-200.png) · [Native asset selection](picker-media-200.png) ·
+[Native project chooser](picker-project-200.png)
 
 ## Native environment
 
@@ -84,7 +88,7 @@ bash "$replay" "$HOME/uxr07-final-live" "$stage" "$engine" "$cache" live
 bash "$replay" "$HOME/uxr07-review-dark" "$stage" "$engine" "$cache" dark-startup
 UXR07_TEMPLATE_CACHE="$HOME/uxr06-reviewed-g/cache/estragon-ide/export-templates" \
   bash "$replay" "$HOME/uxr07-review-gallery" "$stage" "$engine" "$cache"
-for mode in restore dialogs crash recovered; do
+for mode in restore dialogs compact crash recovered missing; do
   bash "$replay" "$HOME/uxr07-review-gallery" "$stage" "$engine" "$cache" "$mode"
 done
 ```
@@ -146,13 +150,13 @@ output directories. From a clean checkout of implementation head
 preview version and compare the manifests.
 
 ```bash
-for output in /tmp/uxr07-review-packages /tmp/uxr07-review-repeat; do
+for output in /tmp/uxr07-review-packages /tmp/uxr07-review-repeat-recovered; do
   node --experimental-strip-types tools/package-linux.ts \
     "$engine" "$sdk" "$sdk.sha256" "$tpz" "$output" --all --preview-version ide-v0.1.0-beta.6
   (cd "$output" && sha256sum -c SHA256SUMS)
 done
-cmp /tmp/uxr07-review-packages/SHA256SUMS /tmp/uxr07-review-repeat/SHA256SUMS
-cmp /tmp/uxr07-review-packages/provenance.json /tmp/uxr07-review-repeat/provenance.json
+cmp /tmp/uxr07-review-packages/SHA256SUMS /tmp/uxr07-review-repeat-recovered/SHA256SUMS
+cmp /tmp/uxr07-review-packages/provenance.json /tmp/uxr07-review-repeat-recovered/provenance.json
 ```
 
 Both Debian builds of the existing tag produced identical archives and
@@ -162,12 +166,12 @@ pins. The published Windows file helper records GCC 13-posix and the Debian
 rebuild records GCC 12-win32. The separate Windows IDE executable hashes
 match. Cross-environment byte identity is unverified.
 
-The candidate's first Linux, Windows and macOS archives passed inspection
-and checksum verification. The Linux archive also launched to Welcome
-with a fresh profile and quit normally. Linux and Windows archive hashes
-matched on the candidate repeat. The host ran out of storage during the
-second macOS build and Docker stopped with I/O errors. The second macOS
-archive and candidate manifest comparison remain **BLOCKED**.
+The candidate's Linux, Windows and macOS archives passed inspection and
+checksum verification. The Linux archive also launched to Welcome with
+a fresh profile and quit normally. An initial repeat stopped during the
+macOS build when the host ran out of storage. After Docker recovered, a
+new complete build matched all three first-build archive hashes and the
+provenance byte for byte.
 [Archive checksums](portable-SHA256SUMS) · [Provenance](portable-provenance.json) ·
 [Package checks](packages.log) · [Portable Linux launch](portable-linux.png)
 
@@ -180,17 +184,18 @@ archive and candidate manifest comparison remain **BLOCKED**.
 | 200% Code, both embedded previews, panes and keyboard access to Assets, Settings and Export | PASS · The focused recheck verified native hit testing with Select active. |
 | Source edits, conflict and undo, native asset import, project settings, Live View and fresh Restart | PASS · Current Linux candidate. |
 | Debug and Release project export and real native Counter input | PASS · Both profiles used the verified cache. The canceled online TPZ request is recorded separately in phase #36. |
-| Fresh 200% GTK chooser, forced-quit recovery and missing recent recapture | BLOCKED · Docker storage failure interrupted these follow-up checks. Earlier picker and recovery evidence remains linked. |
+| Fresh 200% GTK chooser, forced-quit recovery and missing recent recapture | PASS · The GTK portal copied a selected raster and cancelled both asset and project dialogs on a 1024×768 desktop. |
 | Published beta.5 exact-tag reproducibility in a single environment | PASS · All three local archives and provenance matched. |
-| Review candidate repeatability | PASS · Linux and Windows archive hashes. BLOCKED · second macOS archive and aggregate manifest comparison. |
+| Review candidate repeatability | PASS · Linux, Windows and macOS archive hashes and provenance matched the complete repeat. |
 | Current official exact-tag build, macOS and Windows runtime, physical Retina, Wayland, alternate project renderers, concurrent editor archive publication and live system appearance | UNTESTED · Require the relevant owner tag or environment. |
 
 The first compact hit-test ran with Pan active. The repeat selected the
-Select tool and the real target returned the swatch. Storage failed after
-the compact checks completed, before the full-resolution compact set could
-be copied. The linked 2D image is the review-size capture and the transcript
-records the remaining compact checks.
-[Native transcript](native.log) · [Debug Counter](Debug-count.png) ·
+Select tool and the real target returned the swatch. After Docker recovered,
+the pinned host repeated the compact workflow and reopened its recorded tabs
+in a fresh offline process. A forced quit preserved the draft and authored
+file independently. A second managed project kept its own workspace state
+and appeared as missing when its disposable directory was temporarily moved.
+[Native transcript](native.log) · [Recovery replay](recovered-native.log) · [Debug Counter](Debug-count.png) ·
 [Release Counter](Release-count.png) · [Earlier GTK operation proof](../ide-uxr-06/README.md) ·
 [Earlier forced-quit recovery proof](../ide-uxr-ff03/README.md)
 
@@ -198,7 +203,6 @@ Owner manual macOS and physical Retina acceptance remain open. Windows
 runtime, native Wayland and alternate project renderer performance are
 untested here. Confirm launch and quit icon, native dialogs, window
 geometry, offline reopen and both Designer modes on the exact candidate.
-The candidate is ready for owner review. Hold publication until the
-blocked checks are resolved, the manual review passes, and the owner
-tags the reviewed main revision.
+The candidate is ready for owner review. Hold publication until manual
+acceptance passes and the owner tags the reviewed main revision.
 [Owner manual release checks](../../RELEASE.md#final-acceptance)

@@ -24,7 +24,14 @@ else
     export XDG_RUNTIME_DIR="$profile/runtime" XDG_CURRENT_DESKTOP=GNOME
     mkdir -p -m 700 "$XDG_RUNTIME_DIR"
     status=0
-    xvfb-run -a -s '-screen 0 1600x1024x24' dbus-run-session -- bash -c '
+    display='-screen 0 1600x1024x24'
+    if [[ "$mode" == dialogs ]]; then
+      display='-screen 0 1024x768x24'
+      export XDG_CONFIG_HOME="$probe/config" UXR07_PICKER_MEDIA="$probe/media"
+      mkdir -p "$XDG_CONFIG_HOME/gtk-3.0" "$UXR07_PICKER_MEDIA"
+      printf 'file://%s ReviewMedia\n' "$UXR07_PICKER_MEDIA" > "$XDG_CONFIG_HOME/gtk-3.0/bookmarks"
+    fi
+    xvfb-run -a -s "$display" dbus-run-session -- bash -c '
       set -e
       openbox >/dev/null 2>&1 &
       if [[ "$UXR07_MODE" == dialogs ]]; then

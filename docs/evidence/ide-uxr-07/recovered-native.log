@@ -1,0 +1,92 @@
+IDE-UXR-07 supplemental acceptance after Docker recovery
+Debian 12 x86-64 · Godot 4.7.stable.official.5b4e0cb0f · staged host /tmp/uxr07-c · X11/Openbox/llvmpipe
+Command and exact archive pins are recorded in README.md.
+Initial restored-tab assertion assumed Counter was active. The recorded active tab was Design3D. The replay now compares the full persisted tab list and active document.
+GTK path typing and OCR of a generated filename were unreliable in the probe. The verified selection uses the GTK folder bookmark, native row and Open button.
+== IDE-UXR-07 restore ==
+PASS Fresh process automatically restores the offline managed project
+PASS Reopen restores local document tabs using the cached exact project
+PASS Reopen grants no execution trust
+PASS restored-offline · 1024×768
+== IDE-UXR-07 compact ==
+PASS Fresh process automatically restores the offline managed project
+PASS Reopen restores local document tabs using the cached exact project
+PASS Reopen grants no execution trust
+PASS 200% uses a 512×384 logical viewport in a 1024×768 native window
+PASS Code font remains independently adjustable at 200%
+PASS code-200 · 1024×768
+PASS 200% code keeps a usable central work area
+PASS Compact Designer resolves the authored fixture
+PASS Compact Preview trust is reachable
+PASS Compact trust shows its confirmation button
+PASS trust-2d-200 · 1024×768
+PASS 2d compact preview requires explicit trust
+PASS Compact embedded frames arrive
+PASS Compact 2D frame includes actual fixture pixels
+PASS Compact 2D native frame is fit inside the canvas
+PASS Compact pointer maps back to the real native swatch
+PASS 2d-200 · 1024×768
+PASS 200% 2d keeps a usable central work area
+PASS Compact Preview closes cleanly
+PASS Compact Designer resolves the authored fixture
+PASS Compact Preview trust is reachable
+PASS Compact trust shows its confirmation button
+PASS trust-3d-200 · 1024×768
+PASS 3d compact preview requires explicit trust
+PASS Compact embedded frames arrive
+PASS 3d-200 · 1024×768
+PASS 200% 3d keeps a usable central work area
+PASS Compact Preview closes cleanly
+PASS explorer-200 · 1024×768
+PASS 200% can restore the Explorer
+PASS outline-200 · 1024×768
+PASS 200% can restore the Outline
+PASS assets-200 · 1024×768
+PASS Keyboard reaches the assets primary action at 200%
+PASS settings-200 · 1024×768
+PASS Keyboard reaches the settings primary action at 200%
+PASS export-200 · 1024×768
+PASS Keyboard reaches the export primary action at 200%
+== IDE-UXR-07 crash ==
+PASS Fresh process automatically restores the offline managed project
+PASS Reopen restores local document tabs using the cached exact project
+PASS Reopen grants no execution trust
+PASS An unsaved native edit creates a recovery draft
+== IDE-UXR-07 recovered ==
+PASS Fresh process automatically restores the offline managed project
+PASS Reopen restores local document tabs using the cached exact project
+PASS Reopen grants no execution trust
+PASS A forced quit recovers the unsaved source in a new native process
+PASS Recovery restores the buffer without overwriting authored source
+PASS restored-draft · 1440×900
+== IDE-UXR-07 missing ==
+PASS Fresh process automatically restores the offline managed project
+PASS Reopen restores local document tabs using the cached exact project
+PASS Reopen grants no execution trust
+PASS Create the second disposable managed source tree
+PASS Two managed projects retain independent workspace state
+PASS Move the disposable recent project out of its recorded location
+PASS welcome-missing · 1440×900
+PASS The Welcome view keeps the missing recent project available for recovery
+PASS Restore the disposable recent project
+
+GTK portal FileChooser v3 · 1024×768 desktop · 200% IDE scale
+== IDE-UXR-07 dialogs ==
+PASS Fresh process automatically restores the offline managed project
+PASS Reopen restores local document tabs using the cached exact project
+PASS Reopen grants no execution trust
+PASS Native chooser opens at 200% · Import project assets
+PASS GTK portal supplies the visible system chooser · Import project assets
+PASS Captured picker-assets-200
+PASS Native chooser cancellation returns focus · Import project assets
+PASS Stage a disposable raster for the compact native chooser
+PASS Native chooser opens at 200% · Import project assets
+PASS GTK portal supplies the visible system chooser · Import project assets
+PASS GTK chooser shows the disposable media folder
+PASS Captured compact native asset selection
+PASS Selecting a file in the compact native chooser copies the asset
+PASS Native chooser opens at 200% · Open a managed Estragon project
+PASS GTK portal supplies the visible system chooser · Open a managed Estragon project
+PASS Captured picker-project-200
+PASS Native chooser cancellation returns focus · Open a managed Estragon project
+PASS Cancelling compact native selection keeps the active project

@@ -13,14 +13,18 @@ func run() -> void:
     if phase not in ["restore", "dialogs", "compact", "crash", "recovered", "missing"]:
         await super.run()
         return
+    var previous := State.project_state(project)
     ws = load("res://src/generated/launch.tscn").instantiate()
     root.add_child(ws)
     if await until("Fresh process automatically restores the offline managed project", func():
             return not ws.startup and not ws.busy and ws.editing and ws.project_path == project):
-        check(ws.offline and ws.editor.tabs.has(GogoSource) and ws.editor.active == GogoSource,
+        var saved_tabs := PackedStringArray(previous.tabs)
+        check(ws.offline and saved_tabs.has(GogoSource) and PackedStringArray(ws.editor.tabs) == saved_tabs
+                and ws.editor.active == previous.active,
             "Reopen restores local document tabs using the cached exact project")
         check(ws.game == null and ws.worker == null and not ws.previewing, "Reopen grants no execution trust")
         if phase == "crash":
+            ws.editor.open_path(GogoSource)
             ws.editor.code.insert_text_at_caret("# IDE-UXR-07 durable recovery\n")
             ws.editor.edited()
             check(ws.editor.documents.entries[GogoSource].dirty, "An unsaved native edit creates a recovery draft")
@@ -47,8 +51,8 @@ func run() -> void:
     quit(1 if failed else 0)
 
 func missing_recent() -> void:
-    var alternate := work.path_join("Another Counter")
-    var held := work.path_join("Another Counter held")
+    var alternate := work.path_join("Another Counter " + Projects.Files.nonce())
+    var held := alternate + " held"
     var record := Projects.manifest(project)
     record.name = "Another Counter"
     if not check(DirAccess.make_dir_recursive_absolute(alternate.path_join("src")) == OK
@@ -69,6 +73,7 @@ func missing_recent() -> void:
     check(ws.welcome.projects.any(func(item): return item.path == alternate and item.missing),
         "The Welcome view keeps the missing recent project available for recovery")
     check(DirAccess.rename_absolute(held, alternate) == OK, "Restore the disposable recent project")
+    ws.show_project(project, false)
 
 func compact_dialogs() -> void:
     root.size = Vector2i(1024, 768)
@@ -77,14 +82,64 @@ func compact_dialogs() -> void:
     ws.dispatch("assets")
     ws.project_tools.choose_assets()
     await cancel_native_picker("Import project assets", "picker-assets-200")
+    await choose_compact_asset()
     ws.leave_project_tools()
     ws.browse_project()
     await cancel_native_picker("Open a managed Estragon project", "picker-project-200")
     check(ws.project_path == project and not ws.busy, "Cancelling compact native selection keeps the active project")
 
 func cancel_native_picker(title: String, name: String) -> void:
-    if not check(ws.picker.active, "Native chooser opens at 200% · " + title):
+    var id := await native_picker_window(title)
+    if id.is_empty():
         return
+    check(OS.execute("import", ["-window", id, work.path_join(name + ".png")]) == 0, "Captured " + name)
+    OS.execute("xdotool", ["windowactivate", "--sync", id, "key", "Escape"])
+    await until("Native chooser cancellation returns focus · " + title, func(): return not ws.picker.active, 8)
+
+func choose_compact_asset() -> void:
+    var filename := "Compact-" + Projects.Files.nonce() + ".png"
+    var media := OS.get_environment("UXR07_PICKER_MEDIA")
+    if not check(DirAccess.copy_absolute(work.path_join("Review-swatch.png"), media.path_join(filename)) == OK,
+            "Stage a disposable raster for the compact native chooser"):
+        return
+    ws.project_tools.choose_assets()
+    var id := await native_picker_window("Import project assets")
+    if id.is_empty():
+        return
+    OS.execute("xdotool", ["windowactivate", "--sync", id])
+    await create_timer(0.6).timeout
+    var point := picker_label(id, "reviewmedia")
+    if not check(point != Vector2i.ZERO, "GTK chooser shows the disposable media folder"):
+        OS.execute("xdotool", ["key", "Escape"])
+        await until("Failed picker attempt closes", func(): return not ws.picker.active, 8)
+        return
+    OS.execute("xdotool", ["mousemove", "--window", id, str(point.x), str(point.y), "click", "1"])
+    await create_timer(0.6).timeout
+    var shot := work.path_join("picker-media-200.png")
+    check(OS.execute("import", ["-window", id, shot]) == 0, "Captured compact native asset selection")
+    var listed := Image.load_from_file(shot)
+    OS.execute("xdotool", ["mousemove", "--window", id, "240", "83", "click", "1"])
+    OS.execute("xdotool", ["mousemove", "--window", id, str(listed.get_width() - 47),
+        str(listed.get_height() - 22), "click", "1"])
+    if not await until("Selecting a file in the compact native chooser copies the asset", func():
+            return not ws.picker.active and AssetFiles.scan(project).assets.has("assets/" + filename), 12):
+        OS.execute("xdotool", ["key", "Escape"])
+        await until("Failed picker attempt closes", func(): return not ws.picker.active, 8)
+
+func picker_label(id: String, label: String) -> Vector2i:
+    var shot := work.path_join("picker-media-200.png")
+    var output := []
+    if OS.execute("import", ["-window", id, shot]) != 0 or OS.execute("tesseract", [shot, "stdout", "--psm", "11", "tsv"], output) != 0:
+        return Vector2i.ZERO
+    for line in String(output[0]).split("\n"):
+        var fields := line.split("\t")
+        if fields.size() == 12 and fields[0] == "5" and fields[11].to_lower().begins_with(label):
+            return Vector2i(int(fields[6]) + int(fields[8]) / 2, int(fields[7]) + int(fields[9]) / 2)
+    return Vector2i.ZERO
+
+func native_picker_window(title: String) -> String:
+    if not check(ws.picker.active, "Native chooser opens at 200% · " + title):
+        return ""
     var id := ""
     var deadline := Time.get_ticks_msec() + 8000
     while id.is_empty() and Time.get_ticks_msec() < deadline:
@@ -94,11 +149,8 @@ func cancel_native_picker(title: String, name: String) -> void:
             id = String(rows[0]).strip_edges().get_slice("\n", 0)
         if id.is_empty():
             await create_timer(0.12).timeout
-    if not check(not id.is_empty(), "GTK portal supplies the visible system chooser · " + title):
-        return
-    check(OS.execute("import", ["-window", id, work.path_join(name + ".png")]) == 0, "Captured " + name)
-    OS.execute("xdotool", ["windowactivate", "--sync", id, "key", "Escape"])
-    await until("Native chooser cancellation returns focus · " + title, func(): return not ws.picker.active, 8)
+    check(not id.is_empty(), "GTK portal supplies the visible system chooser · " + title)
+    return id
 
 func capture(name: String, delay := 0.30) -> void:
     await super.capture(name, delay)
