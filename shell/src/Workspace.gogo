@@ -19,6 +19,7 @@ const NativeTools = preload("NativeToolchain.gd")
 const Setup = preload("ToolchainSetup.gd")
 const DesktopWindow = preload("DesktopWindow.gd")
 const DesktopExport = preload("DesktopExport.gd")
+const ExportTemplates = preload("ExportTemplates.gd")
 const Assets = preload("ProjectAssets.gd")
 const ToolsPane = preload("ProjectToolsPane.gd")
 const SettingsFile = preload("ProjectSettingsFile.gd")
@@ -134,7 +135,8 @@ var checked_editors: Dictionary
 var exact_rows: Array
 var exporting: DesktopExport
 var export_path: String
-var export_template: String
+var export_lock: Dictionary
+var export_acquiring: bool
 var export_debug: bool
 var export_settings_digest: String
 var export_assets: Dictionary
@@ -1649,10 +1651,10 @@ func save_project_settings(revised: Dictionary) -> void:
 func acquire_native(kind: String, local: String) -> void:
     if busy or running:
         return
-    if offline and local.is_empty():
-        status = "Work offline is enabled. Select the official local archive or go online."
-        return
     if kind == "engine":
+        if offline and local.is_empty():
+            status = "Work offline is enabled. Select the official local archive or go online."
+            return
         var locked := Projects.manifest(project_path)
         var pair := chosen_pair() if locked.is_empty() else Catalog.exact(locked.sdk.tag, locked.engine)
         if pair.is_empty() or pair.pin.platform != Platform.key():
@@ -1662,18 +1664,29 @@ func acquire_native(kind: String, local: String) -> void:
         paths.engine_archive = local
         begin_setup("install", pair, paths, true, false, true)
         return
+    elif kind == "templates" and project_tools.project == project_path:
+        acquire_export_templates(Projects.manifest(project_path), false, local, true)
+
+func acquire_export_templates(locked: Dictionary, debug: bool, local: String, both_profiles: bool = false) -> void:
     if catalog_refreshing:
         pause_catalog(true)
     busy = true
-    toolchain.acquire(kind, local)
+    toolchain.acquire_templates(locked, debug, local, offline, both_profiles)
 
 func native_progress(message: String) -> void:
     if setup.state == "engine":
         return
     status = message
 
-func native_acquired(_kind: String, _path: String, message: String) -> void:
+func native_acquired(kind: String, path: String, message: String) -> void:
     if setup.state == "engine":
+        return
+    if kind == "templates" and export_acquiring:
+        export_acquiring = false
+        if path.is_empty():
+            reset_operation(message)
+        else:
+            continue_export()
         return
     become_idle()
     status = message
@@ -1685,7 +1698,7 @@ func cancel_project_tools() -> void:
         cancel_transfer()
     elif not toolchain.job.is_empty():
         if not toolchain.cancel():
-            status = "Archive verification is finishing."
+            status = "Cancelling after archive verification finishes." if toolchain.cancelling else "Archive verification is finishing."
     else:
         stop_project()
 
@@ -1694,27 +1707,43 @@ func import_project_assets() -> void:
         ask_trust("import assets")
 
 func request_export(path: String, debug: bool) -> void:
-    if not Platform.project_export():
-        status = "Managed project export is available on Linux x86-64."
-        return
     if busy or running or project_tools.project != project_path:
         return
-    if not Files.safe_path(path) or path != path.simplify_path() or not DirAccess.dir_exists_absolute(path.get_base_dir()) \
-            or FileAccess.file_exists(path) or DirAccess.dir_exists_absolute(path) or path.begins_with(project_path + "/"):
-        status = "Choose an unused absolute output directory outside the project."
-        return
     var pinned := Projects.manifest(project_path)
-    if pinned.is_empty() or pinned.engine != Platform.pin():
-        status = "This engine has no reviewed Linux export template in this IDE."
+    var selection := ExportTemplates.resolve(pinned, ExportTemplates.TARGET, debug)
+    var error: String = selection.get("error", DesktopExport.preflight(project_path, path))
+    if not error.is_empty():
+        status = error
         return
-    var template := NativeTools.template_path(debug)
-    if template.is_empty():
-        status = "Matching Godot export template is missing or invalid. Install the official 4.7 templates."
-        return
-    export_template = template
+    export_lock = pinned
     export_path = path
     export_debug = debug
     ask_trust("export")
+
+func export_preflight() -> String:
+    if pending_root != project_path or Projects.manifest(pending_root) != export_lock:
+        return "The project lock changed before export. Retry on the current lock."
+    editor.sync_current_buffer()
+    if unsaved(pending_root):
+        return "Save source edits and resolve conflicts before exporting."
+    return DesktopExport.preflight(pending_root, export_path)
+
+func prepare_export() -> void:
+    var error := export_preflight()
+    if not error.is_empty():
+        reset_operation(error)
+        return
+    export_acquiring = true
+    acquire_export_templates(export_lock, export_debug, "")
+
+func continue_export() -> void:
+    var error := export_preflight()
+    if not error.is_empty():
+        reset_operation(error)
+        return
+    play_after_build = false
+    preview_after_build = false
+    setup_locked_build()
 
 func show_editor() -> void:
     if project_path.is_empty():
@@ -1967,12 +1996,22 @@ func refresh_toolchains() -> void:
             rows.append(sdk_row(pair, used))
     rows.append_array(engines)
     if Platform.project_export():
-        var templates_ready := not NativeTools.template_path(false).is_empty() and not NativeTools.template_path(true).is_empty()
-        rows.append({"kind": "templates", "name": "Godot export templates 4.7", "source": "Official template archive",
-            "used_by": "Linux export", "state": "Verified" if templates_ready else "On demand",
-            "installed": templates_ready, "path": NativeTools.cache() if templates_ready else "",
-            "details": ["Linux Release and Debug templates", "SHA-256 " + NativeTools.TEMPLATE_ARCHIVE_SHA,
-                "Install on demand in the project's Tools → Export tab."]})
+        for pair in Catalog.pairs_for(Platform.key()):
+            var key: String = "templates/" + pair.pin.sha256
+            if seen.has(key):
+                continue
+            seen[key] = true
+            var locked := {"sdk": pair.sdk, "engine": pair.pin}
+            var selection := ExportTemplates.resolve(locked, ExportTemplates.TARGET, false)
+            if selection.has("error"):
+                continue
+            var template: Dictionary = selection.artifact
+            var ready := ExportTemplates.installed(selection)
+            var state := "Verified" if ready else ("On demand" if ExportTemplates.cache_error(selection).is_empty() else "Needs attention")
+            rows.append({"kind": "templates", "name": "Godot export templates " + template.version,
+                "source": "Official template archive", "used_by": usage(used, pair.pin.sha256), "state": state,
+                "installed": ready, "path": selection.folder if ready else "",
+                "details": ["Linux x86-64 · Debug and Release", template.url, "SHA-256 " + template.archive_sha]})
     for release in catalog:
         if seen.has(release.tag):
             continue
@@ -2114,7 +2153,7 @@ func ask_trust(action: String) -> void:
     if action in ["preview", "refresh preview"]:
         trust_dialog.dialog_text = "Preview saves your Gogo buffers and executes the validated application with your permissions. Refresh opens a fresh preview and resets its state."
     elif action == "export":
-        trust_dialog.dialog_text = "Export saves Gogo, imports resources and validates a native Linux build with your permissions."
+        trust_dialog.dialog_text = "Export checks or acquires the locked templates, imports resources and validates a native Linux build with your permissions."
     elif action == "import assets":
         trust_dialog.dialog_text = "Godot imports the project assets using the locked engine with your permissions."
     trust_dialog.ok_button_text = "Trust and continue"
@@ -2144,6 +2183,9 @@ func confirm_action() -> void:
             play_after_build = false
             preview_after_build = false
             setup_locked_build()
+            return
+        if pending_action == "export":
+            prepare_export()
             return
         var error := editor.save_for_build(pending_root)
         if not error.is_empty():
@@ -2420,8 +2462,16 @@ func finish_build(ok: bool, message: String) -> void:
     preview_after_build = false
 
 func start_export() -> void:
+    var selection := ExportTemplates.resolve(record, ExportTemplates.TARGET, export_debug)
+    if selection.has("error"):
+        finish_build(false, selection.error)
+        return
+    var template := ExportTemplates.cached(selection)
+    if template.is_empty():
+        finish_build(false, "The exact template changed or disappeared before export. Check the template cache and retry.")
+        return
     exporting = DesktopExport.new()
-    var error := exporting.prepare(root, export_path, export_template, export_debug)
+    var error := exporting.prepare(root, export_path, template, export_debug)
     if not error.is_empty():
         finish_build(false, error)
         return
@@ -2443,7 +2493,7 @@ func verify_export_pack() -> void:
         finish_build(false, "Could not prepare the native export check.")
         return
     start_child("Validate export", ["--headless", "--script", payload.path_join("export-check.gd"), "--",
-        exporting.stage.path_join("Application.pck"), receipt], sandbox)
+        exporting.stage.path_join("Application.pck"), receipt, exporting.stage.path_join("licenses")], sandbox)
 
 func complete_export(ok: bool) -> void:
     var inventory := SourceTree.inventory(root)

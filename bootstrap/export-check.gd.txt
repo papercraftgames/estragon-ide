@@ -1,9 +1,11 @@
 extends SceneTree
 ## CLI glue for checking a freshly packed Linux export in an empty context.
 
+const Notices = preload("native-license.gd")
+
 func _initialize() -> void:
 	var args := OS.get_cmdline_user_args()
-	if args.size() != 2 or not args[0].is_absolute_path() or not args[1].is_absolute_path():
+	if args.size() != 3 or not args[0].is_absolute_path() or not args[1].is_absolute_path() or not args[2].is_absolute_path():
 		quit(2)
 		return
 	var request: Variant = JSON.parse_string(FileAccess.get_file_as_string(args[1]))
@@ -33,6 +35,10 @@ func _initialize() -> void:
 	if not launched or not scripts or not absent or not resources or not runtime:
 		var detail := "Export inventory did not match (entry %s; scripts %s; assets %s; runtime-only %s; SDK runtime %s)."
 		push_error(detail % [launched, scripts, resources, absent, runtime])
+		quit(1)
+		return
+	if not Notices.write_notices(args[2]):
+		push_error("Could not write the project engine's export notices.")
 		quit(1)
 		return
 	var summary := "Verified Linux pack contains native entry, %d compiled scripts, %d project assets and SDK runtime. SDK tools excluded."

@@ -44,7 +44,7 @@ func start(pair: Dictionary, paths: Dictionary, downloads: bool, skip_sdk: bool 
         return
     if not paths.get("engine_archive", "").is_empty():
         state = "engine"
-        native.acquire("engine", paths.engine_archive, reviewed.pin)
+        native.acquire_editor(reviewed.pin, paths.engine_archive)
         return
     state = "discover"
     stage.emit("engine", "Checking", "Checking for the exact reviewed Godot editor.")
@@ -81,7 +81,7 @@ func editor_found(path: String, failure: String) -> void:
     elif task.downloads and not client.offline:
         state = "engine"
         stage.emit("engine", "Downloading", "Downloading the official Godot editor archive.")
-        native.acquire("engine", task.paths.get("engine_archive", ""), task.pair.pin)
+        native.acquire_editor(task.pair.pin, task.paths.get("engine_archive", ""))
     else:
         reject("The exact Godot editor is missing. Locate it, select the official archive, or allow verified downloads online.")
 

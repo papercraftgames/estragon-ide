@@ -12,25 +12,31 @@ var preset_path: String
 var preset_digest: String
 var reserved: bool
 
-func prepare(root: String, path: String, template: String, debug: bool) -> String:
-    var parent := path.get_base_dir()
-    if path != path.simplify_path() or not Files.safe_path(path) or not DirAccess.dir_exists_absolute(parent) \
+static func preflight(root: String, path: String) -> String:
+    if path != path.simplify_path() or not Files.safe_path(path) or not DirAccess.dir_exists_absolute(path.get_base_dir()) \
             or path == root or path.begins_with(root + "/") or path.get_file().begins_with("."):
         return "Choose an unused export directory outside the project."
     if FileAccess.file_exists(path) or DirAccess.dir_exists_absolute(path):
         return "The export directory already exists. Choose a new path."
     var preset := root.path_join(PRESET)
     if not Files.safe_path(preset) or FileAccess.file_exists(preset) or DirAccess.dir_exists_absolute(preset):
-        return "An existing Godot export preset is present. The IDE leaves it in place."
+        return "An existing or unsafe Godot export preset is present. The IDE leaves it in place."
+    return ""
+
+func prepare(root: String, path: String, template: String, debug: bool) -> String:
+    var error := preflight(root, path)
+    if not error.is_empty():
+        return error
+    var preset := root.path_join(PRESET)
     if DirAccess.make_dir_absolute(path) != OK:
         return "Could not reserve the new export directory."
     target = path
     reserved = true
-    var folder := parent.path_join(".estragon-export-" + Files.nonce())
+    var folder := path.get_base_dir().path_join(".estragon-export-" + Files.nonce())
     if DirAccess.make_dir_absolute(folder) != OK:
         return "Could not create a private export stage."
     stage = folder
-    if not Files.private_directory(stage):
+    if not Files.private_directory(stage) or DirAccess.make_dir_absolute(stage.path_join("licenses")) != OK:
         return "Could not protect the export stage."
     var config := ConfigFile.new()
     config.set_value("preset.0", "name", NAME)
@@ -64,10 +70,11 @@ func publish(root: String) -> String:
             or FileAccess.get_size(pack) < 1024:
         return "Godot did not produce both the Linux executable and its resource pack."
     var notice := stage.path_join("licenses")
-    if DirAccess.make_dir_absolute(notice) != OK \
-            or DirAccess.copy_absolute(root.path_join("addons/estragon/LICENSE"), notice.path_join("Estragon-MIT.txt")) != OK \
-            or not Files.write_bytes(notice.path_join("Godot-MIT.txt"), Engine.get_license_text().to_utf8_buffer()) \
-            or not Files.write_json(notice.path_join("Godot-third-party.json"), {"licenses": Engine.get_license_info(), "copyright": Engine.get_copyright_info()}):
+    for name in ["Godot-MIT.txt", "Godot-third-party.json"]:
+        var path := notice.path_join(name)
+        if not Files.safe_path(path) or not FileAccess.file_exists(path) or FileAccess.get_size(path) == 0:
+            return "The project engine did not produce the export license notices."
+    if DirAccess.copy_absolute(root.path_join("addons/estragon/LICENSE"), notice.path_join("Estragon-MIT.txt")) != OK:
         return "Could not add the required engine and SDK notices."
     var directory := DirAccess.open(target)
     if not Files.safe_path(target) or directory == null:

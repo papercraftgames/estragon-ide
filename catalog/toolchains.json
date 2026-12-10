@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "revision": 2,
+  "revision": 3,
   "sdks": [
     {
       "tag": "v0.1.0-beta.61",
@@ -43,6 +43,22 @@
       "archive_sha": "a6708c336f690e0dd8abd3d587d661707f4f33ed436946a3ec000d2fb497fd6c",
       "binary": "Godot.app/Contents/MacOS/Godot",
       "sha256": "445c6f95030e2ca767dd921be1e91bd99e50c3703f91d22a22cd31216c93a80f"
+    }
+  ],
+  "exports": [
+    {
+      "engine": "4.7.stable.official.5b4e0cb0f",
+      "target": "linux.x86_64",
+      "archive_sha": "9714459dc071907c0f3d5f17d608faf69e7cda21331fc5d39c4503ffa4e99eec",
+      "archive_bytes": 1279207690,
+      "debug": {
+        "sha256": "edaf3670eefe230dc711319e7bd4d08e546652a1c93922910d07baaf2d775fa0",
+        "bytes": 73662840
+      },
+      "release": {
+        "sha256": "3154bb4465f616e24b811dd576e9230022872cd80f8d5ab854efed2716b926d4",
+        "bytes": 73433400
+      }
     }
   ],
   "pairs": [
