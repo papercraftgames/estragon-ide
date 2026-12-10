@@ -15,7 +15,7 @@ const TYPES := {
 }
 
 static func scan(root: String) -> Dictionary:
-    var result := {"assets": {}, "limited": false, "remaining": MAX_SCAN}
+    var result := {"assets": {}, "folders": [], "limited": false, "remaining": MAX_SCAN}
     if not Files.safe_path(root.path_join("assets")):
         return {"assets": {}, "limited": false, "error": "The asset folder contains a symlink."}
     walk(root, "assets", result, 0)
@@ -36,7 +36,7 @@ static func walk(root: String, subdir: String, result: Dictionary, depth: int) -
             result.limited = true
             return
         var kind: String = TYPES.get(name.get_extension().to_lower(), "")
-        if kind.is_empty() or directory.is_link(name):
+        if kind.is_empty() or name.begins_with(".") or directory.is_link(name):
             continue
         if result.assets.size() >= MAX_ITEMS:
             result.limited = true
@@ -47,8 +47,10 @@ static func walk(root: String, subdir: String, result: Dictionary, depth: int) -
         if result.remaining <= 0:
             result.limited = true
             break
-        if not directory.is_link(child):
-            walk(root, subdir.path_join(child), result, depth + 1)
+        if not directory.is_link(child) and not child.begins_with("."):
+            var relative := subdir.path_join(child)
+            result.folders.append(relative)
+            walk(root, relative, result, depth + 1)
 
 static func metadata(root: String, relative: String, kind: String) -> Dictionary:
     var absolute := root.path_join(relative)
@@ -88,7 +90,46 @@ static func export_revision(root: String) -> Dictionary:
         hashes[path] = FileAccess.get_sha256(file)
     return {"scan": scan.assets, "hashes": hashes}
 
-static func copy_file(root: String, source: String) -> String:
+static func managed_folder(root: String, relative: String) -> String:
+    if relative != "assets" and not relative.begins_with("assets/"):
+        return ""
+    var path := root.path_join(relative)
+    if path != path.simplify_path() or not Files.safe_path(path):
+        return ""
+    return path
+
+static func create_folder(root: String, relative: String, name: String) -> String:
+    var folder := managed_folder(root, relative)
+    if folder.is_empty() or relative.split("/").size() > 12 \
+            or RegEx.create_from_string("^[A-Za-z0-9][A-Za-z0-9 _-]{0,79}$").search(name) == null:
+        return "Choose a valid name under the project assets folder."
+    if relative == "assets" and DirAccess.make_dir_recursive_absolute(folder) != OK:
+        return "Could not open the project assets folder."
+    return "" if DirAccess.make_dir_absolute(folder.path_join(name)) == OK else "The folder exists or could not be created."
+
+static func thumbnail(root: String, relative: String) -> Texture2D:
+    var path := root.path_join(relative)
+    var bytes := Files.read_bytes(path, 2 * 1024 * 1024)
+    if bytes.is_empty():
+        return null
+    var image := Image.new()
+    var error := ERR_UNAVAILABLE
+    match relative.get_extension().to_lower():
+        "png":
+            error = image.load_png_from_buffer(bytes)
+        "jpg", "jpeg":
+            error = image.load_jpg_from_buffer(bytes)
+        "webp":
+            error = image.load_webp_from_buffer(bytes)
+    if error != OK or image.is_empty():
+        return null
+    var ratio := minf(92.0 / image.get_width(), 58.0 / image.get_height())
+    image.resize(maxi(1, roundi(image.get_width() * ratio)), maxi(1, roundi(image.get_height() * ratio)), Image.INTERPOLATE_BILINEAR)
+    return ImageTexture.create_from_image(image)
+
+static func copy_file(root: String, source: String, relative: String = "assets") -> String:
+    if OS.get_name() == "macOS":
+        return "Copy media into the assets folder in Finder, then use Import copied resources."
     var name := source.get_file()
     if not Files.safe_path(source) or not FileAccess.file_exists(source) or not TYPES.has(name.get_extension().to_lower()) \
             or RegEx.create_from_string("^[A-Za-z0-9][A-Za-z0-9 _.-]{0,119}$").search(name) == null:
@@ -96,14 +137,13 @@ static func copy_file(root: String, source: String) -> String:
     var size := FileAccess.get_size(source)
     if size <= 0 or size > MAX_FILE_BYTES:
         return "Asset is empty or exceeds the 128 MiB copy limit."
-    var folder := root.path_join("assets")
+    var folder := managed_folder(root, relative)
     var target := folder.path_join(name)
-    if not Files.safe_path(target) or DirAccess.make_dir_recursive_absolute(folder) != OK:
+    if folder.is_empty() or not Files.safe_path(target) \
+            or (DirAccess.make_dir_recursive_absolute(folder) != OK if relative == "assets" else not DirAccess.dir_exists_absolute(folder)):
         return "The assets folder is unavailable or contains a symlink."
     if FileAccess.file_exists(target) or DirAccess.dir_exists_absolute(target):
         return "An asset with this filename already exists."
-    if OS.get_name() == "macOS":
-        return "Copy media into the assets folder in Finder, then use Import assets."
     var temporary := root.path_join(".estragon-ide-lock/asset-" + Files.nonce())
     if DirAccess.copy_absolute(source, temporary) != OK or FileAccess.get_size(temporary) != size \
             or not Files.safe_path(target) or not publish_asset(temporary, target):
