@@ -631,7 +631,7 @@ and trust boundaries. [Issue #42](https://github.com/papercraftgames/estragon-id
 
 ## ADR 0021 · Reviewed catalog refresh and exact-lock recovery
 
-**Proposed for IDE-UXR-FF02 owner review.** Keep a single pending
+**Accepted through the owner merge of [PR #49](https://github.com/papercraftgames/estragon-ide/pull/49).** Keep a single pending
 catalog request. Startup may open the exact project before starting its
 canonical check. Exact setup coalesces interrupted requests. Returning
 to idle drains the request, temporary failure can schedule one delayed
@@ -649,3 +649,32 @@ Use private stages for shared SDK and engine acquisitions and accept
 only a verified winner on a publication race.
 [Issue #43](https://github.com/papercraftgames/estragon-ide/issues/43) ·
 [Catalog contract](../catalog/README.md)
+
+## ADR 0022 · Per-document native history and recovery
+
+**Proposed for IDE-UXR-FF03 owner review.** Give each open authored
+tab one native CodeEdit within the existing workbench. Inactive editors
+stay hidden. Closing a tab or changing projects releases its control.
+Use the existing 50-tab workspace limit and Godot's 1,024-operation
+native undo limit. Documents still owns snapshots, dirty state and
+disk identities. A clean disk reload starts a new history. The local
+workspace continues to persist layout and positions independently.
+
+Use native complex operations for Designer, completion plus its import,
+and formatter application. Regenerate analysis after undo and redo.
+Tab activation advances the source generation even when returning to
+the same path. Deferred viewport restoration uses that generation.
+
+Journal drafts by process and path. Preserve legacy drafts and recover
+an eligible version from an exited session. Retire only the selected
+recovery record after verified adoption or explicit resolution. Keep
+the disk version and the draft on a conflict. Edit normalized text in
+CodeEdit and preserve uniform CRLF on Save.
+
+Serialize cooperating source operations with the existing project lock.
+Stage and recheck source identities before publication. Use the
+existing Linux hard-link or Windows publication path for unused file
+names. A staged move or delete checks the object actually moved.
+External writers do not acquire the IDE lock. Native Save still has a
+filesystem race between the last identity check and atomic replacement.
+[Issue #44](https://github.com/papercraftgames/estragon-ide/issues/44)

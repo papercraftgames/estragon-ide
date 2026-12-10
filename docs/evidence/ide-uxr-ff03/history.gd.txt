@@ -1,0 +1,443 @@
+extends SceneTree
+
+const Workspace = preload("res://src/generated/Workspace.gd")
+const Projects = preload("res://src/generated/Projects.gd")
+const Documents = preload("res://src/generated/Documents.gd")
+const Editor = preload("res://src/generated/EditorPane.gd")
+const Session = preload("res://src/generated/SessionState.gd")
+const A := "src/Design2D.gogo"
+const B := "src/Design3D.gogo"
+const MAIN := "src/Counter.gogo"
+const COMPLETION := "src/Completion.gogo"
+const CRLF := "src/CrLf.gogo"
+const LARGE := "src/LargeFormat.gogo"
+const TAG := "v0.1.0-beta.62"
+var work := OS.get_environment("FF03_WORK")
+var mode := OS.get_environment("FF03_MODE")
+var project := work.path_join("History")
+var ws: Workspace
+var pane: Editor
+var failures := 0
+var replies: Dictionary
+
+func _initialize() -> void:
+    exercise.call_deferred()
+
+func check(ok: bool, label: String) -> bool:
+    print(("PASS " if ok else "FAIL ") + label)
+    if not ok:
+        failures += 1
+    return ok
+
+func until(label: String, predicate: Callable, seconds := 28) -> bool:
+    var deadline := Time.get_ticks_msec() + seconds * 1000
+    while not predicate.call() and Time.get_ticks_msec() < deadline:
+        await create_timer(0.10).timeout
+    return check(predicate.call(), label)
+
+func settle() -> void:
+    await create_timer(0.38).timeout
+
+func snapshot(name: String) -> void:
+    await settle()
+    RenderingServer.force_draw()
+    check(root.get_texture().get_image().save_png(work.path_join(name + ".png")) == OK, "Captured " + name)
+
+func exercise() -> void:
+    ws = load("res://src/generated/launch.tscn").instantiate()
+    root.add_child(ws)
+    if await until("Pinned native host is ready", func(): return not ws.startup and not ws.busy):
+        pane = ws.editor
+        pane.language.result.connect(func(reply, job): replies[job.operation] = reply)
+        if mode == "exercise":
+            await workbench()
+        elif await until("Exact project is reopened", func(): return ws.editing and not ws.busy and ws.project_path == project):
+            match mode:
+                "normal":
+                    await restore_normal()
+                "crash":
+                    await prepare_crash()
+                    return
+                "recovered":
+                    await restore_crash()
+    if failures:
+        printerr("FAIL workspace status ", ws.status, " · ", ws.output.right(2800))
+    ws.close_workspace()
+    quit(1 if failures else 0)
+
+func create_project() -> bool:
+    ws.new_command()
+    ws.name_input.text = "History"
+    ws.parent_input.text = work
+    ws.choose_template(0)
+    for index in ws.exact_rows.size():
+        if ws.exact_rows[index].tag == TAG:
+            ws.select_release(index + 1)
+            break
+    ws.create_project()
+    if not await until("Managed Counter opens under its exact beta.62 lock",
+            func(): return ws.editing and ws.project_path == project and not ws.busy, 55):
+        return false
+    print("PIN ", Projects.manifest(project).sdk.tag, " ", Projects.manifest(project).sdk.sha256,
+        " ", Projects.manifest(project).engine.version, " ", Projects.manifest(project).engine.sha256)
+    for item in [["design2d", A], ["design3d", B]]:
+        check(DirAccess.copy_absolute(ws.payload.path_join(item[0]).path_join(item[1]), project.path_join(item[1])) == OK,
+            "Installed the shipped " + item[1] + " fixture")
+    write_source(CRLF, "extends Node2D\r\n# Retain CRLF\r\n")
+    write_source(COMPLETION, "extends Node2D\n\nconst Element = preload(\"../../addons/estragon/runtime/composition/element.gd\")\n\nfunc build_view() -> Element:\n    return <Tex />\n")
+    pane.refresh()
+    return true
+
+func write_source(path: String, text: String) -> void:
+    check(Projects.Files.write_atomic(project.path_join(path), text.to_utf8_buffer()), "Wrote owned fixture " + path)
+
+func disk(path: String) -> String:
+    return FileAccess.get_file_as_bytes(project.path_join(path)).get_string_from_utf8()
+
+func dirty(path: String) -> bool:
+    return pane.documents.entries[path].dirty
+
+func edit_tail(text: String) -> void:
+    pane.code.start_action(TextEdit.ACTION_NONE)
+    pane.code.set_caret_line(pane.code.get_line_count() - 1)
+    pane.code.set_caret_column(pane.code.get_line(pane.code.get_caret_line()).length())
+    pane.code.insert_text_at_caret(text)
+    pane.edited()
+
+func replace_found(needle: String, next: String) -> bool:
+    var point := pane.code.search(needle, 0, 0, 0)
+    if point.y < 0:
+        return false
+    pane.code.start_action(TextEdit.ACTION_NONE)
+    pane.code.begin_complex_operation()
+    pane.code.select(point.y, point.x, point.y, point.x + needle.length())
+    pane.code.insert_text_at_caret(next)
+    pane.code.end_complex_operation()
+    pane.edited()
+    return true
+
+func workbench() -> void:
+    root.size = Vector2i(1440, 900)
+    if not await create_project():
+        return
+    if not tab_history():
+        return
+    if not await formatter_and_completion():
+        return
+    if not await design_history(A, "2d", "caption", "text", '"History label"'):
+        return
+    if not await design_history(B, "3d", "cube", "position", "Vector3(-0.75, 0.4, 0)"):
+        return
+    if not await live_history():
+        return
+    tab_limit()
+    pane.open_path(A)
+    edit_tail("# Normal recovery draft\n")
+    pane.code.select(0, 0, 0, 7)
+    pane.toggle_pane("bottom")
+    pane.select_bottom(2)
+    pane.pane_sizes.left = 272
+    pane.expanded["src"] = true
+    ws.change_preference("ui_size", 16)
+    ws.change_preference("code_size", 18)
+    ws.change_preference("zoom", 1.2)
+    ws.dispatch("mode_2d")
+    if await until("Designer projection is ready for workspace persistence", func(): return pane.design_current):
+        pane.designer.select_index(pane.designer.design.identity("caption"))
+        pane.designer.restore_property("text")
+    check(pane.save_documents_state() and pane.flush(), "Preserved workbench and dirty draft before ordinary quit")
+    check(not disk(A).contains("Normal recovery draft"), "Normal quit fixture remains unsaved on disk")
+
+func tab_history() -> bool:
+    pane.open_path(A)
+    var first: CodeEdit = pane.code
+    var original_a := pane.code.text
+    edit_tail("# Edit A\n")
+    var saved_a := pane.code.text
+    pane.code.select(0, 0, 0, 7)
+    pane.save_current()
+    pane.open_path(B)
+    var second: CodeEdit = pane.code
+    var original_b := pane.code.text
+    edit_tail("# Edit B\n")
+    var saved_b := pane.code.text
+    pane.save_all()
+    pane.open_path(A)
+    check(pane.code == first and first != second and pane.code.get_selected_text() == "extends",
+        "Each tab retains its native control and selection")
+    pane.undo_edit()
+    check(pane.code.text == original_a and dirty(A) and pane.document_state == "Unsaved" and disk(A) == saved_a,
+        "Undo after Save gives the prior source and marks A dirty")
+    pane.open_path(B)
+    pane.undo_edit()
+    check(pane.code == second and pane.code.text == original_b and dirty(B) and disk(B) == saved_b, "B undoes independently")
+    pane.open_path(A)
+    pane.redo_edit()
+    check(pane.code.text == saved_a and not dirty(A) and pane.document_state == "Saved", "A redo to its saved state clears the dirty indicator")
+    pane.undo_edit()
+    edit_tail("# Divergent A\n")
+    check(not pane.code.has_redo(), "Divergent edit invalidates only A redo")
+    pane.open_path(B)
+    check(pane.code.has_redo(), "B redo survives the divergent A edit")
+    pane.redo_edit()
+    check(pane.code.text == saved_b and not dirty(B), "B redo returns to its saved state")
+    pane.save_all()
+    pane.open_path(CRLF)
+    var before := disk(CRLF)
+    pane.open_path(B)
+    pane.open_path(CRLF)
+    pane.save_current()
+    check(disk(CRLF) == before and not dirty(CRLF), "Viewing and saving untouched CRLF leaves its exact bytes")
+    edit_tail("# native edit\n")
+    pane.save_current()
+    check(disk(CRLF).ends_with("# native edit\r\n"), "Edited CRLF source keeps its line ending style")
+    return failures == 0
+
+func formatter_and_completion() -> bool:
+    pane.open_path(A)
+    check(replace_found("    return <", "  return <"), "Made an indentation edit in native CodeEdit")
+    var before := pane.code.text
+    replies.erase("format")
+    pane.format_current()
+    if not await until("Locked formatter committed native edit", func(): return replies.has("format") and pane.code.text != before):
+        return false
+    var formatted := pane.code.text
+    pane.open_path(B)
+    pane.open_path(A)
+    pane.undo_edit()
+    check(pane.code.text == before, "Formatter patch undoes as a single document operation")
+    pane.redo_edit()
+    check(pane.code.text == formatted, "Formatter patch redoes as a single operation")
+    pane.format_current()
+    var stale := pane.language.request.duplicate(true)
+    pane.open_path(B)
+    var untouched := pane.code.text
+    pane.language_result({"format": {"ok": true, "edits": [{"line": 0, "old": "", "new": " "}] }}, stale)
+    check(pane.code.text == untouched, "Stale formatter result cannot mutate a different tab")
+    pane.save_all()
+    pane.open_path(COMPLETION)
+    pane.code.set_caret_line(5)
+    pane.code.set_caret_column(15)
+    var incomplete := pane.code.text
+    replies.erase("completion")
+    pane.complete()
+    if not await until("Locked completion proposes a native popup option",
+            func(): return replies.has("completion") and not pane.code.get_code_completion_options().is_empty()):
+        return false
+    var index := -1
+    var options := pane.code.get_code_completion_options()
+    for at in options.size():
+        var option: Dictionary = options[at].get("default_value", {})
+        if option.get("insert") == "Text" and option.get("plan", {}).has("text"):
+            index = at
+            break
+    if not check(index >= 0, "Completion includes the actual Text import plan"):
+        return false
+    pane.code.set_code_completion_selected_index(index)
+    pane.code.confirm_code_completion()
+    var complete_source := pane.code.text
+    check(complete_source.contains("const Text") and complete_source.contains("<Text />"), "Native confirmation inserts tag and import")
+    pane.open_path(B)
+    pane.open_path(COMPLETION)
+    pane.undo_edit()
+    check(pane.code.text == incomplete, "One undo after tab switch removes completion and import")
+    pane.redo_edit()
+    check(pane.code.text == complete_source, "One redo restores completion and import")
+    pane.save_current()
+    var unformatted := "extends Node2D\n\nfunc fixture() -> void:\n" + "  pass\n".repeat(530)
+    write_source(LARGE, unformatted)
+    pane.open_path(LARGE)
+    pane.code.select(20, 2, 20, 6)
+    replies.erase("format")
+    pane.format_current()
+    if not await until("Large native format fits in one undo group", func():
+            return replies.get("format", {}).get("format", {}).get("edits", []).size() == 530 and pane.code.text != unformatted):
+        return false
+    var large_formatted := pane.code.text
+    check(pane.code.get_selected_text() == "pass", "Large format preserves the remapped selection")
+    pane.open_path(B)
+    pane.open_path(LARGE)
+    pane.undo_edit()
+    check(pane.code.text == unformatted and pane.code.get_selected_text() == "pass", "Large formatter undo restores every line and its selection")
+    pane.redo_edit()
+    check(pane.code.text == large_formatted, "Large formatter redo restores every line")
+    pane.save_current()
+    return failures == 0
+
+func design_history(path: String, target_mode: String, id: String, property: String, value: String) -> bool:
+    pane.open_path(path)
+    ws.dispatch("mode_" + target_mode)
+    if not await until(target_mode + " Designer has a verified projection", func(): return pane.design_current):
+        return false
+    var before := pane.code.text
+    pane.designer.select_index(pane.designer.design.identity(id))
+    pane.designer.restore_property(property)
+    pane.designer.property_value.text = value
+    pane.designer.apply_property()
+    if not await until(target_mode + " Designer publishes a source edit", func(): return pane.code.text != before):
+        return false
+    var after := pane.code.text
+    pane.save_current()
+    ws.dispatch("mode_code")
+    pane.open_path(MAIN)
+    pane.open_path(path)
+    ws.dispatch("mode_" + target_mode)
+    pane.undo_edit()
+    check(pane.code.text == before and dirty(path) and not pane.design_current, target_mode + " undo survives Save, tab and mode changes and invalidates old analysis")
+    pane.redo_edit()
+    check(pane.code.text == after and not dirty(path), target_mode + " redo returns to the saved source")
+    if not await until(target_mode + " Designer reprojects the redone source", func(): return pane.design_current):
+        return false
+    pane.designer.select_index(pane.designer.design.identity(id))
+    pane.designer.restore_property(property)
+    pane.designer.property_value.text = "invalid_literal()"
+    replies.erase("design_edit")
+    pane.designer.apply_property()
+    await until(target_mode + " target rejects an unsupported literal", func(): return replies.has("design_edit") and replies.design_edit.has("error"))
+    check(pane.code.text == after and disk(path) == after, "Rejected Designer result preserves the source")
+    return failures == 0
+
+func live_history() -> bool:
+    ws.dispatch("mode_code")
+    pane.open_path(MAIN)
+    pane.save_all()
+    ws.choose_live(true)
+    ws.run_project()
+    if not check(ws.trust_dialog.visible, "Native Live Run requires explicit trust"):
+        return false
+    ws.trust_dialog.hide()
+    ws.confirm_action()
+    if not await until("Live View connects to the project game", func(): return ws.live != null and ws.run_state == "Running", 75):
+        return false
+    var pid: int = ws.game.pid
+    ws.leave_run_session()
+    check(replace_found('text="Counter"', 'text="Edited Counter"'), "Changed the actual Counter caption")
+    pane.save_current()
+    if not await until("Live View accepts the saved change in the same process",
+            func(): return ws.game != null and ws.game.pid == pid and ws.live_applied > 0 and not ws.live_publishing, 55):
+        return false
+    var accepted: int = ws.live_applied
+    pane.open_path(A)
+    pane.open_path(MAIN)
+    pane.undo_edit()
+    check(pane.code.text.contains('text="Counter"') and dirty(MAIN), "Undo after Save and tab switch becomes a new dirty Live View revision")
+    pane.save_current()
+    if not await until("Saving native undo updates the same running game",
+            func(): return ws.game != null and ws.game.pid == pid and ws.live_applied > accepted and not ws.live_publishing, 55):
+        return false
+    accepted = ws.live_applied
+    var valid := pane.code.text
+    edit_tail("\nfunc missing_body(")
+    pane.save_current()
+    await until("Invalid saved source is rejected with the accepted game still running", func():
+        return (ws.game != null and ws.game.pid == pid and ws.live_applied == accepted and not ws.live_publishing
+            and ws.live_status.contains("build rejected") and pane.problem_count > 0), 55)
+    pane.undo_edit()
+    check(pane.code.text == valid, "Undo restores valid authored source after the rejected revision")
+    pane.save_current()
+    await until("Restored source remains under the same native process", func():
+        return ws.game != null and ws.game.pid == pid and not ws.live_publishing, 40)
+    ws.stop_project()
+    return await until("Owned native processes stop", func(): return ws.game == null and ws.live == null, 10)
+
+func tab_limit() -> void:
+    var original_count := pane.tabs.size()
+    for index in Editor.MAX_TABS - original_count + 1:
+        var path := "src/Bound%d.gogo" % index
+        write_source(path, "extends Node2D\n")
+        pane.open_path(path)
+    check(pane.tabs.size() == Editor.MAX_TABS and pane.source_editors.size() == Editor.MAX_TABS
+        and pane.code_slot.get_child_count() == Editor.MAX_TABS + 1, "50 native source controls and one shared read-only control bound resources")
+    var limit: int = ProjectSettings.get_setting("gui/common/text_edit_undo_stack_max_size")
+    check(limit == 1024, "Pinned Godot bounds each native undo stack to 1,024 operations")
+    pane.open_path(MAIN)
+    while pane.tabs.size() > original_count:
+        pane.close_tab_at(pane.tabs.size() - 1)
+    check(pane.source_editors.size() == original_count, "Closing tabs releases their owned controls")
+
+func restore_normal() -> void:
+    check(pane.active == A and A in pane.tabs and B in pane.tabs and pane.pane_sizes.left == 272 and pane.bottom_index == 2,
+        "Normal quit restores active tab, other tabs, splitter and selected panel")
+    check(pane.expanded.get("src", false), "Expanded source folder restores")
+    check(pane.code.get_selected_text() == "extends", "Source selection restores")
+    check(ws.session.values.ui_size == 16 and ws.session.values.code_size == 18, "Independent code and interface sizes restore")
+    check(is_equal_approx(ws.desktop.zoom, 1.2), "Desktop zoom restores")
+    if await until("Saved Designer mode and projection restore", func(): return pane.mode == "2d" and pane.design_current):
+        check(pane.designer.current().get("id") == "caption" and pane.designer.property_name() == "text", "Saved Designer inspector restores")
+    ws.dispatch("mode_code")
+    check(pane.has_conflict and dirty(A) and pane.code.text.contains("Normal recovery draft") and disk(A).contains("External normal-reopen revision"),
+        "Normal restart keeps both the draft and the externally written bytes")
+    var current := disk(A)
+    var draft := pane.code.text
+    pane.save_current()
+    check(disk(A) == current and pane.code.text == draft and pane.has_conflict, "Save refuses a detected external conflict")
+    await snapshot("external-conflict")
+    var other := disk(B)
+    pane.open_path(B)
+    edit_tail("# Independent Save All draft\n")
+    pane.save_all()
+    check(disk(A) == current and disk(B) == other and dirty(B) and FileAccess.file_exists(pane.documents.draft_path(B)),
+        "Save All preflight leaves other files untouched and retains their drafts on conflict")
+    pane.undo_edit()
+    pane.open_path(A)
+    pane.ask_reload()
+    check(pane.dialog.visible, "Reload asks for confirmation")
+    pane.dialog.hide()
+    check(pane.code.text == draft and disk(A) == current, "Cancel keeps both versions")
+    var recovery := "src/RecoveredNormal.gogo"
+    pane.recover_conflict()
+    pane.path_input.text = recovery
+    pane.dialog.hide()
+    pane.confirm_action()
+    check(disk(recovery) == draft and disk(A) == current, "Recover writes the draft to a new source and preserves the external file")
+    pane.open_path(A)
+    check(pane.code.text == current and not pane.has_conflict, "Reopening the original shows its disk version")
+    edit_tail("# Reload should remove only this draft\n")
+    write_source(A, current + "# Before reload confirmation\n")
+    pane.refresh()
+    pane.ask_reload()
+    pane.dialog.hide()
+    write_source(A, current + "# After reload confirmation was displayed\n")
+    pane.confirm_action()
+    check(pane.code.text.contains("Reload should remove only this draft") and pane.has_conflict, "A second disk change invalidates pending reload")
+    pane.ask_reload()
+    pane.dialog.hide()
+    pane.confirm_action()
+    check(pane.code.text == disk(A) and not pane.has_conflict and not pane.code.has_undo(), "Confirmed reload adopts current disk as a new history boundary")
+
+func prepare_crash() -> void:
+    pane.open_path(B)
+    edit_tail("# Forced termination recovery draft\n" + "# Scroll fixture\n".repeat(80))
+    pane.code.select(0, 0, 0, 7)
+    await settle()
+    pane.code.scroll_vertical = 24
+    pane.pane_sizes.right = 301
+    pane.save_documents_state()
+    if not check(pane.flush() and FileAccess.file_exists(pane.documents.draft_path(B)), "Durable draft and workspace exist before forced termination"):
+        return
+    var marker := FileAccess.open(work.path_join("crash-ready"), FileAccess.WRITE)
+    marker.store_string("ready")
+    marker.close()
+    await create_timer(55).timeout
+    quit(1)
+
+func restore_crash() -> void:
+    await settle()
+    check(pane.active == B and pane.code.get_selected_text() == "extends" and pane.pane_sizes.right == 301,
+        "Forced termination restores tab, selection and splitter")
+    check(pane.code.scroll_vertical == 24, "Forced termination restores the source viewport")
+    check(pane.code.text.contains("Forced termination recovery draft") and pane.has_conflict
+        and disk(B).contains("External crash-reopen revision") and not disk(B).contains("Forced termination recovery draft"),
+        "Forced termination recovers the draft without overwriting the external version")
+    check(not pane.code.has_undo() and ws.game == null and not ws.trust_dialog.visible, "Only source state restores after process termination")
+    var draft := pane.code.text
+    var state := Session.project_state_path(project)
+    check(Projects.Files.write_atomic(state, "{broken workspace JSON".to_utf8_buffer())
+        and Session.project_state(project).tabs.is_empty() and Documents.new(project).open_file(B).get("text") == draft,
+        "Corrupt workspace state falls back safely without discarding the recoverable draft")
+    pane.recover_conflict()
+    pane.path_input.text = "src/RecoveredCrash.gogo"
+    pane.dialog.hide()
+    pane.confirm_action()
+    check(disk("src/RecoveredCrash.gogo") == draft and disk(B).contains("External crash-reopen revision"),
+        "Recovered crash draft and external version both survive as files")

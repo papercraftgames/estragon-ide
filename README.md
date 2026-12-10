@@ -114,8 +114,10 @@ Use **Ctrl+S** to save, **Ctrl+Shift+S** to save all, **Ctrl+W** to close the
 current tab, **Ctrl+Shift+F** to format, and **Ctrl+Space** to request
 completion. **Ctrl+F** searches the document, **Ctrl+B** builds, and **F5**
 runs. Use Command in place of Ctrl on macOS. Preferences lists the
-shortcuts for the active platform. Native undo and redo apply while editing
-the current document.
+shortcuts for the active platform. Each open source tab keeps its native undo
+and redo history while you switch tabs, change modes or save. Closing the tab
+releases its history. Workspace positions and recovery drafts can reopen in a
+later session.
 Double-click a mapped problem to navigate to its authored position. Build,
 Run and Restart save open buffers and stop if drafts or conflicts remain
 unresolved. Each operation continues to ask for trust.
@@ -130,10 +132,12 @@ tools are unavailable, the IDE displays the reason and keeps source
 editing available.
 
 **Refresh** reloads clean buffers when files change on disk. A conflicting
-draft remains available and **Recover** saves it to a new path. Closing a tab
-or the IDE keeps recovery drafts in IDE user data. Rename and delete can be
-refused when the workspace detects a possible source dependency. Delete
-requires confirmation and keeps a recovery copy.
+draft remains available. **Recover draft** saves it to a new path. **Reload
+disk** asks for confirmation before adopting the external version. Closing a
+tab or the IDE keeps recovery drafts in IDE user data. Concurrent IDEs keep
+separate draft journals. Rename and delete can be refused when the workspace
+detects a possible source dependency. Delete requires confirmation and keeps
+a recovery copy.
 
 ## Designer and Preview
 

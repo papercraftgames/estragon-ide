@@ -1,0 +1,108 @@
+extends SceneTree
+
+const Documents = preload("res://src/generated/Documents.gd")
+const Projects = preload("res://src/generated/Projects.gd")
+const Workspace = preload("res://src/generated/Workspace.gd")
+const FILE := "src/Shared.gogo"
+const MAIN := "src/Counter.gogo"
+const OLD := "extends Node2D\n"
+var work := OS.get_environment("FF03_WORK")
+var role := OS.get_environment("FF03_ROLE")
+var failed := false
+var ws: Workspace
+
+func _initialize() -> void:
+    exercise.call_deferred()
+
+func check(ok: bool, label: String) -> bool:
+    print(("PASS " if ok else "FAIL ") + label)
+    failed = failed or not ok
+    return ok
+
+func mark(name: String) -> void:
+    var file := FileAccess.open(work.path_join(name), FileAccess.WRITE)
+    file.store_string("ok")
+    file.close()
+
+func gate(name: String) -> bool:
+    var deadline := Time.get_ticks_msec() + 20000
+    var file := work.path_join(name)
+    while not FileAccess.file_exists(file) and Time.get_ticks_msec() < deadline:
+        await create_timer(0.02).timeout
+    var exists := FileAccess.file_exists(file)
+    check(exists, "Observed " + name)
+    return exists
+
+func exercise() -> void:
+    var project := work.path_join("Contended")
+    ws = load("res://src/generated/launch.tscn").instantiate()
+    root.add_child(ws)
+    while ws.startup or ws.busy:
+        await create_timer(0.05).timeout
+    ws.request_open(project)
+    while ws.project_path != project or ws.busy:
+        await create_timer(0.05).timeout
+    var docs: Documents = ws.editor.documents
+    var entry := docs.open_file(FILE)
+    if entry.is_empty():
+        check(false, "Both hosts opened the managed source")
+        quit(1)
+        return
+    var draft := OLD + "# Draft " + role + "\n"
+    docs.edit(FILE, draft, 1, 0)
+    check(docs.persist(FILE), "Published own recovery journal in profile shared by A and B")
+    mark(role + "-draft")
+    var peer := "A" if role == "B" else "B"
+    if await gate(peer + "-draft"):
+        var folder := DirAccess.open(docs.draft_dir)
+        check(Array(folder.get_files()).filter(func(name): return name.ends_with(".json")).size() == 2,
+            "Concurrent unsaved text produced two independent journal files")
+        mark(role + "-counted")
+        if await gate(peer + "-counted"):
+            if role == "A":
+                check(docs.save([FILE]).is_empty(), "A publishes its reviewed disk revision")
+                mark("a-saved")
+            elif await gate("a-saved"):
+                var message := docs.save([FILE])
+                check(message.contains("External change") and docs.entries[FILE].conflict, "B save detects the other IDE's revision")
+                check(FileAccess.file_exists(docs.draft_path(FILE)) and docs.entries[FILE].text == draft
+                    and FileAccess.get_file_as_string(project.path_join(FILE)).contains("Draft A"), "Newest disk and other session draft both survive")
+    var ops := Documents.new(work.path_join("FileOps"))
+    if role == "A":
+        if check(ops.acquire(), "A holds the cooperating project operation lock"):
+            mark("a-holds")
+            await gate("b-blocked")
+            ops.release()
+            mark("a-released")
+    elif await gate("a-holds"):
+        check(ops.mutate("src/Movable.gogo", "src/Moved.gogo", MAIN).contains("locked"),
+            "B cannot move a file while A owns the project operation lock")
+        mark("b-blocked")
+        if await gate("a-released"):
+            check(not ops.new_file("src/../Escaped.gogo", OLD).is_empty()
+                and not ops.new_file("src/Unsafe/ThroughLink.gogo", OLD).is_empty()
+                and not FileAccess.file_exists(work.path_join("outside/ThroughLink.gogo")), "Traversal and symlink destinations are refused")
+            DirAccess.remove_absolute(ops.root.path_join("src/Unsafe"))
+            var path := "src/Changed.gogo"
+            var expected := ops.disk_hash(path)
+            ops.open_file(path)
+            mark("b-before-external")
+            if await gate("external-done"):
+                check(not ops.mutate(path, "", MAIN, expected).is_empty()
+                    and FileAccess.get_file_as_string(ops.root.path_join(path)).contains("Independent external writer"),
+                    "Detected external replacement survives the pending Delete")
+            check(not ops.new_file(path, OLD).is_empty()
+                and FileAccess.get_file_as_string(ops.root.path_join(path)).contains("Independent external writer"), "Failed Create preserves the existing destination")
+        check(ops.mutate("src/Movable.gogo", "src/Moved.gogo", MAIN).is_empty()
+            and FileAccess.get_file_as_string(ops.root.path_join("src/Moved.gogo")) == OLD, "Staged move works once the competing lock releases")
+        check(ops.mutate("src/Moved.gogo", "", MAIN).is_empty()
+            and not FileAccess.file_exists(ops.root.path_join("src/Moved.gogo")), "Explicit Delete removes the verified source")
+        var backups := DirAccess.get_files_at(ops.draft_dir)
+        var verified := false
+        for name in backups:
+            if name.begins_with("removed-") and FileAccess.get_file_as_string(ops.draft_dir.path_join(name)) == OLD:
+                verified = true
+                break
+        check(verified, "Explicit Delete keeps verified source bytes in recovery")
+    ws.close_workspace()
+    quit(1 if failed else 0)
