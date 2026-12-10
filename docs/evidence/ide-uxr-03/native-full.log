@@ -1,0 +1,52 @@
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+WARNING: Could not set V-Sync mode, as changing V-Sync mode is not supported by the graphics driver.
+     at: set_use_vsync (platform/linuxbsd/x11/gl_manager_x11.cpp:372)
+OpenGL API 4.5 (Core Profile) Mesa 22.3.6 - Compatibility - Using Device: Mesa/X.org - llvmpipe (LLVM 15.0.6, 256 bits)
+
+PASS Native workspace ready
+PASS First run opens empty Welcome
+PASS Clean profile has no project SDK or editor
+PASS welcome-empty-light screenshot
+PASS Missing dependencies report an error with downloads disabled
+PASS Failure releases the reservation and exposes Retry
+PASS Cold exact-folder setup starts real editor transfer
+PASS Real transfer displays setup steps
+PASS Setup presents real byte progress
+PASS setup-light screenshot
+PASS Cancel releases the project and service
+PASS Cancel removed only the reservation and transfer stage
+PASS Setup reports cancellation
+PASS new-light screenshot
+PASS Cold Retry acquires tools, creates the project and opens the editor
+PASS New subfolder has the resolved exact pair and Blank 2D source
+PASS Editor opens source directly without executing it
+PASS Welcome readiness uses verified local dependencies
+PASS Successful creation remembers parent and template
+PASS Run still requires explicit project trust
+PASS Trusted native project runs
+PASS Leaving an owned Run asks for confirmation
+PASS Confirmation stops the owned project before opening Welcome
+PASS Existing subfolder collision refused
+PASS Nonempty exact folder refused without changing data
+PASS Parent traversal refused before reservation
+PASS Cached flow skips the setup screen and network
+PASS Offline exact-empty-folder creation enters workspace
+PASS Exact folder contains the selected Counter template and unchanged engine pin
+PASS Leaving a dirty project requires confirmation
+PASS Cancel keeps the active workspace
+PASS Opening a different project also requires confirmation
+PASS Confirmed switch opens the first project
+PASS Switch preserves the draft and authored file
+PASS Existing exact lock opens offline
+PASS Existing lock is unchanged and draft is restored
+PASS Confirmed navigation opens Welcome
+PASS Resume opens the last project directly
+PASS First workspace ready for document restoration proof
+PASS Prepared additional authored file
+PASS No match differs from empty recents
+PASS Recent projects are deduplicated and ordered by last use
+PASS welcome-light screenshot
+PASS welcome-dark screenshot
+PASS welcome-small-dark screenshot
+PASS new-small-dark screenshot
+PASS Compact form keeps Create accessible

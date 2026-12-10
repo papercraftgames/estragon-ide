@@ -1,0 +1,21 @@
+Native chooser location: Choose project parent directory
+Native chooser cancel: Open a managed Estragon project
+Native chooser select: Open a managed Estragon project
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+WARNING: Could not set V-Sync mode, as changing V-Sync mode is not supported by the graphics driver.
+     at: set_use_vsync (platform/linuxbsd/x11/gl_manager_x11.cpp:372)
+OpenGL API 4.5 (Core Profile) Mesa 22.3.6 - Compatibility - Using Device: Mesa/X.org - llvmpipe (LLVM 15.0.6, 256 bits)
+
+PASS Native workspace ready
+PASS Native creation location picker launched
+PICK location
+PASS Native folder selection fills the creation location
+PASS Choosing a location creates no project
+PASS Native open picker launched
+PICK cancel
+PASS Picker cancel returns without opening
+PASS Cancel leaves Welcome unchanged
+PASS Native Open picker relaunched
+PICK select
+PASS Confirmed native folder selection opens directly
+PASS Native Open validates the selected exact folder and preserves source-only trust
