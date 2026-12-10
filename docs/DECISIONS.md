@@ -524,7 +524,7 @@ proof and archive-only platform coverage are recorded in the handoff.
 
 ## ADR 0017 · Native project entry and source-only resume
 
-**Proposed for IDE-UXR-03 owner review.** Welcome owns project discovery
+**Accepted in [PR #40](https://github.com/papercraftgames/estragon-ide/pull/40).** Welcome owns project discovery
 and recent-project actions. New Project owns destination validation and
 exact toolchain selection. Setup displays stages and byte progress from
 the shared acquisition service. The existing project transaction reserves
@@ -547,3 +547,33 @@ selection restoration. Before navigating away from edits or an owned
 Run, require confirmation, persist recovery and stop the owned process.
 Build, Run and Preview remain separate trust actions.
 [Issue #33](https://github.com/papercraftgames/estragon-ide/issues/33)
+
+## ADR 0018 · Native workbench and per-project restoration
+
+**Proposed for IDE-UXR-04 owner review.** Keep one native CodeEdit for the
+active document. Document and worker services retain ownership of source,
+conflicts, completion, format, and build diagnostics. The Outline uses the
+existing Gogo lexical context to list authored declarations. The Explorer
+uses the managed source inventory and verified read-only paths. Folder
+creation and empty-folder changes use the project lock. Moving a folder
+with contents requires individual file edits through the existing
+dependency checks.
+
+The shared command registry drives menus, shortcuts, and workbench
+actions. Native splitters hold logical pane sizes. Compact windows
+temporarily hide panes to keep the editor usable. View commands restore
+them and resize them from the keyboard. The mode selector opens the
+existing source Designer. Runtime preview and execution continue to use
+owned native processes and the existing trust prompt.
+
+Extend the optional fields in the existing local workspace schema.
+Debounce writes and flush on project change and quit. Save ordered
+document tabs, caret, selection and viewport, plus tree expansion,
+selection, filter, inspector context, pane geometry, workbench mode,
+search and selected bottom tab. Document and layout restoration are
+independent. Skipping a category preserves its saved context. Missing
+files are skipped and positions clamp to the current source and desktop.
+Recovery drafts remain separately journaled. Undo history survives
+ordinary edits, layout and appearance changes in the active buffer.
+The history resets when the native buffer is replaced.
+[Issue #34](https://github.com/papercraftgames/estragon-ide/issues/34)

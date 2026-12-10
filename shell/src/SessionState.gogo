@@ -13,7 +13,8 @@ const DEFAULTS = {
     "check_updates": true, "scale_mode": "auto", "zoom": 0.0, "offline": false,
 }
 const PROJECT_DEFAULTS = {
-    "tabs": [], "active": "", "documents": {}, "expanded": [], "panels": {},
+    "tabs": [], "active": "", "documents": {}, "expanded": ["src"], "panels": {},
+    "visibility": {}, "tree_selection": "", "filter": "", "search": "", "find_open": false,
     "mode": "code", "inspector": {}, "bottom_tab": "problems", "drafts": [],
 }
 

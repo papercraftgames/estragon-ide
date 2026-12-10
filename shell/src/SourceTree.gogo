@@ -22,7 +22,7 @@ static func valid(path: Variant) -> bool:
     return true
 
 static func inventory(root: String) -> Dictionary:
-    var state := {"sources": {}, "artifacts": {}, "bytes": 0}
+    var state := {"sources": {}, "artifacts": {}, "directories": [], "bytes": 0}
     if not Files.safe_path(root.path_join("src")) or not walk(root, "src", state):
         return {"error": "The source tree contains an unsupported path, symlink, or file, or exceeds its limits."}
     return state
@@ -31,6 +31,7 @@ static func walk(root: String, relative: String, state: Dictionary) -> bool:
     var directory := DirAccess.open(root.path_join(relative))
     if directory == null or relative.length() > 180:
         return false
+    state.directories.append(relative)
     directory.include_hidden = true
     var pattern := RegEx.create_from_string("^[A-Za-z_][A-Za-z0-9_-]*$")
     for name in directory.get_directories():

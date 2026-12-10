@@ -1,11 +1,21 @@
 # Work status
 
-**IDE-UXR-03 · Candidate for owner review.** Welcome lists searchable
+**IDE-UXR-04 · Candidate for owner review.** The native workbench adds a
+searchable Explorer, authored Outline, resizable panes, and Problems,
+Output and Tasks views. The shared command registry drives menus and
+shortcuts. Local workspace records restore each project's document
+positions, pane geometry, tree and search state, and Designer context.
+Owner review and merge are the next gate.
+[Issue #34](https://github.com/papercraftgames/estragon-ide/issues/34) ·
+[Evidence and handoff](evidence/ide-uxr-04/README.md) ·
+[ADR 0018](DECISIONS.md#adr-0018--native-workbench-and-per-project-restoration)
+
+**IDE-UXR-03 · Merged.** The owner merged [PR #40](https://github.com/papercraftgames/estragon-ide/pull/40)
+at `742ec1a5ec6468a0b278919d4c3fec7c66d872c8`. Welcome lists searchable
 recent projects and opens native folder selection. The dedicated New Project
 and Setup views share the existing toolchain and staged publication services.
 Startup resumes a valid locked project with Gogo tabs and caret state.
-Leaving unsaved edits or an owned Run requires confirmation. Owner review
-and merge are the next gate.
+Leaving unsaved edits or an owned Run requires confirmation.
 [Issue #33](https://github.com/papercraftgames/estragon-ide/issues/33) ·
 [Evidence and handoff](evidence/ide-uxr-03/README.md) ·
 [ADR 0017](DECISIONS.md#adr-0017--native-project-entry-and-source-only-resume)

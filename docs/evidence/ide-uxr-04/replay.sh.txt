@@ -1,0 +1,57 @@
+#!/bin/bash
+set -euo pipefail
+export UXR04_MODE="$1" UXR04_PROFILE="$2"
+stage="$3"
+engine="$4"
+evidence="$5"
+dependency_cache="$6"
+export XDG_DATA_HOME="$UXR04_PROFILE/data" XDG_CACHE_HOME="$UXR04_PROFILE/cache"
+export XDG_CONFIG_HOME="$UXR04_PROFILE/config"
+user_data="$XDG_DATA_HOME/godot/app_userdata/Estragon IDE Proof"
+project_sdk=af3b7ea9b2cf4311833a18bb29125212a0e02d8af7beff9f1d8599b5cc995353
+editor_digest=f85bbc6b15e22416c7d797cd60b63286dd67b9cb13498847056c18520ae55a75
+store="$XDG_CACHE_HOME/estragon-ide"
+if [[ "$UXR04_MODE" == full ]]; then
+  mkdir "$UXR04_PROFILE"
+  mkdir -p "$user_data" "$store/native/4.7.stable"
+  cp "$dependency_cache/$project_sdk.zip" "$store/$project_sdk.zip"
+  cp "$engine" "$store/native/4.7.stable/Godot_v4.7-stable_linux.x86_64"
+  printf '%s  %s\n' "$project_sdk" "$store/$project_sdk.zip" "$editor_digest" \
+    "$store/native/4.7.stable/Godot_v4.7-stable_linux.x86_64" | sha256sum --check -
+  printf '%s\n' '{"schema":1,"offline":true,"check_updates":false,"theme":"Light","desktop":{"normal":[48,48,1440,900],"display_scale":1}}' > "$user_data/preferences.json"
+fi
+if [[ "$UXR04_MODE" == stale || "$UXR04_MODE" == corrupt ]]; then
+  identity=$(printf '%s' "$UXR04_PROFILE/North" | sha256sum | cut -d ' ' -f 1)
+  if [[ "$UXR04_MODE" == stale ]]; then
+    printf '%s\n' '{"schema":1,"tabs":["src/Missing.gogo","../outside.gogo"],"active":"src/Missing.gogo","mode":"obsolete","panels":{"left":"bad","right":-1,"bottom":99999}}' > "$user_data/workspaces/$identity.json"
+  else
+    printf '{partial' > "$user_data/workspaces/$identity.json"
+  fi
+fi
+openbox > "$UXR04_PROFILE/wm-$UXR04_MODE.log" 2>&1 &
+probe="$(mktemp --suffix=.gd)"
+cp "$evidence/workbench.gd.txt" "$probe"
+log="$UXR04_PROFILE/$UXR04_MODE.log"
+"$engine" --path "$stage/IDE host" --audio-driver Dummy --script "$probe" -- "$stage/bootstrap" > "$log" 2>&1 &
+app=$!
+trap 'kill "$app" 2>/dev/null || true; rm -f "$probe"' EXIT
+if [[ "$UXR04_MODE" == crash ]]; then
+  stop=$((SECONDS + 45))
+  until grep -q '^READY_FORCE_CLOSE$' "$log"; do
+    if ! kill -0 "$app" 2>/dev/null || (( SECONDS > stop )); then cat "$log"; exit 1; fi
+    sleep 0.15
+  done
+  kill -KILL "$app"
+  if wait "$app" 2>/dev/null; then exit 1; else test "$?" -eq 137; fi
+  printf '\n# External disk edit after force close\n' >> "$UXR04_PROFILE/North/src/ui/Helpers.gogo"
+  cat "$log"
+  exit 0
+fi
+stop=$((SECONDS + 270))
+while kill -0 "$app" 2>/dev/null; do
+  if (( SECONDS > stop )); then cat "$log"; exit 1; fi
+  sleep 0.25
+done
+if wait "$app"; then result=0; else result=$?; fi
+cat "$log"
+((result == 0)) && ! grep -Eq '^(SCRIPT )?ERROR:|^FAIL' "$log"

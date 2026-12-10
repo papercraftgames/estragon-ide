@@ -111,7 +111,7 @@ func show_section(index: int) -> void:
             flag("Remember last project location", "Use the previous project parent directory for new projects.", "remember_location")
             heading("Workspace restoration")
             flag("Restore open documents", "Restore Gogo tabs, the active file and its caret position.", "restore_documents")
-            flag("Restore workspace layout", "Remember panel sizes and visibility.", "restore_layout", true)
+            flag("Restore workspace layout", "Restore panes, filters, selected tools, and workbench mode.", "restore_layout")
             flag("Recover unsaved drafts", "Recover the entry file’s draft on opening. Other drafts are available in the file tree.", "recover_drafts")
             heading("Operating system")
             row("File and folder dialogs", "Always use native OS dialogs when supported.",

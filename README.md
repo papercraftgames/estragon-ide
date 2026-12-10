@@ -99,19 +99,25 @@ save conflicts leave the last accepted running view in place.
 ## Edit a project
 
 Double-click a Gogo file in the tree to open a tab. Create nested files
-under `src/`, select the launch
-entry, and drag the split dividers to resize the tree, editor, problems and
-output. The lockfile, generated settings and supported text assets open read
-only. The project tree excludes generated scripts and dependencies.
+under `src/`, select the launch entry, and use the Explorer filter or the
+Outline to navigate. The lockfile, generated settings and supported text
+assets open read only. The project tree excludes generated scripts and
+dependencies. Drag the split dividers or use **View** to resize and restore
+the Explorer, Outline, and bottom panel.
 
 Use **Ctrl+S** to save, **Ctrl+Shift+S** to save all, **Ctrl+W** to close the
 current tab, **Ctrl+Shift+F** to format, and **Ctrl+Space** to request
-completion. Use Command in place of Ctrl on macOS. Preferences lists the
+completion. **Ctrl+F** searches the document, **Ctrl+B** builds, and **F5**
+runs. Use Command in place of Ctrl on macOS. Preferences lists the
 shortcuts for the active platform. Native undo and redo apply while editing
 the current document.
 Double-click a mapped problem to navigate to its authored position. Build,
 Run and Restart save open buffers and stop if drafts or conflicts remain
 unresolved. Each operation continues to ask for trust.
+
+The IDE remembers each project's tabs, active file, caret, selection,
+scroll and workbench layout. Document restoration and layout restoration
+can be switched independently in **Preferences → General**.
 
 **Refresh** reloads clean buffers when files change on disk. A conflicting
 draft remains available and **Recover** saves it to a new path. Closing a tab

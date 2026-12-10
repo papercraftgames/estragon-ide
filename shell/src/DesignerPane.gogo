@@ -4,6 +4,7 @@ signal locate(offset: int)
 signal patch(edits: Array)
 signal picked(id: String)
 signal preview_requested()
+signal workbench_context_changed
 
 const DesktopWindow = preload("DesktopWindow.gd")
 const Element = preload("../../addons/estragon/runtime/composition/element.gd")
@@ -149,7 +150,20 @@ func update_properties(previous_name: String = "") -> void:
         note = "Select a GGX tag to inspect it."
     choose_property(chosen)
 
+func property_name() -> String:
+    if property_picker == null or property_picker.selected < 0 or property_picker.selected >= properties.size():
+        return ""
+    return str(properties[property_picker.selected].name)
+
+func restore_property(name: String) -> void:
+    for index in properties.size():
+        if properties[index].name == name:
+            property_picker.select(index)
+            choose_property(index)
+            return
+
 func choose_property(index: int) -> void:
+    workbench_context_changed.emit()
     var enabled := index >= 0 and index < properties.size()
     var spec := design.property(current(), properties[index]) if enabled else {}
     property_value.text = spec.get("value", "")
