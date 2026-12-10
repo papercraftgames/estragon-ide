@@ -1671,7 +1671,12 @@ func acquire_export_templates(locked: Dictionary, debug: bool, local: String, bo
     if catalog_refreshing:
         pause_catalog(true)
     busy = true
-    toolchain.acquire_templates(locked, debug, local, offline, both_profiles)
+    var download_block := ""
+    if offline:
+        download_block = "Offline."
+    elif not both_profiles and not session.values.auto_download:
+        download_block = "Automatic dependency downloads are disabled."
+    toolchain.acquire_templates(locked, debug, local, download_block, both_profiles)
 
 func native_progress(message: String) -> void:
     if setup.state == "engine":

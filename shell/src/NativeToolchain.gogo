@@ -55,7 +55,7 @@ func acquire_editor(pin: Dictionary, local: String = "") -> void:
         return
     start_acquisition(target, local, Catalog.GODOT_RELEASES + artifact.release + "/" + artifact.archive, 256 * 1024 * 1024)
 
-func acquire_templates(locked: Dictionary, debug: bool, local: String, offline: bool, both_profiles: bool = false) -> void:
+func acquire_templates(locked: Dictionary, debug: bool, local: String, download_block: String, both_profiles: bool = false) -> void:
     if not job.is_empty():
         return
     job = "templates"
@@ -72,8 +72,8 @@ func acquire_templates(locked: Dictionary, debug: bool, local: String, offline: 
     var error := Templates.cache_error(template_selection)
     if not error.is_empty():
         complete(false, error)
-    elif offline and local.is_empty():
-        complete(false, "Offline. Install " + artifact.archive + " from a local file or go online to acquire the exact templates.")
+    elif not download_block.is_empty() and local.is_empty():
+        complete(false, download_block + " Install " + artifact.archive + " from a local file or enable downloads and retry.")
     else:
         start_acquisition(target.get_base_dir(), local, artifact.url, artifact.archive_bytes)
 
