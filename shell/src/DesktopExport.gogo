@@ -1,6 +1,7 @@
 extends RefCounted
 
 const Files = preload("ProjectFiles.gd")
+const Templates = preload("ExportTemplates.gd")
 const NAME := "Estragon IDE Linux"
 const PRESET := "export_presets.cfg"
 const BINARY := "Application.x86_64"
@@ -11,6 +12,7 @@ var stage: String
 var preset_path: String
 var preset_digest: String
 var reserved: bool
+var expected_template: Dictionary
 
 static func preflight(root: String, path: String) -> String:
     if path != path.simplify_path() or not Files.safe_path(path) or not DirAccess.dir_exists_absolute(path.get_base_dir()) \
@@ -23,10 +25,14 @@ static func preflight(root: String, path: String) -> String:
         return "An existing or unsafe Godot export preset is present. The IDE leaves it in place."
     return ""
 
-func prepare(root: String, path: String, template: String, debug: bool) -> String:
+func prepare(root: String, path: String, selection: Dictionary, debug: bool) -> String:
     var error := preflight(root, path)
     if not error.is_empty():
         return error
+    var template := Templates.cached(selection)
+    if template.is_empty():
+        return "The exact template changed or disappeared before export. Check the template cache and retry."
+    expected_template = selection.member
     var preset := root.path_join(PRESET)
     if DirAccess.make_dir_absolute(path) != OK:
         return "Could not reserve the new export directory."
@@ -66,9 +72,10 @@ func publish(root: String) -> String:
     var binary := stage.path_join(BINARY)
     var pack := stage.path_join("Application.pck")
     if not Files.safe_path(binary) or not Files.safe_path(pack) or not FileAccess.file_exists(binary) \
-            or not FileAccess.file_exists(pack) or FileAccess.get_size(binary) < 67108864 \
-            or FileAccess.get_size(pack) < 1024:
+            or not FileAccess.file_exists(pack) or FileAccess.get_size(pack) < 1024:
         return "Godot did not produce both the Linux executable and its resource pack."
+    if FileAccess.get_size(binary) != expected_template.bytes or FileAccess.get_sha256(binary) != expected_template.sha256:
+        return "Godot produced an executable that differs from the reviewed template. No output was published."
     var notice := stage.path_join("licenses")
     for name in ["Godot-MIT.txt", "Godot-third-party.json"]:
         var path := notice.path_join(name)

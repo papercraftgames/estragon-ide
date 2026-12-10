@@ -2466,12 +2466,8 @@ func start_export() -> void:
     if selection.has("error"):
         finish_build(false, selection.error)
         return
-    var template := ExportTemplates.cached(selection)
-    if template.is_empty():
-        finish_build(false, "The exact template changed or disappeared before export. Check the template cache and retry.")
-        return
     exporting = DesktopExport.new()
-    var error := exporting.prepare(root, export_path, template, export_debug)
+    var error := exporting.prepare(root, export_path, selection, export_debug)
     if not error.is_empty():
         finish_build(false, error)
         return
