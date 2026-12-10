@@ -14,6 +14,7 @@ const Formatter = preload("../../addons/estragon/editor/formatter.gd")
 const FormatEdit = preload("../../addons/estragon/editor/format_edit.gd")
 const Acceptance = preload("../../addons/estragon/editor/completion_edit.gd")
 const Documents = preload("Documents.gd")
+const Session = preload("SessionState.gd")
 const Files = preload("ProjectFiles.gd")
 const TreeFiles = preload("SourceTree.gd")
 const Projects = preload("Projects.gd")
@@ -134,7 +135,7 @@ func apply_palette(colors: Dictionary) -> void:
 func request_command(id: String) -> void:
     command_requested.emit(id)
 
-func configure(root: String, payload: String, cache: String, engine: String, recover_drafts: bool = true) -> void:
+func configure(root: String, payload: String, cache: String, engine: String, recover_drafts: bool = true, restore_documents: bool = true) -> void:
     if documents != null and documents.root == root:
         language.binary = engine
         refresh()
@@ -152,10 +153,44 @@ func configure(root: String, payload: String, cache: String, engine: String, rec
     select_document("")
     refresh_tree()
     var record := Projects.manifest(root)
-    if not record.is_empty() and (recover_drafts or not documents.has_draft(record.entry)):
+    if restore_documents:
+        restore_documents_state(root, recover_drafts)
+    if tabs.is_empty() and not record.is_empty() and (recover_drafts or not documents.has_draft(record.entry)):
         open_path(record.entry)
     if Documents.has_recovery(root):
         message.emit("Recovery drafts are available. Open their source files to restore the buffers.")
+
+func save_documents_state() -> bool:
+    if documents == null:
+        return true
+    var saved := Session.project_state(documents.root)
+    var positions := {}
+    for path in tabs:
+        if documents.entries.has(path):
+            var entry: Dictionary = documents.entries[path]
+            positions[path] = {"row": entry.row, "column": entry.column}
+    saved.merge({"tabs": tabs.duplicate(), "active": active, "documents": positions}, true)
+    return Session.save_project_state(documents.root, saved)
+
+func restore_documents_state(root: String, recover_drafts: bool) -> void:
+    var saved := Session.project_state(root)
+    for path in saved.tabs.slice(0, 50):
+        if not TreeFiles.valid(path) or path in tabs or not Files.safe_path(root.path_join(path)):
+            continue
+        if not FileAccess.file_exists(root.path_join(path)) and not documents.has_draft(path):
+            continue
+        if not recover_drafts and documents.has_draft(path):
+            continue
+        var entry := documents.open_file(path)
+        if entry.is_empty():
+            continue
+        var position: Variant = saved.documents.get(path, {})
+        if position is Dictionary and position.get("row") is float and position.get("column") is float:
+            entry.row = int(clampf(position.row, 0, TreeFiles.MAX_SOURCE))
+            entry.column = int(clampf(position.column, 0, TreeFiles.MAX_SOURCE))
+        tabs.append(path)
+    if not tabs.is_empty():
+        select_document(saved.active if saved.active in tabs else tabs[0])
 
 func refresh_tree() -> void:
     if documents == null:

@@ -1,0 +1,198 @@
+extends Control
+
+signal new_requested
+signal open_requested
+signal resume_requested
+signal toolchains_requested
+signal recent_action(action: String, path: String)
+
+const Element = preload("../../addons/estragon/runtime/composition/element.gd")
+const DesktopWindow = preload("DesktopWindow.gd")
+const IdeTheme = preload("IdeTheme.gd")
+
+@bindable var logo: Texture2D
+@bindable var blocked: bool
+@bindable var can_resume: bool
+@bindable var readiness: String
+@bindable var notice: String
+
+var projects: Array
+var query: String
+
+func build_view() -> Element:
+    return <MarginContainer id="inset" anchor_right={1.0} anchor_bottom={1.0}>
+        <VBoxContainer id="page">
+            <Control size_flags_vertical={Control.SIZE_EXPAND_FILL} />
+            <HFlowContainer id="columns">
+                <VBoxContainer id="intro">
+                    <TextureRect texture={self.logo} custom_minimum_size={Vector2(300, 116)} expand_mode={TextureRect.EXPAND_IGNORE_SIZE}
+                        stretch_mode={TextureRect.STRETCH_KEEP_ASPECT_CENTERED} mouse_filter={Control.MOUSE_FILTER_IGNORE} />
+                    <Label text="INTEGRATED DEVELOPMENT ENVIRONMENT" theme_type_variation="Kicker" />
+                    <VBoxContainer>
+                        <Label text="Back to work." theme_type_variation="WelcomeTitle" />
+                        <Label text="Create a project, or pick up where you left off." theme_type_variation="Muted" autowrap_mode={TextServer.AUTOWRAP_WORD_SMART} />
+                    </VBoxContainer>
+                    <VBoxContainer>
+                        <Button id="start_new" text="New project" alignment={HORIZONTAL_ALIGNMENT_LEFT} theme_type_variation="PrimaryButton"
+                            custom_minimum_size={Vector2(0, 48)} disabled={self.blocked} pressed={new_requested.emit} />
+                        <Button id="open_button" text="Open project…" alignment={HORIZONTAL_ALIGNMENT_LEFT}
+                            custom_minimum_size={Vector2(0, 48)} disabled={self.blocked} pressed={open_requested.emit} />
+                        <Button id="resume_button" text="Resume last project" alignment={HORIZONTAL_ALIGNMENT_LEFT} theme_type_variation="GhostButton"
+                            custom_minimum_size={Vector2(0, 44)} disabled={self.blocked or not self.can_resume} pressed={resume_requested.emit} />
+                    </VBoxContainer>
+                </VBoxContainer>
+                <VBoxContainer id="recent_panel" size_flags_horizontal={Control.SIZE_EXPAND_FILL} size_flags_vertical={Control.SIZE_SHRINK_CENTER}>
+                    <HSeparator id="stack_rule" />
+                    <HBoxContainer id="recent_columns">
+                        <VSeparator id="column_rule" />
+                        <VBoxContainer id="recent_body" size_flags_horizontal={Control.SIZE_EXPAND_FILL}>
+                            <Label text="Recent projects" theme_type_variation="WelcomeSection" />
+                            <LineEdit id="filter" placeholder_text="Filter projects" accessibility_name="Filter recent projects"
+                                text_changed={filter_changed} text_submitted={open_first} />
+                            <VBoxContainer id="rows" />
+                            <Label text={self.notice} visible={not self.notice.is_empty()} theme_type_variation="Detail"
+                                autowrap_mode={TextServer.AUTOWRAP_WORD_SMART} />
+                        </VBoxContainer>
+                    </HBoxContainer>
+                </VBoxContainer>
+            </HFlowContainer>
+            <Control size_flags_vertical={Control.SIZE_EXPAND_FILL} />
+            <HSeparator />
+            <HFlowContainer>
+                <Label text={self.readiness} theme_type_variation="Detail" size_flags_horizontal={Control.SIZE_EXPAND_FILL} />
+                <Button text="Manage toolchains" disabled={self.blocked} pressed={toolchains_requested.emit} />
+            </HFlowContainer>
+        </VBoxContainer>
+    </MarginContainer>
+
+func _ready() -> void:
+    render_complete.connect(initialize, CONNECT_ONE_SHOT)
+
+func initialize() -> void:
+    inset.minimum_size_changed.connect(update_minimum_size)
+    intro.add_theme_constant_override("separation", 22)
+    recent_columns.add_theme_constant_override("separation", 44)
+    recent_body.add_theme_constant_override("separation", 14)
+    rows.add_theme_constant_override("separation", 0)
+    columns.add_theme_constant_override("h_separation", 68)
+    columns.add_theme_constant_override("v_separation", 28)
+    resized.connect(fit_page)
+    fit_page()
+    refresh_glyphs()
+    rebuild()
+
+func _get_minimum_size() -> Vector2:
+    return Vector2(0, inset.get_combined_minimum_size().y) if inset != null else Vector2.ZERO
+
+func fit_page() -> void:
+    var wide := size.x >= 960
+    var pad := maxi(18, floori((size.x - 1096.0) / 2.0))
+    inset.add_theme_constant_override("margin_left", pad)
+    inset.add_theme_constant_override("margin_right", pad)
+    inset.add_theme_constant_override("margin_top", 24)
+    inset.add_theme_constant_override("margin_bottom", 42)
+    intro.custom_minimum_size.x = 340 if wide else 300
+    recent_panel.custom_minimum_size.x = 480 if wide else maxf(300.0, size.x - 2 * pad)
+    column_rule.visible = wide
+    stack_rule.visible = not wide
+    recent_columns.add_theme_constant_override("separation", 44 if wide else 0)
+
+func refresh_glyphs() -> void:
+    if start_new != null:
+        start_new.icon = IdeTheme.glyph("plus", Color(get_theme_color("font_color", "PrimaryButton")))
+        open_button.icon = get_theme_icon("folder", "IdeGlyph")
+        resume_button.icon = get_theme_icon("arrow", "IdeGlyph")
+
+func show_projects(items: Array) -> void:
+    projects = items
+    if rows != null:
+        rebuild()
+
+func filter_changed(value: String) -> void:
+    query = value.strip_edges().to_lower()
+    rebuild()
+
+func matches(row: Dictionary) -> bool:
+    return query.is_empty() or (row.name + " " + row.path + " " + row.detail).to_lower().contains(query)
+
+func open_first(_text: String) -> void:
+    for row in projects:
+        if matches(row):
+            activate(row)
+            return
+
+func activate(row: Dictionary) -> void:
+    if not blocked:
+        recent_action.emit("locate" if row.missing else "open", row.path)
+
+func label(value: String, style: String = "") -> Label:
+    var result := Label.new()
+    result.text = value
+    result.theme_type_variation = style
+    result.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+    result.tooltip_text = value
+    return result
+
+func rebuild() -> void:
+    for child in rows.get_children():
+        rows.remove_child(child)
+        child.queue_free()
+    for item in projects:
+        if matches(item):
+            add_project(item)
+    if rows.get_child_count() == 0:
+        rows.add_child(label("No recent projects yet." if projects.is_empty() else "No projects match your filter.", "Muted"))
+
+func add_project(item: Dictionary) -> void:
+    var row := HBoxContainer.new()
+    row.custom_minimum_size.y = 74
+    var open := Button.new()
+    open.theme_type_variation = "GhostButton"
+    open.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    open.tooltip_text = item.path
+    open.accessibility_name = ("Locate " if item.missing else "Open ") + item.name
+    open.pressed.connect(activate.bind(item))
+    row.add_child(open)
+    var line := HBoxContainer.new()
+    line.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    open.add_child(line)
+    line.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+    line.offset_left = 9
+    line.offset_right = -8
+    var icon := TextureRect.new()
+    icon.texture = get_theme_icon("folder", "IdeGlyph")
+    icon.custom_minimum_size.x = 28
+    icon.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
+    icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    line.add_child(icon)
+    var identity := VBoxContainer.new()
+    identity.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    identity.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    identity.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+    identity.add_theme_constant_override("separation", 3)
+    identity.add_child(label(item.name, "SettingTitle"))
+    identity.add_child(label(item.path, "Detail"))
+    identity.add_child(label(item.detail, "Danger" if item.missing else "Detail"))
+    line.add_child(identity)
+    var when := label(item.opened, "Detail")
+    when.custom_minimum_size.x = 88 if not item.opened.is_empty() else 0
+    when.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+    line.add_child(when)
+    var actions := MenuButton.new()
+    actions.text = "⋯"
+    actions.focus_mode = Control.FOCUS_ALL
+    actions.accessibility_name = "Actions for " + item.name
+    actions.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+    var menu := actions.get_popup()
+    DesktopWindow.configure_menu(menu)
+    menu.add_item("Locate project…" if item.missing else "Reveal in file manager", 0)
+    menu.add_item("Remove from recents", 1)
+    menu.id_pressed.connect(recent_menu.bind(item))
+    row.add_child(actions)
+    rows.add_child(row)
+    rows.add_child(HSeparator.new())
+
+func recent_menu(id: int, item: Dictionary) -> void:
+    if not blocked:
+        var action := "remove" if id == 1 else ("locate" if item.missing else "reveal")
+        recent_action.emit(action, item.path)

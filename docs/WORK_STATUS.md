@@ -1,12 +1,23 @@
 # Work status
 
-**IDE-UXR-02 · Candidate for owner review.** New projects resolve a reviewed
+**IDE-UXR-03 · Candidate for owner review.** Welcome lists searchable
+recent projects and opens native folder selection. The dedicated New Project
+and Setup views share the existing toolchain and staged publication services.
+Startup resumes a valid locked project with Gogo tabs and caret state.
+Leaving unsaved edits or an owned Run requires confirmation. Owner review
+and merge are the next gate.
+[Issue #33](https://github.com/papercraftgames/estragon-ide/issues/33) ·
+[Evidence and handoff](evidence/ide-uxr-03/README.md) ·
+[ADR 0017](DECISIONS.md#adr-0017--native-project-entry-and-source-only-resume)
+
+**IDE-UXR-02 · Merged.** The owner merged [PR #39](https://github.com/papercraftgames/estragon-ide/pull/39)
+at `ea6161a7aec8440bbadbd1e7a67687f8f73aac14`. New projects resolve a reviewed
 exact SDK and Godot pair and acquire missing official dependencies
 automatically. Existing projects keep their locks. The standalone host
 ships an offline seed and can consume reviewed compatibility updates
 without rebuilding. Toolchains and Preferences expose installation state,
 policy and provenance. This phase includes two SDKs and a single reviewed
-Godot version. The next gate is owner review and merge of this phase.
+Godot version. The canonical GitHub Contents endpoint serves the merged seed.
 [Issue #11](https://github.com/papercraftgames/estragon-ide/issues/11) ·
 [Evidence and handoff](evidence/ide-uxr-02/README.md) ·
 [ADR 0016](DECISIONS.md#adr-0016--reviewed-project-toolchain-compatibility)

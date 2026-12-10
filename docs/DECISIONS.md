@@ -497,7 +497,7 @@ controls awaiting those phases. [Verification](evidence/ide-uxr-01/README.md)
 
 ## ADR 0016 · Reviewed project toolchain compatibility
 
-**Proposed for IDE-UXR-02 owner review.** Publish a versioned, additive
+**Accepted in [PR #39](https://github.com/papercraftgames/estragon-ide/pull/39).** Publish a versioned, additive
 catalog through owner-reviewed changes to this repository's main branch.
 The host ships an offline seed and fetches the canonical HTTPS GitHub
 Contents resource using standard TLS validation with redirects disabled.
@@ -521,3 +521,29 @@ Export templates remain separate and on demand. Catalog revision 2
 contains two SDKs and one approved Godot release per platform. Linux
 proof and archive-only platform coverage are recorded in the handoff.
 [Issue #11](https://github.com/papercraftgames/estragon-ide/issues/11)
+
+## ADR 0017 · Native project entry and source-only resume
+
+**Proposed for IDE-UXR-03 owner review.** Welcome owns project discovery
+and recent-project actions. New Project owns destination validation and
+exact toolchain selection. Setup displays stages and byte progress from
+the shared acquisition service. The existing project transaction reserves
+an exact empty folder on POSIX or stages a new child folder for atomic
+publication. The editor opens after publication. Cached dependencies
+skip the Setup view. Windows creates a new child folder.
+
+Recent entries use canonical project locations and the last successful
+open time. Open validates the native folder selection before entering the
+editor. Relocating a project replaces its recent entry after successful
+validation. Removing a recent entry only updates application preferences.
+The last successful template and project parent remain local preferences.
+
+Startup can reopen the last valid locked project using the source
+workspace. Maintain Gogo tabs, active file and caret through the
+existing local workspace schema. Recovery drafts retain their canonical
+path identity. Moving a project preserves the original recovery data at
+its former path. IDE-UXR-04 owns full workbench layout, scroll and
+selection restoration. Before navigating away from edits or an owned
+Run, require confirmation, persist recovery and stop the owned process.
+Build, Run and Preview remain separate trust actions.
+[Issue #33](https://github.com/papercraftgames/estragon-ide/issues/33)

@@ -28,13 +28,12 @@ corepack yarn@1.22.22 node --experimental-strip-types tools/bootstrap.ts \
   /absolute/new-proof-directory
 ```
 
-To create directly in an empty directory, choose **Browse → Select Current
-Folder**. Confirm the **Create in** path, edit the display name if needed,
-choose a template, then select an exact Estragon release and a verified Godot
-editor. **Create** installs the SDK in that folder and opens the Editor.
-For a new child directory, choose **New subfolder**, pick the parent with
-**Folder**, and enter an unused name. On Windows, use **New subfolder** so
-the existing native helper can publish to an unused name atomically.
+Choose **New project**, enter a name and location, and select **Blank 2D**
+or **Counter**. **Create project** verifies the dependencies, writes the
+exact lock and opens the source workspace. The location preview shows the
+destination before any changes are made. To use an existing empty folder
+on Linux or macOS, clear **Create a new folder for this project**. Windows
+publishes to a new subfolder atomically.
 
 Create uses the recommended reviewed SDK and Godot pair. The resolver prefers
 the newest compatible stable SDK and falls back to the newest eligible beta
@@ -50,8 +49,9 @@ You can also select an official SDK ZIP and its published SHA-256 file, or leave
 the checksum beside the ZIP as `<archive>.zip.sha256`. The IDE's own SDK and
 engine are pinned separately. [Compatibility catalog](catalog/README.md)
 
-Browse to select a schema 2 project and choose **Open**, or use **Recent projects**.
-Open resolves the exact pair in the project lock. **Change toolchain** shows the old and candidate versions and
+Use **Open project** and confirm the folder selection, select a recent
+project or choose **Resume last project**. Open resolves the exact pair in
+the project lock. **Project → Change toolchain** shows the old and candidate versions and
 validates the candidate against the project before saving the new lock. Projects
 with an IDE-01 or foreign manifest are reported as legacy or unmanaged.
 Select **Build** or **Run** and confirm trust. The project runs with your user
@@ -71,8 +71,9 @@ recent projects, cached toolchains and recovery drafts available.
 
 File and folder selection uses the operating system's native picker. On a
 Linux desktop without a file chooser portal, enter absolute paths directly.
-Selecting a project folder fills the candidate path. Choose **Open** or
-**Create** to continue.
+Confirm a folder in the native Open picker to open a managed project.
+Choosing the location in the New Project form fills the destination field.
+Missing projects can be relocated or removed from the recent list.
 
 The IDE starts with automatic interface scaling. In **View**, choose
 **Zoom in**, **Zoom out**, or **Automatic scale**. Ctrl+Plus, Ctrl+Minus
@@ -88,7 +89,7 @@ The IDE remembers its normal size and its maximized state separately.
 
 ## Live View
 
-For a beta.62 project, open **Editor**, enable **Live View**, then choose
+For a beta.62 project, enable **Live View** in the editor, then choose
 **Run** and confirm trust. Live View is off by default and resets when you
 open a project. The choice applies to the next Run or Restart. A compatible
 Gogo edit updates the running game after Save. The status shows the SDK’s
@@ -97,8 +98,8 @@ save conflicts leave the last accepted running view in place.
 
 ## Edit a project
 
-Choose **Editor** after opening a managed project. Double-click a Gogo file
-in the tree to open a tab. Create nested files under `src/`, select the launch
+Double-click a Gogo file in the tree to open a tab. Create nested files
+under `src/`, select the launch
 entry, and drag the split dividers to resize the tree, editor, problems and
 output. The lockfile, generated settings and supported text assets open read
 only. The project tree excludes generated scripts and dependencies.

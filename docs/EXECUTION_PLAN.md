@@ -17,8 +17,8 @@
 | IDE-PROJ-01 | [#26](https://github.com/papercraftgames/estragon-ide/issues/26) | Explicit folder selection, safe creation and verified editor acquisition |
 | IDE-MAC-01 | [#28](https://github.com/papercraftgames/estragon-ide/issues/28) | Intel Retina window coverage and native Dock icon verification |
 | IDE-UXR-01 | [#32](https://github.com/papercraftgames/estragon-ide/issues/32) | Owner merged [#38](https://github.com/papercraftgames/estragon-ide/pull/38) |
-| IDE-UXR-02 | [#11](https://github.com/papercraftgames/estragon-ide/issues/11) | Reviewed catalog, automatic acquisition, exact locks and native Toolchains. Owner review is the merge gate. |
-| IDE-UXR-03 | [#33](https://github.com/papercraftgames/estragon-ide/issues/33) | Welcome, recent projects, creation and resume |
+| IDE-UXR-02 | [#11](https://github.com/papercraftgames/estragon-ide/issues/11) | Owner merged [#39](https://github.com/papercraftgames/estragon-ide/pull/39) |
+| IDE-UXR-03 | [#33](https://github.com/papercraftgames/estragon-ide/issues/33) | Native Welcome, New Project, Setup and source-only workspace resume. Owner review is the merge gate. |
 | IDE-UXR-04 | [#34](https://github.com/papercraftgames/estragon-ide/issues/34) | Workbench and full workspace restoration |
 | IDE-UXR-05 | [#35](https://github.com/papercraftgames/estragon-ide/issues/35) | Designer and Run / Live View workspaces |
 | IDE-UXR-06 | [#36](https://github.com/papercraftgames/estragon-ide/issues/36) | Assets, project settings and export screens |

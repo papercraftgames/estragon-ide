@@ -2,6 +2,7 @@ extends Node
 
 signal progress(message: String)
 signal advance(received: int, total: int)
+signal stage(component: String, state: String, detail: String)
 signal resolved(pair: Dictionary, engine: String, sdk: Dictionary, contents: Dictionary)
 signal failed(message: String)
 
@@ -46,6 +47,7 @@ func start(pair: Dictionary, paths: Dictionary, downloads: bool, skip_sdk: bool 
         native.acquire("engine", paths.engine_archive, reviewed.pin)
         return
     state = "discover"
+    stage.emit("engine", "Checking", "Checking for the exact reviewed Godot editor.")
     progress.emit("Checking for the exact reviewed Godot editor…")
     discovery = Thread.new()
     if discovery.start(find_editor.bind(pair.pin, paths.get("editor", ""), paths.get("preferred", ""))) != OK:
@@ -74,9 +76,11 @@ func editor_found(path: String, failure: String) -> void:
     elif not failure.is_empty():
         reject(failure)
     elif not path.is_empty():
+        stage.emit("engine", "Verified", path)
         acquire_sdk(path)
     elif task.downloads and not client.offline:
         state = "engine"
+        stage.emit("engine", "Downloading", "Downloading the official Godot editor archive.")
         native.acquire("engine", task.paths.get("engine_archive", ""), task.pair.pin)
     else:
         reject("The exact Godot editor is missing. Locate it, select the official archive, or allow verified downloads online.")
@@ -87,6 +91,10 @@ func acquire_sdk(path: String) -> void:
     if task.skip_sdk:
         finish({}, {})
     else:
+        var local: String = task.paths.get("zip", "")
+        task.sdk_cached = local.is_empty() and client.cached(task.pair.tag)
+        var detail := "Checking the verified cache." if task.sdk_cached else ("Verifying the local SDK archive." if not local.is_empty() else "Checking for the official SDK archive.")
+        stage.emit("sdk", "Checking", detail)
         client.acquire({"tag": task.pair.tag, "available": true}, task.paths.get("zip", ""), task.paths.get("checksum", ""), task.downloads)
 
 func engine_installed(kind: String, path: String, message: String) -> void:
@@ -97,14 +105,21 @@ func engine_installed(kind: String, path: String, message: String) -> void:
     elif path.is_empty():
         reject(message)
     else:
+        stage.emit("engine", "Installed", path)
         acquire_sdk(path)
 
 func engine_progress(message: String) -> void:
     if state == "engine":
+        if message.begins_with("Verifying"):
+            stage.emit("engine", "Verifying", message)
         progress.emit(message)
 
 func sdk_progress(message: String) -> void:
     if state == "sdk":
+        if message.begins_with("Downloading"):
+            stage.emit("sdk", "Downloading", message)
+        elif message.begins_with("Verifying"):
+            stage.emit("sdk", "Verifying", message)
         progress.emit(message)
 
 func download_progress(received: int, total: int, phase: String) -> void:
@@ -113,6 +128,7 @@ func download_progress(received: int, total: int, phase: String) -> void:
 
 func sdk_ready(sdk: Dictionary, data: Dictionary) -> void:
     if state == "sdk":
+        stage.emit("sdk", "Cached" if task.sdk_cached else "Verified", sdk.tag + " archive verified.")
         finish(sdk, data)
 
 func sdk_failed(message: String) -> void:

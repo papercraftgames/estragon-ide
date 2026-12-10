@@ -1,0 +1,282 @@
+extends SceneTree
+
+const Workspace = preload("res://src/generated/Workspace.gd")
+const Projects = preload("res://src/generated/Projects.gd")
+const Files = preload("res://src/generated/ProjectFiles.gd")
+const Native = preload("res://src/generated/NativeToolchain.gd")
+const Documents = preload("res://src/generated/Documents.gd")
+
+var ws: Workspace
+var work := OS.get_environment("UXR03_PROFILE")
+var mode := OS.get_environment("UXR03_MODE")
+var first: String
+var second: String
+var extra: String
+var failures := 0
+var startup_captured: bool
+
+func _initialize() -> void:
+    run.call_deferred()
+
+func check(value: bool, label: String) -> bool:
+    print(("PASS " if value else "FAIL ") + label)
+    if not value:
+        failures += 1
+    return value
+
+func until(label: String, predicate: Callable, timeout := 35000) -> bool:
+    var deadline := Time.get_ticks_msec() + timeout
+    while not predicate.call() and Time.get_ticks_msec() < deadline:
+        await create_timer(0.06).timeout
+    return check(predicate.call(), label)
+
+func capture(name: String, settle: float = 0.22) -> void:
+    await create_timer(settle).timeout
+    RenderingServer.force_draw()
+    var picture := root.get_texture().get_image()
+    check(not picture.is_empty() and picture.save_png(work.path_join(name + ".png")) == OK, name + " screenshot")
+
+func finish() -> void:
+    if failures:
+        printerr("FAIL workspace status: ", ws.status)
+        quit(1)
+    else:
+        ws.close_workspace()
+
+func capture_startup() -> void:
+    if not ws.startup or ws.client == null or ws.startup_layout.size.y < 100:
+        return
+    RenderingServer.frame_post_draw.disconnect(capture_startup)
+    var name := "startup-" + str(ws.session.values.theme).to_lower() + ".png"
+    startup_captured = check(root.get_texture().get_image().save_png(work.path_join(name)) == OK, "Native startup screenshot")
+    ws.startup_continue.pressed.emit.call_deferred()
+
+func new_form(name: String, location: String, entry_index: int = 1, child: bool = true) -> void:
+    ws.welcome.start_new.pressed.emit()
+    ws.name_input.text = name
+    ws.parent_input.text = location
+    ws.new_folder.button_pressed = child
+    ws.choose_template(entry_index)
+    ws.refresh_create_target()
+
+func run() -> void:
+    first = work.path_join("First")
+    second = work.path_join("Exact")
+    extra = first.path_join("src/Extra.gogo")
+    ws = load("res://src/generated/launch.tscn").instantiate()
+    if mode == "startup":
+        RenderingServer.frame_post_draw.connect(capture_startup)
+    root.add_child(ws)
+    if mode == "startup":
+        await until("Continue enters Welcome", func(): return startup_captured and ws.skip_restore and not ws.startup and not ws.editing, 5000)
+        finish()
+        return
+    if not await until("Native workspace ready", func(): return not ws.startup and ws.client != null):
+        finish()
+        return
+    match mode:
+        "full":
+            await full()
+        "restore":
+            await restore()
+        "disabled":
+            await disabled_restore()
+        "missing":
+            await missing()
+        "portal":
+            await portal()
+    finish()
+
+func full() -> void:
+    if not check(ws.project_screen == "welcome" and not ws.editing and ws.welcome.projects.is_empty(), "First run opens empty Welcome"):
+        return
+    var pair := ws.chosen_pair()
+    check(not pair.is_empty() and not ws.client.cached(pair.tag) and not FileAccess.file_exists(Native.editor_path(pair.pin)),
+        "Clean profile has no project SDK or editor")
+    ws.change_preference("theme", "Light")
+    root.size = Vector2i(1440, 900)
+    await capture("welcome-empty-light")
+    DirAccess.make_dir_absolute(second)
+    new_form("My Project", second, 1, false)
+    ws.change_preference("auto_download", false)
+    ws.submit_form()
+    if not await until("Missing dependencies report an error with downloads disabled", func(): return not ws.busy):
+        return
+    check(ws.project_screen == "setup" and not ws.project_setup.problem.is_empty() and Projects.empty_directory(second),
+        "Failure releases the reservation and exposes Retry")
+    ws.change_preference("auto_download", true)
+    ws.project_setup.retry_requested.emit()
+    if not await until("Cold exact-folder setup starts real editor transfer", func(): return ws.toolchain.request != null):
+        return
+    check(ws.project_screen == "setup" and ws.project_setup.active, "Real transfer displays setup steps")
+    await until("Setup presents real byte progress", func(): return not ws.busy or ws.project_setup.rows[2].bar.visible, 2500)
+    await capture("setup-light", 0.0)
+    ws.cancel_transfer()
+    if not await until("Cancel releases the project and service", func(): return not ws.busy):
+        return
+    check(Projects.empty_directory(second) and ws.toolchain.stage.is_empty() and ws.recent.is_empty(),
+        "Cancel removed only the reservation and transfer stage")
+    check(ws.project_setup.problem.to_lower().contains("cancel"), "Setup reports cancellation")
+
+    ws.edit_setup()
+    ws.advanced_open = false
+    ws.name_input.text = "First"
+    ws.parent_input.text = work
+    ws.new_folder.button_pressed = true
+    ws.refresh_create_target()
+    await capture("new-light")
+    ws.project_setup.retry_requested.emit()
+    if not await until("Cold Retry acquires tools, creates the project and opens the editor", func(): return not ws.busy and ws.editing, 160000):
+        return
+    var first_lock := Projects.manifest(first)
+    if not check(not first_lock.is_empty() and first_lock.sdk.tag == pair.tag and first_lock.entry == "src/Blank.gogo",
+        "New subfolder has the resolved exact pair and Blank 2D source"):
+        return
+    check(ws.editor.documents.root == first and ws.worker == null and ws.game == null, "Editor opens source directly without executing it")
+    check(ws.readiness.contains("Toolchain ready"), "Welcome readiness uses verified local dependencies")
+    check(ws.session.values.last_location == work and ws.session.values.get("project_template") == 1, "Successful creation remembers parent and template")
+
+    ws.run_project()
+    if not check(ws.trust_dialog.visible, "Run still requires explicit project trust"):
+        return
+    ws.trust_dialog.hide()
+    ws.confirm_action()
+    if not await until("Trusted native project runs", func(): return ws.running and ws.game != null and ws.game.alive(), 105000):
+        return
+    ws.manager_command()
+    check(ws.navigation_dialog.visible and ws.running, "Leaving an owned Run asks for confirmation")
+    ws.navigation_dialog.hide()
+    ws.confirm_navigation()
+    if not check(ws.game == null and not ws.running and ws.project_screen == "welcome", "Confirmation stops the owned project before opening Welcome"):
+        return
+    new_form("First", work)
+    ws.submit_form()
+    check(not ws.form_error.is_empty() and ws.project_screen == "new", "Existing subfolder collision refused")
+    var guard := second.path_join(".untouched")
+    Files.write_bytes(guard, "do not overwrite".to_utf8_buffer())
+    ws.parent_input.text = second
+    ws.new_folder.button_pressed = false
+    ws.submit_form()
+    check(not ws.form_error.is_empty() and FileAccess.get_file_as_string(guard) == "do not overwrite", "Nonempty exact folder refused without changing data")
+    DirAccess.remove_absolute(guard)
+    ws.parent_input.text = work.path_join("../" + work.get_file())
+    ws.refresh_create_target()
+    check(not ws.form_error.is_empty(), "Parent traversal refused before reservation")
+
+    ws.parent_input.text = second
+    ws.name_input.text = "Exact Counter"
+    ws.choose_template(0)
+    ws.toggle_offline()
+    ws.submit_form()
+    check(ws.project_screen == "new" and ws.toolchain.request == null and ws.client.request == null, "Cached flow skips the setup screen and network")
+    if not await until("Offline exact-empty-folder creation enters workspace", func(): return not ws.busy and ws.editing):
+        return
+    var second_lock := Projects.manifest(second)
+    if not check(not second_lock.is_empty() and second_lock.entry == "src/Counter.gogo" and second_lock.engine == first_lock.engine,
+        "Exact folder contains the selected Counter template and unchanged engine pin"):
+        return
+
+    ws.editor.code.text += "\n# Recovered draft\n"
+    ws.editor.edited()
+    var counter := second.path_join(second_lock.entry)
+    var original := FileAccess.get_sha256(counter)
+    ws.manager_command()
+    check(ws.navigation_dialog.visible and ws.editing, "Leaving a dirty project requires confirmation")
+    ws.navigation_dialog.hide()
+    ws.cancel_navigation()
+    check(ws.editing and ws.project_path == second, "Cancel keeps the active workspace")
+    ws.request_open(first)
+    check(ws.navigation_dialog.visible, "Opening a different project also requires confirmation")
+    ws.navigation_dialog.hide()
+    ws.confirm_navigation()
+    if not await until("Confirmed switch opens the first project", func(): return not ws.busy and ws.editing and ws.project_path == first):
+        return
+    check(FileAccess.get_sha256(counter) == original and Documents.has_recovery(second), "Switch preserves the draft and authored file")
+
+    ws.request_open(second)
+    if not await until("Existing exact lock opens offline", func(): return not ws.busy and ws.editing and ws.project_path == second):
+        return
+    check(Projects.manifest(second) == second_lock and ws.editor.code.text.contains("Recovered draft"), "Existing lock is unchanged and draft is restored")
+    ws.manager_command()
+    ws.navigation_dialog.hide()
+    ws.confirm_navigation()
+    check(ws.project_screen == "welcome", "Confirmed navigation opens Welcome")
+    ws.welcome.resume_button.pressed.emit()
+    if not await until("Resume opens the last project directly", func(): return not ws.busy and ws.editing and ws.project_path == second):
+        return
+
+    ws.request_open(first)
+    ws.navigation_dialog.hide()
+    ws.confirm_navigation()
+    if not await until("First workspace ready for document restoration proof", func(): return not ws.busy and ws.editing and ws.project_path == first):
+        return
+    check(DirAccess.copy_absolute(first.path_join(first_lock.entry), extra) == OK, "Prepared additional authored file")
+    ws.editor.open_path("src/Extra.gogo")
+    ws.editor.code.set_caret_line(2)
+    ws.editor.code.set_caret_column(3)
+    ws.manager_command()
+    ws.welcome.filter_changed("nonsense")
+    check(ws.welcome.rows.get_child_count() == 1 and ws.welcome.rows.get_child(0).text.contains("No projects match"), "No match differs from empty recents")
+    ws.welcome.filter.clear()
+    ws.welcome.filter_changed("")
+    check(ws.recent[0].path == first and ws.recent[1].path == second and ws.recent[0].opened > 0,
+        "Recent projects are deduplicated and ordered by last use")
+    await capture("welcome-light")
+    ws.change_preference("theme", "Dark")
+    await capture("welcome-dark")
+    ws.change_preference("zoom", 1.25)
+    root.size = Vector2i(1024, 768)
+    await capture("welcome-small-dark")
+    new_form("My Project", work)
+    await capture("new-small-dark")
+    check(ws.create_button.is_visible_in_tree() or (ws.get("pinned_create") != null and ws.get("pinned_create").is_visible_in_tree()), "Compact form keeps Create accessible")
+    ws.leave_form()
+
+func restore() -> void:
+    if not await until("Relaunch restores prior project directly offline", func(): return ws.editing and not ws.busy and ws.project_path == first):
+        return
+    check(ws.editor.active == "src/Extra.gogo" and ws.editor.tabs.has("src/Blank.gogo") and ws.editor.code.get_caret_line() == 2,
+        "Active Gogo document, existing tab and caret restored")
+    check(ws.game == null and ws.worker == null and not ws.trust_dialog.visible, "Restore launches no game, build or preview")
+    ws.change_preference("reopen_project", false)
+
+func disabled_restore() -> void:
+    check(not ws.editing and ws.project_screen == "welcome", "Reopen preference leaves the app on Welcome")
+    ws.change_preference("reopen_project", true)
+
+func missing() -> void:
+    check(not ws.editing and ws.welcome_notice.contains("unavailable"), "Moved prior project falls back to actionable Welcome")
+    var moved := work.path_join("Moved")
+    ws.request_open(moved, first)
+    if not await until("Locate opens the verified replacement path", func(): return not ws.busy and ws.editing and ws.project_path == moved):
+        return
+    check(ws.session.values.last_project == moved and not ws.recent.any(func(item): return item.path == first),
+        "Located path replaces stale entry")
+    ws.manager_command()
+    ws.remove_recent(second)
+    check(not ws.recent.any(func(item): return item.path == second) and not Projects.manifest(second).is_empty(), "Removing a recent entry preserves its files")
+
+func portal() -> void:
+    ws.manager_command()
+    ws.welcome.start_new.pressed.emit()
+    ws.browse_parent()
+    if not check(ws.picker.active, "Native creation location picker launched"):
+        return
+    print("PICK location")
+    if not await until("Native folder selection fills the creation location", func(): return not ws.picker.active and ws.parent_input.text == second):
+        return
+    check(not ws.editing and ws.project_screen == "new" and ws.new_project.is_empty(), "Choosing a location creates no project")
+    ws.leave_form()
+    ws.welcome.open_button.pressed.emit()
+    if not check(ws.picker.active, "Native open picker launched"):
+        return
+    print("PICK cancel")
+    if not await until("Picker cancel returns without opening", func(): return not ws.picker.active):
+        return
+    check(not ws.editing and ws.project_screen == "welcome", "Cancel leaves Welcome unchanged")
+    ws.welcome.open_button.pressed.emit()
+    if not check(ws.picker.active, "Native Open picker relaunched"):
+        return
+    print("PICK select")
+    if await until("Confirmed native folder selection opens directly", func(): return not ws.picker.active and ws.editing and not ws.busy):
+        check(ws.project_path == second and ws.worker == null and ws.game == null, "Native Open validates the selected exact folder and preserves source-only trust")

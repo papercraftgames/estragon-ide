@@ -1,0 +1,77 @@
+#!/bin/bash
+set -euo pipefail
+export UXR03_MODE="$1" UXR03_PROFILE="$2"
+stage="$3"
+engine="$4"
+evidence="$5"
+export XDG_DATA_HOME="$UXR03_PROFILE/data" XDG_CACHE_HOME="$UXR03_PROFILE/cache"
+export XDG_CONFIG_HOME="$UXR03_PROFILE/config" XDG_RUNTIME_DIR="$UXR03_PROFILE/runtime"
+export XDG_CURRENT_DESKTOP=GNOME
+profile="$XDG_DATA_HOME/godot/app_userdata/Estragon IDE Proof"
+mkdir -p "$profile" "$XDG_RUNTIME_DIR"
+chmod 700 "$XDG_RUNTIME_DIR"
+case "$UXR03_MODE" in
+  full) printf '%s\n' '{"schema":1,"check_updates":false,"theme":"Light","desktop":{"normal":[48,48,1440,900],"display_scale":1}}' > "$profile/preferences.json" ;;
+  startup) printf '{"schema":1,"offline":true,"check_updates":false,"theme":"%s","desktop":{"normal":[48,48,1440,900],"display_scale":1}}\n' "${UXR03_THEME:-Dark}" > "$profile/preferences.json" ;;
+esac
+openbox > "$UXR03_PROFILE/wm-$UXR03_MODE.log" 2>&1 &
+if [[ "$UXR03_MODE" == portal ]]; then
+    dbus-update-activation-environment DISPLAY XDG_CURRENT_DESKTOP XDG_RUNTIME_DIR XDG_CONFIG_HOME
+fi
+probe="$(mktemp --suffix=.gd)"
+cp "$evidence/workflow.gd.txt" "$probe"
+log="$UXR03_PROFILE/$UXR03_MODE.log"
+args=("$stage/bootstrap")
+if [[ "$UXR03_MODE" == startup ]]; then
+  for number in 1 2 3; do
+    candidate="$UXR03_PROFILE/discovery/$number"
+    mkdir -p "$candidate"
+    truncate -s 256M "$candidate/godot"
+    PATH="$candidate:$PATH"
+  done
+  export PATH
+fi
+"$engine" --path "$stage/IDE host" --audio-driver Dummy --script "$probe" -- "${args[@]}" > "$log" 2>&1 &
+app=$!
+trap 'kill "$app" 2>/dev/null || true; rm -f "$probe"' EXIT
+if [[ "$UXR03_MODE" == portal ]]; then
+  for step in location cancel select; do
+    deadline=$((SECONDS + 70))
+    until grep -q "^PICK $step$" "$log"; do
+      if ! kill -0 "$app" 2>/dev/null || (( SECONDS > deadline )); then cat "$log"; exit 1; fi
+      sleep 0.15
+    done
+    sleep 1
+    window=$(xdotool getactivewindow)
+    name=$(xdotool getwindowname "$window")
+    [[ "$name" != "Estragon IDE"* ]] || { cat "$log"; exit 1; }
+    printf 'Native chooser %s: %s\n' "$step" "$name"
+    if [[ "$step" == cancel ]]; then
+      xdotool key Escape
+    else
+      import -window "$window" "$UXR03_PROFILE/picker-$step.png"
+      position() {
+        tesseract "$1" stdout --psm 11 tsv 2>/dev/null |
+          awk -F '\t' -v name="$2" 'BEGIN { gsub(/[^[:alnum:]]/, "", name); name = tolower(name) } $1 == 5 {
+            word = tolower($12); gsub(/[^[:alnum:]]/, "", word);
+            if (index(word, name) == 1 && ++n == 1) print int($7 + $9/2), int($8 + $10/2)
+          }'
+      }
+      xdotool mousemove --window "$window" 52 59 click 1
+      sleep 0.7
+      import -window "$window" "$UXR03_PROFILE/picker-home.png"
+      read -r x y < <(position "$UXR03_PROFILE/picker-home.png" "$(basename "$UXR03_PROFILE")")
+      xdotool mousemove --window "$window" "$x" "$y" click --repeat 2 1
+      sleep 0.7
+      import -window "$window" "$UXR03_PROFILE/picker-folders.png"
+      read -r x y < <(position "$UXR03_PROFILE/picker-folders.png" Exact)
+      xdotool mousemove --window "$window" "$x" "$y" click 1
+      sleep 0.25
+      read -r width height < <(identify -format '%w %h\n' "$UXR03_PROFILE/picker-$step.png")
+      xdotool mousemove --window "$window" "$((width - 47))" "$((height - 22))" click 1
+    fi
+  done
+fi
+if wait "$app"; then result=0; else result=$?; fi
+cat "$log"
+((result == 0)) && ! grep -Eq '^(SCRIPT )?ERROR:|^FAIL' "$log"
