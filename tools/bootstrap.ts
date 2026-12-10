@@ -28,13 +28,14 @@ const copy = (source: string, target: string) => writeFileSync(target, readFileS
 mkdirSync(join(host, "src"), { recursive: true });
 copy(join(repo, "shell/estragon.ide.json"), join(host, "estragon.ide.json"));
 mkdirSync(join(host, "assets"));
-copy(join(repo, "shell/assets/estragon-logo.png"), join(host, "assets/estragon-logo.png"));
+for (const name of ["estragon-black.svg", "estragon-white.svg"]) {
+  copy(join(repo, "docs/design/approved-ux/assets", name), join(host, "assets", name));
+}
+copy(join(repo, "shell/assets/estragon-boot.png"), join(host, "assets/estragon-boot.png"));
 copy(join(repo, "packaging/icons/estragon-tree-256.png"), join(host, "assets/estragon-tree.png"));
 // Godot native startup decodes the icon from the raw bytes in the exported pack.
 writeFileSync(join(host, "assets/estragon-tree.png.import"), '[remap]\n\nimporter="keep"\n', { flag: "wx" });
-// Preserve the attributed texture's upstream UID across fresh native imports.
-writeFileSync(join(host, "assets/estragon-logo.png.import"),
-  '[remap]\n\nimporter="texture"\ntype="CompressedTexture2D"\nuid="uid://di85tdbsb21uf"\n', { flag: "wx" });
+writeFileSync(join(host, "assets/estragon-boot.png.import"), '[remap]\n\nimporter="keep"\n', { flag: "wx" });
 for (const name of readdirSync(join(repo, "shell/src")).filter(name => name.endsWith(".gogo"))) {
   copy(join(repo, "shell/src", name), join(host, "src", name));
 }
@@ -54,7 +55,9 @@ for (const [source, target] of [["project.godot.in", "project.godot"], ["gogo.co
 }
 const hostProject = join(host, "project.godot");
 writeFileSync(hostProject, readFileSync(hostProject, "utf8").replace("[application]",
-  '[application]\nconfig/icon="res://assets/estragon-tree.png"'));
+  '[application]\nconfig/icon="res://assets/estragon-tree.png"\n' +
+  'boot_splash/image="res://assets/estragon-boot.png"\nboot_splash/bg_color=Color(1, 1, 1, 1)\n' +
+  'boot_splash/stretch_mode=0').replace('Color(0.055, 0.074, 0.106, 1)', 'Color(1, 1, 1, 1)'));
 execFileSync("unzip", ["-q", archive, "-d", host]);
 
 const env = { ...process.env };

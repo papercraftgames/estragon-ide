@@ -4,6 +4,7 @@ signal message(text: String)
 signal sources_saved()
 signal preview_requested()
 signal preview_picked(path: String, id: String)
+signal command_requested(id: String)
 
 const DesktopWindow = preload("DesktopWindow.gd")
 const Element = preload("../../addons/estragon/runtime/composition/element.gd")
@@ -47,6 +48,7 @@ var action: String
 var generation: int
 var proposal: Dictionary
 var file_rows: Dictionary
+var palette: Dictionary
 
 func build_view() -> Element:
     return <VBoxContainer anchor_right={1.0} anchor_bottom={1.0}>
@@ -60,7 +62,7 @@ func build_view() -> Element:
         <HSplitContainer size_flags_vertical={Control.SIZE_EXPAND_FILL} split_offset={210}>
             <VBoxContainer custom_minimum_size={Vector2(150, 0)}>
                 <HBoxContainer>
-                    <Label text="PROJECT FILES" modulate={Color("#80ddc1")} visible={not self.designing} />
+                    <Label text="PROJECT FILES" theme_type_variation="Kicker" visible={not self.designing} />
                     <Button text={"Files" if self.designing else "Designer"} pressed={toggle_designer} />
                 </HBoxContainer>
                 <Tree id="files" hide_root={true} size_flags_vertical={Control.SIZE_EXPAND_FILL} item_activated={open_selected} visible={not self.designing} />
@@ -75,10 +77,10 @@ func build_view() -> Element:
                     <HBoxContainer>
                         <Label text={self.label} size_flags_horizontal={Control.SIZE_EXPAND_FILL} text_overrun_behavior={TextServer.OVERRUN_TRIM_ELLIPSIS} />
                         <Button text="Recover" pressed={recover_conflict} disabled={self.locked or self.transaction or not self.has_conflict} />
-                        <Button text="Save" pressed={save_current} disabled={self.locked or self.active.is_empty()} />
-                        <Button text="Save all" pressed={save_all} disabled={self.locked} />
-                        <Button text="Format" pressed={format_current} disabled={self.locked or self.active.is_empty()} />
-                        <Button text="Close tab" pressed={close_tab} disabled={self.active.is_empty()} />
+                        <Button text="Save" pressed={request_command.bind("save")} disabled={self.locked or self.active.is_empty()} />
+                        <Button text="Save all" pressed={request_command.bind("save_all")} disabled={self.locked} />
+                        <Button text="Format" pressed={request_command.bind("format")} disabled={self.locked or self.active.is_empty()} />
+                        <Button text="Close tab" pressed={request_command.bind("close_tab")} disabled={self.active.is_empty()} />
                     </HBoxContainer>
                     <CodeEdit id="code" custom_minimum_size={Vector2(0, 220)} editable={not self.locked and self.editable_source} size_flags_vertical={Control.SIZE_EXPAND_FILL}
                         gutters_draw_line_numbers={true} gutters_draw_fold_gutter={true} highlight_current_line={true}
@@ -86,11 +88,11 @@ func build_view() -> Element:
                 </VBoxContainer>
                 <HSplitContainer split_offset={360} custom_minimum_size={Vector2(0, 95)}>
                     <VBoxContainer>
-                        <Label text="PROBLEMS" modulate={Color("#80ddc1")} />
+                        <Label text="PROBLEMS" theme_type_variation="Kicker" />
                         <ItemList id="problems" size_flags_vertical={Control.SIZE_EXPAND_FILL} item_activated={navigate_problem} />
                     </VBoxContainer>
                     <VBoxContainer>
-                        <Label text="OUTPUT" modulate={Color("#80ddc1")} />
+                        <Label text="OUTPUT" theme_type_variation="Kicker" />
                         <TextEdit text={self.log_text} editable={false} size_flags_vertical={Control.SIZE_EXPAND_FILL} />
                     </VBoxContainer>
                 </HSplitContainer>
@@ -106,6 +108,8 @@ func _ready() -> void:
 
 func setup() -> void:
     code.syntax_highlighter = Highlight.new()
+    if not palette.is_empty():
+        code.syntax_highlighter.apply_palette(palette)
     code.set_script(Acceptance)
     code.set("estragon_accept", accept_completion)
     debounce = Timer.new()
@@ -117,13 +121,20 @@ func setup() -> void:
     language.result.connect(language_result)
     language.failed.connect(message.emit)
     add_child(language)
-    code.gui_input.connect(editor_keys)
     code.caret_changed.connect(caret_design)
     code.symbol_lookup_on_click = true
     code.symbol_lookup.connect(lookup)
     code.symbol_validate.connect(validate_lookup)
 
-func configure(root: String, payload: String, cache: String, engine: String) -> void:
+func apply_palette(colors: Dictionary) -> void:
+    palette = colors
+    if code != null and code.syntax_highlighter != null:
+        code.syntax_highlighter.apply_palette(colors)
+
+func request_command(id: String) -> void:
+    command_requested.emit(id)
+
+func configure(root: String, payload: String, cache: String, engine: String, recover_drafts: bool = true) -> void:
     if documents != null and documents.root == root:
         language.binary = engine
         refresh()
@@ -141,7 +152,7 @@ func configure(root: String, payload: String, cache: String, engine: String) -> 
     select_document("")
     refresh_tree()
     var record := Projects.manifest(root)
-    if not record.is_empty():
+    if not record.is_empty() and (recover_drafts or not documents.has_draft(record.entry)):
         open_path(record.entry)
     if Documents.has_recovery(root):
         message.emit("Recovery drafts are available. Open their source files to restore the buffers.")
@@ -620,27 +631,6 @@ func navigate(path: String, row: int, column: int) -> void:
         code.set_caret_line(clampi(row, 0, code.get_line_count() - 1))
         code.set_caret_column(column)
         code.center_viewport_to_caret()
-
-func editor_keys(event: InputEvent) -> void:
-    if not event is InputEventKey or not event.pressed or event.echo or not event.ctrl_pressed:
-        return
-    match event.keycode:
-        KEY_S:
-            if event.shift_pressed:
-                save_all()
-            else:
-                save_current()
-        KEY_W:
-            close_tab()
-        KEY_SPACE:
-            complete()
-        KEY_F:
-            if not event.shift_pressed:
-                return
-            format_current()
-        _:
-            return
-    code.accept_event()
 
 func complete() -> void:
     if TreeFiles.valid(active) and not locked and code.get_caret_count() == 1:

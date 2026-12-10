@@ -11,6 +11,8 @@ on:
       - 'design2d/**'
       - 'design3d/**'
       - 'shell/**'
+      - 'docs/design/approved-ux/assets/estragon-black.svg'
+      - 'docs/design/approved-ux/assets/estragon-white.svg'
       - 'packaging/icons/estragon-tree-256.png'
       - 'tools/bootstrap.ts'
       - 'tools/acquire-dist.ts'

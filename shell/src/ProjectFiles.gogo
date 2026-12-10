@@ -56,7 +56,10 @@ static func safe_path(path: String) -> bool:
 
 static func read_json(path: String, limit: int = 1048576) -> Variant:
     var bytes := read_bytes(path, limit)
-    return JSON.parse_string(bytes.get_string_from_utf8()) if not bytes.is_empty() else null
+    if bytes.is_empty():
+        return null
+    var document := JSON.new()
+    return document.data if document.parse(bytes.get_string_from_utf8()) == OK else null
 
 static func read_bytes(path: String, limit: int) -> PackedByteArray:
     if not safe_path(path) or not FileAccess.file_exists(path):

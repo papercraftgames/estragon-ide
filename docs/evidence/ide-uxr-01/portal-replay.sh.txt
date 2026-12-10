@@ -1,0 +1,88 @@
+#!/bin/bash
+set -euo pipefail
+export UXR_PROOF="$1" UXR_MODE="${2:-full}"
+
+stage="${3:-/tmp/uxr-sixth}"
+engine=/pins/native/Godot_v4.7-stable_linux.x86_64
+export XDG_DATA_HOME="$UXR_PROOF/data" XDG_CACHE_HOME="$UXR_PROOF/cache" XDG_CONFIG_HOME="$UXR_PROOF/config" XDG_RUNTIME_DIR="$UXR_PROOF/runtime" XDG_CURRENT_DESKTOP=GNOME
+user="$XDG_DATA_HOME/godot/app_userdata/Estragon IDE Proof"
+mkdir -p "$user" "$XDG_CACHE_HOME" "$XDG_CONFIG_HOME" "$XDG_RUNTIME_DIR" "$UXR_PROOF/creation" "$UXR_PROOF/exact"
+chmod 700 "$XDG_RUNTIME_DIR"
+if [[ "$UXR_MODE" == full ]]; then
+  echo '{"offline":true,"interface_scale":1,"desktop":{"normal":[64,64,1440,900],"display_scale":1}}' >"$user/preferences.json"
+  printf '[{"name":"Legacy record","path":"%s"}]\n' "$UXR_PROOF/legacy-missing" > "$user/recent.json"
+  convert -size 48x48 xc:gray "$UXR_PROOF/A-swatch.png"
+  cp "$engine" /pins/native/estragon-0.1.0-beta.61.zip /pins/native/estragon-0.1.0-beta.61.zip.sha256 "$UXR_PROOF/"
+  template_cache="$XDG_CACHE_HOME/estragon-ide/native/4.7.stable"
+  mkdir -p "$template_cache"
+  unzip -p /pins/templates/Godot_v4.7-stable_export_templates.tpz templates/linux_release.x86_64 > "$template_cache/linux_release.x86_64"
+elif [[ "$UXR_MODE" == tools ]]; then
+  convert -size 48x48 xc:gray "$UXR_PROOF/A-swatch.png"
+elif [[ "$UXR_MODE" == corrupt ]]; then
+  printf '{corrupt' > "$user/preferences.json"
+fi
+openbox > "$UXR_PROOF/wm-$UXR_MODE.log" 2>&1 &
+if [[ "$UXR_MODE" != corrupt ]]; then
+  dbus-update-activation-environment DISPLAY XDG_CURRENT_DESKTOP XDG_RUNTIME_DIR XDG_CONFIG_HOME
+  if [[ "$UXR_MODE" == system ]]; then
+    gsettings set org.gnome.desktop.interface color-scheme prefer-light
+  fi
+else
+  export DBUS_SESSION_BUS_ADDRESS=unix:path=/nonexistent
+fi
+log="$UXR_PROOF/$UXR_MODE.log"
+"$engine" --path "$stage/IDE host" --audio-driver Dummy --script /tmp/uxr-native-check.gd -- "$stage/bootstrap" "$engine" > "$log" 2>&1 &
+app=$!
+trap 'kill "$app" 2>/dev/null || true' EXIT
+locate() {
+  tesseract "$1" stdout --psm 11 tsv 2>/dev/null |
+    awk -F '\t' -v name="$2" 'BEGIN { gsub(/[^[:alnum:]]/, "", name); name = tolower(name) } $1 == 5 { word = tolower($12); gsub(/[^[:alnum:]]/, "", word); if (index(word, name) == 1 && ++n == 1) print int($7 + $9/2), int($8 + $10/2) }'
+}
+if [[ "$UXR_MODE" == full || "$UXR_MODE" == tools ]]; then
+  steps="default open-cancel exact parent engine zip checksum asset export"
+  if [[ "$UXR_MODE" == tools ]]; then steps="asset export"; fi
+  for step in $steps; do
+    stop=$((SECONDS + 95))
+    until grep -q "^PICK $step$" "$log"; do
+      if ! kill -0 "$app" 2>/dev/null || (( SECONDS >= stop )); then cat "$log"; exit 1; fi
+      sleep .15
+    done
+    sleep .35
+    picker=$(xdotool getactivewindow)
+    name=$(xdotool getwindowname "$picker")
+    echo "GTK window $step $name"
+    if [[ "$name" == "Estragon IDE"* ]]; then cat "$log"; exit 1; fi
+    import -window "$picker" "$UXR_PROOF/picker-$step.png"
+    case "$step" in
+      open-cancel) xdotool key Escape; continue ;;
+      default|parent) name=creation ;;
+      exact) name=exact ;;
+      engine) name=Godot ;;
+      zip) name=estragon-0.1.0-beta.61.zip ;;
+      checksum) name=estragon-0.1.0-beta.61.zip.sha256 ;;
+      asset) name=A-swatch.png ;;
+      export) name=Save ;;
+    esac
+    if [[ "$step" != export ]]; then
+      xdotool mousemove --window "$picker" 52 59 click 1
+      sleep .65
+      import -window "$picker" "$UXR_PROOF/picker-home.png"
+      folder=$(locate "$UXR_PROOF/picker-home.png" "$(basename "$UXR_PROOF")")
+      [[ -n "$folder" ]] || exit 1
+      xdotool mousemove --window "$picker" $folder
+      xdotool click --repeat 2 1
+      sleep .65
+      import -window "$picker" "$UXR_PROOF/picker-directory-$step.png"
+      if [[ "$step" == asset ]]; then position="240 83"; else position=$(locate "$UXR_PROOF/picker-directory-$step.png" "$name"); fi
+      if [[ -z "$position" ]]; then cat "$log"; exit 1; fi
+      xdotool mousemove --window "$picker" $position click 1
+      sleep .2
+    fi
+    read -r width height < <(identify -format "%w %h\n" "$UXR_PROOF/picker-$step.png")
+    xdotool mousemove --window "$picker" "$((width - 47))" "$((height - 22))" click 1
+  done
+fi
+wait "$app"
+trap - EXIT
+cat "$log"
+! grep -Eq '^(SCRIPT )?ERROR:|^FAIL' "$log"

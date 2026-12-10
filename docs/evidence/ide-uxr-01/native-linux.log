@@ -1,0 +1,89 @@
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+WARNING: Could not set V-Sync mode, as changing V-Sync mode is not supported by the graphics driver.
+     at: set_use_vsync (platform/linuxbsd/x11/gl_manager_x11.cpp:372)
+OpenGL API 4.5 (Core Profile) Mesa 22.3.6 - Compatibility - Using Device: Mesa/X.org - llvmpipe (LLVM 15.0.6, 256 bits)
+
+PASS workspace ready
+PASS manager path receives initial focus
+PASS legacy offline state and recents migrated
+PASS legacy geometry restored at logical 1440×900
+PASS welcome-light screenshot
+PASS preferences-light screenshot
+PASS preferences-dark screenshot
+PASS appearance-dark screenshot
+PASS UI size does not change code size
+PASS code size does not change UI size
+PASS debounced preferences published
+PASS preferences-dark-smaller screenshot
+PASS preferences-light-smaller screenshot
+PASS default launches native dialog
+PICK default
+PASS default returns
+PASS default result
+PASS open-cancel launches native dialog
+PICK open-cancel
+PASS open-cancel returns
+PASS open-cancel result
+PASS cancel leaves the opener focused
+PASS exact launches native dialog
+PICK exact
+PASS exact returns
+PASS exact result
+PASS exact folder selection does not create or open
+PASS parent launches native dialog
+PICK parent
+PASS parent returns
+PASS parent result
+PASS engine launches native dialog
+PICK engine
+PASS engine returns
+PASS engine result
+PASS zip launches native dialog
+PICK zip
+PASS zip returns
+PASS zip result
+PASS checksum launches native dialog
+PICK checksum
+PASS checksum returns
+PASS checksum result
+PASS explicit Create published the managed project
+PASS project session hook writes local scoped state
+PASS workspace state isolated by project identity
+PASS editor-light screenshot
+PASS editor-dark screenshot
+PASS Run requires explicit trust
+PASS pinned Build plus native Run window
+PASS native Run stopped
+PASS asset launches native dialog
+PICK asset
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+WARNING: Could not set V-Sync mode, as changing V-Sync mode is not supported by the graphics driver.
+     at: set_use_vsync (platform/linuxbsd/x11/gl_manager_x11.cpp:372)
+OpenGL API 4.5 (Core Profile) Mesa 22.3.6 - Compatibility - Using Device: Mesa/X.org - llvmpipe (LLVM 15.0.6, 256 bits)
+
+PASS workspace ready
+PASS asset launches native dialog
+PICK asset
+PASS asset returns
+PASS asset result
+PASS asset selection does not copy
+PASS explicit Copy publishes the asset
+PASS import requires explicit trust
+PASS trusted import completed
+PASS export launches native dialog
+PICK export
+PASS export returns
+PASS export result
+PASS export destination selection does not publish
+PASS export requires explicit trust
+PASS verified Linux export published
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+WARNING: Could not set V-Sync mode, as changing V-Sync mode is not supported by the graphics driver.
+     at: set_use_vsync (platform/linuxbsd/x11/gl_manager_x11.cpp:372)
+OpenGL API 4.5 (Core Profile) Mesa 22.3.6 - Compatibility - Using Device: Mesa/X.org - llvmpipe (LLVM 15.0.6, 256 bits)
+
+PASS workspace ready
+PASS corrupt state falls back to defaults
+PASS corrupt state opens welcome safely
+PASS no portal capability
+PASS no embedded browser and actionable fallback

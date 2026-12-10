@@ -1,0 +1,126 @@
+extends Node
+
+signal save_failed
+
+const Files = preload("ProjectFiles.gd")
+const SCHEMA = 1
+const SIZES = [12, 13, 14, 15, 16, 18]
+const THEMES = ["Light", "Dark", "System"]
+const DEFAULTS = {
+    "theme": "System", "ui_size": 14, "code_size": 14, "reopen_project": true,
+    "remember_location": true, "restore_documents": true, "restore_layout": true, "recover_drafts": true,
+    "default_location": "", "allow_prerelease": false, "auto_download": true,
+    "check_updates": true, "scale_mode": "auto", "zoom": 0.0, "offline": false,
+}
+const PROJECT_DEFAULTS = {
+    "tabs": [], "active": "", "documents": {}, "expanded": [], "panels": {},
+    "mode": "code", "inspector": {}, "bottom_tab": "problems", "drafts": [],
+}
+
+var values: Dictionary
+var path: String
+var writer: Timer
+var dirty: bool
+var writable := true
+
+func load_state() -> void:
+    path = ProjectSettings.globalize_path("user://preferences.json")
+    var saved: Variant = Files.read_json(path)
+    if not saved is Dictionary:
+        saved = {}
+    var schema: Variant = saved.get("schema")
+    writable = schema == null or schema == SCHEMA
+    values = DEFAULTS.duplicate()
+    if writable:
+        for key in DEFAULTS:
+            var value: Variant = saved.get(key)
+            if DEFAULTS[key] is bool and value is bool:
+                values[key] = value
+            elif key in ["ui_size", "code_size"] and (value is float or value is int):
+                if value == floorf(float(value)) and int(value) in SIZES:
+                    values[key] = int(value)
+        if saved.get("theme") in THEMES:
+            values.theme = saved.theme
+        for key in ["default_location", "last_location", "last_project", "engine_path"]:
+            var value: Variant = saved.get(key)
+            if value is String and Files.safe_path(value):
+                values[key] = value
+        for key in ["desktop", "zoom", "scale_mode", "interface_scale"]:
+            if saved.has(key):
+                values[key] = saved[key]
+        if schema == null and saved.has("interface_scale") and not saved.has("scale_mode"):
+            values.erase("scale_mode")
+    var rows: Variant = saved.get("recent") if schema == SCHEMA else Files.read_json(ProjectSettings.globalize_path("user://recent.json"))
+    values.recent = []
+    if rows is Array:
+        for row in rows.slice(0, 10):
+            if row is Dictionary and row.get("path") is String and row.get("name") is String and Files.safe_path(row.path):
+                values.recent.append({"path": row.path, "name": row.name})
+    if schema == null and not values.recent.is_empty():
+        var last: String = values.recent[0].path
+        values.last_project = last
+        values.last_location = last.get_base_dir()
+    values.schema = SCHEMA
+    writer = Timer.new()
+    writer.one_shot = true
+    writer.wait_time = 0.3
+    writer.timeout.connect(save_pending)
+    add_child(writer)
+    if schema == null and (FileAccess.file_exists(path) or rows is Array):
+        dirty = true
+        writer.start()
+
+func update(changes: Dictionary) -> void:
+    var changed := false
+    for key in changes:
+        if values.get(key) != changes[key]:
+            values[key] = changes[key]
+            changed = true
+    if changed:
+        dirty = true
+        writer.start()
+
+func restore_defaults() -> void:
+    update(DEFAULTS)
+
+func save_pending() -> void:
+    if not flush():
+        save_failed.emit()
+
+func flush() -> bool:
+    writer.stop()
+    if not dirty:
+        return true
+    if not writable or not Files.safe_path(path) or not Files.write_json(path, values):
+        return false
+    dirty = false
+    return true
+
+static func project_state_path(root: String) -> String:
+    var identity := Files.project_location(root)
+    if not Files.safe_path(identity):
+        return ""
+    if OS.get_name() == "Windows":
+        identity = identity.to_lower()
+    return ProjectSettings.globalize_path("user://workspaces").path_join(identity.sha256_text() + ".json")
+
+static func project_state(root: String) -> Dictionary:
+    var state := PROJECT_DEFAULTS.duplicate(true)
+    var saved: Variant = Files.read_json(project_state_path(root))
+    if saved is Dictionary and saved.get("schema") == SCHEMA:
+        for key in state:
+            var value: Variant = saved.get(key)
+            if typeof(value) == typeof(state[key]):
+                state[key] = value
+    return state
+
+static func save_project_state(root: String, state: Dictionary) -> bool:
+    var target := project_state_path(root)
+    if target.is_empty() or not Files.safe_path(target):
+        return false
+    var existing: Variant = Files.read_json(target)
+    if existing is Dictionary and existing.get("schema") != SCHEMA:
+        return false
+    var record := state.duplicate(true)
+    record.schema = SCHEMA
+    return DirAccess.make_dir_recursive_absolute(target.get_base_dir()) == OK and Files.write_json(target, record)

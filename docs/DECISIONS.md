@@ -454,3 +454,43 @@ diagnostic. The owner confirmed the released window coverage.
 Apple Silicon runtime verification remains open.
 [Owner decision](https://github.com/papercraftgames/estragon-ide/issues/28#owner-implementation-decision--december-8-2026) ·
 [Renderer evidence](evidence/ide-mac-01/window-isolation/README.md#forward-ide-trial)
+
+## ADR 0015 · Native IDE theme, pickers and local session state
+
+**Proposed for IDE-UXR-01 owner review.** The approved
+[design snapshot](design/approved-ux/README.md) is the source for the
+monochrome and semantic palette, proportions, icon linework and horizontal
+logos. The app uses a host-local Godot Theme with system sans and monospace
+fonts, and retains the desktop controller as the single HiDPI multiplier.
+The early engine boot image is a PNG raster of the approved black SVG.
+Godot's boot image is static. The following native startup screen uses
+the loaded Light, Dark or System preference. The engine probe reports back
+asynchronously before startup resumes an eligible project, and HTTPS
+catalog and IDE release checks run independently of startup readiness.
+
+Use DisplayServer's native dialog API with the visible native ancestor as
+parent, and return keyboard focus to a surviving opener. A cancel leaves
+candidate fields and project data intact. A selection fills candidate
+fields. The existing explicit Open, Create, Copy, Install and Export paths
+own validation and publication. When the backend cannot open a native
+dialog, path fields provide the manual route. DisplayServer owns the
+system picker and file manager integration. On experimental macOS, the
+existing Finder asset copy route is retained.
+
+Global schema 1 stores preferences, geometry and recent/last locations in
+`user://preferences.json`. Load the earlier geometry, zoom, offline flag,
+engine path and `recent.json` without rewriting the old recents file.
+Debounce writes, publish by same-directory atomic replacement and flush
+on normal quit. Older drafts and toolchain caches keep their existing
+identity and format. Explicit reset preserves recents, installed paths,
+geometry and drafts. The last project opens through the source-only
+workspace path. Trust, Live View, Run and Preview require a separate action.
+
+Per-project workspace records use a hash of the validated project path in
+`user://workspaces`. The schema reserves ordered tabs, active path, a
+path-keyed document record for caret, selection and scroll, expanded tree
+paths, pane sizes and visibility, workbench mode, inspector state, bottom
+tab and references to local drafts. IDE-UXR-04 owns complete capture and
+restoration. Existing digest-checked recovery stays in `user://drafts`.
+IDE-UXR-02 owns the automatic compatibility policy. Preferences identify
+controls awaiting those phases. [Verification](evidence/ide-uxr-01/README.md)

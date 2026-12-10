@@ -20,6 +20,13 @@ func _initialize() -> void:
 		push_error("The exported IDE is missing the raw native Tree icon.")
 		quit(1)
 		return
+	if not FileAccess.file_exists("res://assets/estragon-boot.png") \
+			or not ResourceLoader.exists("res://assets/estragon-black.svg", "Texture2D") \
+			or not ResourceLoader.exists("res://assets/estragon-white.svg", "Texture2D") \
+			or DirAccess.dir_exists_absolute("res://docs/design/approved-ux"):
+		push_error("The exported IDE has incorrect branding or contains the design reference.")
+		quit(1)
+		return
 	if not verify_renderer(args[2]):
 		push_error("The exported IDE has unexpected renderer, driver or idle settings.")
 		quit(1)

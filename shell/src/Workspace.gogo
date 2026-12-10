@@ -21,7 +21,12 @@ const Assets = preload("ProjectAssets.gd")
 const ToolsPane = preload("ProjectToolsPane.gd")
 const SettingsFile = preload("ProjectSettingsFile.gd")
 const Timing = preload("Timing.gd")
-const Brand = preload("res://assets/estragon-logo.png")
+const IdeTheme = preload("IdeTheme.gd")
+const Session = preload("SessionState.gd")
+const NativePicker = preload("NativePicker.gd")
+const Preferences = preload("PreferencesPane.gd")
+const BrandLight = preload("res://assets/estragon-black.svg")
+const BrandDark = preload("res://assets/estragon-white.svg")
 const OUTPUT_LIMIT = Process.OUTPUT_LIMIT
 const BUILD_TIMEOUT_MS = 120000
 
@@ -31,7 +36,6 @@ const BUILD_TIMEOUT_MS = 120000
 @bindable var parent_path: String = ""
 @bindable var create_target: String = ""
 @bindable var engine_status: String = ""
-@bindable var local_zip: String = ""
 @bindable var engine_path: String = ""
 @bindable var catalog_status: String = "Loading release catalog…"
 @bindable var project_label: String = "No project selected"
@@ -46,8 +50,19 @@ const BUILD_TIMEOUT_MS = 120000
 @bindable var live_status: String = ""
 @bindable var previewing: bool = false
 
-var paint: Theme
-var heading: LabelSettings
+@bindable var brand: Texture2D = BrandLight
+@bindable var startup: bool = true
+@bindable var startup_wide: bool = true
+@bindable var preferences_open: bool
+@bindable var version_label: String = "Development build"
+@bindable var catalog_refreshing: bool
+@bindable var project_name: String
+var session: Session
+var picker: NativePicker
+var skip_restore: bool
+var commands: Dictionary
+var updates: HTTPRequest
+var startup_engine: Thread
 var payload: String
 var engine: String
 var root: String
@@ -108,132 +123,169 @@ var replacement: Dictionary
 var switch_state: Dictionary
 var candidate_path: String
 var pending_action: String
-var picker_target: String
-var preferences_file: String
-var recents_file: String
 var desktop: DesktopWindow
 var build_started_us: int
 
-func _init() -> void:
-    heading = LabelSettings.new()
-    heading.font_size = 31
-    paint = Theme.new()
-    paint.default_font_size = 16
-    paint.set_constant("separation", "VBoxContainer", 9)
-    paint.set_constant("separation", "HBoxContainer", 10)
-    paint.set_color("font_color", "Label", Color("#e2edf9"))
-    paint.set_color("font_color", "Button", Color("#e2edf9"))
-    paint.set_color("font_hover_color", "Button", Color("#ffffff"))
-    paint.set_color("font_disabled_color", "Button", Color("#75889c"))
-    paint.set_stylebox("normal", "Button", panel("#24374e", 8, 20))
-    paint.set_stylebox("hover", "Button", panel("#345676", 8, 20))
-    paint.set_stylebox("pressed", "Button", panel("#194e4a", 8, 20))
-    paint.set_stylebox("disabled", "Button", panel("#1b2738", 8, 20))
-    var focus_ring := StyleBoxFlat.new()
-    focus_ring.draw_center = false
-    focus_ring.set_border_width_all(2)
-    focus_ring.border_color = Color("#9aefdc")
-    focus_ring.set_corner_radius_all(8)
-    for control in ["Button", "MenuButton", "OptionButton", "CheckButton", "LineEdit", "TextEdit", "CodeEdit", "Tree", "ItemList"]:
-        paint.set_stylebox("focus", control, focus_ring)
-    paint.set_stylebox("tab_focus", "TabBar", focus_ring)
-    paint.set_stylebox("normal", "LineEdit", panel("#142033", 8, 12))
-    paint.set_stylebox("normal", "TextEdit", panel("#101a2b", 8, 14))
-    paint.set_color("font_color", "TextEdit", Color("#bdcee1"))
-
-func panel(color: String, radius: int, padding: int) -> StyleBoxFlat:
-    var box := StyleBoxFlat.new()
-    box.bg_color = Color(color)
-    box.set_corner_radius_all(radius)
-    box.content_margin_left = padding
-    box.content_margin_right = padding
-    box.content_margin_top = 8
-    box.content_margin_bottom = 8
-    return box
-
 func build_view() -> Element:
-    return <MarginContainer name="Workspace" anchor_right={1.0} anchor_bottom={1.0} offset_left={32.0} offset_top={20.0} offset_right={-32.0} offset_bottom={-20.0} theme={paint}>
-        <ScrollContainer id="workspace_scroll" follow_focus={true}>
-          <VBoxContainer size_flags_horizontal={Control.SIZE_EXPAND_FILL} size_flags_vertical={Control.SIZE_EXPAND_FILL}>
-            <HBoxContainer visible={self.editing}>
-              <Button text="Project manager" pressed={show_manager} disabled={self.busy} />
-              <Label text={self.project_label} size_flags_horizontal={Control.SIZE_EXPAND_FILL} text_overrun_behavior={TextServer.OVERRUN_TRIM_ELLIPSIS} />
-              <CheckButton text="Live View" button_pressed={self.live_opt_in} toggled={choose_live} disabled={not self.live_supported or self.busy or self.running} />
-              <Button text="Build" pressed={build_project} disabled={self.busy or self.running} />
-              <Button text={"Restart" if self.running else "Run"} pressed={run_project} disabled={self.busy or self.live_publishing} />
-              <Button text="Stop" pressed={stop_project} disabled={not self.running and (not self.busy or self.transferring)} />
-              <Button text="Tools" pressed={show_project_tools} disabled={self.busy or self.running} />
-              <MenuButton id="editor_view" text="View" focus_mode={Control.FOCUS_ALL} />
-            </HBoxContainer>
-            <Label visible={self.editing} text={self.status} autowrap_mode={TextServer.AUTOWRAP_WORD_SMART} modulate={Color("#80ddc1")} />
-            <Label visible={self.editing and not self.live_status.is_empty()} text={self.live_status} autowrap_mode={TextServer.AUTOWRAP_WORD_SMART} modulate={Color("#80ddc1")} />
-            <PanelContainer visible={self.editing} size_flags_vertical={Control.SIZE_EXPAND_FILL}>
-              <EditorPane id="editor" locked={self.busy} log_text={self.output} message={editor_message} sources_saved={schedule_live}
-                  preview_label={"Refresh Preview" if self.previewing else "Open Preview"} preview_blocked={self.running and not self.previewing}
-                  preview_requested={preview_project} preview_picked={preview_pick} />
-            </PanelContainer>
-            <VBoxContainer visible={not self.editing} size_flags_vertical={Control.SIZE_EXPAND_FILL}>
+    return <Control name="Workspace" anchor_right={1.0} anchor_bottom={1.0}>
+      <PanelContainer theme_type_variation="Paper" anchor_right={1.0} anchor_bottom={1.0}>
+        <VBoxContainer id="shell_layout">
+          <MarginContainer id="header_inset" custom_minimum_size={Vector2(0, 52)}>
+            <HFlowContainer id="header">
+              <TextureRect texture={self.brand} custom_minimum_size={Vector2(122, 42)} expand_mode={TextureRect.EXPAND_IGNORE_SIZE}
+                stretch_mode={TextureRect.STRETCH_KEEP_ASPECT_CENTERED} mouse_filter={Control.MOUSE_FILTER_IGNORE} />
+              <Label text="IDE" />
+              <VSeparator visible={self.editing and not self.preferences_open} />
+              <Label text={self.project_name} visible={self.editing and not self.preferences_open}
+                size_flags_horizontal={Control.SIZE_EXPAND_FILL} text_overrun_behavior={TextServer.OVERRUN_TRIM_ELLIPSIS} />
+              <Control visible={not self.editing or self.preferences_open} size_flags_horizontal={Control.SIZE_EXPAND_FILL} />
+              <Button id="header_projects" theme_type_variation="GhostButton" text="Projects" visible={self.editing or self.preferences_open} disabled={self.busy} pressed={dispatch.bind("projects")} />
+              <MenuButton id="manager_view" text="View" focus_mode={Control.FOCUS_ALL} visible={not self.editing and not self.preferences_open and not self.startup} />
+              <Button id="header_tools" theme_type_variation="GhostButton" text="Toolchains" disabled={self.busy or self.running or self.startup} pressed={dispatch.bind("toolchains")} />
+              <Button id="header_preferences" theme_type_variation="GhostButton" text="Preferences" disabled={self.startup} pressed={dispatch.bind("preferences")} />
+            </HFlowContainer>
+          </MarginContainer>
+          <HSeparator />
+          <Control size_flags_vertical={Control.SIZE_EXPAND_FILL}>
+            <ScrollContainer id="workspace_scroll" anchor_right={1.0} anchor_bottom={1.0} follow_focus={true}
+              visible={not self.startup and not self.preferences_open}>
+              <MarginContainer id="workspace_inset" size_flags_horizontal={Control.SIZE_EXPAND_FILL} size_flags_vertical={Control.SIZE_EXPAND_FILL}>
+                <VBoxContainer>
+                  <HFlowContainer visible={self.editing}>
+                    <MenuButton id="editor_file" text="File" focus_mode={Control.FOCUS_ALL} />
+                    <MenuButton id="editor_edit" text="Edit" focus_mode={Control.FOCUS_ALL} />
+                    <MenuButton id="editor_project" text="Project" focus_mode={Control.FOCUS_ALL} />
+                    <CheckButton text="Live View" button_pressed={self.live_opt_in} toggled={choose_live} disabled={not self.live_supported or self.busy or self.running} />
+                    <Button text="Build" pressed={dispatch.bind("build")} disabled={self.busy or self.running} />
+                    <Button text={"Restart" if self.running else "Run"} theme_type_variation="PrimaryButton" pressed={dispatch.bind("run")} disabled={self.busy or self.live_publishing} />
+                    <Button text="Stop" pressed={dispatch.bind("stop")} disabled={not self.running and (not self.busy or self.transferring)} />
+                    <Button text="Tools" pressed={dispatch.bind("tools")} disabled={self.busy or self.running} />
+                    <MenuButton id="editor_view" text="View" focus_mode={Control.FOCUS_ALL} />
+                  </HFlowContainer>
+                  <Label visible={self.editing and not self.live_status.is_empty()} text={self.live_status} autowrap_mode={TextServer.AUTOWRAP_WORD_SMART} theme_type_variation="Detail" />
+                  <PanelContainer visible={self.editing} size_flags_vertical={Control.SIZE_EXPAND_FILL}>
+                    <EditorPane id="editor" locked={self.busy} log_text={self.output} message={editor_message} sources_saved={schedule_live}
+                          command_requested={dispatch}
+                        preview_label={"Refresh Preview" if self.previewing else "Open Preview"} preview_blocked={self.running and not self.previewing}
+                        preview_requested={preview_project} preview_picked={preview_pick} />
+                  </PanelContainer>
+                  <CenterContainer visible={not self.editing} size_flags_vertical={Control.SIZE_EXPAND_FILL} resized={fit_shell}>
+                    <HFlowContainer id="welcome_layout">
+                      <VBoxContainer id="welcome_brand" custom_minimum_size={Vector2(284, 0)}>
+                        <TextureRect texture={self.brand} custom_minimum_size={Vector2(284, 100)} expand_mode={TextureRect.EXPAND_IGNORE_SIZE}
+                          stretch_mode={TextureRect.STRETCH_KEEP_ASPECT_CENTERED} mouse_filter={Control.MOUSE_FILTER_IGNORE} />
+                        <Label text="NATIVE GOGO DEVELOPMENT" theme_type_variation="Kicker" />
+                        <Label text="Welcome to Estragon IDE" theme_type_variation="PageTitle" autowrap_mode={TextServer.AUTOWRAP_WORD_SMART} />
+                        <Button visible={not self.project_name.is_empty()} text={"Resume " + self.project_name} pressed={dispatch.bind("editor")} disabled={self.busy} />
+                        <Button text="Open project…" pressed={dispatch.bind("open")} disabled={self.busy or self.running} />
+                        <Button text="New project" pressed={focus_project_name} disabled={self.busy or self.running} />
+                      </VBoxContainer>
+                      <VBoxContainer id="project_form" custom_minimum_size={Vector2(420, 0)} size_flags_horizontal={Control.SIZE_EXPAND_FILL}>
+                        <Label text="Projects" theme_type_variation="SectionTitle" />
+                        <HFlowContainer>
+                            <LineEdit id="path_input" placeholder_text="Open an existing managed project" size_flags_horizontal={Control.SIZE_EXPAND_FILL} editable={not self.busy and not self.running} text_changed={candidate_changed} text_submitted={open_submitted} />
+                            <Button text="Browse" pressed={dispatch.bind("open")} disabled={self.busy or self.running} />
+                            <Button text="Open" pressed={open_project} disabled={self.busy or self.running} />
+                            <OptionButton id="recent_list" item_selected={open_recent} disabled={self.busy or self.running} />
+                        </HFlowContainer>
+                        <HFlowContainer>
+                            <OptionButton id="create_mode" disabled={self.busy or self.running} item_selected={creation_mode_changed} />
+                            <LineEdit id="name_input" placeholder_text="New project name" size_flags_horizontal={Control.SIZE_EXPAND_FILL} editable={not self.busy and not self.running} text_changed={creation_text_changed} />
+                            <OptionButton id="template_list" disabled={self.busy or self.running} />
+                            <LineEdit id="parent_input" placeholder_text="Parent directory" text={self.parent_path} size_flags_horizontal={Control.SIZE_EXPAND_FILL} editable={not self.busy and not self.running} text_changed={creation_text_changed} />
+                            <Button text="Folder" pressed={browse_parent} disabled={self.busy or self.running} />
+                        </HFlowContainer>
+                        <HFlowContainer>
+                            <OptionButton id="release_list" item_selected={select_release} size_flags_horizontal={Control.SIZE_EXPAND_FILL} disabled={self.busy or self.running} />
+                            <Button text="Refresh" pressed={refresh_catalog} disabled={self.busy or self.running or self.offline or self.catalog_refreshing} />
+                            <Button text={"Go online" if self.offline else "Work offline"} pressed={toggle_offline} disabled={self.busy or self.running} />
+                        </HFlowContainer>
+                        <Label text={self.create_target} autowrap_mode={TextServer.AUTOWRAP_WORD_SMART} />
+                        <Label text={self.catalog_status} theme_type_variation="Detail" autowrap_mode={TextServer.AUTOWRAP_WORD_SMART} />
+                        <HFlowContainer>
+                            <LineEdit id="engine_input" placeholder_text={"Godot 4.7.0 · " + Platform.label()} text={self.engine_path} size_flags_horizontal={Control.SIZE_EXPAND_FILL} editable={not self.busy and not self.running} text_changed={engine_changed} />
+                            <Button text="Choose Godot" pressed={browse_engine} disabled={self.busy or self.running} />
+                            <Button text="Get Godot" pressed={show_engine_tools} disabled={self.busy or self.running} />
+                        </HFlowContainer>
+                        <HFlowContainer>
+                            <LineEdit id="zip_input" placeholder_text="Optional local ZIP (+ .sha256)" size_flags_horizontal={Control.SIZE_EXPAND_FILL} editable={not self.busy and not self.running} />
+                            <Button text="Local ZIP…" pressed={browse_zip} disabled={self.busy or self.running} />
+                            <LineEdit id="checksum_input" placeholder_text="ZIP checksum (optional path)" editable={not self.busy and not self.running} />
+                            <Button text="Checksum…" pressed={browse_checksum} disabled={self.busy or self.running} />
+                        </HFlowContainer>
+                        <Label text={self.engine_status} autowrap_mode={TextServer.AUTOWRAP_WORD_SMART} />
+                        <HFlowContainer>
+                            <Button text="Create" theme_type_variation="PrimaryButton" pressed={create_project} disabled={self.busy or self.running} />
+                            <Button text="Change toolchain" pressed={change_toolchain} disabled={self.project_path.is_empty() or self.busy or self.running} />
+                            <Button text="Cancel" pressed={cancel_transfer} disabled={not self.transferring and not self.catalog_refreshing} />
+                            <Button text="Editor" pressed={dispatch.bind("editor")} disabled={self.project_path.is_empty() or self.busy} />
+                            <Button text="Tools" pressed={dispatch.bind("tools")} disabled={self.busy or self.running} />
+                            <Label size_flags_horizontal={Control.SIZE_EXPAND_FILL} />
+                            <Button text="Build" pressed={dispatch.bind("build")} disabled={self.project_path.is_empty() or self.busy or self.running} />
+                            <Button text={"Restart" if self.running else "Run"} pressed={dispatch.bind("run")} disabled={self.project_path.is_empty() or self.busy or self.live_publishing} />
+                            <Button text="Stop" pressed={dispatch.bind("stop")} disabled={not self.running and (not self.busy or self.transferring)} />
+                        </HFlowContainer>
+                        <Label text={self.live_status} visible={not self.live_status.is_empty()} theme_type_variation="Detail" autowrap_mode={TextServer.AUTOWRAP_WORD_SMART} />
+                        <TextEdit visible={not self.output.is_empty()} text={self.output} editable={false} wrap_mode={TextEdit.LINE_WRAPPING_BOUNDARY} size_flags_vertical={Control.SIZE_EXPAND_FILL} custom_minimum_size={Vector2(0, 100)} />
+                      </VBoxContainer>
+                    </HFlowContainer>
+                  </CenterContainer>
+                </VBoxContainer>
+              </MarginContainer>
+            </ScrollContainer>
+            <CenterContainer visible={self.startup} anchor_right={1.0} anchor_bottom={1.0} resized={fit_shell}>
+              <HFlowContainer id="startup_layout">
+                <VBoxContainer id="startup_brand">
+                  <TextureRect id="startup_logo" texture={self.brand} expand_mode={TextureRect.EXPAND_IGNORE_SIZE}
+                    stretch_mode={TextureRect.STRETCH_KEEP_ASPECT_CENTERED} custom_minimum_size={Vector2(244, 86)} />
+                  <Label text="I D E" theme_type_variation="Kicker" />
+                  <Label text={self.version_label} theme_type_variation="Detail" />
+                </VBoxContainer>
+                <VSeparator visible={self.startup_wide} />
+                <VBoxContainer id="startup_details" custom_minimum_size={Vector2(232, 0)}>
+                  <Label text="STARTING ESTRAGON IDE" theme_type_variation="Kicker" />
+                  <Label text="Preparing your workspace." theme_type_variation="PageTitle" autowrap_mode={TextServer.AUTOWRAP_WORD_SMART} />
+                  <HSeparator />
+                  <Label text="Restoring local application state…" theme_type_variation="Detail" />
+                  <Button id="startup_continue" text="Continue to welcome" pressed={continue_to_welcome} size_flags_horizontal={Control.SIZE_SHRINK_BEGIN} />
+                </VBoxContainer>
+              </HFlowContainer>
+            </CenterContainer>
+            <Preferences id="preferences" anchor_right={1.0} anchor_bottom={1.0} visible={self.preferences_open} changed={change_preference} choose_location={choose_default_location}
+              restore_defaults={reset_preferences} back={dispatch.bind("projects")} manage_toolchains={dispatch.bind("toolchains")} reveal_cache={reveal_cache} />
+          </Control>
+          <HSeparator />
+          <PanelContainer theme_type_variation="Strip" custom_minimum_size={Vector2(0, 32)}>
+            <MarginContainer id="status_inset">
               <HBoxContainer>
-                  <TextureRect texture={Brand} expand_mode={TextureRect.EXPAND_IGNORE_SIZE}
-                      stretch_mode={TextureRect.STRETCH_KEEP_ASPECT_CENTERED} custom_minimum_size={Vector2(22, 22)}
-                      mouse_filter={Control.MOUSE_FILTER_IGNORE} />
-                  <Label text="ESTRAGON" modulate={Color("#63dab3")} />
-                  <MenuButton id="manager_view" text="View" focus_mode={Control.FOCUS_ALL} />
+                <Label text={"Starting" if self.startup else ("Ready" if self.preferences_open else self.status)}
+                  tooltip_text={self.status} theme_type_variation="Status" size_flags_horizontal={Control.SIZE_EXPAND_FILL}
+                  text_overrun_behavior={TextServer.OVERRUN_TRIM_ELLIPSIS} />
+                <Label visible={self.editing and not self.preferences_open} text={self.project_label} theme_type_variation="Status" />
+                <Label text={"Estragon IDE  ·  " + self.version_label} theme_type_variation="Status" />
               </HBoxContainer>
-              <Label text="Project manager" label_settings={heading} />
-              <Label text={self.project_label} modulate={Color("#a6bbd1")} />
-              <HFlowContainer>
-                  <LineEdit id="path_input" placeholder_text="Open an existing managed project" size_flags_horizontal={Control.SIZE_EXPAND_FILL} editable={not self.busy and not self.running} text_changed={candidate_changed} text_submitted={open_submitted} />
-                  <Button text="Browse" pressed={browse_project} disabled={self.busy or self.running} />
-                  <Button text="Open" pressed={open_project} disabled={self.busy or self.running} />
-                  <OptionButton id="recent_list" item_selected={open_recent} disabled={self.busy or self.running} />
-              </HFlowContainer>
-              <HFlowContainer>
-                  <OptionButton id="create_mode" disabled={self.busy or self.running} item_selected={creation_mode_changed} />
-                  <LineEdit id="name_input" placeholder_text="New project name" size_flags_horizontal={Control.SIZE_EXPAND_FILL} editable={not self.busy and not self.running} text_changed={creation_text_changed} />
-                  <OptionButton id="template_list" disabled={self.busy or self.running} />
-                  <LineEdit id="parent_input" placeholder_text="Parent directory" text={self.parent_path} size_flags_horizontal={Control.SIZE_EXPAND_FILL} editable={not self.busy and not self.running} text_changed={creation_text_changed} />
-                  <Button text="Folder" pressed={browse_parent} disabled={self.busy or self.running} />
-              </HFlowContainer>
-              <HFlowContainer>
-                  <OptionButton id="release_list" item_selected={select_release} size_flags_horizontal={Control.SIZE_EXPAND_FILL} disabled={self.busy or self.running} />
-                  <Button text="Refresh" pressed={refresh_catalog} disabled={self.busy or self.running or self.offline} />
-                  <Button text={"Go online" if self.offline else "Work offline"} pressed={toggle_offline} disabled={self.busy or self.running} />
-              </HFlowContainer>
-              <Label text={self.create_target} autowrap_mode={TextServer.AUTOWRAP_WORD_SMART} />
-              <Label text={self.catalog_status} modulate={Color("#a6bbd1")} autowrap_mode={TextServer.AUTOWRAP_WORD_SMART} />
-              <HFlowContainer>
-                  <LineEdit id="engine_input" placeholder_text={"Godot 4.7.0 · " + Platform.label()} text={self.engine_path} size_flags_horizontal={Control.SIZE_EXPAND_FILL} editable={not self.busy and not self.running} text_changed={engine_changed} />
-                  <Button text="Choose Godot" pressed={browse_engine} disabled={self.busy or self.running} />
-                  <Button text="Get Godot" pressed={show_engine_tools} disabled={self.busy or self.running} />
-                  <LineEdit id="zip_input" placeholder_text="Optional local ZIP (+ .sha256)" text={self.local_zip} size_flags_horizontal={Control.SIZE_EXPAND_FILL} editable={not self.busy and not self.running} />
-                  <Button text="Local ZIP" pressed={browse_zip} disabled={self.busy or self.running} />
-              </HFlowContainer>
-              <Label text={self.engine_status} autowrap_mode={TextServer.AUTOWRAP_WORD_SMART} />
-              <HFlowContainer>
-                  <Button text="Create" pressed={create_project} disabled={self.busy or self.running} />
-                  <Button text="Change toolchain" pressed={change_toolchain} disabled={self.project_path.is_empty() or self.busy or self.running} />
-                  <Button text="Cancel" pressed={cancel_transfer} disabled={not self.transferring} />
-                  <Button text="Editor" pressed={show_editor} disabled={self.project_path.is_empty() or self.busy} />
-                  <Button text="Tools" pressed={show_project_tools} disabled={self.busy or self.running} />
-                  <Label size_flags_horizontal={Control.SIZE_EXPAND_FILL} />
-                  <Button text="Build" pressed={build_project} disabled={self.project_path.is_empty() or self.busy or self.running} />
-                  <Button text={"Restart" if self.running else "Run"} pressed={run_project} disabled={self.project_path.is_empty() or self.busy or self.live_publishing} />
-                  <Button text="Stop" pressed={stop_project} disabled={not self.running and (not self.busy or self.transferring)} />
-              </HFlowContainer>
-              <Label text={self.status + (" " + self.live_status if not self.live_status.is_empty() else "")} modulate={Color("#8ce4c8")} autowrap_mode={TextServer.AUTOWRAP_WORD_SMART} />
-              <TextEdit text={self.output} editable={false} wrap_mode={TextEdit.LINE_WRAPPING_BOUNDARY} size_flags_vertical={Control.SIZE_EXPAND_FILL} custom_minimum_size={Vector2(0, 100)} />
-            </VBoxContainer>
-          </VBoxContainer>
-        </ScrollContainer>
-        <ConfirmationDialog id="trust_dialog" dialog_autowrap={true} confirmed={confirm_action} canceled={cancel_confirmation} />
-        <FileDialog id="picker" access={FileDialog.ACCESS_FILESYSTEM} dir_selected={directory_selected} file_selected={file_selected} />
-        <ToolsPane id="project_tools" mouse_filter={Control.MOUSE_FILTER_IGNORE} blocked={self.busy} notice={self.status} add_asset={add_project_asset}
-            import_assets={import_project_assets} save_settings={save_project_settings} acquire={acquire_native}
-            export_project={request_export} cancel={cancel_project_tools} />
-    </MarginContainer>
+            </MarginContainer>
+          </PanelContainer>
+        </VBoxContainer>
+      </PanelContainer>
+      <ConfirmationDialog id="trust_dialog" dialog_autowrap={true} confirmed={confirm_action} canceled={cancel_confirmation} />
+      <ToolsPane id="project_tools" mouse_filter={Control.MOUSE_FILTER_IGNORE} blocked={self.busy} notice={self.status} add_assets={add_project_assets}
+        import_assets={import_project_assets} save_settings={save_project_settings} acquire={acquire_native}
+        export_project={request_export} cancel={cancel_project_tools} />
+    </Control>
 
 func _ready() -> void:
+    session = Session.new()
+    add_child(session)
+    session.load_state()
+    session.save_failed.connect(preferences_failed)
+    picker = NativePicker.new()
+    add_child(picker)
+    var installed := str(ProjectSettings.get_setting("application/config/version", ""))
+    if not installed.is_empty():
+        version_label = installed
+    apply_appearance()
+    DisplayServer.set_system_theme_change_callback(system_appearance_changed)
     get_window().title = "Estragon IDE"
     if OS.get_name() == "macOS" and DisplayServer.has_feature(DisplayServer.FEATURE_NATIVE_ICON):
         # Apply the signed bundle icon to the running application in the Dock.
@@ -247,34 +299,63 @@ func _ready() -> void:
     timer.wait_time = 0.15
     timer.timeout.connect(check_child)
     add_child(timer)
-    render_complete.connect(setup_manager, CONNECT_ONE_SHOT)
+    render_complete.connect(begin_startup, CONNECT_ONE_SHOT)
+
+func begin_startup() -> void:
+    desktop = DesktopWindow.new()
+    add_child(desktop)
+    desktop.setup(get_window(), session.values, workspace_scroll, path_input)
+    desktop.preferences_changed.connect(save_preferences)
+    fit_shell()
+    setup_manager()
+
+func continue_to_welcome() -> void:
+    skip_restore = true
+    startup = false
+    focus_project_path.call_deferred()
+
+func fit_shell() -> void:
+    var width := get_viewport_rect().size.x
+    if startup_details != null:
+        startup_wide = width >= 900
+        startup_layout.custom_minimum_size.x = 840 if startup_wide else minf(width - 32, 392.0)
+        startup_logo.custom_minimum_size = Vector2(335, 118) if startup_wide else Vector2(244, 86)
+        startup_brand.custom_minimum_size.x = 358.0 if startup_wide else 244.0
+        startup_details.custom_minimum_size.x = 370.0 if startup_wide else minf(width - 32, 320.0)
+    if welcome_layout != null:
+        welcome_layout.custom_minimum_size.x = clampf(width - 48, 396, 1080)
 
 func setup_manager() -> void:
+    shell_layout.add_theme_constant_override("separation", 0)
+    for edge in ["left", "right"]:
+        header_inset.add_theme_constant_override("margin_" + edge, 16)
+        status_inset.add_theme_constant_override("margin_" + edge, 16)
+        workspace_inset.add_theme_constant_override("margin_" + edge, 12)
+    for edge in ["top", "bottom"]:
+        workspace_inset.add_theme_constant_override("margin_" + edge, 8)
+        header_inset.add_theme_constant_override("margin_" + edge, 5)
+    startup_layout.add_theme_constant_override("h_separation", 24)
+    header.alignment = FlowContainer.ALIGNMENT_BEGIN
+    apply_glyphs()
+    welcome_layout.add_theme_constant_override("h_separation", 48)
+    welcome_layout.add_theme_constant_override("v_separation", 24)
+    project_tools.picker = picker
+    preferences.state = session
+    preferences.version = version_label
+    editor.apply_palette(current_palette())
     var args := OS.get_cmdline_user_args()
     if args.size() > 2 or (not args.is_empty() and not Files.safe_path(args[0])):
         status = "Launch with the absolute bootstrap directory and an optional Godot executable."
+        startup = false
         return
     payload = Platform.portable_root().path_join("bootstrap") if args.is_empty() else args[0]
     if not FileAccess.file_exists(payload.path_join("build-worker.gd")):
         status = "Keep the bootstrap directory beside the portable application."
+        startup = false
         return
-    var home := ProjectSettings.globalize_path("user://")
-    preferences_file = home.path_join("preferences.json")
-    recents_file = home.path_join("recent.json")
-    var preferences: Variant = Files.read_json(preferences_file)
-    var preferred := ""
-    if preferences is Dictionary:
-        offline = preferences.get("offline", false) == true
-        preferred = str(preferences.get("engine_path", ""))
-    engine_path = Projects.discover_engine(args[1] if args.size() == 2 else "", preferred)
-    if engine_path.is_empty() and Projects.verify_engine(NativeTools.editor_path()):
-        engine_path = NativeTools.editor_path()
-    engine_status = "Choose Godot 4.7.0 or use Get Godot to install the verified editor." if engine_path.is_empty() else "Godot 4.7.0 editor ready."
-    var saved: Variant = Files.read_json(recents_file)
-    if saved is Array:
-        for item in saved.slice(0, 10):
-            if item is Dictionary and item.get("path") is String and item.get("name") is String:
-                recent.append(item)
+    offline = session.values.offline
+    recent = session.values.recent
+    parent_path = project_parent()
     update_recents()
     template_list.add_item("Counter")
     template_list.add_item("Blank 2D")
@@ -287,19 +368,7 @@ func setup_manager() -> void:
     refresh_create_target()
     for option in [recent_list, template_list, release_list, create_mode]:
         DesktopWindow.configure_menu(option.get_popup())
-    for view in [manager_view, editor_view]:
-        var menu: PopupMenu = view.get_popup()
-        DesktopWindow.configure_menu(menu)
-        menu.add_item("Zoom in", 1)
-        menu.add_item("Zoom out", 2)
-        menu.add_item("Automatic scale", 3)
-        menu.add_separator()
-        menu.add_item("Maximize or restore (F10)", 4)
-        menu.id_pressed.connect(view_action)
-    desktop = DesktopWindow.new()
-    add_child(desktop)
-    desktop.setup(get_window(), preferences if preferences is Dictionary else {}, workspace_scroll, path_input)
-    desktop.preferences_changed.connect(save_preferences)
+    setup_commands()
     client = ReleaseClient.new()
     toolchain = NativeTools.new()
     toolchain.completed.connect(native_acquired)
@@ -311,12 +380,43 @@ func setup_manager() -> void:
     client.progress.connect(show_progress)
     add_child(client)
     client.initialize(offline)
-    path_input.grab_focus()
+    var supplied := args[1] if args.size() == 2 else ""
+    var preferred: String = session.values.get("engine_path", "")
+    startup_engine = Thread.new()
+    if startup_engine.start(discover_editor.bind(supplied, preferred)) != OK:
+        startup_engine = null
+        finish_startup("")
+
+func discover_editor(supplied: String, preferred: String) -> void:
+    var candidate := Projects.discover_engine(supplied, preferred)
+    if candidate.is_empty() and Projects.verify_engine(NativeTools.editor_path()):
+        candidate = NativeTools.editor_path()
+    finish_startup.call_deferred(candidate)
+
+func finish_startup(candidate: String) -> void:
+    if startup_engine != null:
+        startup_engine.wait_to_finish()
+        startup_engine = null
+    if engine_input.text.is_empty():
+        engine_path = candidate
+        engine_input.text = engine_path
+        engine_status = "Choose Godot 4.7.0 or use Get Godot to install the verified editor." if engine_path.is_empty() else "Godot 4.7.0 editor ready."
+    startup = false
+    var last: String = session.values.get("last_project", "")
+    if not skip_restore and session.values.reopen_project and not last.is_empty() and not Projects.manifest(last).is_empty():
+        show_project(last)
+        show_editor()
+    elif not skip_restore:
+        focus_project_path.call_deferred()
     Timing.record("workspace_ready", 0)
     if not offline:
-        refresh_catalog()
+        refresh_catalog.call_deferred()
+        check_updates.call_deferred()
 
 func close_workspace() -> void:
+    if startup_engine != null:
+        startup_engine.wait_to_finish()
+        startup_engine = null
     if editor != null and not editor.flush():
         status = "Could not preserve recovery drafts. Save them before closing."
         return
@@ -344,13 +444,14 @@ func close_workspace() -> void:
     if desktop != null:
         desktop.observe()
         save_preferences()
+    if not session.flush():
+        printerr("Could not save local IDE preferences.")
     get_tree().quit()
 
 func refresh_catalog() -> void:
-    if client == null or busy or running or offline:
+    if client == null or busy or running or offline or catalog_refreshing:
         return
-    transferring = true
-    busy = true
+    catalog_refreshing = true
     client.refresh()
 
 func catalog_ready(rows: Array, message: String) -> void:
@@ -368,8 +469,7 @@ func catalog_ready(rows: Array, message: String) -> void:
         if row.tag == tag:
             release_list.select(release_list.item_count - 1)
             selection = row
-    transferring = false
-    busy = false
+    catalog_refreshing = false
 
 func select_release(index: int) -> void:
     selection = catalog[index - 1] if index > 0 else {}
@@ -385,10 +485,18 @@ func toggle_offline() -> void:
         return
     offline = not offline
     client.offline = offline
+    if offline and catalog_refreshing:
+        client.cancel()
+        catalog_refreshing = false
+    check_updates()
     catalog_status = "Offline · cached and local ZIPs" if offline else "Online · refresh for published releases"
     save_preferences()
 
 func cancel_transfer() -> void:
+    if catalog_refreshing:
+        client.cancel()
+        catalog_refreshing = false
+        catalog_status = "Catalog refresh cancelled · showing cached entries"
     if not transferring:
         return
     var browsing := new_project.is_empty() and pending_action != "switch"
@@ -398,72 +506,284 @@ func cancel_transfer() -> void:
         catalog_status = "Catalog refresh cancelled · showing cached entries"
 
 func save_preferences() -> void:
-    var values := {"engine_path": engine_path, "offline": offline}
+    var values := {} if startup else {"offline": offline}
+    if not engine_path.is_empty():
+        values.engine_path = engine_path
     if desktop != null:
         values.merge(desktop.preferences())
-    Files.write_json(preferences_file, values)
-
-func view_action(id: int) -> void:
-    match id:
-        1:
-            desktop.change_zoom(0.1)
-        2:
-            desktop.change_zoom(-0.1)
-        3:
-            desktop.change_zoom(0.0)
-        4:
-            desktop.toggle_maximized()
+    session.update(values)
 
 func queue_editor_refresh() -> void:
     refresh_editor.call_deferred()
 
-func _input(event: InputEvent) -> void:
-    if not event is InputEventKey or not event.pressed or event.echo or client == null:
+func current_palette() -> Dictionary:
+    var mode: String = session.values.theme
+    return IdeTheme.DARK if mode == "Dark" or (mode == "System" and DisplayServer.is_dark_mode()) else IdeTheme.LIGHT
+
+func apply_appearance() -> void:
+    var colors := current_palette()
+    theme = IdeTheme.make(colors, session.values.ui_size, session.values.code_size)
+    brand = BrandDark if colors == IdeTheme.DARK else BrandLight
+    RenderingServer.set_default_clear_color(Color(colors.paper))
+    if editor != null:
+        editor.apply_palette(colors)
+    apply_glyphs()
+
+func apply_glyphs() -> void:
+    if header_preferences == null:
         return
-    if trust_dialog.visible or picker.visible or project_tools.dialog.visible:
-        return
-    if (event.ctrl_pressed or event.is_command_or_control_pressed()) and not event.alt_pressed and event.keycode in [KEY_EQUAL, KEY_PLUS, KEY_MINUS, KEY_KP_ADD, KEY_KP_SUBTRACT, KEY_0]:
-        var delta := -0.1 if event.keycode in [KEY_MINUS, KEY_KP_SUBTRACT] else 0.1
-        desktop.change_zoom(0.0 if event.keycode == KEY_0 else delta)
-    elif event.alt_pressed and not event.ctrl_pressed:
-        match event.keycode:
-            KEY_E:
-                if not busy:
-                    show_editor()
-            KEY_M:
-                if editing and not busy:
-                    show_manager()
-                    path_input.grab_focus.call_deferred()
-            KEY_T:
-                show_project_tools()
-            KEY_1:
-                if editing:
-                    editor.focus_files()
-            KEY_2:
-                if editing:
-                    editor.focus_source()
-            KEY_3:
-                if editing:
-                    editor.focus_problems()
-            _:
-                return
-    elif not event.ctrl_pressed and not event.alt_pressed:
-        match event.keycode:
-            KEY_F5:
-                if event.shift_pressed:
-                    if worker != null or game != null or live != null:
-                        stop_project()
-                else:
-                    run_project()
-            KEY_F7:
-                build_project()
-            KEY_F10:
-                desktop.toggle_maximized()
-            _:
-                return
+    for pair in [[header_projects, "folder"], [header_tools, "layers"], [header_preferences, "gear"], [startup_continue, "arrow"]]:
+        pair[0].icon = get_theme_icon(pair[1], "IdeGlyph")
+    preferences.refresh_glyphs()
+
+func system_appearance_changed() -> void:
+    if session.values.theme == "System":
+        apply_appearance.call_deferred()
+
+func toggle_preferences() -> void:
+    preferences_open = not preferences_open
+    if preferences_open:
+        preferences.show_section(preferences.current)
+        preferences.navigation.get_child(preferences.current + 1).grab_focus.call_deferred()
+    elif editing:
+        editor.focus_source.call_deferred()
     else:
+        focus_project_path.call_deferred()
+
+func change_preference(key: String, value: Variant) -> void:
+    if key == "default_location":
+        var location := Files.location(str(value).strip_edges())
+        if not location.is_empty() and (not Files.safe_path(location) or not DirAccess.dir_exists_absolute(location)):
+            preferences.show_note("Choose an existing absolute folder without symlinks.")
+            return
+        session.update({"default_location": location})
+        update_parent()
+    elif key == "zoom":
+        desktop.set_zoom(float(value))
+    else:
+        session.update({key: value})
+        if key in ["theme", "ui_size", "code_size"]:
+            apply_appearance()
+        elif key == "remember_location":
+            update_parent()
+        elif key == "check_updates":
+            check_updates()
+    if key != "check_updates":
+        preferences.show_note("Preferences save automatically.")
+
+func choose_default_location() -> void:
+    picker.choose("Choose default project location", session.values.default_location, DisplayServer.FILE_DIALOG_MODE_OPEN_DIR,
+        [], preferences, default_location_selected, preferences.show_note)
+
+func default_location_selected(paths: PackedStringArray) -> void:
+    change_preference("default_location", paths[0])
+    if preferences.controls.has("default_location"):
+        preferences.controls.default_location.text = session.values.default_location
+
+func update_parent() -> void:
+    parent_path = project_parent()
+    parent_input.text = parent_path
+    refresh_create_target()
+
+func project_parent() -> String:
+    var last: String = session.values.get("last_location", "")
+    if session.values.remember_location and Files.safe_path(last) and DirAccess.dir_exists_absolute(last):
+        return last
+    var location: String = session.values.default_location
+    if Files.safe_path(location) and DirAccess.dir_exists_absolute(location):
+        return location
+    var documents := OS.get_system_dir(OS.SYSTEM_DIR_DOCUMENTS)
+    return documents if DirAccess.dir_exists_absolute(documents) else OS.get_environment("USERPROFILE" if OS.get_name() == "Windows" else "HOME")
+
+func reset_preferences() -> void:
+    session.restore_defaults()
+    offline = session.values.offline
+    client.offline = offline
+    desktop.set_zoom(0.0)
+    update_parent()
+    apply_appearance()
+    check_updates()
+    preferences.show_section(preferences.current)
+    preferences.show_note("Preferences restored to defaults.")
+
+func preferences_failed() -> void:
+    preferences.show_note("Could not save preferences. Check local data permissions or the file version.")
+    status = preferences.note
+
+func reveal_cache() -> void:
+    if not NativePicker.reveal(client.cache):
+        preferences.show_note("The toolchain cache is unavailable. It is created when a verified toolchain is acquired.")
+
+func check_updates() -> void:
+    var update_note := ""
+    if updates != null:
+        updates.cancel_request()
+        updates.queue_free()
+        updates = null
+    var installed := str(ProjectSettings.get_setting("application/config/version", ""))
+    if not session.values.check_updates or offline or release_parts(installed).is_empty():
+        update_note = "Checks are off." if not session.values.check_updates else (
+            "Update checks are paused offline." if offline else "Update checks are available in versioned packages.")
+    else:
+        updates = HTTPRequest.new()
+        updates.use_threads = true
+        updates.timeout = 12.0
+        updates.body_size_limit = 1024 * 1024
+        add_child(updates)
+        updates.request_completed.connect(update_result.bind(installed))
+        update_note = "Checking for IDE releases…"
+        if updates.request("https://api.github.com/repos/papercraftgames/estragon-ide/releases?per_page=20", ReleaseClient.API_HEADERS) != OK:
+            updates.queue_free()
+            updates = null
+            update_note = "Could not check for IDE releases."
+    preferences.update_status(update_note)
+
+func release_parts(version: String) -> Array:
+    var match_version := RegEx.create_from_string("^(\\d+)\\.(\\d+)\\.(\\d+)(?:-beta\\.(\\d+))?$").search(version)
+    if match_version == null:
+        return []
+    return [match_version.get_string(1).to_int(), match_version.get_string(2).to_int(), match_version.get_string(3).to_int(),
+        match_version.get_string(4).to_int() if not match_version.get_string(4).is_empty() else 2147483647]
+
+func newer_release(candidate: Array, current: Array) -> bool:
+    for index in candidate.size():
+        if candidate[index] != current[index]:
+            return candidate[index] > current[index]
+    return false
+
+func update_result(result: int, code: int, _headers: PackedStringArray, bytes: PackedByteArray, installed: String) -> void:
+    updates.queue_free()
+    updates = null
+    var releases: Variant = JSON.parse_string(bytes.get_string_from_utf8()) if result == HTTPRequest.RESULT_SUCCESS and code == 200 else null
+    var update_note := "Could not check for IDE releases."
+    if releases is Array:
+        var newest := installed
+        var newest_parts := release_parts(installed)
+        for release in releases:
+            if not release is Dictionary or release.get("draft") != false:
+                continue
+            var tag := str(release.get("tag_name", ""))
+            if not tag.begins_with("ide-v"):
+                continue
+            var parts := release_parts(tag.trim_prefix("ide-v"))
+            if not parts.is_empty() and newer_release(parts, newest_parts):
+                newest_parts = parts
+                newest = tag.trim_prefix("ide-v")
+        update_note = "No newer IDE release found." if newest == installed else "IDE " + newest + " is available on GitHub."
+    preferences.update_status(update_note)
+
+func focus_project_path() -> void:
+    path_input.grab_focus()
+
+func focus_project_name() -> void:
+    name_input.grab_focus()
+
+func manager_command() -> void:
+    preferences_open = false
+    if editing and not busy:
+        show_manager()
+    focus_project_path.call_deferred()
+
+func open_command() -> void:
+    if busy or running:
         return
-    get_viewport().set_input_as_handled()
+    browse_project()
+
+func focus_editor_command() -> void:
+    if not busy and not editing:
+        show_editor()
+
+func setup_commands() -> void:
+    var mod := "⌘" if OS.get_name() == "macOS" else "Ctrl+"
+    register("preferences", "Preferences", KEY_COMMA, mod + ",", toggle_preferences)
+    register("open", "Open project…", KEY_O, mod + "O", open_command)
+    register("save", "Save document", KEY_S, mod + "S", editor.save_current)
+    register("save_all", "Save all", KEY_S, mod + "Shift+S", editor.save_all, true)
+    register("close_tab", "Close tab", KEY_W, mod + "W", editor.close_tab)
+    register("complete", "Complete code", KEY_SPACE, mod + "Space", editor.complete)
+    register("format", "Format source", KEY_F, mod + "Shift+F", editor.format_current, true)
+    register("editor", "Editor", KEY_E, "Alt+E", focus_editor_command)
+    register("projects", "Projects", KEY_M, "Alt+M", manager_command)
+    register("toolchains", "Toolchains", KEY_NONE, "", show_engine_tools)
+    register("tools", "Project tools", KEY_T, "Alt+T", show_project_tools)
+    register("files", "Focus project files", KEY_1, "Alt+1", editor.focus_files)
+    register("source", "Focus source editor", KEY_2, "Alt+2", editor.focus_source)
+    register("problems", "Focus problems", KEY_3, "Alt+3", editor.focus_problems)
+    register("run", "Run or restart", KEY_F5, "F5", run_project)
+    register("stop", "Stop", KEY_F5, "Shift+F5", stop_project, true)
+    register("build", "Build", KEY_F7, "F7", build_project)
+    register("maximize", "Maximize or restore", KEY_F10, "F10", maximize_window)
+    register("zoom_in", "Zoom in", KEY_EQUAL, mod + "+", zoom_window.bind(0.1))
+    register("zoom_out", "Zoom out", KEY_MINUS, mod + "-", zoom_window.bind(-0.1))
+    register("zoom_auto", "Automatic scale", KEY_0, mod + "0", zoom_window.bind(0.0))
+    for id in commands:
+        var command: Dictionary = commands[id]
+        if not command.hint.is_empty():
+            preferences.keys[command.label] = command.hint
+    for view in [manager_view, editor_view]:
+        populate_commands(view, ["zoom_in", "zoom_out", "zoom_auto", "maximize"])
+    populate_commands(editor_file, ["open", "save", "save_all", "close_tab"])
+    populate_commands(editor_edit, ["complete", "format", "preferences"])
+    populate_commands(editor_project, ["build", "run", "stop", "tools", "toolchains"])
+
+func register(id: String, label: String, key: Key, hint: String, action: Callable, shift: bool = false) -> void:
+    commands[id] = {"label": label, "key": key, "hint": hint, "action": action, "shift": shift,
+        "modifier": "alt" if hint.begins_with("Alt+") else ("main" if hint.begins_with("⌘") or hint.begins_with("Ctrl+") else "")}
+
+func populate_commands(view: MenuButton, ids: Array) -> void:
+    var menu := view.get_popup()
+    DesktopWindow.configure_menu(menu)
+    for id in ids:
+        var command: Dictionary = commands[id]
+        menu.add_item(command.label + ("    " + command.hint if not command.hint.is_empty() else ""))
+        menu.set_item_metadata(menu.item_count - 1, id)
+    menu.index_pressed.connect(menu_command.bind(menu))
+
+func menu_command(index: int, menu: PopupMenu) -> void:
+    dispatch(menu.get_item_metadata(index))
+
+func dispatch(id: String) -> bool:
+    if startup or not commands.has(id):
+        return false
+    if id in ["files", "source", "problems", "save", "save_all", "close_tab", "complete", "format"] and (not editing or preferences_open):
+        return false
+    if id in ["run", "stop", "build"] and preferences_open:
+        return false
+    commands[id].action.call()
+    return true
+
+func maximize_window() -> void:
+    desktop.toggle_maximized()
+
+func zoom_window(step: float) -> void:
+    desktop.change_zoom(step)
+    if preferences_open and preferences.current == 1:
+        preferences.show_section(1)
+
+func _input(event: InputEvent) -> void:
+    if not event is InputEventKey or not event.pressed or event.echo or client == null or startup:
+        return
+    if trust_dialog.visible or picker.active or project_tools.dialog.visible or editor.dialog.visible:
+        return
+    for id in commands:
+        var command: Dictionary = commands[id]
+        var key: Key = event.keycode
+        var shifted: bool = event.shift_pressed
+        if id in ["zoom_in", "zoom_out"]:
+            if key in [KEY_PLUS, KEY_KP_ADD]:
+                key = KEY_EQUAL
+            elif key == KEY_KP_SUBTRACT:
+                key = KEY_MINUS
+            shifted = false
+        if command.key == KEY_NONE or command.key != key or command.shift != shifted:
+            continue
+        var main: bool = event.is_command_or_control_pressed()
+        var other: bool = event.ctrl_pressed if OS.get_name() == "macOS" else event.meta_pressed
+        if other or main != (command.modifier == "main") or event.alt_pressed != (command.modifier == "alt"):
+            continue
+        if dispatch(id):
+            get_viewport().set_input_as_handled()
+        return
 
 func update_recents() -> void:
     recent_list.clear()
@@ -476,7 +796,7 @@ func remember(path: String, name: String) -> void:
     recent = recent.filter(func(item): return item.path != path)
     recent.push_front({"path": path, "name": name})
     recent = recent.slice(0, 10)
-    Files.write_json(recents_file, recent)
+    session.update({"recent": recent, "last_project": path, "last_location": path.get_base_dir()})
     update_recents()
 
 func open_recent(index: int) -> void:
@@ -484,47 +804,62 @@ func open_recent(index: int) -> void:
         show_project(recent[index - 1].path)
 
 func browse_project() -> void:
-    show_picker("project", "Select project folder", FileDialog.FILE_MODE_OPEN_DIR, path_input.text)
+    picker.choose("Select a project or empty folder", path_input.text if not path_input.text.is_empty() else parent_input.text,
+        DisplayServer.FILE_DIALOG_MODE_OPEN_DIR, [], path_input, project_folder_selected, picker_unavailable)
 
 func browse_parent() -> void:
-    show_picker("parent", "Choose parent directory", FileDialog.FILE_MODE_OPEN_DIR, parent_input.text)
+    picker.choose("Choose project parent directory", parent_input.text,
+        DisplayServer.FILE_DIALOG_MODE_OPEN_DIR, [], parent_input, parent_selected, picker_unavailable)
 
 func browse_zip() -> void:
-    show_picker("zip", "Choose Estragon ZIP", FileDialog.FILE_MODE_OPEN_FILE, zip_input.text)
+    picker.choose("Choose Estragon ZIP", zip_input.text, DisplayServer.FILE_DIALOG_MODE_OPEN_FILE,
+        ["*.zip;Estragon ZIP;application/zip"], zip_input, zip_selected, picker_unavailable)
+
+func browse_checksum() -> void:
+    picker.choose("Choose the published SHA-256 checksum", checksum_input.text if not checksum_input.text.is_empty() else zip_input.text,
+        DisplayServer.FILE_DIALOG_MODE_OPEN_FILE, ["*.sha256;SHA-256 checksum"], checksum_input,
+        select_path.bind(checksum_input), picker_unavailable)
 
 func browse_engine() -> void:
-    var mode := FileDialog.FILE_MODE_OPEN_ANY if OS.get_name() == "macOS" else FileDialog.FILE_MODE_OPEN_FILE
-    show_picker("engine", "Choose Godot editor", mode, engine_input.text)
+    var mac := OS.get_name() == "macOS"
+    var mode := DisplayServer.FILE_DIALOG_MODE_OPEN_ANY if mac else DisplayServer.FILE_DIALOG_MODE_OPEN_FILE
+    var filters := PackedStringArray(["*.exe;Godot executable"]) if OS.get_name() == "Windows" else PackedStringArray()
+    var initial: String = engine_input.text
+    if mac and initial.ends_with(".app/Contents/MacOS/Godot"):
+        initial = initial.trim_suffix("/Contents/MacOS/Godot").get_base_dir()
+    picker.choose("Choose Godot editor", initial, mode, filters, engine_input,
+        engine_selected, picker_unavailable)
 
-func show_picker(target: String, title: String, mode: int, initial: String) -> void:
-    picker_target = target
-    picker.file_mode = mode
-    picker.title = title
-    picker.filters = PackedStringArray(["*.zip ; Estragon ZIP"]) if target == "zip" else PackedStringArray()
-    if DirAccess.dir_exists_absolute(initial):
-        picker.current_dir = initial
-    elif FileAccess.file_exists(initial):
-        picker.current_dir = initial.get_base_dir()
-    DesktopWindow.popup(picker, Vector2i(730, 465))
+func project_folder_selected(paths: PackedStringArray) -> void:
+    if busy or running:
+        return
+    if editing:
+        show_manager()
+        if editing:
+            return
+    preferences_open = false
+    select_project_folder(paths[0])
+    focus_project_path.call_deferred()
 
-func directory_selected(path: String) -> void:
-    if picker_target == "parent":
-        parent_path = path
-        parent_input.text = path
-        create_mode.select(0)
-        refresh_create_target()
-    elif picker_target == "project":
-        select_project_folder(path)
-    elif picker_target == "engine":
-        engine_input.text = path
-        use_engine()
+func parent_selected(paths: PackedStringArray) -> void:
+    parent_path = Files.location(paths[0])
+    parent_input.text = parent_path
+    create_mode.select(0)
+    refresh_create_target()
 
-func file_selected(path: String) -> void:
-    if picker_target == "zip":
-        local_zip = path
-    elif picker_target == "engine":
-        engine_input.text = path
-        use_engine()
+func zip_selected(paths: PackedStringArray) -> void:
+    checksum_input.clear()
+    select_path(paths, zip_input)
+
+func engine_selected(paths: PackedStringArray) -> void:
+    select_path(paths, engine_input)
+    use_engine()
+
+func select_path(paths: PackedStringArray, field: LineEdit) -> void:
+    field.text = Files.location(paths[0])
+
+func picker_unavailable(text: String) -> void:
+    status = text
 
 func candidate_changed(path: String) -> void:
     candidate_path = path
@@ -589,7 +924,8 @@ func show_project(path: String) -> void:
     candidate_path = location
     path_input.text = location
     refresh_create_target()
-    project_label = "%s  /  %s  /  Godot 4.7.0  /  %s" % [opened.name, opened.sdk.tag, opened.sdk.source]
+    project_name = opened.name
+    project_label = "%s  ·  Godot 4.7.0" % opened.sdk.tag
     status = "Project opened with its existing lock. Build or Run requires trust." if opened.engine == Platform.pin() \
         else "Project opened with a %s lock. Use Change toolchain to validate on this host." % opened.engine.platform
     output = ""
@@ -625,13 +961,21 @@ func lock_tools() -> Dictionary:
         return {}
     return current
 
-func add_project_asset(path: String) -> void:
-    if lock_tools().is_empty():
+func add_project_assets(paths: PackedStringArray) -> void:
+    if paths.size() > Assets.MAX_ITEMS or lock_tools().is_empty():
         return
-    var error := Assets.copy_file(project_path, path)
+    var copied := 0
+    var first_error := ""
+    for path in paths:
+        var error := Assets.copy_file(project_path, Files.location(path))
+        if error.is_empty():
+            copied += 1
+        elif first_error.is_empty():
+            first_error = path.get_file() + " · " + error
     Files.remove_tree(project_path.path_join(Projects.LOCK))
     project_tools.refresh_assets()
-    status = "Asset copied. Import assets to generate its native resource." if error.is_empty() else error
+    status = "%d of %d assets copied. " % [copied, paths.size()] + (
+        "Import assets to generate native resources." if first_error.is_empty() else first_error)
 
 func save_project_settings(revised: Dictionary) -> void:
     var current := lock_tools()
@@ -647,7 +991,8 @@ func save_project_settings(revised: Dictionary) -> void:
         current.entry = revised.entry
         current.settings = revised.settings
         if Files.write_json(project_path.path_join(Projects.MANIFEST), current):
-            project_label = "%s  /  %s  /  Godot 4.7.0  /  %s" % [current.name, current.sdk.tag, current.sdk.source]
+            project_name = current.name
+            project_label = "%s  ·  Godot 4.7.0" % current.sdk.tag
             project_tools.update_settings(current)
             remember(project_path, current.name)
             status = "Settings saved. The next trusted operation generates project.godot."
@@ -715,7 +1060,7 @@ func show_editor() -> void:
         return
     var started := Time.get_ticks_usec()
     editing = true
-    editor.configure(project_path, payload, client.cache, engine_path)
+    editor.configure(project_path, payload, client.cache, engine_path, session.values.recover_drafts)
     if game != null:
         editor.run_report(run_diagnostics.from_output(game_output), accepted_sources)
     editor.focus_source.call_deferred()
@@ -732,7 +1077,7 @@ func show_manager() -> void:
         status = "Could not persist the recovery draft."
 
 func refresh_editor() -> void:
-    if editing and not busy and not trust_dialog.visible and not picker.visible and not project_tools.dialog.visible:
+    if editing and not busy and not trust_dialog.visible and not picker.active and not project_tools.dialog.visible:
         editor.refresh()
 
 func unsaved(project: String) -> bool:
@@ -803,7 +1148,8 @@ func change_toolchain() -> void:
 func start_transfer() -> void:
     busy = true
     transferring = true
-    client.acquire(selection, zip_input.text.strip_edges())
+    catalog_refreshing = false
+    client.acquire(selection, zip_input.text.strip_edges(), checksum_input.text.strip_edges())
 
 func package_ready(sdk: Dictionary, data: Dictionary) -> void:
     transferring = false
@@ -1105,7 +1451,7 @@ func finish_build(ok: bool, message: String) -> void:
             live_supported = record.sdk.tag == Catalog.LIVE_PIN
             live_opt_in = false
             live_status = ""
-            project_label = "%s  /  %s  /  Godot 4.7.0  /  %s" % [record.name, record.sdk.tag, record.sdk.source]
+            project_label = "%s  ·  Godot 4.7.0" % record.sdk.tag
             message = "Toolchain validated and installed."
         else:
             ok = false

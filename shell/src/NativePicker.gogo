@@ -1,0 +1,52 @@
+extends Node
+
+const Files = preload("ProjectFiles.gd")
+
+var active: bool
+
+static func available() -> bool:
+    return DisplayServer.has_feature(DisplayServer.FEATURE_NATIVE_DIALOG_FILE)
+
+func choose(title: String, initial: String, mode: int, filters: PackedStringArray, owner: Control, selected: Callable, unavailable: Callable) -> void:
+    if active:
+        return
+    var path := Files.location(initial.strip_edges())
+    var directory := path if mode != DisplayServer.FILE_DIALOG_MODE_SAVE_FILE and DirAccess.dir_exists_absolute(path) else path.get_base_dir()
+    if not Files.safe_path(directory) or not DirAccess.dir_exists_absolute(directory):
+        directory = OS.get_system_dir(OS.SYSTEM_DIR_DOCUMENTS)
+        if not Files.safe_path(directory) or not DirAccess.dir_exists_absolute(directory):
+            directory = OS.get_environment("USERPROFILE" if OS.get_name() == "Windows" else "HOME")
+            if not Files.safe_path(directory) or not DirAccess.dir_exists_absolute(directory):
+                directory = ""
+    var filename := ""
+    if Files.safe_path(path) and (FileAccess.file_exists(path) or mode == DisplayServer.FILE_DIALOG_MODE_SAVE_FILE):
+        filename = path.get_file()
+    var window := owner.get_window()
+    var focus := window.gui_get_focus_owner()
+    var parent := window
+    while parent.is_embedded():
+        parent = parent.get_parent().get_window()
+    active = true
+    var error := ERR_UNAVAILABLE
+    if available():
+        error = DisplayServer.file_dialog_show(title, directory, filename, false, mode, filters,
+            finish.bind(weakref(window), weakref(focus) if focus != null else weakref(owner), selected), parent.get_window_id())
+    if error != OK:
+        active = false
+        unavailable.call("Native file dialogs are unavailable. Enter an absolute path, or enable your desktop’s file chooser portal.")
+
+func finish(accepted: bool, paths: PackedStringArray, _filter: int, window_ref: WeakRef, focus_ref: WeakRef, selected: Callable) -> void:
+    active = false
+    var window := window_ref.get_ref() as Window
+    if window == null or not window.visible:
+        return
+    if accepted and not paths.is_empty() and selected.is_valid():
+        selected.call(paths)
+    var focus := focus_ref.get_ref() as Control
+    if focus != null and focus.is_visible_in_tree():
+        focus.grab_focus.call_deferred()
+
+static func reveal(path: String) -> bool:
+    if not Files.safe_path(path) or not (DirAccess.dir_exists_absolute(path) or FileAccess.file_exists(path)):
+        return false
+    return OS.shell_show_in_file_manager(path, DirAccess.dir_exists_absolute(path)) == OK

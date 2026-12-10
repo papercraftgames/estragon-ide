@@ -1,0 +1,244 @@
+extends SceneTree
+
+const Workspace = preload("res://src/generated/Workspace.gd")
+const State = preload("res://src/generated/SessionState.gd")
+const Files = preload("res://src/generated/ProjectFiles.gd")
+
+var ws: Workspace
+var proof: String = OS.get_environment("UXR_PROOF")
+var mode: String = OS.get_environment("UXR_MODE")
+var failed: bool
+
+func _initialize() -> void:
+    run.call_deferred()
+
+func require(value: bool, description: String) -> void:
+    if not value:
+        failed = true
+        printerr("FAIL ", description)
+        quit(1)
+    else:
+        print("PASS ", description)
+
+func wait_until(description: String, predicate: Callable, timeout: int = 20000) -> bool:
+    var end := Time.get_ticks_msec() + timeout
+    while not predicate.call() and Time.get_ticks_msec() < end:
+        await create_timer(0.035).timeout
+    require(predicate.call(), description)
+    return not failed
+
+func capture(name: String) -> void:
+    await process_frame
+    RenderingServer.force_draw()
+    var image := root.get_texture().get_image()
+    require(image.save_png(proof.path_join(name + ".png")) == OK, name + " screenshot")
+
+func picker_step(name: String, invoke: Callable, success: Callable) -> bool:
+    invoke.call()
+    if not await wait_until(name + " launches native dialog", func(): return ws.picker.active, 2000):
+        return false
+    print("PICK ", name)
+    if not await wait_until(name + " returns", func(): return not ws.picker.active):
+        return false
+    await process_frame
+    require(success.call(), name + " result")
+    return not failed
+
+func capture_startup() -> void:
+    if ws.startup and ws.client != null and ws.startup_layout.size.y > 100:
+        root.get_texture().get_image().save_png(proof.path_join("startup-dark.png" if mode == "relaunch" else "startup-light.png"))
+        RenderingServer.frame_post_draw.disconnect(capture_startup)
+
+func run() -> void:
+    ws = load("res://src/generated/launch.tscn").instantiate()
+    root.add_child(ws)
+    if mode in ["full", "relaunch"]:
+        RenderingServer.frame_post_draw.connect(capture_startup)
+    if not await wait_until("workspace ready", func(): return not ws.startup):
+        return
+    if mode == "dense":
+        ws.desktop.set_zoom(2.0)
+        root.size = Vector2i(1024, 768)
+        await create_timer(0.4).timeout
+        ws.path_input.release_focus()
+        ws.path_input.grab_focus()
+        await create_timer(0.2).timeout
+        var ring := ws.path_input.get_theme_stylebox("focus") as StyleBoxFlat
+        var bounds := ws.workspace_scroll.get_global_rect()
+        var field := ws.path_input.get_global_rect()
+        require(root.content_scale_factor == 2 and ws.path_input.has_focus(), "200 percent keeps focus in the project path field")
+        require(ring.expand_margin_left == 0 and ring.expand_margin_right == 0 and field.intersects(bounds), "constrained viewport shows the field with an inset focus ring")
+        await capture("manager-200-percent")
+        ws.close_workspace()
+        return
+    if mode == "persist":
+        require(ws.editing and ws.editor.code.text.ends_with("# recover me\n"), "recovered draft available before changing appearance")
+        ws.change_preference("theme", "Dark")
+        ws.change_preference("ui_size", 16)
+        ws.change_preference("code_size", 18)
+        ws.change_preference("zoom", 1.25)
+        ws.change_preference("default_location", proof.path_join("creation"))
+        ws.close_workspace()
+        return
+    if mode == "system":
+        require(ws.session.values.theme == "System" and DisplayServer.is_dark_mode_supported(), "system appearance exposed by backend")
+        var wants_dark := not DisplayServer.is_dark_mode()
+        require(OS.execute("gsettings", ["set", "org.gnome.desktop.interface", "color-scheme", "prefer-dark" if wants_dark else "prefer-light"], []) == 0, "changed desktop appearance")
+        if not await wait_until("system appearance applied while running", func(): return ws.current_palette() == (ws.IdeTheme.DARK if wants_dark else ws.IdeTheme.LIGHT) and ws.brand == (ws.BrandDark if wants_dark else ws.BrandLight), 8000):
+            return
+        ws.close_workspace()
+        return
+    if mode == "relaunch":
+        if not await wait_until("reopened source buffer visible", func(): return ws.editor.code != null and not ws.editor.active.is_empty()):
+            return
+        require(ws.editing and ws.project_path == proof.path_join("creation/Counter Proof"), "last project reopened")
+        require(not ws.live_opt_in and ws.worker == null and ws.game == null and ws.preview == null, "no restored trust or target execution")
+        require(ws.session.values.theme == "Dark" and ws.session.values.ui_size == 16 and ws.session.values.code_size == 18, "appearance survives relaunch")
+        require(ws.desktop.zoom == 1.25 and ws.session.values.default_location == proof.path_join("creation"), "zoom and folder survive relaunch")
+        require(ws.editor.code.text.ends_with("# recover me\n"), "recovery draft opened in buffer")
+        var draft := ws.editor.documents.draft_path(ws.editor.active)
+        var draft_bytes := FileAccess.get_file_as_bytes(draft)
+        ws.toggle_preferences()
+        ws.reset_preferences()
+        require(ws.session.values.reopen_project and ws.session.values.theme == "System" and ws.desktop.zoom == 0, "preference reset restores defaults")
+        require(ws.session.values.last_project == ws.project_path and FileAccess.get_file_as_bytes(draft) == draft_bytes, "reset preserves recents and draft")
+        ws.close_workspace()
+        return
+    if mode == "tools":
+        var opened := proof.path_join("creation/Counter Proof")
+        if ws.project_path != opened:
+            ws.show_project(opened)
+            ws.show_editor()
+        await check_tools(opened)
+        return
+    if mode == "corrupt":
+        require(ws.session.values.theme == "System" and ws.session.values.ui_size == 14 and ws.session.values.code_size == 14, "corrupt state falls back to defaults")
+        require(not ws.editing and ws.project_path.is_empty(), "corrupt state opens welcome safely")
+        require(not ws.picker.available(), "no portal capability")
+        ws.browse_project()
+        require(not ws.picker.active and ws.status.contains("unavailable"), "no embedded browser and actionable fallback")
+        ws.close_workspace()
+        return
+    if not await wait_until("manager path receives initial focus", ws.path_input.has_focus, 2000):
+        return
+    require(ws.session.values.offline and ws.session.values.recent.size() == 1, "legacy offline state and recents migrated")
+    require(root.size == Vector2i(1440, 900) and ws.desktop.zoom == 0, "legacy geometry restored at logical 1440×900")
+    await capture("welcome-light")
+    ws.toggle_preferences()
+    await capture("preferences-light")
+    ws.change_preference("theme", "Dark")
+    await capture("preferences-dark")
+    ws.preferences.show_section(1)
+    await capture("appearance-dark")
+    ws.change_preference("ui_size", 16)
+    require(ws.theme.default_font_size == 16 and ws.editor.code.get_theme_font_size("font_size") == 14, "UI size does not change code size")
+    ws.change_preference("code_size", 18)
+    require(ws.theme.default_font_size == 16 and ws.editor.code.get_theme_font_size("font_size") == 18, "code size does not change UI size")
+    if not await wait_until("debounced preferences published", func():
+        var saved: Variant = Files.read_json(ws.session.path)
+        return saved is Dictionary and saved.get("schema") == 1 and saved.get("code_size") == 18):
+        return
+    ws.change_preference("zoom", 1.25)
+    root.size = Vector2i(1024, 768)
+    ws.preferences.show_section(0)
+    await capture("preferences-dark-smaller")
+    ws.change_preference("theme", "Light")
+    await capture("preferences-light-smaller")
+    ws.change_preference("ui_size", 14)
+    ws.change_preference("code_size", 14)
+    ws.change_preference("zoom", 0.0)
+    root.size = Vector2i(1440, 900)
+    ws.change_preference("theme", "Light")
+    ws.preferences.show_section(3)
+    var creation := proof.path_join("creation")
+    if not await picker_step("default", ws.choose_default_location, func(): return ws.session.values.default_location == creation):
+        return
+    ws.toggle_preferences()
+    var prior: String = ws.path_input.text
+    if not await picker_step("open-cancel", ws.browse_project, func(): return ws.path_input.text == prior and ws.project_path.is_empty()):
+        return
+    require(ws.path_input.has_focus(), "cancel leaves the opener focused")
+    var exact := proof.path_join("exact")
+    ws.path_input.text = proof
+    if not await picker_step("exact", ws.browse_project, func(): return ws.path_input.text == exact and ws.create_mode.selected == 1):
+        return
+    require(DirAccess.get_files_at(exact).is_empty() and ws.project_path.is_empty(), "exact folder selection does not create or open")
+    ws.parent_input.text = proof
+    if not await picker_step("parent", ws.browse_parent, func(): return ws.parent_input.text == creation and ws.create_mode.selected == 0):
+        return
+    var engine := proof.path_join("Godot_v4.7-stable_linux.x86_64")
+    ws.engine_input.text = proof
+    if not await picker_step("engine", ws.browse_engine, func(): return ws.engine_path == engine and ws.engine_status.contains("ready")):
+        return
+    var sdk := engine.get_base_dir().path_join("estragon-0.1.0-beta.61.zip")
+    ws.zip_input.text = engine.get_base_dir()
+    if not await picker_step("zip", ws.browse_zip, func(): return ws.zip_input.text == sdk):
+        return
+    if not await picker_step("checksum", ws.browse_checksum, func(): return ws.checksum_input.text == sdk + ".sha256"):
+        return
+    ws.name_input.text = "Counter Proof"
+    for index in ws.catalog.size():
+        if ws.catalog[index].tag == "v0.1.0-beta.61":
+            ws.release_list.select(index + 1)
+            ws.select_release(index + 1)
+    ws.create_project()
+    var project_root := creation.path_join("Counter Proof")
+    if not await wait_until("explicit Create published the managed project", func(): return ws.project_path == project_root):
+        print(ws.status)
+        return
+    ws.show_editor()
+    require(State.save_project_state(project_root, {"active": "src/Counter.gogo"}), "project session hook writes local scoped state")
+    require(State.project_state(project_root).active == "src/Counter.gogo" and State.project_state(exact).active.is_empty(), "workspace state isolated by project identity")
+    await capture("editor-light")
+    ws.change_preference("theme", "Dark")
+    await capture("editor-dark")
+    ws.dispatch("run")
+    require(ws.trust_dialog.visible and ws.game == null, "Run requires explicit trust")
+    ws.confirm_action()
+    if not await wait_until("pinned Build plus native Run window", func(): return ws.game != null and OS.execute("xdotool", ["search", "--onlyvisible", "--pid", str(ws.game.pid)], []) == 0, 90000):
+        print(ws.status, ws.output)
+        return
+    ws.stop_project()
+    if not await wait_until("native Run stopped", func(): return ws.game == null):
+        return
+    await check_tools(project_root)
+
+func check_tools(project_root: String) -> void:
+    ws.show_project_tools()
+    await process_frame
+    var asset := proof.path_join("A-swatch.png")
+    if not await picker_step("asset", ws.project_tools.choose_assets, func(): return ws.project_tools.asset_path.text == asset):
+        return
+    require(not FileAccess.file_exists(project_root.path_join("assets/A-swatch.png")), "asset selection does not copy")
+    ws.project_tools.copy_asset()
+    require(FileAccess.file_exists(project_root.path_join("assets/A-swatch.png")), "explicit Copy publishes the asset")
+    ws.project_tools.request_import()
+    require(ws.trust_dialog.visible, "import requires explicit trust")
+    ws.confirm_action()
+    if not await wait_until("trusted import completed", func(): return not ws.busy):
+        return
+    ws.project_tools.restore_tools()
+    ws.project_tools.pages.current_tab = 2
+    await process_frame
+    var destination := proof.path_join("exported")
+    ws.project_tools.destination.text = destination
+    if not await picker_step("export", ws.project_tools.choose_destination, func(): return ws.project_tools.destination.text == destination):
+        return
+    require(not DirAccess.dir_exists_absolute(destination), "export destination selection does not publish")
+    ws.project_tools.profile.select(1)
+    ws.project_tools.request_export()
+    require(ws.trust_dialog.visible, "export requires explicit trust")
+    ws.confirm_action()
+    if not await wait_until("verified Linux export published", func(): return not ws.busy and DirAccess.dir_exists_absolute(destination), 90000):
+        print(ws.status, ws.output)
+        return
+    ws.project_tools.hide_tools()
+    ws.editor.code.set_caret_line(ws.editor.code.get_line_count() - 1)
+    ws.editor.code.set_caret_column(0)
+    ws.editor.code.insert_text_at_caret("# recover me\n")
+    ws.editor.sync_current_buffer()
+    ws.change_preference("theme", "Dark")
+    ws.change_preference("ui_size", 16)
+    ws.change_preference("code_size", 18)
+    ws.change_preference("zoom", 1.25)
+    ws.close_workspace()

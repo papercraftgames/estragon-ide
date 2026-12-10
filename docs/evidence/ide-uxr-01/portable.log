@@ -1,0 +1,4 @@
+Estragon-IDE-0.1.0-beta.5-linux-x86_64.tar.gz: OK
+Estragon-IDE-0.1.0-beta.5-windows-x86_64.zip: OK
+Estragon-IDE-0.1.0-beta.5-macos-universal.zip: OK
+PASS portable Linux launch, Ctrl+, Preferences and embedded preview version
