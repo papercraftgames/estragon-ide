@@ -1,0 +1,426 @@
+extends SceneTree
+
+const Workspace = preload("res://src/generated/Workspace.gd")
+const Projects = preload("res://src/generated/Projects.gd")
+const Files = preload("res://src/generated/ProjectFiles.gd")
+const Sessions = preload("res://src/generated/SessionState.gd")
+const Sources = preload("res://src/generated/SourceTree.gd")
+
+const COUNTER = "src/Counter.gogo"
+const HELPER = "src/ui/Helpers.gogo"
+const SCENE = "src/Scene.gogo"
+const BAD_SOURCE = "extends Control\n\nfunc build_view() -> Element:\n    return <Tex"
+
+var ws: Workspace
+var pane: Control
+var work := OS.get_environment("UXR04_PROFILE")
+var mode := OS.get_environment("UXR04_MODE")
+var north: String
+var south: String
+var failures := 0
+
+func _initialize() -> void:
+    run.call_deferred()
+
+func check(value: bool, message: String) -> bool:
+    print(("PASS " if value else "FAIL ") + message)
+    if not value:
+        failures += 1
+    return value
+
+func until(message: String, predicate: Callable, timeout := 30000) -> bool:
+    var deadline := Time.get_ticks_msec() + timeout
+    while not predicate.call() and Time.get_ticks_msec() < deadline:
+        await create_timer(0.07).timeout
+    return check(predicate.call(), message)
+
+func settle() -> void:
+    await create_timer(0.24).timeout
+
+func grab(name: String) -> void:
+    await settle()
+    RenderingServer.force_draw()
+    check(root.get_texture().get_image().save_png(work.path_join(name + ".png")) == OK, name + " screenshot")
+
+func native_key(key: Key, control := false, shift := false) -> void:
+    var event := InputEventKey.new()
+    event.keycode = key
+    event.physical_keycode = key
+    event.ctrl_pressed = control
+    event.shift_pressed = shift
+    event.pressed = true
+    Input.parse_input_event(event)
+    event = event.duplicate()
+    event.pressed = false
+    Input.parse_input_event(event)
+
+func drag_explorer() -> void:
+    var dragger: Control = pane.explorer_split.get_drag_area_controls()[0]
+    var start := dragger.get_global_rect().get_center()
+    var finish_position := start + Vector2(28, 0)
+    var button := InputEventMouseButton.new()
+    button.button_index = MOUSE_BUTTON_LEFT
+    button.position = start
+    button.global_position = start
+    button.pressed = true
+    Input.parse_input_event(button)
+    await process_frame
+    var motion := InputEventMouseMotion.new()
+    motion.position = finish_position
+    motion.global_position = finish_position
+    motion.relative = finish_position - start
+    motion.button_mask = MOUSE_BUTTON_MASK_LEFT
+    Input.parse_input_event(motion)
+    await process_frame
+    button = button.duplicate()
+    button.position = finish_position
+    button.global_position = finish_position
+    button.pressed = false
+    Input.parse_input_event(button)
+    await settle()
+
+func finish() -> void:
+    if failures:
+        printerr("FAIL workspace status: ", ws.status)
+        quit(1)
+    else:
+        ws.close_workspace()
+
+func run() -> void:
+    north = work.path_join("North")
+    south = work.path_join("South")
+    ws = load("res://src/generated/launch.tscn").instantiate()
+    root.add_child(ws)
+    if not await until("Native shell is ready", func(): return not ws.startup and not ws.busy):
+        finish()
+        return
+    pane = ws.editor
+    match mode:
+        "full":
+            await full()
+        "restore":
+            await restore()
+        "crash":
+            await journal_then_wait()
+        "recover":
+            await recover()
+        "layout_off":
+            await layout_off()
+        "documents_off":
+            await documents_off()
+        "stale", "corrupt":
+            await stale()
+    finish()
+
+func create(name: String, template: int) -> bool:
+    if ws.editing:
+        ws.manager_command()
+    native_key(KEY_N, true)
+    if not await until("Keyboard New opens creation", func(): return ws.project_screen == "new", 3000):
+        return false
+    ws.name_input.text = name
+    ws.parent_input.text = work
+    ws.choose_template(template)
+    ws.create_project()
+    return await until("Create opens " + name, func(): return ws.editing and not ws.busy and ws.project_path == work.path_join(name))
+
+func enter(path: String) -> bool:
+    ws.request_open(path)
+    if ws.navigation_dialog.visible:
+        ws.navigation_dialog.hide()
+        ws.confirm_navigation()
+    return await until("Entry opens " + path.get_file(), func(): return ws.editing and not ws.busy and ws.project_path == path)
+
+func file_dialog(path: String) -> void:
+    pane.path_input.text = path
+    pane.dialog.hide()
+    pane.confirm_action()
+
+func set_buffer(value: String) -> void:
+    pane.code.text = value
+    pane.edited()
+
+func authorize() -> bool:
+    if not check(ws.trust_dialog.visible, "Build and Run retain explicit trust"):
+        return false
+    ws.trust_dialog.hide()
+    ws.confirm_action()
+    return true
+
+func full() -> void:
+    if not await create("North", 0):
+        return
+    var local := Projects.manifest(north)
+    if not check(local.sdk.tag == "v0.1.0-beta.62" and pane.active == COUNTER, "Counter uses the reviewed pinned project SDK"):
+        return
+    root.size = Vector2i(1440, 900)
+    ws.change_preference("zoom", 1.0)
+    await settle()
+    print("PANES ", pane.explorer_panel.size.x, " / ", pane.outline_panel.size.x, " / ", pane.bottom_panel.size.y)
+    check(absf(pane.explorer_panel.size.x - 236) < 6 and absf(pane.outline_panel.size.x - 268) < 6
+        and absf(pane.bottom_panel.size.y - 176) < 8, "Reference-size Explorer, Outline and bottom panel")
+    if pane.explorer_panel.size.x > 220:
+        await drag_explorer()
+        check(absf(pane.explorer_panel.size.x - 264) < 6 and pane.pane_sizes.left >= 258, "Native splitter drag changes and records Explorer width")
+        pane.resize_pane("left", 236 - int(pane.pane_sizes.left))
+    check(pane.file_rows.has("src") and pane.file_rows.has(COUNTER) and not pane.file_rows.has("src/generated"), "Nested Explorer exposes authored sources and hides generated files")
+
+    pane.new_folder()
+    file_dialog("src/ui")
+    check(DirAccess.dir_exists_absolute(north.path_join("src/ui")), "Creates an empty source folder")
+    pane.tree_selection = "src/ui"
+    pane.rename_file()
+    file_dialog("src/ui_renamed")
+    check(DirAccess.dir_exists_absolute(north.path_join("src/ui_renamed")), "Moves an empty source folder")
+    pane.tree_selection = "src/ui_renamed"
+    pane.delete_file()
+    file_dialog("")
+    check(not DirAccess.dir_exists_absolute(north.path_join("src/ui_renamed")), "Deletes only a confirmed empty folder")
+    pane.new_file()
+    file_dialog("src/ui/Note.gogo")
+    check(pane.active == "src/ui/Note.gogo", "New nested Gogo file opens in a tab")
+    pane.rename_file()
+    file_dialog(HELPER)
+    check(pane.active == HELPER and not FileAccess.file_exists(north.path_join("src/ui/Note.gogo")), "Moves an unreferenced authored file")
+    pane.tree_selection = "src/ui"
+    pane.delete_file()
+    file_dialog("")
+    check(ws.status.contains("individual files") and FileAccess.file_exists(north.path_join(HELPER)), "Nonempty folder deletion is refused")
+
+    var original := "extends RefCounted\n\nfunc note(value:int)->int:\n  return value\n"
+    set_buffer(original)
+    native_key(KEY_F, true, true)
+    await settle()
+    check(ws.status == "Formatted Gogo source." and pane.code.text.contains("\n    return value"), "Keyboard format normalizes indentation through the Gogo formatter")
+    pane.focus_source()
+    pane.code.set_caret_line(pane.code.get_line_count() - 1)
+    pane.code.insert_text_at_caret("# Unicode café\n")
+    await settle()
+    ws.change_preference("theme", "Dark")
+    check(pane.code.has_focus() and pane.code.has_undo(), "Theme change keeps focus and the native undo history")
+    native_key(KEY_Z, true)
+    await settle()
+    check(not pane.code.text.contains("Unicode café"), "Keyboard undo keeps the logical edit boundary")
+    native_key(KEY_Z, true, true)
+    await settle()
+    check(pane.code.text.contains("Unicode café"), "Keyboard redo restores Unicode text")
+    ws.change_preference("theme", "Light")
+    native_key(KEY_S, true)
+    await settle()
+    check(FileAccess.get_file_as_string(north.path_join(HELPER)).contains("Unicode café"), "Keyboard Save writes authored Gogo")
+    native_key(KEY_F, true)
+    await settle()
+    check(pane.find_open and pane.find_input.has_focus(), "Keyboard Find focuses the document query")
+    pane.find_input.text = "café"
+    pane.find_match(false)
+    check(pane.code.get_selected_text() == "café", "Find selects the actual Unicode match")
+    pane.close_find()
+    pane.update_symbols()
+    var symbol_index := -1
+    for index in pane.symbols.item_count:
+        if pane.symbols.get_item_text(index) == "note()":
+            symbol_index = index
+    if check(symbol_index >= 0, "Outline contains a real authored declaration"):
+        pane.navigate_symbol(symbol_index)
+        check(pane.code.get_line(pane.code.get_caret_line()).contains("func note"), "Outline navigates to authored source")
+    pane.file_filter.text = "helpers"
+    pane.filter_files("helpers")
+    check(pane.file_rows.has(HELPER) and not pane.file_rows.has(COUNTER), "Explorer filter narrows existing paths without deleting rows")
+    pane.file_filter.clear()
+    pane.filter_files("")
+    pane.open_path("project.godot")
+    check(not pane.code.editable and pane.document_state == "Read only", "Native metadata is readable and protected")
+    native_key(KEY_W, true)
+    await settle()
+    check(not pane.tabs.has("project.godot") and pane.active == HELPER, "Keyboard Close Tab changes the active document")
+
+    pane.open_path(COUNTER)
+    var counter_before: String = pane.code.text
+    set_buffer(counter_before + "\n# Workbench build fixture\n")
+    pane.open_path(HELPER)
+    set_buffer(pane.code.text + "\n# Second saved buffer\n")
+    native_key(KEY_S, true, true)
+    await settle()
+    check(FileAccess.get_file_as_string(north.path_join(COUNTER)).contains("Workbench build fixture")
+        and FileAccess.get_file_as_string(north.path_join(HELPER)).contains("Second saved buffer"),
+        "Keyboard Save All writes both authored buffers")
+
+    pane.open_path(COUNTER)
+    native_key(KEY_B, true)
+    await settle()
+    if not authorize() or not await until("Native multi-file Build succeeds", func(): return not ws.busy, 110000):
+        return
+    var generated := north.path_join(Sources.generated_path(COUNTER))
+    var digest := FileAccess.get_sha256(generated)
+    check(not digest.is_empty() and ws.status.contains("Build passed"), "Native Build produced the authored Counter output")
+    check(pane.task_list.item_count > 0 and not pane.log_text.is_empty(), "Tasks and Output expose real worker activity")
+
+    var counter_text: String = pane.code.text
+    set_buffer(BAD_SOURCE)
+    await until("Incomplete Gogo gives a source diagnostic while editing",
+        func(): return pane.problem_count > 0 and pane.problems.get_item_text(0).begins_with("Syntax"), 4000)
+    pane.code.set_caret_line(3)
+    pane.code.set_caret_column(15)
+    pane.complete()
+    await until("Locked SDK completion offers text components", func(): return pane.code.get_code_completion_options().any(func(item): return item.display_text.contains("Text")), 55000)
+    ws.build_project()
+    if not authorize() or not await until("Invalid Build exits without Run", func(): return not ws.busy, 110000):
+        return
+    check(ws.game == null and ws.status.contains("rejected") and FileAccess.get_sha256(generated) == digest,
+        "Invalid source rejects Build and retains generated output")
+    set_buffer(counter_text)
+    pane.save_current()
+    native_key(KEY_F5)
+    await settle()
+    if not authorize() or not await until("Trusted Counter runs in its owned native process", func(): return ws.running and ws.game != null and ws.game.alive(), 110000):
+        return
+    native_key(KEY_F5, false, true)
+    await until("Keyboard Stop ends the owned process", func(): return not ws.running and ws.game == null)
+
+    pane.open_path(HELPER)
+    pane.open_path(COUNTER)
+    pane.code.set_caret_line(15)
+    pane.code.set_caret_column(0)
+    pane.bottom_tabs.current_tab = 0
+    await settle()
+    pane.code.scroll_vertical = 8
+    await grab("workbench-light")
+    ws.change_preference("theme", "Dark")
+    await grab("workbench-dark")
+    ws.change_preference("zoom", 1.25)
+    root.size = Vector2i(1024, 768)
+    await grab("workbench-compact")
+    ws.change_preference("zoom", 2.0)
+    await grab("workbench-200")
+    check(pane.code.size.x >= 210 and pane.code.size.y > 50, "Compact 200 percent viewport retains a usable center")
+    native_key(KEY_I, true)
+    await settle()
+    check(pane.outline_visible and pane.code.size.x >= 210, "Keyboard recovers the Outline at high zoom")
+    native_key(KEY_I, true)
+    ws.change_preference("zoom", 1.0)
+    root.size = Vector2i(1440, 900)
+    await settle()
+
+    if not await create("South", 1):
+        return
+    check(DirAccess.copy_absolute(ws.payload.path_join("design3d/src/Design3D.gogo"), south.path_join(SCENE)) == OK, "Prepared authored 3D source from the shipped template")
+    pane.refresh_tree()
+    pane.open_path(SCENE)
+    ws.mode_3d.pressed.emit()
+    pane.bottom_tabs.current_tab = 1
+    pane.toggle_pane("left")
+    pane.resize_pane("right", 48)
+    await settle()
+    check(pane.mode == "3d" and pane.designer.design != null and pane.designer.design.valid, "3D mode uses the real authored Designer")
+    check(not pane.explorer_visible and pane.bottom_index == 1 and pane.outline_panel.size.x >= 310, "South has its own pane geometry and Output tab")
+    var candidate: int = pane.designer.design.identity("stage")
+    if check(candidate >= 0, "The authored template contains the stage node"):
+        pane.designer.select_index(candidate)
+        await settle()
+        check(pane.designer.current().get("id") == "stage", "The selected Designer node survives reactive updates")
+        pane.save_documents_state()
+    if not await enter(north):
+        return
+    check(Sessions.project_state(south).inspector.get("id") == "stage",
+        "Project switch saves the selected Designer node")
+    check(pane.mode == "code" and pane.explorer_visible and pane.bottom_index == 0, "Switching projects restores independent mode and panes")
+    pane.open_path(HELPER)
+    var longer := "extends RefCounted\n\n"
+    for row in 66:
+        longer += "# Authored row %d %s\n" % [row, "abcdefghijklmnopqrstuvwxyz".repeat(7)]
+    longer += "func note(value: int) -> int:\n    return value\n"
+    set_buffer(longer)
+    pane.save_current()
+    pane.open_path(COUNTER)
+    pane.open_path(HELPER)
+    pane.tab_bar.move_tab(pane.tabs.find(HELPER), 0)
+    pane.tab_bar.active_tab_rearranged.emit(0)
+    check(pane.tabs[0] == HELPER, "Tab ordering updates the model")
+    pane.file_rows["src/ui"].collapsed = false
+    pane.tree_collapsed(pane.file_rows["src/ui"])
+    pane.file_rows["src/ui"].select(0)
+    pane.tree_selected()
+    pane.file_filter.text = "ui"
+    pane.filter_files("ui")
+    pane.open_find()
+    pane.find_input.text = "Authored"
+    pane.find_text_changed("Authored")
+    pane.resize_pane("left", 48)
+    pane.resize_pane("right", 24)
+    pane.resize_pane("bottom", 24)
+    pane.bottom_tabs.current_tab = 2
+    pane.focus_source()
+    await settle()
+    pane.code.set_caret_line(40)
+    pane.code.set_caret_column(7)
+    pane.code.select(40, 2, 40, 7)
+    await settle()
+    pane.code.scroll_vertical = 32
+    pane.code.scroll_horizontal = 45
+    await settle()
+    print("SET SCROLL ", pane.code.get_v_scroll(), " / ", pane.code.get_h_scroll())
+    check(pane.code.get_v_scroll() > 0 and pane.code.get_h_scroll() > 0, "Before quit both scroll offsets are nonzero")
+    check(pane.save_documents_state(), "Complete local workbench state stays outside the project")
+
+func restore() -> void:
+    check(ws.project_path == north and pane.active == HELPER and pane.tabs[0] == HELPER, "Relaunch restores the last project, active tab and tab order")
+    await settle()
+    print("RESTORED SCROLL ", pane.code.get_v_scroll(), " / ", pane.code.get_h_scroll())
+    check(ws.session.values.theme == "Dark" and absf(root.size.x - 1440) < 8 and absf(root.size.y - 900) < 8,
+        "Relaunch restores theme and desktop bounds")
+    check(pane.code.get_caret_line() == 40 and pane.code.get_caret_column() == 7 and pane.code.has_selection(), "Relaunch restores caret and authored selection")
+    check(absf(pane.code.get_v_scroll() - 32) < 2 and absf(pane.code.get_h_scroll() - 45) < 2, "Relaunch restores horizontal and vertical scroll")
+    check(pane.expanded.has("src/ui") and pane.tree_selection == "src/ui" and pane.file_filter.text == "ui", "Relaunch restores tree expansion, selection and filter")
+    check(pane.bottom_index == 2 and pane.find_open and pane.find_input.text == "Authored", "Relaunch restores bottom tab and document search")
+    check(absf(pane.explorer_panel.size.x - 284) < 6 and absf(pane.outline_panel.size.x - 292) < 6 and absf(pane.bottom_panel.size.y - 200) < 8,
+        "Relaunch restores all three pane sizes")
+    check(ws.game == null and not ws.trust_dialog.visible, "Relaunch starts no trusted execution")
+    if not await enter(south):
+        return
+    await settle()
+    check(not pane.explorer_visible and pane.bottom_index == 1 and pane.mode == "3d" and pane.active == SCENE, "Second project independently restores hidden Explorer, Output, 3D mode and source")
+    var state := Sessions.project_state(south)
+    print("DESIGNER TARGET ", pane.designer.current().get("id", ""), " / ", state.inspector.get("id", ""))
+    check(state.inspector.get("id", "") == "stage" and pane.designer.current().get("id", "") == "stage",
+        "Designer inspector restores the authored node context")
+    await enter(north)
+
+func journal_then_wait() -> void:
+    if not check(pane.active == HELPER, "Dirty-crash test starts in the restored file"):
+        return
+    pane.code.set_caret_line(pane.code.get_line_count() - 1)
+    pane.code.insert_text_at_caret("# Journaled before forced close\n")
+    await settle()
+    if not check(FileAccess.file_exists(pane.documents.draft_path(HELPER)), "A recovery draft is on disk before force close"):
+        return
+    print("READY_FORCE_CLOSE")
+    await until("Harness should terminate the disposable process", func(): return false, 40000)
+
+func recover() -> void:
+    check(pane.active == HELPER and pane.code.text.contains("Journaled before forced close"), "Forced-close draft recovered in the editor")
+    var path := north.path_join(HELPER)
+    var external := FileAccess.get_sha256(path)
+    check(pane.has_conflict and FileAccess.get_file_as_string(path).contains("External disk edit"),
+        "Externally modified source is marked conflicted")
+    pane.save_current()
+    check(FileAccess.get_sha256(path) == external and pane.has_conflict, "Save cannot overwrite the external edit")
+    ws.change_preference("restore_layout", false)
+
+func layout_off() -> void:
+    check(pane.active == HELPER and pane.tabs[0] == HELPER and pane.mode == "code", "Document restore still works with layout disabled")
+    check(pane.bottom_index == 0 and pane.file_filter.text.is_empty() and pane.explorer_visible,
+        "Layout opt-out uses default pane state and filter")
+    ws.change_preference("restore_layout", true)
+    ws.change_preference("restore_documents", false)
+
+func documents_off() -> void:
+    check(pane.active == COUNTER and pane.tabs == [COUNTER], "Documents opt-out opens only the project entry")
+    check(pane.bottom_index == 2 and pane.file_filter.text == "ui", "Layout still restores with documents disabled")
+    check(FileAccess.get_file_as_string(north.path_join(HELPER)).contains("External disk edit"),
+        "Opt-out keeps the external disk file")
+    ws.change_preference("restore_documents", true)
+
+func stale() -> void:
+    check(ws.project_path == north and pane.active == COUNTER and pane.tabs == [COUNTER],
+        "Malformed or stale state safely falls back to the source entry")
+    check(ws.worker == null and ws.game == null, "Malformed state cannot execute a project")
