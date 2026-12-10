@@ -19,8 +19,8 @@
 | IDE-UXR-01 | [#32](https://github.com/papercraftgames/estragon-ide/issues/32) | Owner merged [#38](https://github.com/papercraftgames/estragon-ide/pull/38) |
 | IDE-UXR-02 | [#11](https://github.com/papercraftgames/estragon-ide/issues/11) | Owner merged [#39](https://github.com/papercraftgames/estragon-ide/pull/39) |
 | IDE-UXR-03 | [#33](https://github.com/papercraftgames/estragon-ide/issues/33) | Owner merged [#40](https://github.com/papercraftgames/estragon-ide/pull/40) |
-| IDE-UXR-04 | [#34](https://github.com/papercraftgames/estragon-ide/issues/34) | Native code workbench and per-project workspace restoration. Owner review is the merge gate. |
-| IDE-UXR-05 | [#35](https://github.com/papercraftgames/estragon-ide/issues/35) | Designer and Run / Live View workspaces |
+| IDE-UXR-04 | [#34](https://github.com/papercraftgames/estragon-ide/issues/34) | Owner merged [#41](https://github.com/papercraftgames/estragon-ide/pull/41) |
+| IDE-UXR-05 | [#35](https://github.com/papercraftgames/estragon-ide/issues/35) | Source Designer with interactive native preview in the workbench and the Run / Live View session. [Evidence](evidence/ide-uxr-05/README.md) |
 | IDE-UXR-06 | [#36](https://github.com/papercraftgames/estragon-ide/issues/36) | Assets, project settings and export screens |
 | IDE-UXR-07 | [#37](https://github.com/papercraftgames/estragon-ide/issues/37) | Whole-product visual and release acceptance |
 

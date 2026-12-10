@@ -8,6 +8,7 @@ const ACCENT := Color("#80ddc1")
 var pipe: RefCounted
 var authored: Dictionary
 var application: Node
+var canvas: SubViewport
 var viewport: SubViewport
 var surface: Control
 var camera: Camera3D
@@ -26,12 +27,17 @@ var dragged_axis := -1
 var grabbed_at := Vector2.ZERO
 var delta_units := 0.0
 var mounting := false
+var target: String
+var frame_number: int
+var awaiting_frame := false
+var next_frame: int
+var view_changed := false
 
 func _initialize() -> void:
 	var address := OS.get_environment("ESTRAGON_IDE_PREVIEW").split(":", false, 2)
 	OS.unset_environment("ESTRAGON_IDE_PREVIEW")
 	var args := OS.get_cmdline_user_args()
-	if args.size() != 1 or not args[0].is_absolute_path():
+	if args.size() != 2 or not args[0].is_absolute_path() or not args[1].begins_with("res://src/") or not args[1].ends_with(".gd"):
 		quit(2)
 		return
 	var manifest := FileAccess.open(args[0], FileAccess.READ)
@@ -45,42 +51,46 @@ func _initialize() -> void:
 		quit(2)
 		return
 	authored = value
+	target = args[1]
 	pipe.send(["hello", 1, address[1]])
+	pipe.allow_preview_frames()
 	process_frame.connect(exchange)
 
 func mount() -> void:
-	var scene := load("res://src/generated/launch.tscn") as PackedScene
-	application = scene.instantiate() if scene != null else null
+	# Wait until the display server has mapped the context before requesting
+	# minimization. Explicit rendering keeps SubViewports alive afterwards.
+	await create_timer(0.18).timeout
+	DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_MINIMIZED)
+	var hidden_deadline := Time.get_ticks_msec() + 1400
+	while DisplayServer.window_get_mode() != DisplayServer.WINDOW_MODE_MINIMIZED and Time.get_ticks_msec() < hidden_deadline:
+		await create_timer(0.05).timeout
+	if DisplayServer.window_get_mode() != DisplayServer.WINDOW_MODE_MINIMIZED:
+		pipe.send(["unavailable", "The display driver could not minimize the Preview rendering context."])
+		return
+	var script := load(target) as Script
+	if script != null and script.can_instantiate() and ClassDB.is_parent_class(script.get_instance_base_type(), &"Node"):
+		application = script.new()
 	if application == null:
 		quit(2)
 		return
 	mode = "3D" if application is Node3D else "2D"
-	var ui := VBoxContainer.new()
-	ui.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	root.add_child(ui)
-	var toolbar := HBoxContainer.new()
-	ui.add_child(toolbar)
-	var select := CheckButton.new()
-	select.text = "Select"
-	select.button_pressed = true
-	select.toggled.connect(toggle_inspect)
-	toolbar.add_child(select)
-	var reset := Button.new()
-	reset.text = "Reset view"
-	reset.pressed.connect(reset_camera)
-	toolbar.add_child(reset)
 	caption = Label.new()
-	toolbar.add_child(caption)
+	canvas = SubViewport.new()
+	canvas.size = Vector2i(720, 460)
+	canvas.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	root.add_child(canvas)
 	var holder := Control.new()
-	holder.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	ui.add_child(holder)
+	canvas.add_child(holder)
+	holder.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	holder.add_child(caption)
+	caption.hide()
 	var container := SubViewportContainer.new()
 	container.stretch = true
 	holder.add_child(container)
 	container.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	viewport = SubViewport.new()
 	viewport.handle_input_locally = false
-	viewport.render_target_update_mode = SubViewport.UPDATE_WHEN_VISIBLE
+	viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	container.add_child(viewport)
 	if mode == "3D":
 		camera = Camera3D.new()
@@ -92,7 +102,6 @@ func mount() -> void:
 	viewport.add_child(application)
 	if application is Control:
 		application.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	current_scene = ui
 	if camera != null:
 		camera.make_current()
 	surface = Control.new()
@@ -100,15 +109,19 @@ func mount() -> void:
 	surface.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	surface.gui_input.connect(gesture)
 	surface.draw.connect(draw_selection)
-	root.title = "Estragon Preview · " + mode
-	root.size = Vector2i(800, 590)
+	root.title = "Estragon Preview renderer"
 	reset_camera()
+	view_changed = false
 	toggle_inspect(true)
 	pipe.send(["ready", mode])
 
 func toggle_inspect(enabled: bool) -> void:
 	inspecting = enabled
 	surface.mouse_filter = Control.MOUSE_FILTER_STOP if enabled else Control.MOUSE_FILTER_IGNORE
+	if enabled:
+		canvas.notify_mouse_exited()
+	else:
+		canvas.notify_mouse_entered()
 	caption.text = "Click to select · drag right to %s · wheel to zoom" % ("orbit" if mode == "3D" else "pan") if enabled else "Project input enabled"
 	surface.queue_redraw()
 
@@ -122,6 +135,8 @@ func reset_camera() -> void:
 	update_camera()
 
 func update_camera() -> void:
+	view_changed = true
+	yaw = wrapf(yaw, -PI, PI)
 	if camera != null:
 		var direction := Vector3(sin(yaw) * cos(pitch), sin(pitch), cos(yaw) * cos(pitch))
 		camera.look_at_from_position(pivot + direction * distance, pivot)
@@ -136,10 +151,106 @@ func exchange() -> void:
 			mount.call_deferred()
 		elif application != null and message.size() == 3 and message[0] == "select" and message[1] is String and message[2] is String:
 			select_source(message[1], message[2])
+		elif application != null:
+			read_view_command(message)
 	if pipe.failed:
 		quit()
-	elif is_instance_valid(selected):
-		surface.queue_redraw()
+	elif is_instance_valid(canvas) and not awaiting_frame and Time.get_ticks_msec() >= next_frame:
+		send_frame()
+
+func send_frame() -> void:
+	surface.queue_redraw()
+	RenderingServer.force_draw(false)
+	var frame := canvas.get_texture().get_image()
+	if frame == null or frame.is_empty():
+		return
+	frame.convert(Image.FORMAT_RGB8)
+	var raw := frame.get_data()
+	var packed := raw.compress(FileAccess.COMPRESSION_FASTLZ)
+	var compressed := not packed.is_empty() and packed.size() < raw.size()
+	if view_changed:
+		pipe.send(["view", [zoom, pan.x, pan.y, yaw, pitch, distance, pivot.x, pivot.y, pivot.z]])
+		view_changed = false
+	frame_number += 1
+	awaiting_frame = pipe.send(["frame", frame_number, frame.get_size(), packed if compressed else raw, compressed])
+	next_frame = Time.get_ticks_msec() + 45
+
+func read_view_command(message: Array) -> void:
+	if message.size() == 2 and message[0] == "frame_ack" and message[1] == frame_number:
+		awaiting_frame = false
+	elif message.size() == 2 and message[0] == "resize" and message[1] is Vector2i:
+		canvas.size = message[1].clamp(Vector2i(96, 64), Vector2i(1024, 768))
+	elif message.size() == 2 and message[0] == "action" and message[1] is String:
+		match message[1]:
+			"fit": fit_camera()
+			"select": toggle_inspect(true)
+			"navigate": toggle_inspect(true)
+			"project_input": toggle_inspect(false)
+			"zoom_in": zoom_at(Vector2(canvas.size) * 0.5, 1.12)
+			"zoom_out": zoom_at(Vector2(canvas.size) * 0.5, 1.0 / 1.12)
+	elif message.size() == 2 and message[0] == "view" and message[1] is Array:
+		restore_camera(message[1])
+	elif message.size() == 4 and message[0] == "pointer" and message[1] is Vector2 and message[1].is_finite():
+		var event: InputEventMouse
+		if message[2] is Vector2 and message[2].is_finite() and message[3] is int and message[3] in [0, 1, 2, 3]:
+			event = InputEventMouseMotion.new()
+			event.relative = message[2]
+			event.button_mask = message[3]
+		elif message[2] is int and message[2] in [1, 2, 4, 5] and message[3] is bool:
+			event = InputEventMouseButton.new()
+			event.button_index = message[2]
+			event.pressed = message[3]
+			if message[3] and message[2] in [1, 2]:
+				event.button_mask = 1 << (message[2] - 1)
+		if event != null:
+			event.position = message[1]
+			event.global_position = message[1]
+			if inspecting:
+				gesture(event)
+			else:
+				canvas.push_input(event, true)
+	elif not inspecting and message.size() == 4 and message[0] == "key" and message[1] is int and message[2] is int and message[3] is bool:
+		var event := InputEventKey.new()
+		event.keycode = message[1]
+		event.unicode = message[2]
+		event.pressed = message[3]
+		canvas.push_input(event, true)
+
+func restore_camera(view: Array) -> void:
+	if view.size() != 9 or not view.all(func(value): return (value is int or value is float) and is_finite(float(value))):
+		return
+	zoom = clampf(view[0], 0.2, 5.0)
+	pan = Vector2(view[1], view[2]).clamp(Vector2(-20000, -20000), Vector2(20000, 20000))
+	yaw = wrapf(view[3], -PI, PI)
+	pitch = clampf(view[4], -1.40, 1.40)
+	distance = clampf(view[5], 0.7, 100.0)
+	pivot = Vector3(view[6], view[7], view[8]).clamp(Vector3(-20000, -20000, -20000), Vector3(20000, 20000, 20000))
+	update_camera()
+
+func fit_camera() -> void:
+	reset_camera()
+	if camera == null:
+		var area := Rect2()
+		for site in sites():
+			var bounds := rect_for(site[2])
+			if bounds.has_area():
+				area = area.merge(bounds) if area.has_area() else bounds
+		if area.has_area():
+			var available := Vector2(canvas.size) * 0.8
+			zoom = clampf(minf(available.x / area.size.x, available.y / area.size.y), 0.2, 5.0)
+			pan = Vector2(canvas.size) * 0.5 - area.get_center() * zoom
+	else:
+		var area := AABB()
+		for site in sites():
+			var node: Node = site[2]
+			if node is MeshInstance3D and node.mesh != null and node.is_visible_in_tree():
+				var bounds: AABB = node.global_transform * node.get_aabb()
+				if bounds.has_volume():
+					area = area.merge(bounds) if area.has_volume() else bounds
+		if area.has_volume():
+			pivot = area.get_center()
+			distance = clampf(area.size.length() * 0.9, 0.7, 100.0)
+	update_camera()
 
 # The released generated ID is scoped to the declaring host. The reconciliation
 # records distinguish a single source site from multiple mounted occurrences.
@@ -196,14 +307,7 @@ func gesture(event: InputEvent) -> void:
 		match event.button_index:
 			MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN:
 				if event.pressed:
-					var factor := 1.12 if event.button_index == MOUSE_BUTTON_WHEEL_UP else 1.0 / 1.12
-					if mode == "3D":
-						distance = clampf(distance / factor, 0.7, 100.0)
-					else:
-						var old := zoom
-						zoom = clampf(zoom * factor, 0.2, 5.0)
-						pan = event.position - (event.position - pan) * zoom / old
-					update_camera()
+					zoom_at(event.position, 1.12 if event.button_index == MOUSE_BUTTON_WHEEL_UP else 1.0 / 1.12)
 			MOUSE_BUTTON_LEFT:
 				if event.pressed:
 					dragged_axis = axis_at(event.position)
@@ -228,6 +332,15 @@ func gesture(event: InputEvent) -> void:
 			if axis.length_squared() > 16.0:
 				delta_units = clampf((event.position - grabbed_at).dot(axis) / axis.length_squared(), -25.0, 25.0)
 				surface.queue_redraw()
+
+func zoom_at(point: Vector2, factor: float) -> void:
+	if mode == "3D":
+		distance = clampf(distance / factor, 0.7, 100.0)
+	else:
+		var old := zoom
+		zoom = clampf(zoom * factor, 0.2, 5.0)
+		pan = point - (point - pan) * zoom / old
+	update_camera()
 
 func apply_handle() -> void:
 	var index := dragged_axis

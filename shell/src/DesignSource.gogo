@@ -202,6 +202,9 @@ func identity(id: String) -> int:
                 return row.index
     return -1
 
+func has_view() -> bool:
+    return valid and rows.any(func(row: Dictionary): return row.has("tag") and not row.dynamic)
+
 func native_fields(row: Dictionary) -> Array:
     var fields := []
     var script := load(sdk_aliases[row.tag]) as Script if row.has("tag") and sdk_aliases.has(row.tag) else null

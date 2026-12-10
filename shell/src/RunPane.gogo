@@ -1,0 +1,108 @@
+extends Control
+
+signal command(action: String)
+signal choose_live(value: bool)
+
+const Element = preload("../../addons/estragon/runtime/composition/element.gd")
+
+@bindable var entry: String
+@bindable var sdk: String
+@bindable var engine: String
+@bindable var engine_digest: String
+@bindable var sdk_digest: String
+@bindable var state: String = "Stopped"
+@bindable var detail: String
+@bindable var output: String
+@bindable var live_detail: String
+@bindable var process_id: int
+@bindable var opted_in: bool
+@bindable var can_toggle_live: bool
+@bindable var can_run: bool
+@bindable var can_stop: bool
+@bindable var running: bool
+@bindable var compact: bool
+@bindable var inspector_open: bool = true
+
+func build_view() -> Element:
+    return <VBoxContainer id="session_root" anchor_right={1.0} anchor_bottom={1.0}>
+        <PanelContainer theme_type_variation="Strip">
+            <HFlowContainer>
+                <Label text={self.entry} theme_type_variation="Detail" size_flags_horizontal={Control.SIZE_EXPAND_FILL}
+                    text_overrun_behavior={TextServer.OVERRUN_TRIM_ELLIPSIS} />
+                <CheckBox text="Live View" button_pressed={self.opted_in} disabled={not self.can_toggle_live} toggled={set_live} />
+                <Button text={"Restart" if self.running else "Run"} disabled={not self.can_run} pressed={request.bind("run")} />
+                <Button text="Stop" disabled={not self.can_stop} pressed={request.bind("stop")} />
+                <Button text="Session" visible={self.compact} pressed={toggle_inspector} />
+                <Button text="Return to editor" theme_type_variation="GhostButton" pressed={request.bind("leave_run_session")} />
+            </HFlowContainer>
+        </PanelContainer>
+        <HSplitContainer id="session_split" theme_type_variation="WorkbenchSplit" size_flags_vertical={Control.SIZE_EXPAND_FILL}>
+            <VSplitContainer id="session_output" theme_type_variation="WorkbenchVSplit" size_flags_horizontal={Control.SIZE_EXPAND_FILL}>
+                <PanelContainer theme_type_variation="Rail" size_flags_vertical={Control.SIZE_EXPAND_FILL} visible={not self.compact or not self.inspector_open}>
+                    <CenterContainer>
+                        <VBoxContainer custom_minimum_size={Vector2(210, 0)}>
+                            <Label text={self.state} theme_type_variation="SectionTitle" horizontal_alignment={HORIZONTAL_ALIGNMENT_CENTER} />
+                            <Label text={self.detail} theme_type_variation="Detail" autowrap_mode={TextServer.AUTOWRAP_WORD_SMART}
+                                horizontal_alignment={HORIZONTAL_ALIGNMENT_CENTER} />
+                            <Label visible={self.running} text="The project is running in its own native window."
+                                theme_type_variation="Detail" autowrap_mode={TextServer.AUTOWRAP_WORD_SMART}
+                                horizontal_alignment={HORIZONTAL_ALIGNMENT_CENTER} />
+                        </VBoxContainer>
+                    </CenterContainer>
+                </PanelContainer>
+                <VBoxContainer custom_minimum_size={Vector2(140, 100)}>
+                    <PanelContainer theme_type_variation="Strip">
+                        <HBoxContainer>
+                            <Label text="Output" theme_type_variation="SettingTitle" size_flags_horizontal={Control.SIZE_EXPAND_FILL} />
+                            <Button text="Problems" theme_type_variation="GhostButton" pressed={request.bind("problems")} />
+                        </HBoxContainer>
+                    </PanelContainer>
+                    <TextEdit id="session_log" text={self.output} placeholder_text="Build and Run output appears here." editable={false}
+                        wrap_mode={TextEdit.LINE_WRAPPING_BOUNDARY} size_flags_vertical={Control.SIZE_EXPAND_FILL} />
+                </VBoxContainer>
+            </VSplitContainer>
+            <PanelContainer visible={self.inspector_open} theme_type_variation="Rail" custom_minimum_size={Vector2(170, 0)}>
+                <ScrollContainer horizontal_scroll_mode={ScrollContainer.SCROLL_MODE_DISABLED}>
+                    <MarginContainer id="session_inset" size_flags_horizontal={Control.SIZE_EXPAND_FILL}>
+                        <VBoxContainer>
+                            <Label text="SESSION" theme_type_variation="Kicker" />
+                            <HSeparator />
+                            <Label text={self.state} theme_type_variation="SettingTitle" />
+                            <Label text={self.entry + "\nEstragon " + self.sdk + "\nGodot " + self.engine} tooltip_text={"SDK " + self.sdk_digest + "\nEngine " + self.engine_digest}
+                                theme_type_variation="Detail" autowrap_mode={TextServer.AUTOWRAP_WORD_SMART} />
+                            <Label visible={self.process_id > 0} text={"Process %d" % self.process_id} theme_type_variation="Detail" />
+                            <HSeparator />
+                            <Label text="Live View" theme_type_variation="SettingTitle" />
+                            <Label text={self.live_detail} theme_type_variation="Detail" autowrap_mode={TextServer.AUTOWRAP_WORD_SMART} />
+                        </VBoxContainer>
+                    </MarginContainer>
+                </ScrollContainer>
+            </PanelContainer>
+        </HSplitContainer>
+    </VBoxContainer>
+
+func _ready() -> void:
+    render_complete.connect(setup, CONNECT_ONE_SHOT)
+
+func setup() -> void:
+    for edge in ["left", "right", "top", "bottom"]:
+        session_inset.add_theme_constant_override("margin_" + edge, 10)
+    session_split.split_offsets = PackedInt32Array([-268])
+    session_output.split_offsets = PackedInt32Array([-156])
+    resized.connect(fit_session)
+    fit_session()
+
+func fit_session() -> void:
+    var narrow := size.x < 575
+    if narrow != compact:
+        compact = narrow
+        inspector_open = not narrow
+
+func toggle_inspector() -> void:
+    inspector_open = not inspector_open
+
+func request(action: String) -> void:
+    command.emit(action)
+
+func set_live(value: bool) -> void:
+    choose_live.emit(value)

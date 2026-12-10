@@ -17,6 +17,10 @@ var candidate_deadline: int
 var mapping: Dictionary
 var fault: String
 var ready: bool
+var frame_deadline: int
+var last_frame: int
+var view_size: Vector2i
+var pending_motion: Array
 
 func open(root: String, payload: String, request: String, sources: Dictionary) -> bool:
     protocol = load(payload.path_join("live-wire.gd"))
@@ -71,6 +75,7 @@ func poll() -> Array:
         fault = "Preview did not finish connecting."
         return []
     if peer != null:
+        flush_motion()
         var messages: Array = peer.poll()
         if peer.failed:
             fault = "Preview connection closed."
@@ -85,6 +90,7 @@ func poll() -> Array:
         if not messages.is_empty():
             if messages.size() == 1 and messages[0] == ["hello", 1, challenge]:
                 peer = candidate
+                peer.allow_preview_frames()
                 server.stop()
                 peer.send(["mount"])
             else:
@@ -98,6 +104,52 @@ func poll() -> Array:
 func send_selection(path: String, id: String) -> void:
     if ready and mapping.get(path, {}).has(id):
         peer.send(["select", path, id])
+
+func action(value: String) -> void:
+    if ready:
+        peer.send(["action", value])
+
+func resize(value: Vector2i) -> void:
+    if ready and value != view_size:
+        view_size = value
+        peer.send(["resize", value])
+
+func restore_view(view: Array) -> void:
+    if ready and not view.is_empty():
+        peer.send(["view", view])
+
+func send_input(event: Array) -> void:
+    if not ready:
+        return
+    if event[0] == "pointer" and event[2] is Vector2:
+        var movement: Vector2 = event[2]
+        if not pending_motion.is_empty() and pending_motion[3] == event[3]:
+            movement += pending_motion[2]
+        pending_motion = [event[0], event[1], movement, event[3]]
+    else:
+        flush_motion()
+        peer.send(event)
+
+func flush_motion() -> void:
+    if not pending_motion.is_empty():
+        peer.send(pending_motion)
+        pending_motion.clear()
+
+func read_frame(event: Array) -> Image:
+    if event.size() != 5 or not event[1] is int or event[1] <= last_frame or not event[2] is Vector2i \
+            or not event[3] is PackedByteArray or not event[4] is bool:
+        return null
+    var size: Vector2i = event[2]
+    if size.x < 96 or size.x > 1024 or size.y < 64 or size.y > 768:
+        return null
+    var required := size.x * size.y * 3
+    var pixels: PackedByteArray = event[3].decompress(required, FileAccess.COMPRESSION_FASTLZ) if event[4] else event[3]
+    if pixels.size() != required:
+        return null
+    last_frame = event[1]
+    frame_deadline = Time.get_ticks_msec() + 9000
+    peer.send(["frame_ack", last_frame])
+    return Image.create_from_data(size.x, size.y, false, Image.FORMAT_RGB8, pixels)
 
 func close() -> void:
     if peer != null:

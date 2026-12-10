@@ -1,11 +1,19 @@
 # Work status
 
-**IDE-UXR-04 · Candidate for owner review.** The native workbench adds a
+**IDE-UXR-05 · Candidate for owner review.** The Designer uses the existing
+source document and splits for the hierarchy, interactive native 2D/3D
+preview, and literal inspector. Run and Live View expose the owned
+session and its output in the workbench.
+[Issue #35](https://github.com/papercraftgames/estragon-ide/issues/35) ·
+[Evidence and handoff](evidence/ide-uxr-05/README.md) ·
+[ADR 0019](DECISIONS.md#adr-0019--embedded-native-preview-and-owned-run-session)
+
+**IDE-UXR-04 · Merged.** The owner merged [PR #41](https://github.com/papercraftgames/estragon-ide/pull/41)
+at `b0c0c718e5b30d963871885254b25dd7d4b7e929`. The native workbench adds a
 searchable Explorer, authored Outline, resizable panes, and Problems,
 Output and Tasks views. The shared command registry drives menus and
 shortcuts. Local workspace records restore each project's document
 positions, pane geometry, tree and search state, and Designer context.
-Owner review and merge are the next gate.
 [Issue #34](https://github.com/papercraftgames/estragon-ide/issues/34) ·
 [Evidence and handoff](evidence/ide-uxr-04/README.md) ·
 [ADR 0018](DECISIONS.md#adr-0018--native-workbench-and-per-project-restoration)
