@@ -21,9 +21,9 @@ Schema 1 has three arrays. `sdks` identifies Estragon ZIPs, `engines` identifies
 platform editor artifacts, and `pairs` declares exact host combinations and
 worker, language, and Live View protocol versions. A host checks that it
 understands every declared protocol. Existing published pin and pair identities
-are immutable so projects can keep resolving their locks. A rollback uses a
-forward revision and preserves published identities. Removing a capability or
-revoking a reviewed artifact requires an explicit protocol change and owner
+are immutable so projects can keep resolving their locks. A malformed or
+downgraded catalog leaves the last good revision in use. Removing a capability
+or revoking a reviewed artifact requires an explicit protocol change and owner
 review.
 
 Successful HTTPS responses are cached by revision and authenticated locally

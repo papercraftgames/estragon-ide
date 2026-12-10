@@ -1,0 +1,10 @@
+Native build passed (33 validated)
+[  82% ] savepack | Storing File: res://toolchains.json
+Verified packaged IDE launch, Tree icon, SDK tooling and gl_compatibility with the default driver.
+{"archive":"/tmp/uxr02-dist/Estragon-IDE-0.1.0-beta.5-linux-x86_64.tar.gz","size":29718579,"sha256":"927cd0de31f75ef1ff2b992fdc8bf3d373082c1142915a136de66fc2aa486488"}
+[  82% ] savepack | Storing File: res://toolchains.json
+Verified packaged IDE launch, Tree icon, SDK tooling and gl_compatibility with the default driver.
+{"archive":"/tmp/uxr02-dist/Estragon-IDE-0.1.0-beta.5-windows-x86_64.zip","size":40007354,"sha256":"1eac1e88b5f1efa04a6e0c42ba67b3066efba6bb13cff8eac6cc6880a1f6f2b5"}
+[  82% ] savepack | Storing File: res://toolchains.json
+Verified packaged IDE launch, Tree icon, SDK tooling and forward_plus with the default driver.
+{"archive":"/tmp/uxr02-dist/Estragon-IDE-0.1.0-beta.5-macos-universal.zip","size":62493472,"sha256":"dbc9b817a1c3420d26694ab601fd55f8b4f641c377a44e1193131b350593ac3e"}
