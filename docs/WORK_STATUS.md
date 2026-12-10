@@ -1,6 +1,17 @@
 # Work status
 
-**IDE-UXR-05 · Candidate for owner review.** The Designer uses the existing
+**IDE-UXR-FF01 · Candidate for owner review.** The project lock selects the
+source analysis worker and Designer projection. The host applies guarded
+edit proposals through CodeEdit. Preview builds its authored ID map in
+the target process. The focused Linux replay passed for both reviewed
+locks, embedded 2D and 3D Preview, beta.62 Live View, cache recovery and
+the validated toolchain switch.
+[Issue #42](https://github.com/papercraftgames/estragon-ide/issues/42) ·
+[Evidence](evidence/ide-uxr-ff01/README.md) ·
+[ADR 0020](DECISIONS.md#adr-0020--project-pinned-source-tool-semantics)
+
+**IDE-UXR-05 · Merged.** The owner merged [PR #47](https://github.com/papercraftgames/estragon-ide/pull/47)
+at `213681a82014d915af9f86f49b4b448f47d44199`. The Designer uses the existing
 source document and splits for the hierarchy, interactive native 2D/3D
 preview, and literal inspector. Run and Live View expose the owned
 session and its output in the workbench.

@@ -1,0 +1,367 @@
+extends SceneTree
+
+const Workspace = preload("res://src/generated/Workspace.gd")
+const Projects = preload("res://src/generated/Projects.gd")
+const Client = preload("res://src/generated/LanguageClient.gd")
+const TWO := "src/Design2D.gogo"
+const THREE := "src/Design3D.gogo"
+const MAIN := "src/Counter.gogo"
+const TAG61 := "v0.1.0-beta.61"
+const TAG62 := "v0.1.0-beta.62"
+var profile := OS.get_environment("FF01_PROFILE")
+var ws: Workspace
+var pane
+var project: String
+var failures := 0
+var replies: Dictionary
+var jobs: Dictionary
+var marker: String
+
+func _initialize() -> void:
+    run.call_deferred()
+
+func check(ok: bool, label: String) -> bool:
+    print(("PASS " if ok else "FAIL ") + label)
+    if not ok:
+        failures += 1
+    return ok
+
+func until(label: String, predicate: Callable, seconds := 45) -> bool:
+    var deadline := Time.get_ticks_msec() + seconds * 1000
+    while not predicate.call() and Time.get_ticks_msec() < deadline:
+        await create_timer(0.10).timeout
+    return check(predicate.call(), label)
+
+func settle() -> void:
+    await create_timer(0.28).timeout
+
+func seen(reply: Dictionary, job: Dictionary) -> void:
+    replies[job.operation] = reply
+    jobs[job.operation] = job
+    print("TARGET ", reply.sdk, " ", reply.engine, " ", job.tool_identity.sdk.sha256, " ",
+        job.tool_identity.engine.sha256, " ", job.operation, " ", job.source, " ", reply.digest.left(12))
+
+func run() -> void:
+    ws = load("res://src/generated/launch.tscn").instantiate()
+    root.add_child(ws)
+    if await until("Pinned host ready", func(): return not ws.startup and not ws.busy):
+        pane = ws.editor
+        pane.language.result.connect(seen)
+        var mode := OS.get_environment("FF01_MODE")
+        if mode in ["restore", "status"]:
+            var expected := profile.path_join("Newer")
+            if await until("Reopen restored the locked 3D source", func():
+                return ws.project_path == expected and pane.active == THREE and pane.mode == "3d" and pane.design_current):
+                check(ws.game == null and not ws.trust_dialog.visible and not FileAccess.file_exists(expected.path_join("ran-on-browse.txt")),
+                    "Restoring source tools never executes the project")
+                if mode == "status":
+                    await capture_status(expected)
+        else:
+            await exercise()
+    if failures:
+        printerr("FAIL host state ", ws.status, " · ", ws.output.right(3500))
+    ws.close_workspace()
+    quit(1 if failures else 0)
+
+func capture_status(path: String) -> void:
+    var lock := Projects.manifest(path)
+    var archive: String = ws.client.cache.path_join(lock.sdk.sha256 + ".zip")
+    var held := archive + ".status"
+    if not check(DirAccess.rename_absolute(archive, held) == OK, "Temporarily moved the restored project's locked SDK"):
+        return
+    pane.format_current()
+    await settle()
+    check(pane.source_authority.contains("unavailable") and not pane.design_current and pane.designer.blocked,
+        "Designer shows source authority and disables structural edits")
+    RenderingServer.force_draw()
+    check(root.get_texture().get_image().save_png(profile.path_join("locked-tools-unavailable.png")) == OK,
+        "Captured the final unavailable source tools UI")
+    ws.dispatch("mode_code")
+    if not pane.bottom_visible:
+        pane.toggle_pane("bottom")
+    pane.bottom_tabs.current_tab = 0
+    await settle()
+    check(pane.code.editable and pane.source_authority.contains("unavailable"), "Code remains editable with unavailable diagnostics")
+    RenderingServer.force_draw()
+    check(root.get_texture().get_image().save_png(profile.path_join("locked-diagnostics-unavailable.png")) == OK,
+        "Captured the unavailable source diagnostics UI")
+    check(DirAccess.rename_absolute(held, archive) == OK, "Restored the locked SDK after the screenshot")
+    ws.dispatch("mode_3d")
+
+func create_project(name: String, tag: String) -> bool:
+    if ws.editing:
+        ws.show_manager()
+    ws.new_command()
+    ws.name_input.text = name
+    ws.parent_input.text = profile
+    ws.choose_template(0)
+    var found := false
+    for index in ws.exact_rows.size():
+        if ws.exact_rows[index].tag == tag:
+            ws.select_release(index + 1)
+            found = true
+            break
+    if not check(found, "Catalog has reviewed " + tag):
+        return false
+    ws.create_project()
+    project = profile.path_join(name)
+    if not await until("Opened managed " + name, func(): return ws.editing and ws.project_path == project and not ws.busy):
+        return false
+    var locked := Projects.manifest(project)
+    check(locked.sdk.tag == tag, "Project lock records " + tag)
+    marker = project.path_join("ran-on-browse.txt")
+    return true
+
+func exercise() -> void:
+    root.size = Vector2i(1440, 900)
+    if not await create_project("Older", TAG61):
+        return
+    if not await project_tools(TWO, "2d", "caption", TAG61):
+        return
+    if not await create_project("Newer", TAG62):
+        return
+    if not await project_tools(THREE, "3d", "cube", TAG62):
+        return
+    if not await cache_recovery():
+        return
+    if not await switch_pins():
+        return
+    pane.open_path(THREE)
+    ws.dispatch("mode_3d")
+    await until("Reopenable Designer context is ready", func(): return pane.design_current)
+    pane.save_documents_state()
+
+func set_text(value: String) -> void:
+    pane.code.text = value
+    pane.edited()
+
+func next_reply(operation: String) -> void:
+    replies.erase(operation)
+    jobs.erase(operation)
+
+func ready_for(tag: String, operation: String) -> bool:
+    return replies.has(operation) and replies[operation].sdk == tag.trim_prefix("v") \
+        and jobs[operation].source == pane.active
+
+func project_tools(file: String, mode: String, id: String, tag: String) -> bool:
+    var fixture := "design2d" if mode == "2d" else "design3d"
+    check(DirAccess.copy_absolute(ws.payload.path_join(fixture).path_join(file), project.path_join(file)) == OK,
+        "Installed shipped " + file)
+    var main := FileAccess.get_file_as_string(project.path_join(MAIN))
+    var guard := '\n    var proof := FileAccess.open(ProjectSettings.globalize_path("res://ran-on-browse.txt"), FileAccess.WRITE)\n    proof.store_string("executed")\n'
+    main = main.replace("func _ready() -> void:\n", "func _ready() -> void:" + guard)
+    var disk := FileAccess.open(project.path_join(MAIN), FileAccess.WRITE)
+    disk.store_string(main)
+    disk.close()
+    pane.refresh()
+    pane.open_path(file)
+    ws.dispatch("mode_code")
+    var original: String = pane.code.text
+    set_text('extends Node2D\n\nfunc build_view() -> Element:\n    return <Tex\n')
+    pane.code.set_caret_line(3)
+    pane.code.set_caret_column(15)
+    next_reply("completion")
+    pane.complete()
+    if not await until("Completion from " + tag, func(): return ready_for(tag, "completion")):
+        return false
+    check(replies.completion.options.any(func(item): return item.get("insert") == "Text" and item.get("plan", {}).has("text")),
+        "Completion includes the target import plan")
+    next_reply("analyze")
+    pane.analyze_local()
+    if not await until("Syntax from " + tag, func(): return ready_for(tag, "analyze") and pane.problem_count > 0):
+        return false
+    check(not FileAccess.file_exists(marker) and ws.game == null and not ws.trust_dialog.visible, "Browsing and source analysis do not execute project code")
+    set_text(original)
+    next_reply("definition")
+    var lines := original.split("\n")
+    var declaration := 0
+    for index in lines.size():
+        if lines[index].contains('id="' + id + '"'):
+            declaration = index
+            break
+    pane.lookup(id, declaration, lines[declaration].find('id="') + 4)
+    await until("Definition from " + tag, func():
+        return ready_for(tag, "definition") and replies.definition.get("location", {}).get("row", -1) == declaration, 12)
+    var unformatted := original.replace("\n    return <", "\n  return <")
+    set_text(unformatted)
+    pane.format_current()
+    await until("Format from " + tag, func(): return ready_for(tag, "format") and pane.code.text.contains("\n    return <"))
+    set_text(original)
+    pane.save_current()
+    ws.dispatch("mode_" + mode)
+    if not await until("Designer projection from " + tag, func(): return pane.design_current and ready_for(tag, "analyze") and replies.analyze.has("design")):
+        return false
+    check(replies.analyze.symbols.any(func(symbol): return symbol.name == "build_view()"), "Target supplies authored Outline symbols")
+    if not check(pane.designer.design.identity(id) >= 0, "Target hierarchy reports authored #" + id):
+        return false
+    select_node(id)
+    var previous: String = pane.code.text
+    var property := "text" if mode == "2d" else "position"
+    pane.designer.restore_property(property)
+    check(pane.designer.can_apply and pane.designer.property_name() == property, "Target engine exposes editable " + property)
+    pane.designer.property_value.text = '"Target literal"' if mode == "2d" else "Vector3(-0.75, 0.4, 0)"
+    next_reply("design_edit")
+    pane.designer.apply_property()
+    if not await until("Literal edit from " + tag, func(): return ready_for(tag, "design_edit") and pane.code.text != previous):
+        return false
+    check(FileAccess.get_file_as_string(project.path_join(file)) == original, "Designer edit stays in the authored buffer until Save")
+    pane.undo_edit()
+    if not await until("Undo keeps the original source and refreshes projection", func(): return pane.code.text == previous and pane.design_current):
+        return false
+    select_node("canvas" if mode == "2d" else "stage")
+    var child := "TextureRect" if mode == "2d" else "Node3D"
+    var previous_insert: String = pane.code.text
+    pane.designer.insert_child(child)
+    await until("Target insertion creates a native " + child, func(): return pane.code.text != previous_insert and pane.code.text.contains("<" + child + " />"))
+    pane.undo_edit()
+    await until("Insertion undo refreshes target projection", func(): return pane.design_current and pane.code.text == previous_insert)
+    if mode == "2d":
+        select_node("swatch")
+        pane.designer.move_up()
+        await until("Target reorder swaps static siblings", func(): return pane.code.text.find('id="swatch"') < pane.code.text.find('id="caption"'))
+        pane.undo_edit()
+        await until("Reorder undo refreshes target projection", func(): return pane.design_current and pane.code.text == original)
+        for row in pane.designer.design.rows:
+            if row.get("tag") == "Label" and row.get("dynamic", false):
+                pane.designer.select_index(row.index)
+                check(not pane.designer.can_apply and not pane.designer.can_insert, "Dynamic node is read only in the target projection")
+                break
+    select_node(id)
+    pane.designer.restore_property(property)
+    pane.designer.property_value.text = "invalid_transform()" if mode == "3d" else "<invalid literal>"
+    pane.designer.apply_property()
+    await until("Target refuses invalid literal", func(): return ready_for(tag, "design_edit") and replies.design_edit.has("error"))
+    check(pane.code.text == original, "Rejected Designer edit changes no source")
+    check(not FileAccess.file_exists(marker), "Target Designer and undo have not executed application code")
+    if not await preview(tag, id):
+        return false
+    if mode == "3d":
+        return await live_counter()
+    return true
+
+func select_node(id: String) -> void:
+    pane.designer.select_index(pane.designer.design.identity(id))
+
+func trust(label: String) -> bool:
+    if not check(ws.trust_dialog.visible, label + " requires explicit trust"):
+        return false
+    ws.trust_dialog.hide()
+    ws.confirm_action()
+    return true
+
+func preview(tag: String, id: String) -> bool:
+    pane.save_all()
+    ws.preview_project()
+    if not trust(tag + " Preview") or not await until(tag + " builds and renders native Preview", func():
+        return ws.preview_connected and pane.preview_has_frame or not ws.busy and ws.game == null, 95):
+        return false
+    if not check(ws.game != null and pane.preview_has_frame and ws.record.sdk.tag == tag and pane.preview_texture != null,
+        "Trusted Preview uses the exact project lock"):
+        return false
+    select_node(id)
+    pane.designer.choose_outline()
+    await until("Preview uses target-authored native ID #" + id, func(): return ws.status == "Preview selected #" + id + ".", 12)
+    if id == "cube":
+        var before: String = pane.code.text
+        next_reply("design_edit")
+        pane.move_preview_handle(0, 0.5)
+        if await until("Native Preview transform sends a locked source edit", func():
+            return ready_for(tag, "design_edit") and pane.code.text.contains("Vector3(-0.55, 0.4, 0)"), 12):
+            pane.undo_edit()
+            await until("Undo restores the authored 3D transform", func(): return pane.code.text == before and pane.design_current)
+    ws.stop_project()
+    return await until("Preview cleanup releases the project process", func(): return ws.game == null and not pane.preview_has_frame, 12)
+
+func live_counter() -> bool:
+    ws.dispatch("mode_code")
+    pane.open_path(MAIN)
+    ws.choose_live(true)
+    ws.run_project()
+    if not trust("Live Run") or not await until("Beta.62 SDK-owned Live View connects", func(): return ws.live != null and ws.run_state == "Running", 100):
+        return false
+    var pid: int = ws.game.pid
+    await until("Trusted Run mounts the project under its exact lock", func():
+        return FileAccess.file_exists(marker) and ws.record.sdk.tag == TAG62, 12)
+    ws.leave_run_session()
+    set_text(pane.code.text.replace('text="Counter"', 'text="Pinned Counter"'))
+    pane.save_current()
+    await until("Live View applies supported edit with the same process", func():
+        return ws.game != null and ws.game.pid == pid and ws.live_applied > 0 and not ws.live_publishing, 100)
+    ws.stop_project()
+    await until("Live View Stop reaps the owned processes", func(): return ws.game == null and ws.live == null, 12)
+    DirAccess.remove_absolute(marker)
+    return true
+
+func cache_recovery() -> bool:
+    pane.open_path(THREE)
+    ws.dispatch("mode_3d")
+    if not await until("Projection ready before cache test", func(): return pane.design_current):
+        return false
+    var valid: String = pane.code.text
+    var lock := Projects.manifest(project)
+    var archive: String = ws.client.cache.path_join(lock.sdk.sha256 + ".zip")
+    var held := archive + ".proof"
+    if not check(DirAccess.rename_absolute(archive, held) == OK, "Temporarily moved the exact SDK archive aside"):
+        return false
+    pane.format_current()
+    check(pane.source_authority.contains("unavailable") and pane.code.text == valid and not pane.design_current,
+        "A missing cache disables target mutations")
+    var corrupted := FileAccess.open(archive, FileAccess.WRITE)
+    corrupted.store_string("deliberately invalid")
+    corrupted.close()
+    pane.format_current()
+    check(pane.source_authority.contains("unavailable") and pane.code.text == valid and not pane.design_current,
+        "A corrupt cache cannot fall back to host semantics")
+    await settle()
+    RenderingServer.force_draw()
+    check(root.get_texture().get_image().save_png(profile.path_join("locked-tools-unavailable.png")) == OK, "Captured unavailable source tools")
+    DirAccess.remove_absolute(archive)
+    if not check(DirAccess.rename_absolute(held, archive) == OK, "Restored the exact SDK bytes"):
+        return false
+    pane.analyze_local()
+    if not await until("Verified target tools recover", func(): return pane.design_current):
+        return false
+    var stripped := profile.path_join("payload-without-designer")
+    check(DirAccess.make_dir_absolute(stripped) == OK and DirAccess.copy_absolute(
+        ws.payload.path_join("language-worker.gd"), stripped.path_join("language-worker.gd")) == OK,
+        "Prepared a disposable payload without the Designer adapter")
+    check(DirAccess.copy_absolute(ws.payload.path_join("gogo.config.json"), stripped.path_join("gogo.config.json")) == OK,
+        "Copied the source mirror configuration")
+    pane.language.payload = stripped
+    next_reply("analyze")
+    pane.analyze_local()
+    if not await until("A missing Designer capability does not enable host mutation", func():
+        return replies.has("analyze") and replies.analyze.has("error") and not pane.design_current):
+        return false
+    check(pane.code.text == valid, "Unavailable Designer leaves the buffer untouched")
+    pane.language.payload = ws.payload
+    pane.analyze_local()
+    if not await until("Restoring the adapter restores verified Designer actions", func(): return pane.design_current):
+        return false
+    pane.format_current()
+    var stale_job: Dictionary = pane.language.request.duplicate(true)
+    var fake := {"request_id": "older", "source": stale_job.source, "operation": stale_job.operation, "digest": stale_job.digest}
+    check(not Client.matches_reply(fake, stale_job), "Request identity rejects a reply with stale provenance")
+    set_text(valid + "\n# New edit while the formatter runs\n")
+    pane.language_result({"format": {"ok": true, "edits": [{"line": 0, "old": "", "new": " "}]}}, stale_job)
+    check(pane.code.text.begins_with("extends") and pane.code.text.contains("New edit while the formatter runs"), "An older result cannot replace the edited buffer")
+    pane.save_all()
+    return true
+
+func switch_pins() -> bool:
+    ws.show_switch_form()
+    var index := -1
+    for at in ws.exact_rows.size():
+        if ws.exact_rows[at].tag == TAG61:
+            index = at + 1
+            break
+    if not check(index >= 0, "Reviewed replacement pair is available"):
+        return false
+    ws.select_release(index)
+    ws.change_toolchain()
+    if not trust("Change toolchain") or not await until("Managed project switches after target validation", func():
+        return ws.editing and not ws.busy and Projects.manifest(project).get("sdk", {}).get("tag") == TAG61, 110):
+        return false
+    next_reply("analyze")
+    pane.analyze_local()
+    return await until("Subsequent source analysis uses the replacement lock", func(): return ready_for(TAG61, "analyze"))
