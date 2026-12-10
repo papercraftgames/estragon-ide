@@ -8,15 +8,21 @@ var socket: StreamPeerTCP
 var incoming := PackedByteArray()
 var outgoing := PackedByteArray()
 var failed := false
+var limit := LIMIT
+var chunk := CHUNK
 
 func _init(peer: StreamPeerTCP) -> void:
 	socket = peer
+
+func allow_preview_frames() -> void:
+	limit = 1024 * 1024 * 3 + 64
+	chunk = 512 * 1024
 
 func send(message: Array) -> bool:
 	if failed:
 		return false
 	var bytes := var_to_bytes(message)
-	if bytes.is_empty() or bytes.size() > LIMIT or outgoing.size() + bytes.size() > LIMIT * 2:
+	if bytes.is_empty() or bytes.size() > limit or outgoing.size() + bytes.size() > limit * 2:
 		failed = true
 		return false
 	var header := PackedByteArray()
@@ -37,12 +43,12 @@ func poll() -> Array:
 		failed = true
 		return []
 	if not outgoing.is_empty():
-		var result := socket.put_partial_data(outgoing.slice(0, CHUNK))
+		var result := socket.put_partial_data(outgoing.slice(0, chunk))
 		if result[0] != OK:
 			failed = true
 			return []
 		outgoing = outgoing.slice(result[1])
-	var available := mini(socket.get_available_bytes(), CHUNK)
+	var available := mini(socket.get_available_bytes(), chunk)
 	if available > 0:
 		var result := socket.get_partial_data(available)
 		if result[0] != OK:
@@ -52,7 +58,7 @@ func poll() -> Array:
 	var messages := []
 	while incoming.size() >= 4:
 		var size := incoming.decode_u32(0)
-		if size == 0 or size > LIMIT or messages.size() >= 32:
+		if size == 0 or size > limit or messages.size() >= 32:
 			failed = true
 			return []
 		if incoming.size() < size + 4:

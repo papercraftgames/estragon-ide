@@ -4,6 +4,8 @@ signal message(text: String)
 signal sources_saved()
 signal preview_requested()
 signal preview_picked(path: String, id: String)
+signal preview_action(action: String)
+signal preview_input(event: Array)
 signal command_requested(id: String)
 signal mode_selected(value: String)
 signal cursor_reported(value: String)
@@ -40,6 +42,16 @@ const PANE_DEFAULT = {"left": 236, "right": 268, "bottom": 176}
 @bindable var designing: bool = false
 @bindable var preview_label: String = "Open Preview"
 @bindable var preview_blocked: bool = false
+@bindable var preview_ready: bool = false
+@bindable var preview_open: bool = false
+@bindable var preview_size: String
+@bindable var preview_status: String
+@bindable var preview_document: String
+@bindable var previewable: bool
+@bindable var canvas_tool: String = "select"
+@bindable var preview_has_frame: bool
+var preview_texture: ImageTexture
+var preview_buttons: int
 @bindable var mode: String = "code"
 @bindable var explorer_visible: bool = true
 @bindable var outline_visible: bool = true
@@ -62,6 +74,7 @@ var tree_selection: String
 var entry_path: String
 var symbol_target: String
 var design_context: Dictionary
+var preview_views: Dictionary
 var compact_side: String
 var compact_bottom: bool
 var operation_path: String
@@ -95,23 +108,42 @@ func build_view() -> Element:
                 <VBoxContainer>
                     <MarginContainer id="explorer_header" custom_minimum_size={Vector2(0, 36)}>
                         <HBoxContainer>
-                            <Label text="EXPLORER" theme_type_variation="Kicker" size_flags_horizontal={Control.SIZE_EXPAND_FILL} />
-                            <Button id="file_add" theme_type_variation="GhostButton" tooltip_text="New Gogo file" accessibility_name="New file"
+                            <Label text={"HIERARCHY" if self.designing else "EXPLORER"} theme_type_variation="Kicker" size_flags_horizontal={Control.SIZE_EXPAND_FILL} />
+                            <Button id="file_add" visible={not self.designing} theme_type_variation="GhostButton" tooltip_text="New Gogo file" accessibility_name="New file"
                                 pressed={request_command.bind("new_file")} disabled={self.locked or self.transaction} />
-                            <Button id="file_refresh" theme_type_variation="GhostButton" tooltip_text="Refresh files" accessibility_name="Refresh files" pressed={refresh} />
-                            <Button text="×" theme_type_variation="GhostButton" tooltip_text="Hide Explorer" pressed={toggle_pane.bind("left")} />
+                            <Button id="file_refresh" visible={not self.designing} theme_type_variation="GhostButton" tooltip_text="Refresh files" accessibility_name="Refresh files" pressed={refresh} />
+                            <Button text="×" theme_type_variation="GhostButton" tooltip_text="Hide left pane" pressed={toggle_pane.bind("left")} />
                         </HBoxContainer>
                     </MarginContainer>
                     <HSeparator />
-                    <MarginContainer id="explorer_tools">
+                    <MarginContainer id="explorer_tools" visible={not self.designing}>
                         <VBoxContainer>
                             <Label text={self.project_title} theme_type_variation="SettingTitle" text_overrun_behavior={TextServer.OVERRUN_TRIM_ELLIPSIS} />
                             <LineEdit id="file_filter" placeholder_text="Find a file…" accessibility_name="Filter project files" text_changed={filter_files} />
                         </VBoxContainer>
                     </MarginContainer>
-                    <Tree id="files" hide_root={true} allow_rmb_select={true} size_flags_vertical={Control.SIZE_EXPAND_FILL}
+                    <Tree id="files" visible={not self.designing} hide_root={true} allow_rmb_select={true} size_flags_vertical={Control.SIZE_EXPAND_FILL}
                         item_activated={open_selected} item_selected={tree_selected} item_collapsed={tree_collapsed} item_mouse_selected={tree_mouse} />
-                    <Label text="Generated files hidden" theme_type_variation="Detail" horizontal_alignment={HORIZONTAL_ALIGNMENT_CENTER} />
+                    <Label visible={not self.designing} text="Generated files hidden" theme_type_variation="Detail" horizontal_alignment={HORIZONTAL_ALIGNMENT_CENTER} />
+                    <ScrollContainer visible={self.designing} horizontal_scroll_mode={ScrollContainer.SCROLL_MODE_DISABLED} follow_focus={true} size_flags_vertical={Control.SIZE_EXPAND_FILL}>
+                        <MarginContainer id="hierarchy_body" size_flags_horizontal={Control.SIZE_EXPAND_FILL}>
+                            <VBoxContainer>
+                                <Label text={self.document_name} theme_type_variation="SettingTitle" text_overrun_behavior={TextServer.OVERRUN_TRIM_ELLIPSIS} />
+                                <Tree id="design_outline" hide_root={true} custom_minimum_size={Vector2(0, 180)} />
+                                <HSeparator />
+                                <Label text="Insert a child" theme_type_variation="SettingTitle" />
+                                <GridContainer id="palette_2d" columns={2} visible={self.mode == "2d"} />
+                                <GridContainer id="palette_3d" columns={2} visible={self.mode == "3d"} />
+                                <Button id="palette_other" text="Another type…" theme_type_variation="GhostButton" pressed={designer_action.bind("add")} />
+                                <HSeparator />
+                                <HBoxContainer>
+                                    <Button id="move_node_up" text="↑" tooltip_text="Move before the previous sibling" accessibility_name="Move up" pressed={designer_action.bind("up")} />
+                                    <Button id="move_node_down" text="↓" tooltip_text="Move after the next sibling" accessibility_name="Move down" pressed={designer_action.bind("down")} />
+                                </HBoxContainer>
+                                <Button text="Open source" theme_type_variation="GhostButton" pressed={open_designer_source} />
+                            </VBoxContainer>
+                        </MarginContainer>
+                    </ScrollContainer>
                     <PopupMenu id="explorer_menu" />
                 </VBoxContainer>
             </PanelContainer>
@@ -123,14 +155,17 @@ func build_view() -> Element:
                                 <TabBar id="tab_bar" size_flags_horizontal={Control.SIZE_EXPAND_FILL} tab_changed={select_tab}
                                     drag_to_rearrange_enabled={true} tab_close_display_policy={TabBar.CLOSE_BUTTON_SHOW_ACTIVE_ONLY}
                                     tab_close_pressed={close_tab_at} active_tab_rearranged={reorder_tab} />
-                                <Button id="new_tab" theme_type_variation="GhostButton" tooltip_text="New Gogo file" accessibility_name="New tab"
+                                <Button visible={self.designing} text="Code" pressed={open_designer_source} />
+                                <Button visible={self.designing} text="↶" tooltip_text="Undo source edit" accessibility_name="Undo" pressed={request_command.bind("undo")} />
+                                <Button visible={self.designing} text="↷" tooltip_text="Redo source edit" accessibility_name="Redo" pressed={request_command.bind("redo")} />
+                                <Button id="new_tab" visible={not self.designing} theme_type_variation="GhostButton" tooltip_text="New Gogo file" accessibility_name="New tab"
                                     disabled={self.locked or self.transaction} pressed={request_command.bind("new_file")} />
-                                <Button id="save_tab" theme_type_variation="GhostButton" tooltip_text="Save current file" accessibility_name="Save file"
+                                <Button id="save_tab" visible={not self.designing} theme_type_variation="GhostButton" tooltip_text="Save current file" accessibility_name="Save file"
                                     disabled={self.locked or not self.editable_source} pressed={request_command.bind("save")} />
                             </HBoxContainer>
                         </PanelContainer>
                         <HSeparator />
-                        <MarginContainer id="source_header" custom_minimum_size={Vector2(0, 30)}>
+                        <MarginContainer id="source_header" visible={not self.designing} custom_minimum_size={Vector2(0, 30)}>
                             <HBoxContainer>
                                 <Label text={self.label} size_flags_horizontal={Control.SIZE_EXPAND_FILL} theme_type_variation="Detail"
                                     text_overrun_behavior={TextServer.OVERRUN_TRIM_ELLIPSIS} />
@@ -139,7 +174,7 @@ func build_view() -> Element:
                             </HBoxContainer>
                         </MarginContainer>
                         <HSeparator />
-                        <PanelContainer visible={self.find_open} theme_type_variation="Strip">
+                        <PanelContainer visible={self.find_open and not self.designing} theme_type_variation="Strip">
                             <HBoxContainer>
                                 <LineEdit id="find_input" placeholder_text="Find in current document" accessibility_name="Find in current document"
                                     size_flags_horizontal={Control.SIZE_EXPAND_FILL} text_submitted={find_submitted} text_changed={find_text_changed} />
@@ -148,9 +183,41 @@ func build_view() -> Element:
                                 <Button text="×" tooltip_text="Close find" pressed={close_find} />
                             </HBoxContainer>
                         </PanelContainer>
-                        <CodeEdit id="code" theme_type_variation="WorkbenchCode" editable={not self.locked and self.editable_source} size_flags_vertical={Control.SIZE_EXPAND_FILL}
+                        <CodeEdit id="code" visible={not self.designing} theme_type_variation="WorkbenchCode" editable={not self.locked and self.editable_source} size_flags_vertical={Control.SIZE_EXPAND_FILL}
                             gutters_draw_line_numbers={true} gutters_draw_fold_gutter={true} highlight_current_line={true}
                             indent_use_spaces={true} code_completion_enabled={true} text_changed={edited} code_completion_requested={complete} />
+                        <VBoxContainer visible={self.designing} size_flags_vertical={Control.SIZE_EXPAND_FILL}>
+                            <PanelContainer theme_type_variation="Strip">
+                                <HFlowContainer>
+                                    <Button text="Select" tooltip_text="Select authored nodes in Preview" disabled={not self.preview_ready} pressed={set_canvas_tool.bind("select")} />
+                                    <Button text={"Orbit" if self.mode == "3d" else "Pan"} disabled={not self.preview_ready} pressed={set_canvas_tool.bind("navigate")} />
+                                    <Button text="Fit" tooltip_text="Reset the Preview view" disabled={not self.preview_ready} pressed={send_preview_action.bind("fit")} />
+                                    <Button text="−" accessibility_name="Zoom out preview" disabled={not self.preview_ready} pressed={send_preview_action.bind("zoom_out")} />
+                                    <Button text="+" accessibility_name="Zoom in preview" disabled={not self.preview_ready} pressed={send_preview_action.bind("zoom_in")} />
+                                    <Button text={self.preview_label} disabled={self.locked or self.preview_blocked or not self.previewable or self.has_conflict} pressed={request_preview} />
+                                    <Button text="Interact" tooltip_text="Send input to the running preview" disabled={not self.preview_ready} pressed={set_canvas_tool.bind("project_input")} />
+                                    <Button text="Close" tooltip_text="Close the owned Preview process" disabled={not self.preview_open} pressed={send_preview_action.bind("close")} />
+                                </HFlowContainer>
+                            </PanelContainer>
+                            <PanelContainer theme_type_variation="Rail" size_flags_vertical={Control.SIZE_EXPAND_FILL}>
+                                <VBoxContainer>
+                                    <HBoxContainer>
+                                        <Label text={self.preview_status} theme_type_variation="Detail" size_flags_horizontal={Control.SIZE_EXPAND_FILL}
+                                            text_overrun_behavior={TextServer.OVERRUN_TRIM_ELLIPSIS} />
+                                        <Label text={self.preview_size} visible={self.preview_has_frame and self.active == self.preview_document} theme_type_variation="Detail" />
+                                    </HBoxContainer>
+                                    <PanelContainer id="preview_canvas" size_flags_vertical={Control.SIZE_EXPAND_FILL}>
+                                        <TextureRect id="canvas_texture" visible={self.preview_has_frame and self.active == self.preview_document} expand_mode={TextureRect.EXPAND_IGNORE_SIZE}
+                                            stretch_mode={TextureRect.STRETCH_KEEP_CENTERED} size_flags_vertical={Control.SIZE_EXPAND_FILL}
+                                            focus_mode={Control.FOCUS_ALL} accessibility_name="Interactive native Preview canvas" gui_input={canvas_input} />
+                                        <CenterContainer visible={not self.preview_has_frame or self.active != self.preview_document}>
+                                            <Label text={"Open Preview to render this source." if self.previewable else "Select a Gogo document with an authored view."}
+                                                theme_type_variation="Detail" autowrap_mode={TextServer.AUTOWRAP_WORD_SMART} />
+                                        </CenterContainer>
+                                    </PanelContainer>
+                                </VBoxContainer>
+                            </PanelContainer>
+                        </VBoxContainer>
                     </VBoxContainer>
                     <VBoxContainer id="bottom_panel" visible={self.bottom_visible} custom_minimum_size={Vector2(0, 83)}>
                         <PanelContainer theme_type_variation="Strip">
@@ -182,7 +249,7 @@ func build_view() -> Element:
                     <VBoxContainer>
                         <MarginContainer id="outline_header" custom_minimum_size={Vector2(0, 36)}>
                             <HBoxContainer>
-                                <Label text={"DESIGNER" if self.designing else "OUTLINE"} theme_type_variation="Kicker" size_flags_horizontal={Control.SIZE_EXPAND_FILL} />
+                                <Label text={"INSPECTOR" if self.designing else "OUTLINE"} theme_type_variation="Kicker" size_flags_horizontal={Control.SIZE_EXPAND_FILL} />
                                 <Button text="×" theme_type_variation="GhostButton" tooltip_text="Hide Outline" pressed={toggle_pane.bind("right")} />
                             </HBoxContainer>
                         </MarginContainer>
@@ -207,9 +274,8 @@ func build_view() -> Element:
                                     <Button text="Project settings" pressed={request_command.bind("settings")} disabled={self.locked} />
                                 </VBoxContainer>
                                 <DesignerPane id="designer" visible={self.designing} blocked={self.locked or self.transaction or self.has_conflict}
-                                    preview_blocked={self.preview_blocked} preview_button={self.preview_label}
-                                    locate={locate_design} patch={patch_design} picked={pick_design} preview_requested={request_preview}
-                                    workbench_context_changed={queue_workspace_save} />
+                                    locate={open_designer_location} patch={patch_design} picked={pick_design}
+                                    workbench_context_changed={design_context_changed} />
                             </MarginContainer>
                         </ScrollContainer>
                     </VBoxContainer>
@@ -225,6 +291,11 @@ func _ready() -> void:
     render_complete.connect(setup, CONNECT_ONE_SHOT)
 
 func setup() -> void:
+    designer.outline = design_outline
+    design_outline.item_selected.connect(designer.choose_outline)
+    design_outline.item_activated.connect(designer.locate_tag)
+    populate_palette(palette_2d, ["Label", "Button", "ColorRect", "Node2D", "Sprite2D", "TextureRect"])
+    populate_palette(palette_3d, ["Node3D", "MeshInstance3D", "Camera3D", "DirectionalLight3D", "OmniLight3D"])
     code.syntax_highlighter = Highlight.new()
     code.indent_size = 4
     if not palette.is_empty():
@@ -245,10 +316,10 @@ func setup() -> void:
     code.get_h_scroll_bar().value_changed.connect(scroll_changed)
     for title in ["Problems", "Output", "Tasks"]:
         bottom_tabs.add_tab(title)
-    for inset in [explorer_header, explorer_tools, outline_header, outline_body, source_header, bottom_body]:
+    for inset in [explorer_header, explorer_tools, hierarchy_body, outline_header, outline_body, source_header, bottom_body]:
         inset.add_theme_constant_override("margin_left", 10)
         inset.add_theme_constant_override("margin_right", 10)
-    for inset in [explorer_tools, outline_body, bottom_body]:
+    for inset in [explorer_tools, hierarchy_body, outline_body, bottom_body]:
         inset.add_theme_constant_override("margin_top", 10)
         inset.add_theme_constant_override("margin_bottom", 10)
     outline_code.add_theme_constant_override("separation", 12)
@@ -263,11 +334,40 @@ func setup() -> void:
     state_writer.timeout.connect(save_pending_workspace)
     add_child(state_writer)
     frame.resized.connect(fit_workbench)
+    preview_canvas.draw.connect(draw_preview_grid)
+    preview_canvas.resized.connect(preview_canvas.queue_redraw)
+    preview_canvas.resized.connect(send_preview_action.bind("resize"))
     fit_workbench()
     refresh_workbench_icons()
     code.symbol_lookup_on_click = true
     code.symbol_lookup.connect(lookup)
     code.symbol_validate.connect(validate_lookup)
+
+func populate_palette(target: GridContainer, types: Array) -> void:
+    for kind in types:
+        if ClassDB.class_exists(kind) and ClassDB.can_instantiate(kind):
+            var button := Button.new()
+            button.text = "+ " + kind
+            button.alignment = HORIZONTAL_ALIGNMENT_LEFT
+            button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+            button.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+            button.pressed.connect(designer.insert_child.bind(kind))
+            target.add_child(button)
+
+func design_context_changed() -> void:
+    for palette_panel in [palette_2d, palette_3d]:
+        for button in palette_panel.get_children():
+            button.disabled = not designer.can_insert
+    palette_other.disabled = not designer.can_insert
+    move_node_up.disabled = not designer.can_move_up
+    move_node_down.disabled = not designer.can_move_down
+    queue_workspace_save()
+
+func designer_action(action: String) -> void:
+    match action:
+        "add": designer.ask_child()
+        "up": designer.move_up()
+        "down": designer.move_down()
 
 func apply_palette(colors: Dictionary) -> void:
     palette = colors
@@ -309,6 +409,8 @@ func configure(root: String, payload: String, cache: String, engine: String, rec
     tree_selection = ""
     symbol_target = ""
     design_context.clear()
+    preview_views.clear()
+    canvas_tool = "select"
     compact_side = ""
     compact_bottom = false
     active = ""
@@ -364,6 +466,7 @@ func save_documents_state() -> bool:
         remember_designer()
     var target := design_context.duplicate()
     target.symbol = symbol_target
+    target.views = preview_views.duplicate(true)
     if save_document_context:
         saved.merge({"tabs": tabs.duplicate(), "active": active, "documents": positions}, true)
     if save_layout_context:
@@ -432,6 +535,11 @@ func restore_layout_state(saved: Dictionary) -> void:
     tree_selection = saved.tree_selection
     symbol_target = str(saved.inspector.get("symbol", "")).left(180)
     design_context = saved.inspector.duplicate()
+    var views: Variant = saved.inspector.get("views")
+    if views is Dictionary:
+        for path in views.keys().slice(0, 24):
+            if TreeFiles.valid(path) and valid_view(views[path]):
+                preview_views[path] = views[path]
     file_filter.text = saved.filter.left(200)
     find_input.text = saved.search.left(200)
     find_open = saved.find_open
@@ -475,7 +583,7 @@ func toggle_pane(pane: String) -> void:
     fit_workbench()
     queue_workspace_save()
     if pane == "left" and explorer_visible:
-        files.grab_focus.call_deferred()
+        (design_outline if designing else files).grab_focus.call_deferred()
     elif pane == "right" and outline_visible:
         focus_outline.call_deferred()
     elif pane == "bottom" and bottom_visible:
@@ -485,7 +593,7 @@ func toggle_pane(pane: String) -> void:
 
 func focus_outline() -> void:
     if designing:
-        designer.outline.grab_focus()
+        designer.property_picker.grab_focus()
     elif symbol_count > 0:
         symbols.grab_focus()
     else:
@@ -1087,16 +1195,21 @@ func focus_files() -> void:
     if not explorer_visible:
         toggle_pane("left")
     if explorer_visible:
-        files.grab_focus()
+        (design_outline if designing else files).grab_focus()
 
 func focus_source() -> void:
+    if designing:
+        open_designer_source()
     code.grab_focus()
 
 func focus_workbench() -> void:
-    if designing and outline_visible and designer.outline != null:
-        designer.outline.grab_focus()
-    else:
-        focus_source()
+    if designing:
+        if explorer_visible:
+            design_outline.grab_focus()
+        elif outline_visible:
+            focus_outline()
+        return
+    code.grab_focus()
 
 func focus_problems() -> void:
     bottom_tabs.current_tab = 0
@@ -1123,6 +1236,7 @@ func refresh_design(preferred: int = -1, target: Dictionary = {}) -> void:
     if designing and documents != null:
         designer.project_root = documents.root
         var model := Design.new(code.text, active) if TreeFiles.valid(active) else null
+        previewable = model != null and model.has_view()
         var cursor := model.offset(code.get_caret_line(), code.get_caret_column()) if model != null else 0
         if model != null and target.get("file") == active:
             preferred = model.identity(str(target.get("id", "")))
@@ -1149,24 +1263,119 @@ func locate_design(offset: int) -> void:
         navigate(active, point.x, point.y)
         replacing = false
 
+func open_designer_source() -> void:
+    set_mode("code")
+    code.grab_focus.call_deferred()
+
+func open_designer_location(offset: int) -> void:
+    open_designer_source()
+    locate_design(offset)
+
 func pick_design(id: String) -> void:
     queue_workspace_save()
     if designing and designer.design != null and designer.design.source.text == code.text:
         preview_picked.emit(active, id)
 
 func request_preview() -> void:
-    preview_requested.emit()
+    if designing and previewable:
+        preview_requested.emit()
+
+func set_canvas_tool(tool: String) -> void:
+    canvas_tool = tool
+    preview_buttons = 0
+    canvas_texture.grab_focus()
+    preview_action.emit(tool)
+
+func send_preview_action(action: String) -> void:
+    preview_action.emit(action)
+
+func valid_view(view: Variant) -> bool:
+    return view is Array and view.size() == 9 and view.all(func(value):
+        return (value is float or value is int) and is_finite(float(value)) and absf(float(value)) <= 100000.0)
+
+func save_preview_view(path: String, view: Variant) -> void:
+    if TreeFiles.valid(path) and valid_view(view):
+        if preview_views.size() >= 24 and not preview_views.has(path):
+            preview_views.erase(preview_views.keys()[0])
+        preview_views[path] = view
+        queue_workspace_save()
+
+func canvas_size() -> Vector2i:
+    var maximum := Vector2i(600, 420) if mode == "2d" else Vector2i(1024, 768)
+    var available := preview_canvas.size - Vector2(22, 32) if mode == "2d" else preview_canvas.size
+    return Vector2i(available).clamp(Vector2i(96, 64), maximum)
+
+func draw_preview_grid() -> void:
+    var color := get_theme_color("font_color", "Detail")
+    color.a = 0.18
+    for x in range(0, int(preview_canvas.size.x), 32):
+        preview_canvas.draw_line(Vector2(x, 0), Vector2(x, preview_canvas.size.y), color)
+    for y in range(0, int(preview_canvas.size.y), 32):
+        preview_canvas.draw_line(Vector2(0, y), Vector2(preview_canvas.size.x, y), color)
+    if mode == "2d" and preview_has_frame and active == preview_document:
+        var view: Array = preview_views.get(active, [1.0, 0.0, 0.0])
+        var zoom: float = view[0]
+        var size := preview_texture.get_size()
+        var origin := (preview_canvas.size - size) * 0.5
+        var ink := get_theme_color("font_color", "Detail")
+        var step := 100 if zoom >= 0.5 else 200
+        for unit in range(int(floor(-view[1] / (zoom * step))) * step, int(ceil((size.x - view[1]) / zoom)), step):
+            var x: float = origin.x + float(view[1]) + unit * zoom
+            if x >= origin.x and x <= origin.x + size.x:
+                preview_canvas.draw_string(ThemeDB.fallback_font, Vector2(x + 2.0, maxf(12.0, origin.y - 3.0)), str(unit), HORIZONTAL_ALIGNMENT_LEFT, -1, 11, ink)
+
+func present_preview(image: Image) -> void:
+    if preview_texture == null or preview_texture.get_size() != Vector2(image.get_size()):
+        preview_texture = ImageTexture.create_from_image(image)
+        canvas_texture.texture = preview_texture
+    else:
+        preview_texture.update(image)
+    preview_size = "%d × %d" % [image.get_width(), image.get_height()]
+    preview_has_frame = true
+    preview_canvas.queue_redraw()
+
+func clear_preview() -> void:
+    preview_texture = null
+    canvas_texture.texture = null
+    preview_has_frame = false
+    preview_buttons = 0
+
+func canvas_input(event: InputEvent) -> void:
+    if not preview_has_frame:
+        return
+    if event is InputEventKey and canvas_tool == "project_input":
+        preview_input.emit(["key", event.keycode, event.unicode, event.pressed])
+        canvas_texture.accept_event()
+        return
+    if not event is InputEventMouse:
+        return
+    var frame_size := preview_texture.get_size()
+    var box: Vector2 = canvas_texture.size
+    var point: Vector2 = event.position - (box - frame_size) * 0.5
+    if event is InputEventMouseButton and event.button_index in [1, 2, 4, 5]:
+        var button: int = MOUSE_BUTTON_RIGHT if canvas_tool == "navigate" and event.button_index == MOUSE_BUTTON_LEFT else event.button_index
+        if event.pressed and not Rect2(Vector2.ZERO, frame_size).has_point(point):
+            return
+        if button in [MOUSE_BUTTON_LEFT, MOUSE_BUTTON_RIGHT]:
+            var mask := 1 << (button - 1)
+            preview_buttons = preview_buttons | mask if event.pressed else preview_buttons & ~mask
+        if event.pressed:
+            canvas_texture.grab_focus()
+            if canvas_tool == "project_input":
+                preview_input.emit(["pointer", point, Vector2.ZERO, preview_buttons])
+        preview_input.emit(["pointer", point, button, event.pressed])
+        canvas_texture.accept_event()
+    elif event is InputEventMouseMotion and (preview_buttons != 0 or canvas_tool == "project_input"):
+        preview_input.emit(["pointer", point, event.relative, preview_buttons])
+        canvas_texture.accept_event()
 
 func select_from_preview(path: String, id: String, digest: String) -> bool:
+    if not designing or path != active:
+        return false
     sync_current_buffer()
     var entry: Dictionary = documents.open_file(path)
     if entry.is_empty() or entry.text.sha256_text() != digest or documents.disk_hash(path) != digest:
         return false
-    if active != path:
-        open_path(path)
-    if not designing:
-        designing = true
-        refresh_design()
     var model: Design = designer.design
     if model == null or model.source.text != code.text:
         refresh_design()
@@ -1175,7 +1384,6 @@ func select_from_preview(path: String, id: String, digest: String) -> bool:
     if index < 0:
         return false
     designer.select_index(index)
-    locate_design(designer.design.rows[index].start)
     return true
 
 func patch_design(edits: Array) -> void:
@@ -1201,6 +1409,11 @@ func patch_design(edits: Array) -> void:
         return
     if candidate == code.text:
         return
+    var caret := model.offset(code.get_caret_line(), code.get_caret_column())
+    var origin := caret
+    if code.has_selection():
+        origin = model.offset(code.get_selection_origin_line(), code.get_selection_origin_column())
+    var viewport := Vector2(code.scroll_horizontal, code.scroll_vertical)
     code.cancel_code_completion()
     replacing = true
     code.begin_complex_operation()
@@ -1210,12 +1423,29 @@ func patch_design(edits: Array) -> void:
         code.select(from.x, from.y, to.x, to.y)
         code.insert_text_at_caret(edit[2])
     code.end_complex_operation()
+    var end := parsed.point(shift_design_position(caret, edits))
+    var start := parsed.point(shift_design_position(origin, edits))
+    code.set_caret_line(end.x, false)
+    code.set_caret_column(end.y, false)
+    if origin != caret:
+        code.select(start.x, start.y, end.x, end.y)
+    code.scroll_horizontal = int(viewport.x)
+    code.scroll_vertical = viewport.y
     replacing = false
     edited()
     var id: String = designer.current().get("id", "")
     var index := parsed.identity(id)
     refresh_design(index if index >= 0 else parsed.at(anchor))
     message.emit("Designer edit added to the source buffer. Save or refresh Preview to validate the build.")
+
+func shift_design_position(offset: int, edits: Array) -> int:
+    var moved := offset
+    for edit in edits:
+        if offset >= edit[1]:
+            moved += str(edit[2]).length() - (edit[1] - edit[0])
+        elif offset > edit[0]:
+            moved -= offset - edit[0] - mini(offset - edit[0], str(edit[2]).length())
+    return moved
 
 func move_preview_handle(axis: int, delta: float) -> void:
     var model: Design = designer.design
@@ -1310,6 +1540,8 @@ func navigate_symbol(index: int) -> void:
 func open_find() -> void:
     if active.is_empty():
         return
+    if designing:
+        open_designer_source()
     find_open = true
     code.set_search_text(find_input.text)
     find_input.grab_focus.call_deferred()
@@ -1353,12 +1585,14 @@ func find_match(backwards: bool) -> void:
 func undo_edit() -> void:
     if editable_source and not locked and code.has_undo():
         code.undo()
-        code.grab_focus()
+        if not designing:
+            code.grab_focus()
 
 func redo_edit() -> void:
     if editable_source and not locked and code.has_redo():
         code.redo()
-        code.grab_focus()
+        if not designing:
+            code.grab_focus()
 
 func record_task(title: String, detail: String) -> void:
     if task_list == null or documents == null:

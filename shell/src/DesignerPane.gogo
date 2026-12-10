@@ -3,7 +3,6 @@ extends VBoxContainer
 signal locate(offset: int)
 signal patch(edits: Array)
 signal picked(id: String)
-signal preview_requested()
 signal workbench_context_changed
 
 const DesktopWindow = preload("DesktopWindow.gd")
@@ -13,9 +12,16 @@ const TreeFiles = preload("SourceTree.gd")
 const Files = preload("ProjectFiles.gd")
 
 @bindable var blocked: bool = false
-@bindable var preview_blocked: bool = false
-@bindable var preview_button: String = "Open Preview"
 @bindable var note: String = "Open a Gogo source to inspect its structure."
+@bindable var node_type: String = "No node selected"
+@bindable var node_id: String
+@bindable var can_apply: bool
+@bindable var can_insert: bool
+@bindable var can_move_up: bool
+@bindable var can_move_down: bool
+@bindable var visible_property: bool
+@bindable var transform_available: bool
+@bindable var transform_3d: bool
 var design: Design
 var path: String
 var project_root: String
@@ -23,26 +29,37 @@ var items: Array[TreeItem]
 var properties: Array
 var selected: int = -1
 var updating: bool
+var outline: Tree
+var transform_field: Dictionary
 
 func build_view() -> Element:
     return <VBoxContainer size_flags_vertical={Control.SIZE_EXPAND_FILL}>
-        <HBoxContainer>
-            <Button text={self.preview_button} pressed={request_preview} disabled={self.blocked or self.preview_blocked} />
-            <Button text="Locate" pressed={locate_tag} />
-        </HBoxContainer>
+        <Label text={self.node_type} theme_type_variation="SectionTitle" text_overrun_behavior={TextServer.OVERRUN_TRIM_ELLIPSIS} />
+        <Label text={self.node_id} theme_type_variation="Detail" />
         <Label text={self.note} autowrap_mode={TextServer.AUTOWRAP_WORD_SMART} />
-        <Tree id="outline" hide_root={true} size_flags_vertical={Control.SIZE_EXPAND_FILL} custom_minimum_size={Vector2(0, 160)}
-            item_selected={choose_outline} />
+        <HSeparator />
+        <Label text="Properties" theme_type_variation="SettingTitle" />
         <OptionButton id="property_picker" fit_to_longest_item={false} item_selected={choose_property} />
-        <HBoxContainer>
-            <LineEdit id="property_value" size_flags_horizontal={Control.SIZE_EXPAND_FILL} text_submitted={submit_property} />
-            <Button text="Apply" pressed={apply_property} disabled={self.blocked} />
-        </HBoxContainer>
-        <HBoxContainer>
-            <Button text="Add child" pressed={ask_child} disabled={self.blocked} />
-            <Button text="Up" pressed={move_up} disabled={self.blocked} />
-            <Button text="Down" pressed={move_down} disabled={self.blocked} />
-        </HBoxContainer>
+        <LineEdit id="property_value" text_submitted={submit_property} />
+        <CheckBox id="visibility_input" visible={self.visible_property} text="Visible" toggled={apply_visibility} disabled={self.blocked} />
+        <VBoxContainer visible={self.transform_available}>
+            <HSeparator />
+            <Label text="Transform" theme_type_variation="SettingTitle" />
+            <OptionButton id="transform_picker" fit_to_longest_item={false} item_selected={choose_transform} />
+            <GridContainer columns={3 if self.transform_3d else 2}>
+                <Label text="X" theme_type_variation="Detail" />
+                <Label text="Y" theme_type_variation="Detail" />
+                <Label text="Z" theme_type_variation="Detail" visible={self.transform_3d} />
+                <LineEdit id="transform_x" accessibility_name="Transform X" size_flags_horizontal={Control.SIZE_EXPAND_FILL} />
+                <LineEdit id="transform_y" accessibility_name="Transform Y" size_flags_horizontal={Control.SIZE_EXPAND_FILL} />
+                <LineEdit id="transform_z" accessibility_name="Transform Z" visible={self.transform_3d} size_flags_horizontal={Control.SIZE_EXPAND_FILL} />
+            </GridContainer>
+            <Button text="Apply transform" pressed={apply_transform} disabled={self.blocked} />
+        </VBoxContainer>
+        <HSeparator />
+        <Label text="Source editing" theme_type_variation="SettingTitle" />
+        <Button text="Apply to source" theme_type_variation="PrimaryButton" pressed={apply_property} disabled={self.blocked or not self.can_apply} />
+        <Button text="Locate in code" theme_type_variation="GhostButton" pressed={locate_tag} disabled={self.node_type == "No node selected"} />
         <ConfirmationDialog id="child_dialog" title="Add a GGX child" ok_button_text="Add child" confirmed={add_child_tag}>
             <VBoxContainer>
                 <LineEdit id="tag_input" placeholder_text="Native tag or component alias" />
@@ -56,9 +73,8 @@ func _ready() -> void:
 
 func configure_native_menu() -> void:
     DesktopWindow.configure_menu(property_picker.get_popup())
-
-func request_preview() -> void:
-    preview_requested.emit()
+    DesktopWindow.configure_menu(transform_picker.get_popup())
+    add_theme_constant_override("separation", 10)
 
 func rebuild(model: Design, file: String, cursor: int, preferred: int = -1) -> void:
     var previous := current()
@@ -79,7 +95,9 @@ func rebuild(model: Design, file: String, cursor: int, preferred: int = -1) -> v
             var parent: TreeItem = root if row.parent < 0 else items[row.parent]
             var item := outline.create_item(parent)
             item.set_metadata(0, row.index)
-            item.set_text(0, row.label)
+            var id_text: String = row.get("id", "")
+            item.set_text(0, (id_text + " · " + row.tag if not id_text.is_empty() else row.get("tag", row.label)) \
+                + (" · Read only" if row.get("dynamic", false) and row.has("tag") else ""))
             item.set_tooltip_text(0, row.label)
             item.collapsed = row.get("collapsed", false)
             items.append(item)
@@ -113,17 +131,23 @@ func choose_outline() -> void:
         return
     selected = int(item.get_metadata(0))
     update_properties()
-    locate_tag()
+    var id: String = current().get("id", "")
+    if not id.is_empty() and design.identity(id) == selected:
+        picked.emit(id)
 
 func locate_tag() -> void:
     var row := current()
     if not row.is_empty():
         locate.emit(row.start)
-        if not str(row.get("id", "")).is_empty():
-            picked.emit(row.id)
 
 func update_properties(previous_name: String = "") -> void:
     var row := current()
+    node_type = row.get("tag", "Read-only source" if not row.is_empty() else "No node selected")
+    var id: String = row.get("id", "")
+    node_id = "ID  " + id if not id.is_empty() else ("No explicit ID" if row.has("tag") else "")
+    can_insert = not row.is_empty() and not design.insert_child(row, "Node").is_empty()
+    can_move_up = not row.is_empty() and not design.move_sibling(row, -1).is_empty()
+    can_move_down = not row.is_empty() and not design.move_sibling(row, 1).is_empty()
     property_picker.clear()
     properties = [] if row.is_empty() else design.native_fields(row)
     var chosen := -1
@@ -148,6 +172,7 @@ func update_properties(previous_name: String = "") -> void:
         note = "Edit supported literals in the inspector."
     else:
         note = "Select a GGX tag to inspect it."
+    configure_transform()
     choose_property(chosen)
 
 func property_name() -> String:
@@ -167,8 +192,64 @@ func choose_property(index: int) -> void:
     var enabled := index >= 0 and index < properties.size()
     var spec := design.property(current(), properties[index]) if enabled else {}
     property_value.text = spec.get("value", "")
-    property_value.editable = spec.get("editable", false)
+    can_apply = spec.get("editable", false)
+    property_value.editable = can_apply
     property_value.placeholder_text = "Literal value" if property_value.editable else "Read only"
+
+func configure_transform() -> void:
+    var visibility := field_named("visible")
+    var spec := design.property(current(), visibility) if not visibility.is_empty() else {}
+    var native: bool = current().get("native", false)
+    visible_property = spec.get("editable", false) and (spec.get("present", false) or native)
+    var visible_value: bool = str(spec.get("value", "")).contains("true")
+    if visible_property and not spec.present:
+        visible_value = ClassDB.class_get_property_default_value(current().tag, &"visible") == true
+    visibility_input.set_pressed_no_signal(visible_value)
+    transform_picker.clear()
+    for field in properties:
+        if field.name in ["position", "rotation", "rotation_degrees", "scale"] and field.type in [TYPE_VECTOR2, TYPE_VECTOR3]:
+            spec = design.property(current(), field)
+            if spec.editable and (spec.present or native):
+                transform_picker.add_item(str(field.name).capitalize())
+                transform_picker.set_item_metadata(transform_picker.item_count - 1, field)
+    transform_available = transform_picker.item_count > 0
+    if transform_available:
+        transform_picker.select(0)
+        choose_transform(0)
+
+func field_named(name: String) -> Dictionary:
+    for field in properties:
+        if field.name == name:
+            return field
+    return {}
+
+func choose_transform(index: int) -> void:
+    transform_field = transform_picker.get_item_metadata(index)
+    transform_3d = transform_field.type == TYPE_VECTOR3
+    var spec := design.property(current(), transform_field)
+    var parts := Design.vector3_parts(spec.value) if spec.present else default_transform()
+    transform_x.text = parts[0].strip_edges()
+    transform_y.text = parts[1].strip_edges()
+    transform_z.text = parts[2].strip_edges() if transform_3d else ""
+
+func default_transform() -> PackedStringArray:
+    var value: Variant = ClassDB.class_get_property_default_value(current().tag, transform_field.name)
+    if value is Vector3:
+        return PackedStringArray([str(value.x), str(value.y), str(value.z)])
+    if value is Vector2:
+        return PackedStringArray([str(value.x), str(value.y)])
+    return PackedStringArray(["0", "0", "0"])
+
+func apply_transform() -> void:
+    if blocked or not transform_available:
+        return
+    var value := "Vector3(%s, %s, %s)" % [transform_x.text, transform_y.text, transform_z.text] if transform_3d \
+        else "Vector2(%s, %s)" % [transform_x.text, transform_y.text]
+    apply_field(transform_field, value)
+
+func apply_visibility(value: bool) -> void:
+    if not blocked and visible_property:
+        apply_field(field_named("visible"), "true" if value else "false")
 
 func submit_property(_text: String) -> void:
     apply_property()
@@ -177,17 +258,21 @@ func apply_property() -> void:
     var index := property_picker.selected
     if blocked or index < 0 or index >= properties.size():
         return
-    var edits := design.property_edit(current(), properties[index], property_value.text)
+    apply_field(properties[index], property_value.text)
+
+func apply_field(field: Dictionary, value: String) -> void:
+    var edits := design.property_edit(current(), field, value)
     if edits.is_empty():
         note = "Enter a supported literal. Bindings and expressions stay read only."
         return
     patch.emit(edits)
 
 func add_child_tag() -> void:
-    if blocked or design == null:
+    insert_child(tag_input.text.strip_edges(), source_input.text.strip_edges())
+
+func insert_child(name: String, target: String = "") -> void:
+    if blocked or not can_insert:
         return
-    var name := tag_input.text.strip_edges()
-    var target := source_input.text.strip_edges()
     var edits := design.insert_child(current(), name)
     if edits.is_empty():
         note = "Choose a static parent and a simple tag name."
