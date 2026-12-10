@@ -67,6 +67,10 @@ var readiness_sdk: bool
 @bindable var transferring: bool = false
 @bindable var offline: bool = false
 @bindable var editing: bool = false
+@bindable var workbench_mode: String = "code"
+@bindable var workbench_cursor: String
+@bindable var workbench_narrow: bool
+var preference_focus: WeakRef
 @bindable var live_opt_in: bool = false
 @bindable var live_supported: bool = false
 @bindable var live_publishing: bool = false
@@ -165,43 +169,28 @@ func build_view() -> Element:
         <VBoxContainer id="shell_layout">
           <MarginContainer id="header_inset" custom_minimum_size={Vector2(0, 52)}>
             <HFlowContainer id="header">
-              <TextureRect visible={self.editing or self.project_screen != "welcome" or self.preferences_open or self.toolchains_open} texture={self.brand} custom_minimum_size={Vector2(122, 42)} expand_mode={TextureRect.EXPAND_IGNORE_SIZE}
+              <TextureRect visible={self.editing or self.project_screen != "welcome" or self.preferences_open or self.toolchains_open} texture={self.brand} custom_minimum_size={Vector2(90, 36) if self.editing and self.workbench_narrow else Vector2(122, 42)} expand_mode={TextureRect.EXPAND_IGNORE_SIZE}
                 stretch_mode={TextureRect.STRETCH_KEEP_ASPECT_CENTERED} mouse_filter={Control.MOUSE_FILTER_IGNORE} />
               <Label text={"Estragon IDE" if not self.editing and self.project_screen == "welcome" and not self.preferences_open and not self.toolchains_open else "IDE"} theme_type_variation="SettingTitle" />
               <VSeparator visible={self.editing and not self.preferences_open and not self.toolchains_open} />
-              <Label text={self.project_name} visible={self.editing and not self.preferences_open and not self.toolchains_open}
+              <Label text={self.project_name if self.workbench_narrow else self.project_name + "  /  Workspace"} visible={self.editing and not self.preferences_open and not self.toolchains_open}
                 size_flags_horizontal={Control.SIZE_EXPAND_FILL} text_overrun_behavior={TextServer.OVERRUN_TRIM_ELLIPSIS} />
               <Control visible={not self.editing or self.preferences_open or self.toolchains_open} size_flags_horizontal={Control.SIZE_EXPAND_FILL} />
-              <Button id="header_projects" theme_type_variation="GhostButton" text="Projects" visible={self.editing or self.preferences_open or self.toolchains_open} disabled={self.busy} pressed={dispatch.bind("projects")} />
+              <Button id="header_projects" theme_type_variation="GhostButton" text={"" if self.editing and self.workbench_narrow else "Projects"}
+                tooltip_text="Projects" accessibility_name="Projects" visible={self.editing or self.preferences_open or self.toolchains_open} disabled={self.busy} pressed={dispatch.bind("projects")} />
               <MenuButton id="manager_view" text="View" focus_mode={Control.FOCUS_ALL} visible={not self.editing and not self.preferences_open and not self.toolchains_open and not self.startup} />
-              <Button id="header_tools" theme_type_variation="GhostButton" text="Toolchains" disabled={self.busy or self.running or self.startup} pressed={dispatch.bind("toolchains")} />
-              <Button id="header_preferences" theme_type_variation="GhostButton" text="Preferences" disabled={self.startup} pressed={dispatch.bind("preferences")} />
+              <Button id="header_tools" theme_type_variation="GhostButton" text={"" if self.editing and self.workbench_narrow else "Toolchains"}
+                tooltip_text="Toolchains" accessibility_name="Toolchains" disabled={self.busy or self.running or self.startup} pressed={dispatch.bind("toolchains")} />
+              <Button id="header_preferences" theme_type_variation="GhostButton" text={"" if self.editing and self.workbench_narrow else "Preferences"}
+                tooltip_text="Preferences" accessibility_name="Preferences" disabled={self.startup} pressed={dispatch.bind("preferences")} />
             </HFlowContainer>
           </MarginContainer>
           <HSeparator />
           <Control size_flags_vertical={Control.SIZE_EXPAND_FILL}>
             <ScrollContainer id="workspace_scroll" anchor_right={1.0} anchor_bottom={1.0} follow_focus={true}
-              visible={not self.startup and not self.preferences_open and not self.toolchains_open}>
+              visible={not self.editing and not self.startup and not self.preferences_open and not self.toolchains_open}>
               <MarginContainer id="workspace_inset" size_flags_horizontal={Control.SIZE_EXPAND_FILL} size_flags_vertical={Control.SIZE_EXPAND_FILL}>
                 <VBoxContainer>
-                  <HFlowContainer visible={self.editing}>
-                    <MenuButton id="editor_file" text="File" focus_mode={Control.FOCUS_ALL} />
-                    <MenuButton id="editor_edit" text="Edit" focus_mode={Control.FOCUS_ALL} />
-                    <MenuButton id="editor_project" text="Project" focus_mode={Control.FOCUS_ALL} />
-                    <CheckButton text="Live View" button_pressed={self.live_opt_in} toggled={choose_live} disabled={not self.live_supported or self.busy or self.running} />
-                    <Button text="Build" pressed={dispatch.bind("build")} disabled={self.busy or self.running} />
-                    <Button text={"Restart" if self.running else "Run"} theme_type_variation="PrimaryButton" pressed={dispatch.bind("run")} disabled={self.busy or self.live_publishing} />
-                    <Button text="Stop" pressed={dispatch.bind("stop")} disabled={not self.running and (not self.busy or self.transferring)} />
-                    <Button text="Tools" pressed={dispatch.bind("tools")} disabled={self.busy or self.running} />
-                    <MenuButton id="editor_view" text="View" focus_mode={Control.FOCUS_ALL} />
-                  </HFlowContainer>
-                  <Label visible={self.editing and not self.live_status.is_empty()} text={self.live_status} autowrap_mode={TextServer.AUTOWRAP_WORD_SMART} theme_type_variation="Detail" />
-                  <PanelContainer visible={self.editing} size_flags_vertical={Control.SIZE_EXPAND_FILL}>
-                    <EditorPane id="editor" locked={self.busy} log_text={self.output} message={editor_message} sources_saved={schedule_live}
-                          command_requested={dispatch}
-                        preview_label={"Refresh Preview" if self.previewing else "Open Preview"} preview_blocked={self.running and not self.previewing}
-                        preview_requested={preview_project} preview_picked={preview_pick} />
-                  </PanelContainer>
                   <WelcomePane id="welcome" visible={not self.editing and self.project_screen == "welcome"}
                     size_flags_vertical={Control.SIZE_EXPAND_FILL} logo={self.brand} blocked={self.busy}
                     readiness={self.readiness} can_resume={self.can_resume} notice={self.welcome_notice}
@@ -307,6 +296,56 @@ func build_view() -> Element:
                 </VBoxContainer>
               </MarginContainer>
             </ScrollContainer>
+            <VBoxContainer id="workbench" anchor_right={1.0} anchor_bottom={1.0}
+                visible={self.editing and not self.startup and not self.preferences_open and not self.toolchains_open}>
+              <PanelContainer theme_type_variation="Strip">
+                <MarginContainer id="workbench_inset">
+                  <HFlowContainer id="workbench_toolbar">
+                    <HBoxContainer id="workbench_menus">
+                      <MenuButton id="editor_file" text="File" focus_mode={Control.FOCUS_ALL} />
+                      <MenuButton id="editor_edit" text="Edit" focus_mode={Control.FOCUS_ALL} />
+                      <MenuButton id="editor_view" text="View" focus_mode={Control.FOCUS_ALL} />
+                      <MenuButton id="editor_project" text="Project" focus_mode={Control.FOCUS_ALL} />
+                    </HBoxContainer>
+                    <HBoxContainer id="workbench_modes">
+                      <Button id="mode_code" text="Code" toggle_mode={true} button_pressed={self.workbench_mode == "code"}
+                        tooltip_text="Code workspace" pressed={dispatch.bind("mode_code")} />
+                      <Button id="mode_2d" text="2D" toggle_mode={true} button_pressed={self.workbench_mode == "2d"}
+                        tooltip_text="2D source Designer" pressed={dispatch.bind("mode_2d")} />
+                      <Button id="mode_3d" text="3D" toggle_mode={true} button_pressed={self.workbench_mode == "3d"}
+                        tooltip_text="3D source Designer" pressed={dispatch.bind("mode_3d")} />
+                    </HBoxContainer>
+                    <Control visible={not self.compact_project_flow} size_flags_horizontal={Control.SIZE_EXPAND_FILL} />
+                    <HBoxContainer id="workbench_run">
+                      <Button id="workbench_build" text="Build" tooltip_text="Validate the project in its locked toolchain"
+                        disabled={self.busy or self.running} pressed={dispatch.bind("build")} />
+                      <Button id="workbench_run_button" text={"Restart" if self.running else "Run"} theme_type_variation="PrimaryButton"
+                        tooltip_text="Run or restart the project · F5" disabled={self.busy or self.live_publishing} pressed={dispatch.bind("run")} />
+                      <Button id="workbench_stop" theme_type_variation="GhostButton" tooltip_text="Stop the owned process · Shift+F5"
+                        accessibility_name="Stop" disabled={not self.running and (not self.busy or self.transferring)} pressed={dispatch.bind("stop")} />
+                      <CheckButton text="Live View" button_pressed={self.live_opt_in} toggled={choose_live}
+                        tooltip_text="Use SDK-owned Live View on the next trusted Run" disabled={not self.live_supported or self.busy or self.running} />
+                    </HBoxContainer>
+                    <HBoxContainer id="workbench_tools">
+                      <Button id="workbench_assets" theme_type_variation="GhostButton" tooltip_text="Project assets"
+                        accessibility_name="Project assets" disabled={self.busy or self.running} pressed={dispatch.bind("assets")} />
+                      <Button id="workbench_settings" theme_type_variation="GhostButton" tooltip_text="Project settings"
+                        accessibility_name="Project settings" disabled={self.busy or self.running} pressed={dispatch.bind("settings")} />
+                      <Button id="workbench_export" theme_type_variation="GhostButton" tooltip_text="Project export"
+                        accessibility_name="Project export" disabled={self.busy or self.running} pressed={dispatch.bind("export")} />
+                    </HBoxContainer>
+                  </HFlowContainer>
+                </MarginContainer>
+              </PanelContainer>
+              <HSeparator />
+              <EditorPane id="editor" size_flags_vertical={Control.SIZE_EXPAND_FILL} locked={self.busy}
+                log_text={self.output} message={editor_message} sources_saved={schedule_live} command_requested={dispatch}
+                mode_selected={workbench_mode_selected} cursor_reported={workbench_cursor_reported}
+                preview_label={"Refresh Preview" if self.previewing else "Open Preview"} preview_blocked={self.running and not self.previewing}
+                preview_requested={preview_project} preview_picked={preview_pick} />
+              <Label visible={self.running and not self.live_status.is_empty()} text={self.live_status} theme_type_variation="Status"
+                autowrap_mode={TextServer.AUTOWRAP_WORD_SMART} />
+            </VBoxContainer>
             <CenterContainer visible={self.startup} anchor_right={1.0} anchor_bottom={1.0} resized={fit_shell}>
               <HFlowContainer id="startup_layout">
                 <VBoxContainer id="startup_brand">
@@ -351,6 +390,8 @@ func build_view() -> Element:
                   tooltip_text={self.status} theme_type_variation="Status" size_flags_horizontal={Control.SIZE_EXPAND_FILL}
                   text_overrun_behavior={TextServer.OVERRUN_TRIM_ELLIPSIS} />
                 <Label visible={self.editing and not self.preferences_open and not self.toolchains_open} text={self.project_label} theme_type_variation="Status" />
+                <Label visible={self.editing and not self.preferences_open and not self.toolchains_open and not self.compact_project_flow}
+                  text={self.workbench_cursor} theme_type_variation="Status" />
                 <Label text={"Estragon IDE  ·  " + self.version_label} theme_type_variation="Status" />
               </HBoxContainer>
             </MarginContainer>
@@ -409,6 +450,7 @@ func continue_to_welcome() -> void:
 
 func fit_shell() -> void:
     var width := get_viewport_rect().size.x
+    workbench_narrow = width < 680
     compact_project_flow = width < 920 or get_viewport_rect().size.y < 700
     if startup_details != null:
         startup_wide = width >= 900
@@ -439,6 +481,16 @@ func setup_manager() -> void:
         workspace_inset.add_theme_constant_override("margin_" + edge, 8)
         header_inset.add_theme_constant_override("margin_" + edge, 5)
     startup_layout.add_theme_constant_override("h_separation", 24)
+    workbench.add_theme_constant_override("separation", 0)
+    workbench_toolbar.add_theme_constant_override("h_separation", 8)
+    workbench_toolbar.add_theme_constant_override("v_separation", 2)
+    for edge in ["left", "right", "top", "bottom"]:
+        workbench_inset.add_theme_constant_override("margin_" + edge, 6 if edge in ["left", "right"] else 3)
+    for group in [workbench_menus, workbench_modes, workbench_run, workbench_tools]:
+        group.add_theme_constant_override("separation", 3)
+    var modes := ButtonGroup.new()
+    for choice in [mode_code, mode_2d, mode_3d]:
+        choice.button_group = modes
     header.alignment = FlowContainer.ALIGNMENT_BEGIN
     apply_glyphs()
     project_form.add_theme_constant_override("separation", 16)
@@ -696,6 +748,10 @@ func apply_glyphs() -> void:
         return
     for pair in [[header_projects, "folder"], [header_tools, "layers"], [header_preferences, "gear"], [startup_continue, "arrow"]]:
         pair[0].icon = get_theme_icon(pair[1], "IdeGlyph")
+    for pair in [[mode_code, "code"], [mode_2d, "grid"], [mode_3d, "cube"], [workbench_build, "layers"],
+            [workbench_stop, "stop"], [workbench_assets, "folder"], [workbench_settings, "gear"], [workbench_export, "export"]]:
+        pair[0].icon = get_theme_icon(pair[1], "IdeGlyph")
+    workbench_run_button.icon = IdeTheme.glyph("play", get_theme_color("font_color", "PrimaryButton"))
     blank_card.icon = get_theme_icon("grid", "IdeGlyph")
     counter_card.icon = get_theme_icon("code", "IdeGlyph")
     preferences.refresh_glyphs()
@@ -708,12 +764,18 @@ func system_appearance_changed() -> void:
 func toggle_preferences() -> void:
     preferences_open = not preferences_open
     if preferences_open:
+        var focused := get_window().gui_get_focus_owner()
+        preference_focus = weakref(focused) if focused != null else null
         preferences.show_section(preferences.current)
         preferences.navigation.get_child(preferences.current + 1).grab_focus.call_deferred()
     elif toolchains_open:
         refresh_toolchains()
     elif editing:
-        editor.focus_source.call_deferred()
+        var opener: Control = preference_focus.get_ref() if preference_focus != null else null
+        if opener != null:
+            opener.grab_focus.call_deferred()
+        else:
+            editor.focus_source.call_deferred()
     else:
         focus_welcome.call_deferred()
 
@@ -999,7 +1061,31 @@ func setup_commands() -> void:
     register("problems", "Focus problems", KEY_3, "Alt+3", editor.focus_problems)
     register("run", "Run or restart", KEY_F5, "F5", run_project)
     register("stop", "Stop", KEY_F5, "Shift+F5", stop_project, true)
-    register("build", "Build", KEY_F7, "F7", build_project)
+    register("build", "Build", KEY_B, mod + "B", build_project)
+    register("build_f7", "Build with F7", KEY_F7, "F7", build_project)
+    register("find", "Find in document", KEY_F, mod + "F", editor.open_find)
+    register("undo", "Undo", KEY_Z, mod + "Z", editor.undo_edit)
+    register("redo", "Redo", KEY_Z, mod + "Shift+Z", editor.redo_edit, true)
+    register("new_file", "New Gogo file…", KEY_NONE, "", editor.new_file)
+    register("new_folder", "New source folder…", KEY_NONE, "", editor.new_folder)
+    register("rename_file", "Move or rename selected file…", KEY_NONE, "", editor.rename_file)
+    register("delete_file", "Delete selected file…", KEY_NONE, "", editor.delete_file)
+    register("open_file", "Open selected file", KEY_NONE, "", editor.open_selected)
+    register("set_entry", "Set selected source as entry", KEY_NONE, "", editor.set_entry)
+    register("refresh_files", "Refresh files", KEY_NONE, "", editor.refresh)
+    register("file_actions", "Explorer actions", KEY_F10, "Shift+F10", editor.open_explorer_menu, true)
+    register("mode_code", "Code workspace", KEY_NONE, "", editor.set_mode.bind("code"))
+    register("mode_2d", "2D source Designer", KEY_NONE, "", editor.set_mode.bind("2d"))
+    register("mode_3d", "3D source Designer", KEY_NONE, "", editor.set_mode.bind("3d"))
+    register("assets", "Project assets", KEY_NONE, "", show_project_tools.bind(0))
+    register("settings", "Project settings", KEY_NONE, "", show_project_tools.bind(1))
+    register("export", "Project export", KEY_NONE, "", show_project_tools.bind(2))
+    register("explorer_visibility", "Toggle Explorer", KEY_NONE, "", editor.toggle_pane.bind("left"))
+    register("inspector_visibility", "Toggle Outline", KEY_I, mod + "I", editor.toggle_pane.bind("right"))
+    register("bottom_visibility", "Toggle bottom panel", KEY_J, mod + "J", editor.toggle_pane.bind("bottom"))
+    for pane in [["left", "Explorer"], ["right", "Outline"], ["bottom", "bottom panel"]]:
+        register("grow_" + pane[0], "Enlarge " + pane[1], KEY_NONE, "", editor.resize_pane.bind(pane[0], 24))
+        register("shrink_" + pane[0], "Reduce " + pane[1], KEY_NONE, "", editor.resize_pane.bind(pane[0], -24))
     register("maximize", "Maximize or restore", KEY_F10, "F10", maximize_window)
     register("zoom_in", "Zoom in", KEY_EQUAL, mod + "+", zoom_window.bind(0.1))
     register("zoom_out", "Zoom out", KEY_MINUS, mod + "-", zoom_window.bind(-0.1))
@@ -1008,11 +1094,13 @@ func setup_commands() -> void:
         var command: Dictionary = commands[id]
         if not command.hint.is_empty():
             preferences.keys[command.label] = command.hint
-    for view in [manager_view, editor_view]:
-        populate_commands(view, ["zoom_in", "zoom_out", "zoom_auto", "maximize"])
-    populate_commands(editor_file, ["new", "open", "save", "save_all", "close_tab"])
-    populate_commands(editor_edit, ["complete", "format", "preferences"])
-    populate_commands(editor_project, ["build", "run", "stop", "tools", "switch_toolchain", "toolchains"])
+    populate_commands(manager_view, ["zoom_in", "zoom_out", "zoom_auto", "maximize"])
+    populate_commands(editor_view, ["explorer_visibility", "inspector_visibility", "bottom_visibility", "files", "source", "problems",
+        "mode_code", "mode_2d", "mode_3d", "grow_left", "shrink_left", "grow_right", "shrink_right", "grow_bottom", "shrink_bottom",
+        "zoom_in", "zoom_out", "zoom_auto", "maximize"])
+    populate_commands(editor_file, ["new", "open", "new_file", "new_folder", "rename_file", "delete_file", "save", "save_all", "close_tab"])
+    populate_commands(editor_edit, ["undo", "redo", "find", "complete", "format", "preferences"])
+    populate_commands(editor_project, ["build", "run", "stop", "assets", "settings", "export", "set_entry", "refresh_files", "switch_toolchain", "toolchains"])
 
 func register(id: String, label: String, key: Key, hint: String, action: Callable, shift: bool = false) -> void:
     commands[id] = {"label": label, "key": key, "hint": hint, "action": action, "shift": shift,
@@ -1026,19 +1114,51 @@ func populate_commands(view: MenuButton, ids: Array) -> void:
         menu.add_item(command.label + ("    " + command.hint if not command.hint.is_empty() else ""))
         menu.set_item_metadata(menu.item_count - 1, id)
     menu.index_pressed.connect(menu_command.bind(menu))
+    menu.about_to_popup.connect(update_menu.bind(menu))
+
+func update_menu(menu: PopupMenu) -> void:
+    for index in menu.item_count:
+        menu.set_item_disabled(index, not command_enabled(menu.get_item_metadata(index)))
 
 func menu_command(index: int, menu: PopupMenu) -> void:
     dispatch(menu.get_item_metadata(index))
 
 func dispatch(id: String) -> bool:
-    if startup or not commands.has(id):
-        return false
-    if id in ["files", "source", "problems", "save", "save_all", "close_tab", "complete", "format"] and (not editing or preferences_open or toolchains_open):
-        return false
-    if id in ["run", "stop", "build"] and (not editing or preferences_open or toolchains_open):
+    if not command_enabled(id):
         return false
     commands[id].action.call()
     return true
+
+func command_enabled(id: String) -> bool:
+    if startup or not commands.has(id):
+        return false
+    if id in ["new", "open", "projects", "toolchains"]:
+        return not busy and (id != "toolchains" or not running)
+    if id in ["editor", "preferences", "zoom_in", "zoom_out", "zoom_auto", "maximize"]:
+        return true
+    if not editing or preferences_open or toolchains_open:
+        return false
+    if id in ["run", "build", "build_f7"]:
+        return not busy and (not running or id == "run") and not live_publishing
+    if id == "stop":
+        return running or (busy and not transferring)
+    if id in ["assets", "settings", "export", "tools", "switch_toolchain"]:
+        return not busy and not running
+    if id in ["save", "format", "complete", "undo", "redo"]:
+        return editor.editable_source and not busy
+    if id in ["new_file", "new_folder", "set_entry", "save_all"]:
+        return not busy and not editor.transaction
+    if id in ["rename_file", "delete_file"]:
+        return editor.can_mutate_selection()
+    if id in ["close_tab", "find"]:
+        return not editor.active.is_empty()
+    return true
+
+func workbench_mode_selected(value: String) -> void:
+    workbench_mode = value
+
+func workbench_cursor_reported(value: String) -> void:
+    workbench_cursor = value
 
 func maximize_window() -> void:
     desktop.toggle_maximized()
@@ -1052,6 +1172,11 @@ func _input(event: InputEvent) -> void:
     if not event is InputEventKey or not event.pressed or event.echo or client == null or startup:
         return
     if trust_dialog.visible or navigation_dialog.visible or open_dialog.visible or picker.active or project_tools.dialog.visible or editor.dialog.visible or toolchains_view.details.visible:
+        return
+    var focused := get_window().gui_get_focus_owner()
+    if event.keycode == KEY_ESCAPE and editing and not preferences_open and not toolchains_open and editor.find_open:
+        editor.close_find()
+        get_viewport().set_input_as_handled()
         return
     for id in commands:
         var command: Dictionary = commands[id]
@@ -1069,6 +1194,8 @@ func _input(event: InputEvent) -> void:
         var other: bool = event.ctrl_pressed if OS.get_name() == "macOS" else event.meta_pressed
         if other or main != (command.modifier == "main") or event.alt_pressed != (command.modifier == "alt"):
             continue
+        if focused is LineEdit and id in ["undo", "redo"]:
+            return
         if dispatch(id):
             get_viewport().set_input_as_handled()
         return
@@ -1308,9 +1435,9 @@ func editor_message(text: String) -> void:
     else:
         status = text + " Restart to apply saved changes." if running and live == null and text == "Saved Gogo sources." else text
 
-func show_project_tools() -> void:
+func show_project_tools(page: int = 0) -> void:
     if not busy and not running:
-        project_tools.show_tools(project_path, Projects.manifest(project_path), 0)
+        project_tools.show_tools(project_path, Projects.manifest(project_path), page)
 
 func show_engine_tools() -> void:
     if not busy and not running:
@@ -1453,10 +1580,11 @@ func show_editor() -> void:
     toolchains_open = false
     project_screen = "welcome"
     var locked := Projects.manifest(project_path)
-    editor.configure(project_path, payload, client.cache, known_editors.get(locked.get("engine", {}).get("sha256", ""), ""), session.values.recover_drafts, session.values.restore_documents)
+    editor.configure(project_path, payload, client.cache, known_editors.get(locked.get("engine", {}).get("sha256", ""), ""), session.values.recover_drafts, session.values.restore_documents, session.values.restore_layout)
     if game != null:
         editor.run_report(run_diagnostics.from_output(game_output), accepted_sources)
-    editor.focus_source.call_deferred()
+    editor.focus_workbench.call_deferred()
+    editor.fit_workbench.call_deferred()
     Timing.record("editor_open", started)
 
 func preserve_workspace() -> bool:
@@ -1973,6 +2101,7 @@ func start_child(next_phase: String, flags: PackedStringArray, context: String =
         return
     deadline = Time.get_ticks_msec() + BUILD_TIMEOUT_MS
     status = phase + " in progress…"
+    editor.record_task(phase, "Started")
     timer.start()
 
 func check_child() -> void:
@@ -2095,6 +2224,7 @@ func finish_build(ok: bool, message: String) -> void:
             message += " Generated artifact recovery failed. Project lock retained."
     has_snapshot = false
     output = transcript
+    editor.record_task(pending_action.capitalize(), message)
     Timing.record("operation_" + pending_action.replace(" ", "_"), build_started_us, int(ok))
     reset_operation(message)
     if recovered:
@@ -2184,6 +2314,7 @@ func start_run() -> void:
             status = "Could not record or stop the owned game."
         return
     running = true
+    editor.record_task(role, "Owned process started")
     previewing = preview != null
     status = "Connecting native Preview…" if previewing else "Project is running."
     if previewing:
@@ -2214,6 +2345,7 @@ func stop_run() -> bool:
     return live == null
 
 func finish_run(message: String) -> void:
+    editor.record_task("Run", message)
     if live != null and not end_live(message):
         status = "Could not stop the owned Live View worker."
         return

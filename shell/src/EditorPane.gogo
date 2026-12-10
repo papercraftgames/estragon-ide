@@ -5,6 +5,8 @@ signal sources_saved()
 signal preview_requested()
 signal preview_picked(path: String, id: String)
 signal command_requested(id: String)
+signal mode_selected(value: String)
+signal cursor_reported(value: String)
 
 const DesktopWindow = preload("DesktopWindow.gd")
 const Element = preload("../../addons/estragon/runtime/composition/element.gd")
@@ -23,6 +25,10 @@ const Highlight = preload("WorkspaceHighlight.gd")
 const Design = preload("DesignSource.gd")
 const DesignerPane = preload("DesignerPane.gd")
 const Timing = preload("Timing.gd")
+const IdeTheme = preload("IdeTheme.gd")
+const BOTTOM_TABS = ["problems", "output", "tasks"]
+const PANE_MIN = {"left": 144, "right": 158, "bottom": 83}
+const PANE_DEFAULT = {"left": 236, "right": 268, "bottom": 176}
 
 @bindable var active: String = ""
 @bindable var editable_source: bool = false
@@ -34,6 +40,37 @@ const Timing = preload("Timing.gd")
 @bindable var designing: bool = false
 @bindable var preview_label: String = "Open Preview"
 @bindable var preview_blocked: bool = false
+@bindable var mode: String = "code"
+@bindable var explorer_visible: bool = true
+@bindable var outline_visible: bool = true
+@bindable var bottom_visible: bool = true
+@bindable var bottom_index: int
+@bindable var project_title: String
+@bindable var problem_count: int
+@bindable var symbol_count: int
+@bindable var document_state: String
+@bindable var document_name: String = "No document"
+@bindable var document_detail: String
+@bindable var document_metadata: String
+@bindable var cursor_status: String
+@bindable var find_open: bool
+var pane_intent := {"left": true, "right": true, "bottom": true}
+var pane_sizes := PANE_DEFAULT.duplicate()
+var expanded := {"src": true}
+var tree_paths: Dictionary
+var tree_selection: String
+var entry_path: String
+var symbol_target: String
+var design_context: Dictionary
+var compact_side: String
+var compact_bottom: bool
+var operation_path: String
+var restoring: bool
+var rebuilding_tree: bool
+var read_positions: Dictionary
+var state_writer: Timer
+var save_document_context := true
+var save_layout_context := true
 var documents: Documents
 var language: LanguageClient
 var debounce: Timer
@@ -52,52 +89,132 @@ var file_rows: Dictionary
 var palette: Dictionary
 
 func build_view() -> Element:
-    return <VBoxContainer anchor_right={1.0} anchor_bottom={1.0}>
-        <HBoxContainer>
-            <Button text="New file" pressed={new_file} disabled={self.locked or self.transaction} />
-            <Button text="Move / Rename" pressed={rename_file} disabled={self.locked or self.transaction or self.active.is_empty()} />
-            <Button text="Delete" pressed={delete_file} disabled={self.locked or self.transaction or self.active.is_empty()} />
-            <Button text="Set entry" pressed={set_entry} disabled={self.locked or self.transaction or self.active.is_empty()} />
-            <Button text="Refresh" pressed={refresh} />
-        </HBoxContainer>
-        <HSplitContainer size_flags_vertical={Control.SIZE_EXPAND_FILL} split_offset={210}>
-            <VBoxContainer custom_minimum_size={Vector2(150, 0)}>
-                <HBoxContainer>
-                    <Label text="PROJECT FILES" theme_type_variation="Kicker" visible={not self.designing} />
-                    <Button text={"Files" if self.designing else "Designer"} pressed={toggle_designer} />
-                </HBoxContainer>
-                <Tree id="files" hide_root={true} size_flags_vertical={Control.SIZE_EXPAND_FILL} item_activated={open_selected} visible={not self.designing} />
-                <DesignerPane id="designer" visible={self.designing} blocked={self.locked or self.transaction or self.has_conflict}
-                    preview_blocked={self.preview_blocked}
-                    preview_button={self.preview_label} locate={locate_design} patch={patch_design} picked={pick_design}
-                    preview_requested={request_preview} />
-            </VBoxContainer>
-            <VSplitContainer size_flags_horizontal={Control.SIZE_EXPAND_FILL} split_offset={140}>
+    return <VBoxContainer anchor_right={1.0} anchor_bottom={1.0} id="frame">
+        <HSplitContainer id="explorer_split" theme_type_variation="WorkbenchSplit" size_flags_vertical={Control.SIZE_EXPAND_FILL} dragged={split_dragged.bind("left")}>
+            <PanelContainer id="explorer_panel" visible={self.explorer_visible} theme_type_variation="Rail" custom_minimum_size={Vector2(144, 0)}>
                 <VBoxContainer>
-                    <TabBar id="tab_bar" tab_changed={select_tab} />
-                    <HBoxContainer>
-                        <Label text={self.label} size_flags_horizontal={Control.SIZE_EXPAND_FILL} text_overrun_behavior={TextServer.OVERRUN_TRIM_ELLIPSIS} />
-                        <Button text="Recover" pressed={recover_conflict} disabled={self.locked or self.transaction or not self.has_conflict} />
-                        <Button text="Save" pressed={request_command.bind("save")} disabled={self.locked or self.active.is_empty()} />
-                        <Button text="Save all" pressed={request_command.bind("save_all")} disabled={self.locked} />
-                        <Button text="Format" pressed={request_command.bind("format")} disabled={self.locked or self.active.is_empty()} />
-                        <Button text="Close tab" pressed={request_command.bind("close_tab")} disabled={self.active.is_empty()} />
-                    </HBoxContainer>
-                    <CodeEdit id="code" custom_minimum_size={Vector2(0, 220)} editable={not self.locked and self.editable_source} size_flags_vertical={Control.SIZE_EXPAND_FILL}
-                        gutters_draw_line_numbers={true} gutters_draw_fold_gutter={true} highlight_current_line={true}
-                        indent_use_spaces={true} code_completion_enabled={true} text_changed={edited} code_completion_requested={complete} />
+                    <MarginContainer id="explorer_header" custom_minimum_size={Vector2(0, 36)}>
+                        <HBoxContainer>
+                            <Label text="EXPLORER" theme_type_variation="Kicker" size_flags_horizontal={Control.SIZE_EXPAND_FILL} />
+                            <Button id="file_add" theme_type_variation="GhostButton" tooltip_text="New Gogo file" accessibility_name="New file"
+                                pressed={request_command.bind("new_file")} disabled={self.locked or self.transaction} />
+                            <Button id="file_refresh" theme_type_variation="GhostButton" tooltip_text="Refresh files" accessibility_name="Refresh files" pressed={refresh} />
+                            <Button text="×" theme_type_variation="GhostButton" tooltip_text="Hide Explorer" pressed={toggle_pane.bind("left")} />
+                        </HBoxContainer>
+                    </MarginContainer>
+                    <HSeparator />
+                    <MarginContainer id="explorer_tools">
+                        <VBoxContainer>
+                            <Label text={self.project_title} theme_type_variation="SettingTitle" text_overrun_behavior={TextServer.OVERRUN_TRIM_ELLIPSIS} />
+                            <LineEdit id="file_filter" placeholder_text="Find a file…" accessibility_name="Filter project files" text_changed={filter_files} />
+                        </VBoxContainer>
+                    </MarginContainer>
+                    <Tree id="files" hide_root={true} allow_rmb_select={true} size_flags_vertical={Control.SIZE_EXPAND_FILL}
+                        item_activated={open_selected} item_selected={tree_selected} item_collapsed={tree_collapsed} item_mouse_selected={tree_mouse} />
+                    <Label text="Generated files hidden" theme_type_variation="Detail" horizontal_alignment={HORIZONTAL_ALIGNMENT_CENTER} />
+                    <PopupMenu id="explorer_menu" />
                 </VBoxContainer>
-                <HSplitContainer split_offset={360} custom_minimum_size={Vector2(0, 95)}>
-                    <VBoxContainer>
-                        <Label text="PROBLEMS" theme_type_variation="Kicker" />
-                        <ItemList id="problems" size_flags_vertical={Control.SIZE_EXPAND_FILL} item_activated={navigate_problem} />
+            </PanelContainer>
+            <HSplitContainer id="outline_split" theme_type_variation="WorkbenchSplit" size_flags_horizontal={Control.SIZE_EXPAND_FILL} dragged={split_dragged.bind("right")}>
+                <VSplitContainer id="bottom_split" theme_type_variation="WorkbenchVSplit" size_flags_horizontal={Control.SIZE_EXPAND_FILL} dragged={split_dragged.bind("bottom")}>
+                    <VBoxContainer id="source_panel" size_flags_vertical={Control.SIZE_EXPAND_FILL} custom_minimum_size={Vector2(210, 50)}>
+                        <PanelContainer theme_type_variation="Strip">
+                            <HBoxContainer>
+                                <TabBar id="tab_bar" size_flags_horizontal={Control.SIZE_EXPAND_FILL} tab_changed={select_tab}
+                                    drag_to_rearrange_enabled={true} tab_close_display_policy={TabBar.CLOSE_BUTTON_SHOW_ACTIVE_ONLY}
+                                    tab_close_pressed={close_tab_at} active_tab_rearranged={reorder_tab} />
+                                <Button id="new_tab" theme_type_variation="GhostButton" tooltip_text="New Gogo file" accessibility_name="New tab"
+                                    disabled={self.locked or self.transaction} pressed={request_command.bind("new_file")} />
+                                <Button id="save_tab" theme_type_variation="GhostButton" tooltip_text="Save current file" accessibility_name="Save file"
+                                    disabled={self.locked or not self.editable_source} pressed={request_command.bind("save")} />
+                            </HBoxContainer>
+                        </PanelContainer>
+                        <HSeparator />
+                        <MarginContainer id="source_header" custom_minimum_size={Vector2(0, 30)}>
+                            <HBoxContainer>
+                                <Label text={self.label} size_flags_horizontal={Control.SIZE_EXPAND_FILL} theme_type_variation="Detail"
+                                    text_overrun_behavior={TextServer.OVERRUN_TRIM_ELLIPSIS} />
+                                <Button visible={self.has_conflict} text="Recover draft" disabled={self.locked or self.transaction} pressed={recover_conflict} />
+                                <Label text={self.document_state} theme_type_variation="Detail" />
+                            </HBoxContainer>
+                        </MarginContainer>
+                        <HSeparator />
+                        <PanelContainer visible={self.find_open} theme_type_variation="Strip">
+                            <HBoxContainer>
+                                <LineEdit id="find_input" placeholder_text="Find in current document" accessibility_name="Find in current document"
+                                    size_flags_horizontal={Control.SIZE_EXPAND_FILL} text_submitted={find_submitted} text_changed={find_text_changed} />
+                                <Button text="↑" tooltip_text="Previous match" pressed={find_match.bind(true)} />
+                                <Button text="↓" tooltip_text="Next match" pressed={find_match.bind(false)} />
+                                <Button text="×" tooltip_text="Close find" pressed={close_find} />
+                            </HBoxContainer>
+                        </PanelContainer>
+                        <CodeEdit id="code" theme_type_variation="WorkbenchCode" editable={not self.locked and self.editable_source} size_flags_vertical={Control.SIZE_EXPAND_FILL}
+                            gutters_draw_line_numbers={true} gutters_draw_fold_gutter={true} highlight_current_line={true}
+                            indent_use_spaces={true} code_completion_enabled={true} text_changed={edited} code_completion_requested={complete} />
                     </VBoxContainer>
-                    <VBoxContainer>
-                        <Label text="OUTPUT" theme_type_variation="Kicker" />
-                        <TextEdit text={self.log_text} editable={false} size_flags_vertical={Control.SIZE_EXPAND_FILL} />
+                    <VBoxContainer id="bottom_panel" visible={self.bottom_visible} custom_minimum_size={Vector2(0, 83)}>
+                        <PanelContainer theme_type_variation="Strip">
+                            <HBoxContainer>
+                                <TabBar id="bottom_tabs" size_flags_horizontal={Control.SIZE_EXPAND_FILL} tab_changed={select_bottom} />
+                                <Button text="×" theme_type_variation="GhostButton" tooltip_text="Hide bottom panel" pressed={toggle_pane.bind("bottom")} />
+                            </HBoxContainer>
+                        </PanelContainer>
+                        <HSeparator />
+                        <MarginContainer id="bottom_body" size_flags_vertical={Control.SIZE_EXPAND_FILL}>
+                            <VBoxContainer visible={self.bottom_index == 0}>
+                                <Label visible={self.problem_count == 0} text="No problems" theme_type_variation="SettingTitle" />
+                                <Label visible={self.problem_count == 0} text="Syntax and build diagnostics appear here with links to source."
+                                    theme_type_variation="Detail" autowrap_mode={TextServer.AUTOWRAP_WORD_SMART} />
+                                <ItemList id="problems" visible={self.problem_count > 0} theme_type_variation="WorkbenchList"
+                                    size_flags_vertical={Control.SIZE_EXPAND_FILL} item_activated={navigate_problem} />
+                            </VBoxContainer>
+                            <Label visible={self.bottom_index == 1 and self.log_text.is_empty()} text="Build and Run output appears here." theme_type_variation="Detail" />
+                            <TextEdit id="build_output" visible={self.bottom_index == 1 and not self.log_text.is_empty()} text={self.log_text}
+                                editable={false} wrap_mode={TextEdit.LINE_WRAPPING_BOUNDARY} />
+                            <VBoxContainer visible={self.bottom_index == 2}>
+                                <Label id="empty_tasks" text="No tasks in this workspace yet." theme_type_variation="Detail" />
+                                <ItemList id="task_list" theme_type_variation="WorkbenchList" size_flags_vertical={Control.SIZE_EXPAND_FILL} />
+                            </VBoxContainer>
+                        </MarginContainer>
                     </VBoxContainer>
-                </HSplitContainer>
-            </VSplitContainer>
+                </VSplitContainer>
+                <PanelContainer id="outline_panel" visible={self.outline_visible} theme_type_variation="Rail" custom_minimum_size={Vector2(158, 0)}>
+                    <VBoxContainer>
+                        <MarginContainer id="outline_header" custom_minimum_size={Vector2(0, 36)}>
+                            <HBoxContainer>
+                                <Label text={"DESIGNER" if self.designing else "OUTLINE"} theme_type_variation="Kicker" size_flags_horizontal={Control.SIZE_EXPAND_FILL} />
+                                <Button text="×" theme_type_variation="GhostButton" tooltip_text="Hide Outline" pressed={toggle_pane.bind("right")} />
+                            </HBoxContainer>
+                        </MarginContainer>
+                        <HSeparator />
+                        <ScrollContainer horizontal_scroll_mode={ScrollContainer.SCROLL_MODE_DISABLED} follow_focus={true} size_flags_vertical={Control.SIZE_EXPAND_FILL}>
+                            <MarginContainer id="outline_body" size_flags_horizontal={Control.SIZE_EXPAND_FILL} size_flags_vertical={Control.SIZE_EXPAND_FILL}>
+                                <VBoxContainer id="outline_code" visible={not self.designing}>
+                                    <Label text="CURRENT DOCUMENT" theme_type_variation="Kicker" />
+                                    <Label text={self.document_name} theme_type_variation="SectionTitle" text_overrun_behavior={TextServer.OVERRUN_TRIM_ELLIPSIS} />
+                                    <Label text={self.document_detail} theme_type_variation="Detail" autowrap_mode={TextServer.AUTOWRAP_WORD_SMART} />
+                                    <Label text="Symbols" theme_type_variation="SettingTitle" />
+                                    <Label visible={self.symbol_count == 0} text="No symbols in this document." theme_type_variation="Detail" autowrap_mode={TextServer.AUTOWRAP_WORD_SMART} />
+                                    <ItemList id="symbols" visible={self.symbol_count > 0} theme_type_variation="WorkbenchList"
+                                        item_activated={navigate_symbol} item_selected={select_symbol} />
+                                    <HSeparator />
+                                    <Label text="Document" theme_type_variation="SettingTitle" />
+                                    <Label text={self.document_metadata} theme_type_variation="Detail" autowrap_mode={TextServer.AUTOWRAP_WORD_SMART} />
+                                    <HSeparator />
+                                    <Label text="Actions" theme_type_variation="SettingTitle" />
+                                    <Button text="Format source" pressed={request_command.bind("format")} disabled={self.locked or not self.editable_source} />
+                                    <Button text="Open designer" pressed={toggle_designer} disabled={not self.editable_source} />
+                                    <Button text="Project settings" pressed={request_command.bind("settings")} disabled={self.locked} />
+                                </VBoxContainer>
+                                <DesignerPane id="designer" visible={self.designing} blocked={self.locked or self.transaction or self.has_conflict}
+                                    preview_blocked={self.preview_blocked} preview_button={self.preview_label}
+                                    locate={locate_design} patch={patch_design} picked={pick_design} preview_requested={request_preview}
+                                    workbench_context_changed={queue_workspace_save} />
+                            </MarginContainer>
+                        </ScrollContainer>
+                    </VBoxContainer>
+                </PanelContainer>
+            </HSplitContainer>
         </HSplitContainer>
         <ConfirmationDialog id="dialog" dialog_autowrap={true} confirmed={confirm_action}>
             <LineEdit id="path_input" text_submitted={submit_path} />
@@ -109,6 +226,7 @@ func _ready() -> void:
 
 func setup() -> void:
     code.syntax_highlighter = Highlight.new()
+    code.indent_size = 4
     if not palette.is_empty():
         code.syntax_highlighter.apply_palette(palette)
     code.set_script(Acceptance)
@@ -122,7 +240,31 @@ func setup() -> void:
     language.result.connect(language_result)
     language.failed.connect(message.emit)
     add_child(language)
-    code.caret_changed.connect(caret_design)
+    code.caret_changed.connect(cursor_moved)
+    code.get_v_scroll_bar().value_changed.connect(scroll_changed)
+    code.get_h_scroll_bar().value_changed.connect(scroll_changed)
+    for title in ["Problems", "Output", "Tasks"]:
+        bottom_tabs.add_tab(title)
+    for inset in [explorer_header, explorer_tools, outline_header, outline_body, source_header, bottom_body]:
+        inset.add_theme_constant_override("margin_left", 10)
+        inset.add_theme_constant_override("margin_right", 10)
+    for inset in [explorer_tools, outline_body, bottom_body]:
+        inset.add_theme_constant_override("margin_top", 10)
+        inset.add_theme_constant_override("margin_bottom", 10)
+    outline_code.add_theme_constant_override("separation", 12)
+    source_panel.add_theme_constant_override("separation", 0)
+    bottom_panel.add_theme_constant_override("separation", 0)
+    frame.add_theme_constant_override("separation", 0)
+    DesktopWindow.configure_menu(explorer_menu)
+    explorer_menu.index_pressed.connect(explorer_action)
+    state_writer = Timer.new()
+    state_writer.one_shot = true
+    state_writer.wait_time = 0.35
+    state_writer.timeout.connect(save_pending_workspace)
+    add_child(state_writer)
+    frame.resized.connect(fit_workbench)
+    fit_workbench()
+    refresh_workbench_icons()
     code.symbol_lookup_on_click = true
     code.symbol_lookup.connect(lookup)
     code.symbol_validate.connect(validate_lookup)
@@ -131,16 +273,30 @@ func apply_palette(colors: Dictionary) -> void:
     palette = colors
     if code != null and code.syntax_highlighter != null:
         code.syntax_highlighter.apply_palette(colors)
+        refresh_workbench_icons()
+
+func refresh_workbench_icons() -> void:
+    for item in [[file_add, "plus"], [file_refresh, "refresh"], [new_tab, "plus"], [save_tab, "save"]]:
+        item[0].icon = get_theme_icon(item[1], "IdeGlyph")
+    for path in file_rows:
+        if not path.is_empty():
+            file_rows[path].set_icon(0, get_theme_icon("folder" if tree_paths.get(path) == "folder" else "file", "IdeGlyph"))
 
 func request_command(id: String) -> void:
     command_requested.emit(id)
 
-func configure(root: String, payload: String, cache: String, engine: String, recover_drafts: bool = true, restore_documents: bool = true) -> void:
+func configure(root: String, payload: String, cache: String, engine: String, recover_drafts: bool = true,
+        restore_documents: bool = true, restore_layout: bool = true) -> void:
     if documents != null and documents.root == root:
         language.binary = engine
         refresh()
         return
     flush()
+    save_documents_state()
+    restoring = true
+    code.release_focus()
+    save_document_context = restore_documents
+    save_layout_context = restore_layout
     documents = Documents.new(root)
     language.setup(root, payload, cache, engine)
     tabs.clear()
@@ -148,106 +304,409 @@ func configure(root: String, payload: String, cache: String, engine: String, rec
     runtime_problems.clear()
     runtime_sources = {}
     syntax.clear()
+    read_positions.clear()
+    tree_paths.clear()
+    tree_selection = ""
+    symbol_target = ""
+    design_context.clear()
+    compact_side = ""
+    compact_bottom = false
     active = ""
+    mode = "code"
     designing = false
-    select_document("")
-    refresh_tree()
+    pane_intent = {"left": true, "right": true, "bottom": true}
+    pane_sizes = PANE_DEFAULT.duplicate()
+    expanded = {"src": true}
+    file_filter.clear()
+    find_input.clear()
+    find_open = false
+    bottom_tabs.current_tab = 0
+    bottom_index = 0
+    task_list.clear()
+    empty_tasks.show()
     var record := Projects.manifest(root)
+    project_title = record.get("name", root.get_file())
+    select_document("")
+    var saved := Session.project_state(root)
+    if restore_layout:
+        restore_layout_state(saved)
+    refresh_tree()
+    var selected_tree := tree_selection
     if restore_documents:
-        restore_documents_state(root, recover_drafts)
+        restore_documents_state(saved, recover_drafts)
     if tabs.is_empty() and not record.is_empty() and (recover_drafts or not documents.has_draft(record.entry)):
         open_path(record.entry)
+    if restore_layout and not selected_tree.is_empty():
+        tree_selection = selected_tree if tree_paths.has(selected_tree) else active
+        rebuild_tree()
+    set_mode(saved.mode if restore_layout else "code", saved.inspector)
+    restoring = false
     if Documents.has_recovery(root):
         message.emit("Recovery drafts are available. Open their source files to restore the buffers.")
 
 func save_documents_state() -> bool:
-    if documents == null:
+    if documents == null or restoring:
         return true
+    state_writer.stop()
+    remember_caret()
     var saved := Session.project_state(documents.root)
     var positions := {}
     for path in tabs:
-        if documents.entries.has(path):
-            var entry: Dictionary = documents.entries[path]
-            positions[path] = {"row": entry.row, "column": entry.column}
-    saved.merge({"tabs": tabs.duplicate(), "active": active, "documents": positions}, true)
+        var entry: Dictionary = documents.entries.get(path, read_positions.get(path, {}))
+        if not entry.is_empty():
+            var position := {"row": entry.row, "column": entry.column,
+                "vertical": entry.get("vertical", 0), "horizontal": entry.get("horizontal", 0)}
+            if entry.has("selection"):
+                var anchor: Vector2i = entry.selection
+                position.anchor = [anchor.x, anchor.y]
+            positions[path] = position
+    if designing:
+        remember_designer()
+    var target := design_context.duplicate()
+    target.symbol = symbol_target
+    if save_document_context:
+        saved.merge({"tabs": tabs.duplicate(), "active": active, "documents": positions}, true)
+    if save_layout_context:
+        saved.merge({"expanded": expanded.keys(), "tree_selection": tree_selection,
+            "panels": pane_sizes.duplicate(), "visibility": pane_intent.duplicate(),
+            "mode": mode, "inspector": target, "bottom_tab": BOTTOM_TABS[bottom_index],
+            "filter": file_filter.text, "search": find_input.text, "find_open": find_open}, true)
     return Session.save_project_state(documents.root, saved)
 
-func restore_documents_state(root: String, recover_drafts: bool) -> void:
-    var saved := Session.project_state(root)
+func queue_workspace_save() -> void:
+    if state_writer != null and documents != null and not replacing and not restoring:
+        state_writer.start()
+
+func save_pending_workspace() -> void:
+    if not save_documents_state():
+        printerr("Could not save local workbench state.")
+
+func restore_documents_state(saved: Dictionary, recover_drafts: bool) -> void:
     for path in saved.tabs.slice(0, 50):
-        if not TreeFiles.valid(path) or path in tabs or not Files.safe_path(root.path_join(path)):
-            continue
-        if not FileAccess.file_exists(root.path_join(path)) and not documents.has_draft(path):
-            continue
-        if not recover_drafts and documents.has_draft(path):
-            continue
-        var entry := documents.open_file(path)
-        if entry.is_empty():
+        if not path is String or path in tabs or not can_open(path):
             continue
         var position: Variant = saved.documents.get(path, {})
-        if position is Dictionary and position.get("row") is float and position.get("column") is float:
-            entry.row = int(clampf(position.row, 0, TreeFiles.MAX_SOURCE))
-            entry.column = int(clampf(position.column, 0, TreeFiles.MAX_SOURCE))
+        if TreeFiles.valid(path):
+            if not recover_drafts and documents.has_draft(path):
+                continue
+            var entry := documents.open_file(path)
+            if entry.is_empty():
+                continue
+            if not entry.dirty:
+                entry.merge(decode_position(position), true)
+            elif position is Dictionary:
+                entry.vertical = bounded_number(position.get("vertical"), 0, TreeFiles.MAX_SOURCE, 0)
+                entry.horizontal = bounded_number(position.get("horizontal"), 0, TreeFiles.MAX_SOURCE, 0)
+        else:
+            read_positions[path] = decode_position(position)
         tabs.append(path)
     if not tabs.is_empty():
         select_document(saved.active if saved.active in tabs else tabs[0])
 
+func decode_position(position: Variant) -> Dictionary:
+    var result := {"row": 0, "column": 0, "vertical": 0, "horizontal": 0}
+    if not position is Dictionary:
+        return result
+    for name in result.keys():
+        result[name] = bounded_number(position.get(name), 0, TreeFiles.MAX_SOURCE, 0)
+    var anchor: Variant = position.get("anchor")
+    if anchor is Array and anchor.size() == 2:
+        result.selection = Vector2i(bounded_number(anchor[0], 0, TreeFiles.MAX_SOURCE, 0),
+            bounded_number(anchor[1], 0, TreeFiles.MAX_SOURCE, 0))
+    return result
+
+func bounded_number(value: Variant, low: int, high: int, fallback: int) -> int:
+    if (value is int or value is float) and is_finite(float(value)):
+        return int(clampf(float(value), low, high))
+    return fallback
+
+func restore_layout_state(saved: Dictionary) -> void:
+    for pane in pane_sizes:
+        pane_sizes[pane] = bounded_number(saved.panels.get(pane), int(PANE_MIN[pane]), 900, int(pane_sizes[pane]))
+        if saved.visibility.get(pane) is bool:
+            pane_intent[pane] = saved.visibility[pane]
+    expanded.clear()
+    for folder in saved.expanded.slice(0, 512):
+        if folder is String:
+            expanded[folder] = true
+    tree_selection = saved.tree_selection
+    symbol_target = str(saved.inspector.get("symbol", "")).left(180)
+    design_context = saved.inspector.duplicate()
+    file_filter.text = saved.filter.left(200)
+    find_input.text = saved.search.left(200)
+    find_open = saved.find_open
+    var tab := BOTTOM_TABS.find(saved.bottom_tab)
+    select_bottom(tab if tab >= 0 else 0)
+    bottom_tabs.current_tab = bottom_index
+
+func fit_workbench() -> void:
+    if explorer_split == null:
+        return
+    var width := frame.size.x
+    var height := frame.size.y
+    var compact := width < 655
+    if not compact:
+        compact_side = ""
+    if height >= 235:
+        compact_bottom = false
+    explorer_visible = pane_intent.left and (not compact or (width >= 400 and compact_side == "left"))
+    outline_visible = pane_intent.right and (not compact or (width >= 380 and compact_side == "right"))
+    bottom_visible = pane_intent.bottom and (height >= 235 or (height >= 145 and compact_bottom))
+    var left_limit := maxi(144, int(width * 0.29)) if not compact else 144
+    var right_limit := maxi(158, int(width * 0.31)) if not compact else 158
+    # Godot 4.7 places the zero offset at the edge of the expanded child.
+    explorer_split.split_offsets = PackedInt32Array([mini(pane_sizes.left, left_limit)])
+    outline_split.split_offsets = PackedInt32Array([-mini(pane_sizes.right, right_limit)])
+    bottom_split.split_offsets = PackedInt32Array([-mini(pane_sizes.bottom, maxi(83, int(height * 0.45)))])
+
+func toggle_pane(pane: String) -> void:
+    if pane == "bottom" and frame.size.y < 235:
+        compact_bottom = not compact_bottom
+        if compact_bottom:
+            pane_intent.bottom = true
+    elif pane != "bottom" and frame.size.x < 655:
+        if compact_side == pane:
+            compact_side = ""
+        else:
+            compact_side = pane
+            pane_intent[pane] = true
+    else:
+        pane_intent[pane] = not pane_intent[pane]
+    fit_workbench()
+    queue_workspace_save()
+    if pane == "left" and explorer_visible:
+        files.grab_focus.call_deferred()
+    elif pane == "right" and outline_visible:
+        focus_outline.call_deferred()
+    elif pane == "bottom" and bottom_visible:
+        bottom_tabs.grab_focus.call_deferred()
+    else:
+        code.grab_focus.call_deferred()
+
+func focus_outline() -> void:
+    if designing:
+        designer.outline.grab_focus()
+    elif symbol_count > 0:
+        symbols.grab_focus()
+    else:
+        code.grab_focus()
+
+func split_dragged(offset: int, pane: String) -> void:
+    pane_sizes[pane] = maxi(PANE_MIN[pane], absi(offset))
+    queue_workspace_save()
+
+func resize_pane(pane: String, amount: int) -> void:
+    if not pane_intent[pane]:
+        toggle_pane(pane)
+    pane_sizes[pane] = clampi(int(pane_sizes[pane]) + amount, PANE_MIN[pane], 900)
+    fit_workbench()
+    queue_workspace_save()
+
+func select_bottom(index: int) -> void:
+    bottom_index = clampi(index, 0, BOTTOM_TABS.size() - 1)
+    queue_workspace_save()
+
+func set_mode(value: String, target: Dictionary = {}) -> void:
+    if not value in ["code", "2d", "3d"]:
+        value = "code"
+    if designing:
+        remember_designer()
+    mode = value
+    mode_selected.emit(mode)
+    designing = mode != "code"
+    if designing:
+        if not restoring:
+            pane_intent.right = true
+        if frame.size.x < 655:
+            compact_side = "right"
+        refresh_design(-1, target if not target.is_empty() else design_context)
+    fit_workbench()
+    if not restoring:
+        focus_workbench.call_deferred()
+    queue_workspace_save()
+
+func remember_designer() -> void:
+    var inspected: Dictionary = designer.current()
+    if not designer.path.is_empty():
+        design_context = {"file": designer.path, "id": inspected.get("id", ""),
+            "offset": inspected.get("start", -1), "property": designer.property_name()}
+
 func refresh_tree() -> void:
     if documents == null:
         return
+    var inventory := TreeFiles.inventory(documents.root)
+    tree_paths = {"src": "folder"}
+    var record := Projects.manifest(documents.root)
+    entry_path = record.get("entry", "")
+    if not inventory.has("error"):
+        for folder in inventory.directories:
+            tree_paths[folder] = "folder"
+        for path in inventory.sources:
+            tree_paths[path] = "source"
+    else:
+        message.emit(inventory.error)
+    for recovered in documents.recovery_paths():
+        tree_paths[recovered] = "source"
+    for relative in ["estragon.ide.json", "project.godot", "gogo.config.json"]:
+        if checked_read_path(relative):
+            tree_paths[relative] = "metadata"
+    if Files.safe_path(documents.root.path_join("assets")) and DirAccess.dir_exists_absolute(documents.root.path_join("assets")):
+        tree_paths["assets"] = "folder"
+        collect_asset_rows("assets", 0)
+    rebuild_tree()
+
+func collect_asset_rows(folder: String, depth: int) -> void:
+    if depth >= 12 or tree_paths.size() >= 2048:
+        return
+    var directory := DirAccess.open(documents.root.path_join(folder))
+    if directory == null:
+        return
+    for child in directory.get_directories():
+        if not directory.is_link(child):
+            var nested := folder.path_join(child)
+            tree_paths[nested] = "folder"
+            collect_asset_rows(nested, depth + 1)
+            if tree_paths.size() >= 2048:
+                return
+    for file in directory.get_files():
+        var relative := folder.path_join(file)
+        if checked_read_path(relative):
+            tree_paths[relative] = "asset"
+        if tree_paths.size() >= 2048:
+            return
+
+func checked_read_path(path: String) -> bool:
+    var expected := path in ["estragon.ide.json", "project.godot", "gogo.config.json"]
+    expected = expected or (path.begins_with("assets/") and path.get_extension().to_lower() in ["txt", "md", "json", "csv", "cfg"])
+    if not expected or path != path.simplify_path():
+        return false
+    var absolute := documents.root.path_join(path)
+    return Files.safe_path(absolute) and FileAccess.file_exists(absolute) and FileAccess.get_size(absolute) <= TreeFiles.MAX_SOURCE
+
+func can_open(path: String) -> bool:
+    if TreeFiles.valid(path):
+        var absolute := documents.root.path_join(path)
+        return Files.safe_path(absolute) and (FileAccess.file_exists(absolute) or documents.has_draft(path))
+    return checked_read_path(path)
+
+func filter_files(_value: String) -> void:
+    rebuild_tree()
+    queue_workspace_save()
+
+func rebuild_tree() -> void:
+    rebuilding_tree = true
     files.clear()
     file_rows = {"": files.create_item()}
-    var state := TreeFiles.inventory(documents.root)
-    if not state.has("error"):
-        var paths: Array = state.sources.keys()
-        paths.sort()
-        for path in paths:
+    var paths := tree_paths.keys()
+    paths.sort_custom(tree_order)
+    var query := file_filter.text.strip_edges().to_lower()
+    for path in paths:
+        if query.is_empty() or path.to_lower().contains(query):
             add_row(path)
-    else:
-        message.emit(state.error)
-    for recovered in documents.recovery_paths():
-        if not file_rows.has(recovered):
-            add_row(recovered)
-    for relative in ["estragon.ide.json", "project.godot", "gogo.config.json"]:
-        if FileAccess.file_exists(documents.root.path_join(relative)):
-            add_row(relative)
-    var assets := DirAccess.open(documents.root.path_join("assets"))
-    if assets != null and Files.safe_path(documents.root.path_join("assets")):
-        for name in assets.get_files():
-            if name.get_extension().to_lower() in ["txt", "md", "json", "csv", "cfg"]:
-                add_row("assets/" + name)
+    for path in file_rows:
+        if tree_paths.get(path) == "folder":
+            file_rows[path].collapsed = query.is_empty() and not expanded.has(path)
+    if file_rows.has(tree_selection):
+        file_rows[tree_selection].select(0)
+    rebuilding_tree = false
+
+func tree_order(left: String, right: String) -> bool:
+    var left_group := 0 if left.begins_with("src") else (1 if left.begins_with("assets") else 2)
+    var right_group := 0 if right.begins_with("src") else (1 if right.begins_with("assets") else 2)
+    return left_group < right_group if left_group != right_group else left < right
 
 func add_row(path: String) -> void:
+    if file_rows.has(path):
+        return
     var parent := path.get_base_dir()
     if not file_rows.has(parent):
         add_row(parent)
-        file_rows[parent].set_metadata(0, "")
+    var kind: String = tree_paths.get(path, "folder")
     var item := files.create_item(file_rows[parent])
-    item.set_text(0, path.get_file())
+    item.set_text(0, path.get_file() + ("   · Entry" if path == entry_path else ""))
     item.set_metadata(0, path)
+    item.set_tooltip_text(0, path + (" · Read only" if kind in ["metadata", "asset"] else ""))
+    item.set_icon(0, get_theme_icon("folder" if kind == "folder" else "file", "IdeGlyph"))
     file_rows[path] = item
 
+func tree_selected() -> void:
+    var item := files.get_selected()
+    if not rebuilding_tree and item != null:
+        tree_selection = str(item.get_metadata(0))
+        queue_workspace_save()
+
+func tree_collapsed(item: TreeItem) -> void:
+    if rebuilding_tree or not file_filter.text.strip_edges().is_empty():
+        return
+    var path: String = str(item.get_metadata(0))
+    if item.collapsed:
+        expanded.erase(path)
+    else:
+        expanded[path] = true
+    queue_workspace_save()
+
+func tree_mouse(_position: Vector2, button: int) -> void:
+    if button == MOUSE_BUTTON_RIGHT:
+        open_explorer_menu()
+
+func open_explorer_menu() -> void:
+    if documents == null:
+        return
+    var kind: String = tree_paths.get(tree_selection, "")
+    explorer_menu.clear()
+    var actions := [["Open", "open_file", kind in ["source", "metadata", "asset"]],
+        ["New Gogo file…", "new_file", not locked and not transaction],
+        ["New folder…", "new_folder", not locked and not transaction],
+        ["Move / rename…", "rename_file", can_mutate_selection()],
+        ["Delete…", "delete_file", can_mutate_selection()],
+        ["Set entry", "set_entry", kind == "source" and not locked and not transaction],
+        ["Refresh files", "refresh_files", true]]
+    for item in actions:
+        explorer_menu.add_item(item[0])
+        explorer_menu.set_item_metadata(explorer_menu.item_count - 1, item[1])
+        explorer_menu.set_item_disabled(explorer_menu.item_count - 1, not item[2])
+    var window := get_window()
+    explorer_menu.position = Vector2i(get_global_mouse_position() * window.get_stretch_transform().get_scale()) + window.position
+    explorer_menu.popup()
+
+func explorer_action(index: int) -> void:
+    request_command(explorer_menu.get_item_metadata(index))
+
 func open_selected() -> void:
-    var selected := files.get_selected()
-    if selected != null:
-        open_path(str(selected.get_metadata(0)))
+    var item := files.get_selected()
+    if item == null:
+        return
+    var path := str(item.get_metadata(0))
+    if tree_paths.get(path) == "folder":
+        item.collapsed = not item.collapsed
+    else:
+        open_path(path)
 
 func open_path(path: String) -> void:
-    if path.is_empty() or documents == null:
+    if documents == null or not can_open(path):
         return
-    if TreeFiles.valid(path):
-        if documents.open_file(path).is_empty():
-            message.emit("Source could not be opened.")
-            return
-    elif not path in ["estragon.ide.json", "project.godot", "gogo.config.json"] and not path.begins_with("assets/"):
+    if TreeFiles.valid(path) and documents.open_file(path).is_empty():
+        message.emit("Source could not be opened.")
         return
     if not path in tabs:
         tabs.append(path)
     select_document(path)
+    code.grab_focus()
 
 func select_tab(index: int) -> void:
-    if not replacing and index >= 0 and index < tabs.size() and tabs[index] != active:
-        select_document(tabs[index])
+    if replacing or index < 0 or index >= tab_bar.tab_count:
+        return
+    var path: String = tab_bar.get_tab_metadata(index)
+    if path != active:
+        select_document(path)
+
+func reorder_tab(_index: int) -> void:
+    if replacing:
+        return
+    tabs.clear()
+    for index in tab_bar.tab_count:
+        tabs.append(str(tab_bar.get_tab_metadata(index)))
+    queue_workspace_save()
 
 func select_document(path: String, sync_buffer: bool = true) -> void:
     if sync_buffer:
@@ -257,50 +716,128 @@ func select_document(path: String, sync_buffer: bool = true) -> void:
     active = path
     editable_source = TreeFiles.valid(path)
     syntax.clear()
-    if TreeFiles.valid(path):
-        var entry: Dictionary = documents.entries[path]
-        code.text = entry.text
-        code.set_caret_line(clampi(entry.row, 0, code.get_line_count() - 1))
-        code.set_caret_column(entry.column)
-        if entry.has("selection"):
-            var selection: Vector2i = entry.selection
-            code.select(selection.x, selection.y, code.get_caret_line(), code.get_caret_column())
+    var position: Dictionary = read_positions.get(path, {})
+    if editable_source:
+        position = documents.entries[path]
+        code.text = position.text
+    elif not path.is_empty():
+        code.text = Files.read_bytes(documents.root.path_join(path), TreeFiles.MAX_SOURCE).get_string_from_utf8()
     else:
-        code.text = Files.read_bytes(documents.root.path_join(path), TreeFiles.MAX_SOURCE).get_string_from_utf8() if not path.is_empty() else ""
+        code.text = ""
+    code.deselect()
+    code.remove_secondary_carets()
+    var row := clampi(int(position.get("row", 0)), 0, code.get_line_count() - 1)
+    var column := clampi(int(position.get("column", 0)), 0, code.get_line(row).length())
+    code.set_caret_line(row, false)
+    code.set_caret_column(column, false)
+    if position.has("selection"):
+        var anchor: Vector2i = position.selection
+        anchor.x = clampi(anchor.x, 0, code.get_line_count() - 1)
+        anchor.y = clampi(anchor.y, 0, code.get_line(anchor.x).length())
+        code.select(anchor.x, anchor.y, row, column)
+    code.scroll_vertical = position.get("vertical", 0)
+    code.scroll_horizontal = position.get("horizontal", 0)
+    restore_scroll.call_deferred(path, position.get("vertical", 0), position.get("horizontal", 0))
     code.clear_undo_history()
-    code.editable = TreeFiles.valid(path) and not locked
+    code.editable = editable_source and not locked
     code.cancel_code_completion()
+    code.set_search_text(find_input.text if find_open else "")
     replacing = false
     update_tabs()
+    update_cursor_status()
+    if file_rows.has(path):
+        rebuilding_tree = true
+        file_rows[path].select(0)
+        rebuilding_tree = false
+        tree_selection = path
     analyze_local()
+    queue_workspace_save()
+
+func restore_scroll(path: String, vertical: float, horizontal: int) -> void:
+    # TextEdit settles tab selection, focus, and scrollbar ranges during its first draw.
+    await RenderingServer.frame_post_draw
+    if path == active:
+        code.scroll_vertical = vertical
+        code.scroll_horizontal = horizontal
 
 func remember_caret() -> void:
-    if documents != null and TreeFiles.valid(active) and documents.entries.has(active):
-        var entry: Dictionary = documents.entries[active]
-        entry.row = code.get_caret_line()
-        entry.column = code.get_caret_column()
-        entry.erase("selection")
-        if code.has_selection():
-            var anchor := Vector2i(code.get_selection_from_line(), code.get_selection_from_column())
-            if anchor == Vector2i(entry.row, entry.column):
-                anchor = Vector2i(code.get_selection_to_line(), code.get_selection_to_column())
-            entry.selection = anchor
+    if documents == null or active.is_empty() or replacing:
+        return
+    var entry: Dictionary = documents.entries.get(active, read_positions.get(active, {}))
+    entry.row = code.get_caret_line()
+    entry.column = code.get_caret_column()
+    entry.vertical = code.scroll_vertical
+    entry.horizontal = code.scroll_horizontal
+    entry.erase("selection")
+    if code.has_selection():
+        var anchor := Vector2i(code.get_selection_from_line(), code.get_selection_from_column())
+        if anchor == Vector2i(entry.row, entry.column):
+            anchor = Vector2i(code.get_selection_to_line(), code.get_selection_to_column())
+        entry.selection = anchor
+    if not editable_source:
+        read_positions[active] = entry
 
 func update_tabs() -> void:
     replacing = true
-    tab_bar.clear_tabs()
-    for path in tabs:
-        var entry: Dictionary = documents.entries.get(path, {})
-        tab_bar.add_tab(path.get_file() + (" •" if entry.get("dirty", false) else ""))
-        tab_bar.set_tab_tooltip(tab_bar.tab_count - 1, path)
-    if active in tabs:
+    var existing := []
+    for index in tab_bar.tab_count:
+        existing.append(tab_bar.get_tab_metadata(index))
+    if existing != tabs:
+        tab_bar.clear_tabs()
+        for path in tabs:
+            tab_bar.add_tab(path.get_file())
+            var index := tab_bar.tab_count - 1
+            tab_bar.set_tab_metadata(index, path)
+            tab_bar.set_tab_tooltip(index, path)
+    for index in tabs.size():
+        var entry: Dictionary = documents.entries.get(tabs[index], {})
+        tab_bar.set_tab_title(index, tabs[index].get_file() + (" •" if entry.get("dirty", false) else ""))
+    if active in tabs and tab_bar.current_tab != tabs.find(active):
         tab_bar.current_tab = tabs.find(active)
     var current: Dictionary = documents.entries.get(active, {})
     has_conflict = current.get("conflict", false)
-    var state := "  ·  Conflict" if current.get("conflict", false) else ("  ·  Unsaved" if current.get("dirty", false) else "")
-    label = "Open a Gogo source" if active.is_empty() else active + state + ("  ·  Read only" if not TreeFiles.valid(active) else "")
-    code.editable = TreeFiles.valid(active) and not locked
+    document_state = "Conflict" if has_conflict else ("Unsaved" if current.get("dirty", false) else ("Saved" if editable_source else "Read only"))
+    if active.is_empty():
+        document_state = ""
+    label = "Open a Gogo source" if active.is_empty() else active.replace("/", "  ›  ")
+    document_name = active.get_file() if not active.is_empty() else "No document"
+    document_detail = ("Gogo source · " + active.get_base_dir()) if editable_source else ("Read-only project file" if not active.is_empty() else "")
+    update_document_metadata()
+    code.editable = editable_source and not locked
     replacing = false
+
+func update_document_metadata() -> void:
+    if active.is_empty():
+        document_metadata = "Open a project file to see document details."
+    else:
+        var indentation := "%d spaces" % code.indent_size if code.indent_use_spaces else "Tabs"
+        document_metadata = "Language     %s\nEncoding      UTF-8\n%sState             %s" % [
+            "Gogo" if editable_source else active.get_extension().to_upper(),
+            "Indentation  " + indentation + "\n" if editable_source else "", document_state]
+
+func update_cursor_status() -> void:
+    if active.is_empty():
+        cursor_status = ""
+    else:
+        cursor_status = "Ln %d, Col %d · UTF-8 · %s" % [
+            code.get_caret_line() + 1, code.get_caret_column() + 1, "Gogo" if editable_source else "Read only"]
+    cursor_reported.emit(cursor_status)
+
+func cursor_moved() -> void:
+    if not replacing:
+        update_cursor_status()
+        queue_workspace_save()
+
+func _input(event: InputEvent) -> void:
+    if designing and code != null and code.has_focus() and (event is InputEventKey or event is InputEventMouseButton):
+        sync_designer_caret.call_deferred()
+
+func sync_designer_caret() -> void:
+    if not restoring and code.has_focus():
+        caret_design()
+
+func scroll_changed(_value: float) -> void:
+    queue_workspace_save()
 
 func edited() -> void:
     if replacing or documents == null or not TreeFiles.valid(active) or not documents.entries.has(active):
@@ -315,6 +852,7 @@ func edited() -> void:
     if before != documents.entries[active].dirty:
         update_tabs()
     debounce.start()
+    queue_workspace_save()
     Timing.record("editor_edit", started, code.get_line_count())
 
 func sync_current_buffer() -> void:
@@ -389,43 +927,71 @@ func complete_transaction() -> void:
         save(paths)
 
 func close_tab() -> void:
-    if active.is_empty():
+    close_tab_at(tabs.find(active))
+
+func close_tab_at(index: int) -> void:
+    if index < 0 or index >= tab_bar.tab_count:
         return
-    var before := tabs.find(active)
-    flush()
-    tabs.erase(active)
-    select_document(tabs[mini(before, tabs.size() - 1)] if not tabs.is_empty() else "")
+    var path: String = tab_bar.get_tab_metadata(index)
+    if not flush():
+        message.emit("Could not preserve the recovery draft.")
+        return
+    tabs.erase(path)
+    if path == active:
+        select_document(tabs[mini(index, tabs.size() - 1)] if not tabs.is_empty() else "")
+    else:
+        update_tabs()
+        queue_workspace_save()
+
+func selected_folder() -> String:
+    if tree_paths.get(tree_selection) == "folder" and tree_selection.begins_with("src"):
+        return tree_selection
+    return tree_selection.get_base_dir() if TreeFiles.valid(tree_selection) else "src"
+
+func can_mutate_selection() -> bool:
+    return not locked and not transaction and (TreeFiles.valid(tree_selection) or tree_selection.begins_with("src/") and tree_paths.get(tree_selection) == "folder")
 
 func new_file() -> void:
-    ask("new", "New Gogo file", "Enter a path under src.", "src/NewFile.gogo")
+    ask("new", "New Gogo file", "Enter a path under src.", selected_folder().path_join("NewFile.gogo"))
+
+func new_folder() -> void:
+    ask("new_folder", "New source folder", "Enter a folder path under src.", selected_folder().path_join("NewFolder"))
 
 func rename_file() -> void:
-    ask("move", "Move or rename Gogo file", "Enter the new path under src. Possible dependencies cause the move to be refused.", active)
+    if can_mutate_selection():
+        var directory: bool = tree_paths.get(tree_selection) == "folder"
+        ask("move_folder" if directory else "move", "Move or rename source", "Only empty folders can be moved. Possible file dependencies cause a move to be refused.", tree_selection)
 
 func delete_file() -> void:
-    if TreeFiles.valid(active):
-        ask("delete", "Delete Gogo file?", "Remove " + active + " from the project? A recovery copy is kept in IDE data.", "")
+    if can_mutate_selection():
+        var directory: bool = tree_paths.get(tree_selection) == "folder"
+        var description := "Remove the empty folder " + tree_selection + "?" if directory else             "Remove " + tree_selection + " from the project? A recovery copy is kept in IDE data."
+        ask("delete_folder" if directory else "delete", "Delete source?", description, "")
 
 func set_entry() -> void:
-    if documents == null or not TreeFiles.valid(active) or locked or transaction or not documents.acquire():
+    var selected := tree_selection if TreeFiles.valid(tree_selection) else active
+    if documents == null or not TreeFiles.valid(selected) or not FileAccess.file_exists(documents.root.path_join(selected))             or locked or transaction or not documents.acquire():
         return
     var record := Projects.manifest(documents.root)
     var ok := false
     if not record.is_empty():
-        record.entry = active
+        record.entry = selected
         ok = Files.write_json(documents.root.path_join(Projects.MANIFEST), record)
     documents.release()
+    if ok:
+        refresh_tree()
     message.emit("Entry selected. The next build validates its native root." if ok else "Could not update the entry.")
 
 func ask(kind: String, title: String, description: String, value: String) -> void:
     if locked or transaction or documents == null:
         return
     action = kind
+    operation_path = active if kind == "recover" else tree_selection
     dialog.title = title
-    dialog.dialog_text = description if kind == "delete" else ""
+    dialog.dialog_text = description if kind in ["delete", "delete_folder"] else ""
     message.emit(description)
-    dialog.ok_button_text = "Delete" if kind == "delete" else "Continue"
-    path_input.visible = kind != "delete"
+    dialog.ok_button_text = "Delete" if kind in ["delete", "delete_folder"] else "Continue"
+    path_input.visible = kind not in ["delete", "delete_folder"]
     path_input.text = value
     DesktopWindow.popup(dialog, Vector2i(490, 190))
     if path_input.visible:
@@ -437,34 +1003,52 @@ func submit_path(_text: String) -> void:
     confirm_action()
 
 func confirm_action() -> void:
-    if locked or documents == null:
+    if locked or transaction or documents == null:
         return
     var path := path_input.text.strip_edges()
     var error := ""
-    if action == "new":
-        error = documents.new_file(path, "extends Node2D\n")
-    elif action == "recover":
-        error = documents.new_file(path, documents.entries[active].text)
-        if error.is_empty():
-            var original := active
-            active = ""
-            if not documents.discard_draft(original):
-                message.emit("Recovery copy saved. The original draft could not be cleared.")
+    match action:
+        "new":
+            error = documents.new_file(path, "extends Node2D\n")
+        "new_folder", "move_folder", "delete_folder":
+            error = documents.change_folder(operation_path, path, action)
+        "recover":
+            var entry: Dictionary = documents.entries.get(operation_path, {})
+            if entry.is_empty():
                 return
-            tabs.erase(original)
-    else:
-        var record := Projects.manifest(documents.root)
-        if record.is_empty():
-            message.emit("Project lock changed.")
+            error = documents.new_file(path, entry.text)
+            if error.is_empty():
+                if not documents.discard_draft(operation_path):
+                    message.emit("Recovery copy saved. The original draft could not be cleared.")
+                    return
+                remove_path_tab(operation_path)
+        "move", "delete":
+            var record := Projects.manifest(documents.root)
+            if record.is_empty():
+                message.emit("Project lock changed.")
+                return
+            error = documents.mutate(operation_path, path if action == "move" else "", record.entry)
+            if error.is_empty():
+                remove_path_tab(operation_path)
+        _:
             return
-        error = documents.mutate(active, path if action == "move" else "", record.entry)
-        if error.is_empty():
-            close_tab()
     if error.is_empty():
+        if action in ["new_folder", "move_folder"]:
+            tree_selection = path
+            expanded[path.get_base_dir()] = true
         refresh_tree()
-        if action != "delete":
+        if action in ["new", "recover", "move"]:
             open_path(path)
+        queue_workspace_save()
     message.emit("Source updated." if error.is_empty() else error)
+
+func remove_path_tab(path: String) -> void:
+    tabs.erase(path)
+    if active == path:
+        active = ""
+        select_document(tabs.back() if not tabs.is_empty() else "", false)
+    else:
+        update_tabs()
 
 func recover_conflict() -> void:
     if has_conflict:
@@ -490,6 +1074,7 @@ func analyze_local() -> void:
             syntax.append({"source": active, "line": diagnostic.span.start.line,
                 "column": diagnostic.span.start.column, "message": diagnostic.message})
     show_problems()
+    update_symbols()
     refresh_design()
     Timing.record("editor_syntax", started, code.get_line_count())
 
@@ -499,30 +1084,54 @@ func pause_analysis() -> void:
     code.cancel_code_completion()
 
 func focus_files() -> void:
-    if designing:
-        designer.outline.grab_focus()
-    else:
+    if not explorer_visible:
+        toggle_pane("left")
+    if explorer_visible:
         files.grab_focus()
 
 func focus_source() -> void:
     code.grab_focus()
 
+func focus_workbench() -> void:
+    if designing and outline_visible and designer.outline != null:
+        designer.outline.grab_focus()
+    else:
+        focus_source()
+
 func focus_problems() -> void:
-    problems.grab_focus()
+    bottom_tabs.current_tab = 0
+    if not bottom_visible:
+        toggle_pane("bottom")
+    if problem_count > 0:
+        problems.grab_focus()
+    else:
+        bottom_tabs.grab_focus()
     if problems.item_count > 0 and problems.get_selected_items().is_empty():
         problems.select(0)
 
 func toggle_designer() -> void:
-    designing = not designing
-    if designing:
-        refresh_design()
+    set_mode("code" if designing else suggested_design_mode())
 
-func refresh_design(preferred: int = -1) -> void:
-    if designing:
+func suggested_design_mode() -> String:
+    var source := Design.new(code.text, active)
+    for row in source.rows:
+        if str(row.get("label", "")).contains("3D"):
+            return "3d"
+    return "2d"
+
+func refresh_design(preferred: int = -1, target: Dictionary = {}) -> void:
+    if designing and documents != null:
         designer.project_root = documents.root
         var model := Design.new(code.text, active) if TreeFiles.valid(active) else null
         var cursor := model.offset(code.get_caret_line(), code.get_caret_column()) if model != null else 0
+        if model != null and target.get("file") == active:
+            preferred = model.identity(str(target.get("id", "")))
+            if preferred < 0:
+                var offset := bounded_number(target.get("offset"), 0, code.text.length(), 0)
+                preferred = model.at(offset)
         designer.rebuild(model, active, cursor, preferred)
+        if target.get("file") == active:
+            designer.restore_property(str(target.get("property", "")))
 
 func caret_design() -> void:
     if designing and not replacing and designer.design != null and designer.design.source.text == code.text:
@@ -541,6 +1150,7 @@ func locate_design(offset: int) -> void:
         replacing = false
 
 func pick_design(id: String) -> void:
+    queue_workspace_save()
     if designing and designer.design != null and designer.design.source.text == code.text:
         preview_picked.emit(active, id)
 
@@ -640,15 +1250,22 @@ func show_problems() -> void:
         for item in group[1]:
             var path := str(item.source).trim_prefix("res://")
             if group[0] == "Run" and path.is_empty():
-                problems.add_item("Run  Unmapped native diagnostic  " + str(item.message))
+                if not str(item.message).begins_with("WARNING:"):
+                    problems.add_item("Run  Unmapped native diagnostic  " + str(item.message))
                 continue
             if group[0] != "Syntax" and documents != null:
                 var hashes := build_sources if group[0] == "Build" else runtime_sources
                 var current: Dictionary = documents.entries.get(path, {})
                 if current.get("dirty", false) or documents.disk_hash(path) != hashes.get(path, ""):
                     continue
-            problems.add_item("%s  %s:%d:%d  %s" % [group[0], path, item.line, item.column, item.message])
+            var level := str(item.get("severity", "error")).to_lower()
+            problems.add_item("%s  %s  %s:%d:%d  %s" % [group[0], level.capitalize(), path, item.line, item.column, item.message])
             problems.set_item_metadata(problems.item_count - 1, item)
+            var tone := "danger" if level == "error" else "number"
+            problems.set_item_custom_fg_color(problems.item_count - 1, Color(palette.get(tone, IdeTheme.LIGHT[tone])))
+    problem_count = problems.item_count
+    if bottom_tabs.tab_count > 0:
+        bottom_tabs.set_tab_title(0, "Problems" if problem_count == 0 else "Problems  " + str(problem_count))
 
 func navigate_problem(index: int) -> void:
     var item: Variant = problems.get_item_metadata(index)
@@ -664,8 +1281,92 @@ func navigate(path: String, row: int, column: int) -> void:
     if active == path:
         code.grab_focus()
         code.set_caret_line(clampi(row, 0, code.get_line_count() - 1))
-        code.set_caret_column(column)
+        code.set_caret_column(clampi(column, 0, code.get_line(code.get_caret_line()).length()))
         code.center_viewport_to_caret()
+
+func update_symbols() -> void:
+    var rows: Array = code.syntax_highlighter.symbols(code.text, code.get_version()) if editable_source else []
+    var selected := -1
+    symbols.clear()
+    for item in rows:
+        symbols.add_item(item.name)
+        var index := symbols.item_count - 1
+        symbols.set_item_metadata(index, item)
+        if item.name == symbol_target:
+            selected = index
+    symbol_count = rows.size()
+    symbols.custom_minimum_size.y = minf(228.0, symbol_count * 26.0)
+    if selected >= 0:
+        symbols.select(selected)
+
+func select_symbol(index: int) -> void:
+    symbol_target = symbols.get_item_metadata(index).name
+    queue_workspace_save()
+
+func navigate_symbol(index: int) -> void:
+    var item: Dictionary = symbols.get_item_metadata(index)
+    navigate(active, item.row, item.column)
+
+func open_find() -> void:
+    if active.is_empty():
+        return
+    find_open = true
+    code.set_search_text(find_input.text)
+    find_input.grab_focus.call_deferred()
+    find_input.select_all.call_deferred()
+    queue_workspace_save()
+
+func close_find() -> void:
+    find_open = false
+    code.set_search_text("")
+    code.grab_focus()
+    queue_workspace_save()
+
+func find_text_changed(value: String) -> void:
+    code.set_search_text(value)
+    queue_workspace_save()
+
+func find_submitted(_text: String) -> void:
+    find_match(false)
+
+func find_match(backwards: bool) -> void:
+    var pattern := find_input.text
+    if pattern.is_empty() or active.is_empty():
+        return
+    var row := code.get_caret_line()
+    var column := code.get_caret_column()
+    if code.has_selection() and code.get_selected_text().nocasecmp_to(pattern) == 0:
+        row = code.get_selection_from_line() if backwards else code.get_selection_to_line()
+        column = code.get_selection_from_column() - 1 if backwards else code.get_selection_to_column()
+        if column < 0:
+            row = posmod(row - 1, code.get_line_count())
+            column = code.get_line(row).length()
+    var found := code.search(pattern, TextEdit.SEARCH_BACKWARDS if backwards else 0, row, column)
+    if found.y >= 0:
+        code.set_caret_line(found.y)
+        code.set_caret_column(found.x + pattern.length())
+        code.select(found.y, found.x, found.y, found.x + pattern.length())
+        code.center_viewport_to_caret()
+    else:
+        message.emit("No match in the current document.")
+
+func undo_edit() -> void:
+    if editable_source and not locked and code.has_undo():
+        code.undo()
+        code.grab_focus()
+
+func redo_edit() -> void:
+    if editable_source and not locked and code.has_redo():
+        code.redo()
+        code.grab_focus()
+
+func record_task(title: String, detail: String) -> void:
+    if task_list == null or documents == null:
+        return
+    task_list.add_item(Time.get_time_string_from_system() + "  ·  " + title + "  ·  " + detail)
+    if task_list.item_count > 80:
+        task_list.remove_item(0)
+    empty_tasks.hide()
 
 func complete() -> void:
     if TreeFiles.valid(active) and not locked and code.get_caret_count() == 1:
@@ -683,7 +1384,7 @@ func request_language(kind: String, symbol: String, row: int, column: int) -> vo
         "row": row, "column": column, "operation": kind, "symbol": symbol}, documents.entries)
 
 func language_result(reply: Dictionary, job: Dictionary) -> void:
-    if not visible or locked or job.source != active or job.generation != generation or job.version != code.get_version():
+    if not is_visible_in_tree() or locked or job.source != active or job.generation != generation or job.version != code.get_version():
         return
     if job.operation == "definition":
         var definition: Dictionary = reply.get("location", {})

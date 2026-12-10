@@ -178,6 +178,33 @@ func new_file(path: String, text: String) -> String:
     release()
     return "" if ok else "Could not create the Gogo file."
 
+func change_folder(path: String, destination: String, operation: String) -> String:
+    var creating := operation == "new_folder"
+    var deleting := operation == "delete_folder"
+    var original := root.path_join(path)
+    var target := root.path_join(destination)
+    if (not deleting and not valid_folder(destination)) or (not creating and not valid_folder(path)):
+        return "Choose a safe folder path below src."
+    if not deleting and (FileAccess.file_exists(target) or DirAccess.dir_exists_absolute(target)):
+        return "The destination already exists."
+    if not acquire():
+        return "The project is locked by another operation."
+    var error := ""
+    if not creating and not Projects.empty_directory(original):
+        error = "Move or remove the individual files before changing this folder."
+    elif not deleting and DirAccess.make_dir_absolute(target) != OK:
+        error = "Could not create the folder. Its parent must already exist."
+    elif not creating and DirAccess.remove_absolute(original) != OK:
+        if not deleting:
+            DirAccess.remove_absolute(target)
+        error = "The original folder changed. Its contents were retained."
+    release()
+    return error
+
+func valid_folder(path: String) -> bool:
+    return path.begins_with("src/") and Tree.valid(path.path_join("Placeholder.gogo")) \
+        and Files.safe_path(root.path_join(path))
+
 func mutate(path: String, destination: String, entry_path: String) -> String:
     if not Tree.valid(path) or not destination.is_empty() and not Tree.valid(destination):
         return "Choose a valid authored Gogo path."
