@@ -214,9 +214,9 @@ func build_view() -> Element:
                                         <TextureRect id="canvas_texture" visible={self.preview_has_frame and self.active == self.preview_document} expand_mode={TextureRect.EXPAND_IGNORE_SIZE}
                                             stretch_mode={TextureRect.STRETCH_KEEP_CENTERED} size_flags_vertical={Control.SIZE_EXPAND_FILL}
                                             focus_mode={Control.FOCUS_ALL} accessibility_name="Interactive native Preview canvas" gui_input={canvas_input} />
-                                        <CenterContainer visible={not self.preview_has_frame or self.active != self.preview_document}>
+                                        <CenterContainer visible={self.source_authority.is_empty() and (not self.preview_has_frame or self.active != self.preview_document)}>
                                             <Label text={"Open Preview to render this source." if self.previewable else "Select a Gogo document with an authored view."}
-                                                theme_type_variation="Detail" autowrap_mode={TextServer.AUTOWRAP_WORD_SMART} />
+                                                theme_type_variation="Detail" />
                                         </CenterContainer>
                                     </PanelContainer>
                                 </VBoxContainer>
@@ -1288,6 +1288,8 @@ func refresh_design(preferred: int = -1, target: Dictionary = {}) -> void:
         populate_palette(palette_2d, types.get("2d", []))
         populate_palette(palette_3d, types.get("3d", []))
     designer.rebuild(model, active, cursor, preferred)
+    if model == null and editable_source and not source_authority.is_empty():
+        designer.note = "Open Code to edit this source."
     if model != null and target.get("file") == active:
         designer.restore_property(str(target.get("property", "")))
         pending_inspector = {}
