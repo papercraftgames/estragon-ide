@@ -1,0 +1,132 @@
+extends "native-workspaces.gd"
+
+func cpu_ticks(pid: int) -> int:
+    if pid < 0:
+        return 0
+    var output := []
+    if OS.execute("/bin/cat", ["/proc/%d/stat" % pid], output) != 0:
+        return -1
+    var stat: String = output[0]
+    var fields := stat.substr(stat.rfind(")") + 2).split(" ", false)
+    return fields[11].to_int() + fields[12].to_int() if fields.size() > 12 else -1
+
+func sample(label: String, seconds: float, moving: bool = false) -> void:
+    var host_pid := OS.get_process_id()
+    var target_pid: int = ws.game.pid if ws.game != null else -1
+    var host_start := cpu_ticks(host_pid)
+    var target_start := cpu_ticks(target_pid)
+    var start := Time.get_ticks_usec()
+    var deadline := start + int(seconds * 1000000.0)
+    var next_input := start
+    var last_ui := start
+    var max_ui := 0
+    var ticks := 0
+    var first_frame: int = ws.preview.last_frame if ws.preview != null else 0
+    while Time.get_ticks_usec() < deadline:
+        await process_frame
+        var now := Time.get_ticks_usec()
+        max_ui = maxi(max_ui, now - last_ui)
+        last_ui = now
+        ticks += 1
+        if moving and now >= next_input and ws.preview != null:
+            ws.preview_input(["pointer", Vector2(260, 140), Vector2(3, 0), MOUSE_BUTTON_MASK_RIGHT])
+            next_input = now + 150000
+    var elapsed := (Time.get_ticks_usec() - start) / 1000000.0
+    var delivered: int = ws.preview.last_frame - first_frame if ws.preview != null else 0
+    print("METRIC %s fps=%.2f ui_fps=%.2f max_ui_ms=%.2f host_ticks_s=%.2f target_ticks_s=%.2f" % [
+        label, delivered / elapsed, ticks / elapsed, max_ui / 1000.0,
+        (cpu_ticks(host_pid) - host_start) / elapsed, (cpu_ticks(target_pid) - target_start) / elapsed])
+
+func source_requests() -> void:
+    pane.open_path(COUNTER)
+    ws.dispatch("mode_code")
+    await until("Pinned source analysis supplies symbols", func(): return pane.symbol_count > 0)
+    var started := Time.get_ticks_usec()
+    pane.code.insert_text_at_caret("# Responsiveness probe\n")
+    pane.edited()
+    print("METRIC typing_sync_ms=%.2f" % ((Time.get_ticks_usec() - started) / 1000.0))
+    pane.undo_edit()
+    var replied := [false]
+    var listener := func(_reply: Dictionary, job: Dictionary):
+        if job.operation == "completion":
+            replied[0] = true
+    pane.language.result.connect(listener)
+    started = Time.get_ticks_usec()
+    pane.complete()
+    var submitted := Time.get_ticks_usec()
+    await until("Completion returns an actual pinned worker reply", func(): return replied[0], 25)
+    pane.language.result.disconnect(listener)
+    print("METRIC completion_submit_ms=%.2f completion_reply_ms=%.2f" % [
+        (submitted - started) / 1000.0, (Time.get_ticks_usec() - started) / 1000.0])
+    started = Time.get_ticks_usec()
+    pane.open_path(TWO)
+    print("METRIC tab_switch_sync_ms=%.2f" % ((Time.get_ticks_usec() - started) / 1000.0))
+
+func exercise() -> void:
+    ws.new_command()
+    ws.name_input.text = "Design and Run"
+    ws.parent_input.text = profile
+    ws.choose_template(0)
+    ws.create_project()
+    if not await until("Disposable Counter opens with the recommended pinned SDK", func(): return ws.editing and not ws.busy):
+        return
+    root.size = Vector2i(1440, 900)
+    ws.change_preference("zoom", 1.0)
+    if OS.get_environment("UXR07_MODE") == "live":
+        await counter_run()
+        return
+    for fixture in [["design2d", TWO], ["design3d", THREE]]:
+        check(DirAccess.copy_absolute(ws.payload.path_join(fixture[0]).path_join(fixture[1]), project.path_join(fixture[1])) == OK,
+            "Copied shipped " + fixture[1].get_file())
+    var source := FileAccess.get_file_as_string(project.path_join(TWO))
+    var instrumented := FileAccess.open(project.path_join(TWO), FileAccess.WRITE)
+    instrumented.store_string(source.replace("presses += 1", 'presses += 1\n    print("UXR07_NATIVE_PRESS ", presses, " ", Time.get_unix_time_from_system())'))
+    instrumented.close()
+    pane.refresh()
+    await source_requests()
+    await sample("no_preview", 2.0)
+    for mode in ["2d", "3d"]:
+        await measure_preview(mode)
+
+func measure_preview(mode: String) -> void:
+    var source := TWO if mode == "2d" else THREE
+    pane.open_path(source)
+    ws.dispatch("mode_" + mode)
+    if not await until(mode + " pinned Designer analysis is ready", func(): return pane.design_current and pane.previewable):
+        return
+    if not await start_preview(mode + " real frame"):
+        return
+    await create_timer(0.5).timeout
+    await sample(mode + "_stationary", 3.0)
+    if mode == "2d":
+        pane.set_canvas_tool("project_input")
+        await create_timer(0.45).timeout
+        var started := Time.get_ticks_usec()
+        var started_wall := Time.get_unix_time_from_system()
+        ws.preview_input(["pointer", Vector2(150, 263), MOUSE_BUTTON_LEFT, true])
+        ws.preview_input(["pointer", Vector2(150, 263), MOUSE_BUTTON_LEFT, false])
+        while not ws.game_output.contains("UXR07_NATIVE_PRESS 1") and Time.get_ticks_usec() - started < 5000000:
+            await process_frame
+        check(ws.game_output.contains("UXR07_NATIVE_PRESS 1"), "2D input reaches the real target handler")
+        var handler_line: String = ws.game_output.get_slice("UXR07_NATIVE_PRESS 1 ", 1).get_slice("\n", 0)
+        if handler_line.is_valid_float():
+            print("METRIC 2d_handler_input_ms=%.2f" % ((handler_line.to_float() - started_wall) * 1000.0))
+        print("METRIC 2d_observed_input_ms=%.2f" % ((Time.get_ticks_usec() - started) / 1000.0))
+        pane.set_canvas_tool("navigate")
+    else:
+        var initial: Array = pane.preview_views.get(THREE, []).duplicate()
+        var started := Time.get_ticks_usec()
+        ws.preview_input(["pointer", Vector2(260, 140), Vector2(15, 5), MOUSE_BUTTON_MASK_RIGHT])
+        while pane.preview_views.get(THREE, []) == initial and Time.get_ticks_usec() - started < 5000000:
+            await process_frame
+        check(pane.preview_views.get(THREE, []) != initial, "3D input moves the real target camera")
+        print("METRIC 3d_view_input_ms=%.2f" % ((Time.get_ticks_usec() - started) / 1000.0))
+    await sample(mode + "_moving", 3.0, true)
+    ws.toggle_preferences()
+    await create_timer(0.6).timeout
+    await sample(mode + "_hidden", 3.0)
+    ws.toggle_preferences()
+    var last: int = ws.preview.last_frame
+    await until("Returning from Preferences resumes " + mode + " rendering", func(): return ws.preview.last_frame > last + 2, 5)
+    ws.control_preview("close")
+    await until("Close ends the isolated renderer", func(): return not ws.running, 10)

@@ -1,0 +1,338 @@
+extends "gallery-base.gd"
+
+const State = preload("res://src/generated/SessionState.gd")
+const AssetFiles = preload("res://src/generated/ProjectAssets.gd")
+const GogoSource = "src/Counter.gogo"
+const PreferencesSections = ["general", "appearance", "toolchains", "paths", "keyboard", "updates"]
+
+func save_picture(name: String) -> void:
+    super.save_picture("startup-dark" if name == "startup-light" and OS.get_environment("UXR07_MODE") == "dark-startup" else name)
+
+func run() -> void:
+    var phase := OS.get_environment("UXR07_MODE")
+    if phase not in ["restore", "dialogs", "compact", "crash", "recovered", "missing"]:
+        await super.run()
+        return
+    var previous := State.project_state(project)
+    ws = load("res://src/generated/launch.tscn").instantiate()
+    root.add_child(ws)
+    if await until("Fresh process automatically restores the offline managed project", func():
+            return not ws.startup and not ws.busy and ws.editing and ws.project_path == project):
+        var saved_tabs := PackedStringArray(previous.tabs)
+        check(ws.offline and saved_tabs.has(GogoSource) and PackedStringArray(ws.editor.tabs) == saved_tabs
+                and ws.editor.active == previous.active,
+            "Reopen restores local document tabs using the cached exact project")
+        check(ws.game == null and ws.worker == null and not ws.previewing, "Reopen grants no execution trust")
+        if phase == "crash":
+            ws.editor.open_path(GogoSource)
+            ws.editor.code.insert_text_at_caret("# IDE-UXR-07 durable recovery\n")
+            ws.editor.edited()
+            check(ws.editor.documents.entries[GogoSource].dirty, "An unsaved native edit creates a recovery draft")
+            if not failed:
+                OS.execute("/bin/kill", ["-KILL", str(OS.get_process_id())])
+        elif phase == "recovered":
+            check(ws.editor.documents.entries[GogoSource].dirty and ws.editor.code.text.contains("IDE-UXR-07 durable recovery"),
+                "A forced quit recovers the unsaved source in a new native process")
+            check(not FileAccess.get_file_as_string(project.path_join(GogoSource)).contains("IDE-UXR-07 durable recovery"),
+                "Recovery restores the buffer without overwriting authored source")
+            await capture("restored-draft")
+        elif phase == "dialogs":
+            await compact_dialogs()
+        elif phase == "compact":
+            await compact_paths()
+            ws.change_preference("zoom", 1.0)
+            root.size = Vector2i(1440, 900)
+            ws.editor.open_path(GogoSource)
+        elif phase == "missing":
+            await missing_recent()
+        else:
+            await capture("restored-offline")
+    ws.close_workspace()
+    quit(1 if failed else 0)
+
+func missing_recent() -> void:
+    var alternate := work.path_join("Another Counter " + Projects.Files.nonce())
+    var held := alternate + " held"
+    var record := Projects.manifest(project)
+    record.name = "Another Counter"
+    if not check(DirAccess.make_dir_recursive_absolute(alternate.path_join("src")) == OK
+            and DirAccess.copy_absolute(project.path_join(GogoSource), alternate.path_join(GogoSource)) == OK
+            and Projects.Files.write_json(alternate.path_join(Projects.MANIFEST), record), "Create the second disposable managed source tree"):
+        return
+    ws.show_project(alternate, false)
+    ws.show_editor()
+    ws.editor.file_filter.text = "Another workspace filter"
+    ws.editor.save_documents_state()
+    check(State.project_state(alternate).filter == "Another workspace filter" and State.project_state(project).filter.is_empty(),
+        "Two managed projects retain independent workspace state")
+    ws.manager_command()
+    if not check(DirAccess.rename_absolute(alternate, held) == OK, "Move the disposable recent project out of its recorded location"):
+        return
+    ws.update_recents()
+    await capture("welcome-missing")
+    check(ws.welcome.projects.any(func(item): return item.path == alternate and item.missing),
+        "The Welcome view keeps the missing recent project available for recovery")
+    check(DirAccess.rename_absolute(held, alternate) == OK, "Restore the disposable recent project")
+    ws.show_project(project, false)
+
+func compact_dialogs() -> void:
+    root.size = Vector2i(1024, 768)
+    ws.change_preference("zoom", 2.0)
+    await create_timer(0.4).timeout
+    ws.dispatch("assets")
+    ws.project_tools.choose_assets()
+    await cancel_native_picker("Import project assets", "picker-assets-200")
+    await choose_compact_asset()
+    ws.leave_project_tools()
+    ws.browse_project()
+    await cancel_native_picker("Open a managed Estragon project", "picker-project-200")
+    check(ws.project_path == project and not ws.busy, "Cancelling compact native selection keeps the active project")
+
+func cancel_native_picker(title: String, name: String) -> void:
+    var id := await native_picker_window(title)
+    if id.is_empty():
+        return
+    check(OS.execute("import", ["-window", id, work.path_join(name + ".png")]) == 0, "Captured " + name)
+    OS.execute("xdotool", ["windowactivate", "--sync", id, "key", "Escape"])
+    await until("Native chooser cancellation returns focus · " + title, func(): return not ws.picker.active, 8)
+
+func choose_compact_asset() -> void:
+    var filename := "Compact-" + Projects.Files.nonce() + ".png"
+    var media := OS.get_environment("UXR07_PICKER_MEDIA")
+    if not check(DirAccess.copy_absolute(work.path_join("Review-swatch.png"), media.path_join(filename)) == OK,
+            "Stage a disposable raster for the compact native chooser"):
+        return
+    ws.project_tools.choose_assets()
+    var id := await native_picker_window("Import project assets")
+    if id.is_empty():
+        return
+    OS.execute("xdotool", ["windowactivate", "--sync", id])
+    await create_timer(0.6).timeout
+    var point := picker_label(id, "reviewmedia")
+    if not check(point != Vector2i.ZERO, "GTK chooser shows the disposable media folder"):
+        OS.execute("xdotool", ["key", "Escape"])
+        await until("Failed picker attempt closes", func(): return not ws.picker.active, 8)
+        return
+    OS.execute("xdotool", ["mousemove", "--window", id, str(point.x), str(point.y), "click", "1"])
+    await create_timer(0.6).timeout
+    var shot := work.path_join("picker-media-200.png")
+    check(OS.execute("import", ["-window", id, shot]) == 0, "Captured compact native asset selection")
+    var listed := Image.load_from_file(shot)
+    OS.execute("xdotool", ["mousemove", "--window", id, "240", "83", "click", "1"])
+    OS.execute("xdotool", ["mousemove", "--window", id, str(listed.get_width() - 47),
+        str(listed.get_height() - 22), "click", "1"])
+    if not await until("Selecting a file in the compact native chooser copies the asset", func():
+            return not ws.picker.active and AssetFiles.scan(project).assets.has("assets/" + filename), 12):
+        OS.execute("xdotool", ["key", "Escape"])
+        await until("Failed picker attempt closes", func(): return not ws.picker.active, 8)
+
+func picker_label(id: String, label: String) -> Vector2i:
+    var shot := work.path_join("picker-media-200.png")
+    var output := []
+    if OS.execute("import", ["-window", id, shot]) != 0 or OS.execute("tesseract", [shot, "stdout", "--psm", "11", "tsv"], output) != 0:
+        return Vector2i.ZERO
+    for line in String(output[0]).split("\n"):
+        var fields := line.split("\t")
+        if fields.size() == 12 and fields[0] == "5" and fields[11].to_lower().begins_with(label):
+            return Vector2i(int(fields[6]) + int(fields[8]) / 2, int(fields[7]) + int(fields[9]) / 2)
+    return Vector2i.ZERO
+
+func native_picker_window(title: String) -> String:
+    if not check(ws.picker.active, "Native chooser opens at 200% · " + title):
+        return ""
+    var id := ""
+    var deadline := Time.get_ticks_msec() + 8000
+    while id.is_empty() and Time.get_ticks_msec() < deadline:
+        var rows := []
+        OS.execute("xdotool", ["search", "--onlyvisible", "--name", "^" + title + "$"], rows)
+        if not rows.is_empty():
+            id = String(rows[0]).strip_edges().get_slice("\n", 0)
+        if id.is_empty():
+            await create_timer(0.12).timeout
+    check(not id.is_empty(), "GTK portal supplies the visible system chooser · " + title)
+    return id
+
+func capture(name: String, delay := 0.30) -> void:
+    await super.capture(name, delay)
+    if name in ["new-light", "setup-offline", "toolchains-light", "scene-light", "run-light"]:
+        ws.change_preference("theme", "Dark")
+        await super.capture(name + "-dark" if name == "setup-offline" else name.replace("-light", "-dark"))
+        ws.change_preference("theme", "Light")
+    if name == "preferences-light":
+        for theme in ["Light", "Dark"]:
+            ws.change_preference("theme", theme)
+            for index in PreferencesSections.size():
+                ws.preferences.show_section(index)
+                await super.capture("preferences-" + PreferencesSections[index] + "-" + theme.to_lower())
+        ws.change_preference("theme", "Light")
+        ws.preferences.show_section(0)
+
+func workflow() -> void:
+    if OS.get_environment("UXR07_MODE") == "dark-startup":
+        return
+    await super.workflow()
+    if failed or not ws.editing:
+        return
+    ws.change_preference("theme", "Light")
+    ws.change_preference("zoom", 1.0)
+    root.size = Vector2i(1440, 900)
+    var media := work.path_join("Review-swatch.png")
+    var swatch := Image.create_empty(96, 56, false, Image.FORMAT_RGBA8)
+    swatch.fill(Color("#467d73"))
+    check(swatch.save_png(media) == OK, "Create the disposable media fixture")
+    ws.dispatch("assets")
+    ws.add_project_assets(PackedStringArray([media]))
+    var path := "assets/Review-swatch.png"
+    check(AssetFiles.scan(project).assets.has(path), "Asset source is copied into the managed project")
+    for index in ws.project_tools.asset_list.item_count:
+        if ws.project_tools.asset_list.get_item_metadata(index) == path:
+            ws.project_tools.select_index(index)
+            break
+    var png := ws.project_tools.selected == path
+    ws.project_tools.copy_resource_path()
+    check(png and DisplayServer.clipboard_get() == "res://" + path, "Assets selects and copies the canonical resource path")
+    await capture_themes("assets")
+    ws.import_project_assets()
+    if trust("Native asset import"):
+        await until("The project worker imports the authorized image", func():
+            return not ws.busy and AssetFiles.scan(project).assets[path].state == "Imported", 70)
+    ws.leave_project_tools()
+    ws.dispatch("settings")
+    var lock_before := Projects.manifest(project)
+    ws.project_tools.name_input.text = "Review Counter"
+    ws.project_tools.settings_changed("")
+    ws.project_tools.apply_settings()
+    var lock_after := Projects.manifest(project)
+    check(lock_after.name == "Review Counter" and lock_after.engine == lock_before.engine and lock_after.sdk == lock_before.sdk,
+        "Applying project settings preserves the exact reviewed pair")
+    await capture_themes("project")
+    ws.project_tools.settings_section(1)
+    await capture_themes("project-toolchain")
+    ws.project_tools.settings_section(2)
+    await capture_themes("project-input")
+    ws.leave_project_tools()
+    ws.dispatch("export")
+    await capture_themes("export")
+    if OS.has_environment("UXR07_TEMPLATE_CACHE"):
+        for profile in ["Debug", "Release"]:
+            var destination := work.path_join(profile)
+            ws.request_export(destination, profile == "Debug")
+            if trust(profile + " export"):
+                await until(profile + " publishes the verified native executable and pack", func():
+                    return not ws.busy and ws.project_tools.completed == destination, 110)
+        await capture("export-complete")
+    ws.leave_project_tools()
+    await compact_paths()
+    ws.change_preference("theme", "Light")
+    ws.change_preference("zoom", 1.0)
+    root.size = Vector2i(1440, 900)
+    ws.editor.open_path(GogoSource)
+    ws.editor.save_documents_state()
+    check(State.project_state(project).tabs.has(GogoSource), "Workbench state is recorded independently of the project lock")
+    ws.offline = false
+    ws.client.offline = false
+    ws.refresh_catalog()
+    var deadline := Time.get_ticks_msec() + 25000
+    while ws.catalog_refreshing and Time.get_ticks_msec() < deadline:
+        await create_timer(0.1).timeout
+    print("CATALOG ", ws.catalog_status)
+    ws.offline = true
+    ws.client.offline = true
+
+func compact_selection() -> void:
+    ws.editor.set_canvas_tool("select")
+    var image := ws.editor.preview_texture.get_image()
+    var point := Vector2(-1, -1)
+    for y in range(4, image.get_height() - 4, 2):
+        if point.x >= 0:
+            break
+        for x in range(4, image.get_width() - 4, 2):
+            var pixel := image.get_pixel(x, y)
+            if absf(pixel.r - 0.196) < 0.04 and absf(pixel.g - 0.725) < 0.04 and absf(pixel.b - 0.612) < 0.04:
+                point = Vector2(x + 10, y + 10)
+                break
+    if not check(point.x >= 0, "Compact 2D frame includes actual fixture pixels"):
+        return
+    var box: Vector2 = ws.editor.canvas_texture.size
+    var scale := minf(box.x / image.get_width(), box.y / image.get_height())
+    check(scale < 1.0, "Compact 2D native frame is fit inside the canvas")
+    var mouse := InputEventMouseButton.new()
+    mouse.position = (box - Vector2(image.get_size()) * scale) * 0.5 + point * scale
+    mouse.button_index = MOUSE_BUTTON_LEFT
+    mouse.pressed = true
+    ws.editor.canvas_input(mouse)
+    var release := mouse.duplicate() as InputEventMouseButton
+    release.pressed = false
+    ws.editor.canvas_input(release)
+    await until("Compact pointer maps back to the real native swatch", func(): return ws.editor.designer.current().get("id") == "swatch", 8)
+
+func capture_themes(name: String) -> void:
+    ws.change_preference("theme", "Light")
+    await capture(name + "-light")
+    ws.change_preference("theme", "Dark")
+    await capture(name + "-dark")
+    ws.change_preference("theme", "Light")
+
+func compact_paths() -> void:
+    root.size = Vector2i(1024, 768)
+    ws.change_preference("zoom", 2.0)
+    ws.change_preference("code_size", 18)
+    await create_timer(0.45).timeout
+    check(root.size == Vector2i(1024, 768) and root.get_visible_rect().size == Vector2(512, 384),
+        "200% uses a 512×384 logical viewport in a 1024×768 native window")
+    check(ws.editor.code.get_theme_font_size("font_size") == 18, "Code font remains independently adjustable at 200%")
+    for mode in ["code", "2d", "3d"]:
+        var path: String = GogoSource if mode == "code" else "src/Design" + mode.to_upper() + ".gogo"
+        ws.editor.open_path(path)
+        ws.dispatch("mode_" + mode)
+        if mode != "code":
+            if not await until("Compact Designer resolves the authored fixture", func(): return ws.editor.design_current):
+                continue
+            ws.preview_project()
+            if not await until("Compact Preview trust is reachable", func(): return ws.trust_dialog.visible, 7):
+                continue
+            check(ws.trust_dialog.get_ok_button().is_visible_in_tree(), "Compact trust shows its confirmation button")
+            await capture("trust-" + mode + "-200")
+            if trust(mode + " compact preview"):
+                await until("Compact embedded frames arrive", func(): return ws.preview_connected, 42)
+                if mode == "2d" and ws.preview_connected:
+                    await compact_selection()
+        await capture(mode + "-200")
+        check(ws.editor.source_panel.size.x >= 180.0 and ws.editor.source_panel.size.y >= 60.0,
+            "200% " + mode + " keeps a usable central work area")
+        if ws.previewing:
+            ws.control_preview("close")
+            await until("Compact Preview closes cleanly", func(): return not ws.running, 10)
+    ws.dispatch("mode_code")
+    ws.editor.toggle_pane("left")
+    await capture("explorer-200")
+    check(ws.editor.explorer_visible, "200% can restore the Explorer")
+    ws.editor.toggle_pane("left")
+    ws.editor.toggle_pane("right")
+    await capture("outline-200")
+    check(ws.editor.outline_visible, "200% can restore the Outline")
+    ws.editor.toggle_pane("right")
+    for route in ["assets", "settings", "export"]:
+        ws.dispatch(route)
+        var tools := ws.project_tools
+        var focus: Control = tools.asset_pick if route == "assets" else (tools.apply_settings_button if route == "settings" else tools.export_button)
+        if route == "settings":
+            tools.name_input.text = "Compact draft"
+            tools.settings_changed("")
+        if route == "export":
+            tools.destination.grab_focus()
+        elif route == "assets":
+            tools.asset_filter.grab_focus()
+        else:
+            tools.name_input.grab_focus()
+        await process_frame
+        for step in 24:
+            if root.gui_get_focus_owner() == focus:
+                break
+            key(KEY_TAB)
+            await process_frame
+        await capture(route + "-200")
+        check(root.gui_get_focus_owner() == focus and root.get_visible_rect().encloses(focus.get_global_rect()),
+            "Keyboard reaches the " + route + " primary action at 200%")
+        ws.leave_project_tools()
+    ws.change_preference("code_size", 14)

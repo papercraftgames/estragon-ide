@@ -116,17 +116,21 @@ copy of the app.
 
 ## Project tools
 
-**Tools → Export** installs the verified official editor ZIP for the
-current host. Trusted operations use the editor headlessly. Windows
+Create or open a managed project to resolve its exact SDK and Godot
+editor. **Toolchains** can locate or install a reviewed editor. Trusted
+operations use the editor headlessly. Windows
 uses the official x86-64 editor and macOS uses the complete Universal 2
 Godot.app. Use local Windows drive paths without junctions, device
 paths or UNC shares. Windows stages inherit their project's or user
 profile's ACL. On macOS, place media in the assets folder in Finder
-before using **Import assets**.
+before using **Assets → Import copied resources**.
 
-Managed project export remains Linux x86-64. Use **Tools → Export** to
-acquire the matching Godot templates or install the official local TPZ.
-**Work offline** uses the pinned local archives and SDK checksum.
+Use **Project settings → Toolchain → Change versions…** to validate a
+reviewed replacement. The current lock is retained if validation fails.
+Managed project export is available on Linux x86-64. **Project export**
+acquires the matching templates on demand. For offline use, reuse the
+verified cache or install the official TPZ from **Advanced export settings**.
+**Work offline** uses the reviewed catalog and verified local dependencies.
 
 After an abnormal termination on Windows or macOS, a persisted Run
 marker blocks operations. Close all IDE instances, verify that the
@@ -136,12 +140,28 @@ confirmed stale marker aside only after these checks. Inspect a retained
 build lock and its staged artifacts separately. Persisted PIDs are used
 for diagnosis and are never signalled.
 
+## Final acceptance
+
+Use the evidence for the exact candidate under review. Start with a
+disposable project and run the normal New Project flow, reopen the project
+offline, then exercise both embedded Designer modes. Run and Stop the
+project and verify that a restart of the IDE restores the workbench without
+starting project code. [Whole-product acceptance](evidence/ide-uxr-07/README.md)
+
+On macOS, use the extracted Universal 2 bundle for the Finder and Dock
+icon checks above. Also try the native file and folder dialogs, compact
+workbench navigation, creation and reopen, and embedded Preview. When a
+Windows machine is available, check the unsigned executable and helper,
+native dialogs, workspace restore and a trusted project run. Record the
+exact candidate, operating system, display scale and results before
+approving the release.
+
 ## Keyboard
 
 | Action | Shortcut |
 | --- | --- |
 | Editor or Project manager | Alt+E or Alt+M |
-| Project tools | Alt+T |
+| Project Assets | Alt+T |
 | Files or Designer outline | Alt+1 |
 | Source buffer | Alt+2 |
 | Problems and location | Alt+3, then Enter |

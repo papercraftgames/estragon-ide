@@ -206,7 +206,7 @@ func build_view() -> Element:
                                     <Button text="Fit" theme_type_variation="CompactButton" tooltip_text="Reset the Preview view" disabled={not self.preview_ready} pressed={send_preview_action.bind("fit")} />
                                     <Button text="−" theme_type_variation="CompactButton" accessibility_name="Zoom out preview" disabled={not self.preview_ready} pressed={send_preview_action.bind("zoom_out")} />
                                     <Button text="+" theme_type_variation="CompactButton" accessibility_name="Zoom in preview" disabled={not self.preview_ready} pressed={send_preview_action.bind("zoom_in")} />
-                                    <Button text={self.preview_label} theme_type_variation="CompactButton" disabled={self.locked or self.preview_blocked or not self.previewable or self.has_conflict} pressed={request_preview} />
+                                    <Button id="open_preview_button" text={self.preview_label} theme_type_variation="CompactButton" disabled={self.locked or self.preview_blocked or not self.previewable or self.has_conflict} pressed={request_preview} />
                                     <Button id="canvas_interact" text="Interact" theme_type_variation="CompactButton" toggle_mode={true} button_pressed={self.canvas_tool == "project_input"}
                                         tooltip_text="Send input to the running preview" disabled={not self.preview_ready} pressed={set_canvas_tool.bind("project_input")} />
                                     <Button text="Close" theme_type_variation="GhostButton" tooltip_text="Close the owned Preview process" disabled={not self.preview_open} pressed={send_preview_action.bind("close")} />
@@ -222,7 +222,7 @@ func build_view() -> Element:
                                     <PanelContainer id="preview_canvas" size_flags_vertical={Control.SIZE_EXPAND_FILL}>
                                         <TextureRect id="canvas_texture" visible={self.preview_has_frame and self.active == self.preview_document} expand_mode={TextureRect.EXPAND_IGNORE_SIZE}
                                             stretch_mode={TextureRect.STRETCH_KEEP_CENTERED} size_flags_vertical={Control.SIZE_EXPAND_FILL}
-                                            focus_mode={Control.FOCUS_ALL} accessibility_name="Interactive native Preview canvas" gui_input={canvas_input} />
+                                            focus_mode={Control.FOCUS_ALL} accessibility_name="Interactive native Preview canvas" gui_input={canvas_input} resized={fit_preview_texture} />
                                         <CenterContainer visible={self.source_authority.is_empty() and (not self.preview_has_frame or self.active != self.preview_document)}>
                                             <Label text={"Open Preview to render this source." if self.previewable else "Select a Gogo document with an authored view."}
                                                 theme_type_variation="Detail" />
@@ -714,8 +714,6 @@ func set_mode(value: String, target: Dictionary = {}) -> void:
     if designing:
         if not restoring:
             pane_intent.right = true
-        if workspace_extent().x < 655:
-            compact_side = "right"
         pending_inspector = target if not target.is_empty() else design_context
         refresh_design(-1, pending_inspector)
         debounce.start()
@@ -1357,6 +1355,10 @@ func focus_workbench() -> void:
             design_outline.grab_focus()
         elif outline_visible:
             focus_outline()
+        elif canvas_texture.is_visible_in_tree():
+            canvas_texture.grab_focus()
+        elif not open_preview_button.disabled:
+            open_preview_button.grab_focus()
         return
     code.grab_focus()
 
@@ -1460,9 +1462,18 @@ func save_preview_view(path: String, view: Variant) -> void:
         queue_workspace_save()
 
 func canvas_size() -> Vector2i:
+    var minimum := Vector2i(480, 320) if mode == "2d" else Vector2i(400, 240)
     var maximum := Vector2i(600, 420) if mode == "2d" else Vector2i(1024, 768)
     var available := preview_canvas.size - Vector2(22, 32) if mode == "2d" else preview_canvas.size
-    return Vector2i(available).clamp(Vector2i(96, 64), maximum)
+    return Vector2i(available).clamp(minimum, maximum)
+
+func preview_scale(frame: Vector2, box: Vector2) -> float:
+    return clampf(minf(box.x / frame.x, box.y / frame.y), 0.001, 1.0)
+
+func fit_preview_texture() -> void:
+    if preview_texture != null:
+        var scale := preview_scale(preview_texture.get_size(), canvas_texture.size)
+        canvas_texture.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED if scale < 1.0 else TextureRect.STRETCH_KEEP_CENTERED
 
 func draw_preview_grid() -> void:
     var color := get_theme_color("font_color", "Detail")
@@ -1475,18 +1486,20 @@ func draw_preview_grid() -> void:
         var view: Array = preview_views.get(active, [1.0, 0.0, 0.0])
         var zoom: float = view[0]
         var size := preview_texture.get_size()
-        var origin := (preview_canvas.size - size) * 0.5
+        var scale := preview_scale(size, preview_canvas.size)
+        var origin := (preview_canvas.size - size * scale) * 0.5
         var ink := get_theme_color("font_color", "Detail")
         var step := 100 if zoom >= 0.5 else 200
         for unit in range(int(floor(-view[1] / (zoom * step))) * step, int(ceil((size.x - view[1]) / zoom)), step):
-            var x: float = origin.x + float(view[1]) + unit * zoom
-            if x >= origin.x and x <= origin.x + size.x:
+            var x: float = origin.x + (float(view[1]) + unit * zoom) * scale
+            if x >= origin.x and x <= origin.x + size.x * scale:
                 preview_canvas.draw_string(ThemeDB.fallback_font, Vector2(x + 2.0, maxf(12.0, origin.y - 3.0)), str(unit), HORIZONTAL_ALIGNMENT_LEFT, -1, 11, ink)
 
 func present_preview(image: Image) -> void:
     if preview_texture == null or preview_texture.get_size() != Vector2(image.get_size()):
         preview_texture = ImageTexture.create_from_image(image)
         canvas_texture.texture = preview_texture
+        fit_preview_texture()
     else:
         preview_texture.update(image)
     preview_size = "%d × %d" % [image.get_width(), image.get_height()]
@@ -1510,7 +1523,8 @@ func canvas_input(event: InputEvent) -> void:
         return
     var frame_size := preview_texture.get_size()
     var box: Vector2 = canvas_texture.size
-    var point: Vector2 = event.position - (box - frame_size) * 0.5
+    var scale := preview_scale(frame_size, box)
+    var point: Vector2 = (event.position - (box - frame_size * scale) * 0.5) / scale
     if event is InputEventMouseButton and event.button_index in [1, 2, 4, 5]:
         var button: int = MOUSE_BUTTON_RIGHT if canvas_tool == "navigate" and event.button_index == MOUSE_BUTTON_LEFT else event.button_index
         if event.pressed and not Rect2(Vector2.ZERO, frame_size).has_point(point):
@@ -1525,7 +1539,7 @@ func canvas_input(event: InputEvent) -> void:
         preview_input.emit(["pointer", point, button, event.pressed])
         canvas_texture.accept_event()
     elif event is InputEventMouseMotion and (preview_buttons != 0 or canvas_tool == "project_input"):
-        preview_input.emit(["pointer", point, event.relative, preview_buttons])
+        preview_input.emit(["pointer", point, event.relative / scale, preview_buttons])
         canvas_texture.accept_event()
 
 func select_from_preview(path: String, id: String, digest: String) -> bool:

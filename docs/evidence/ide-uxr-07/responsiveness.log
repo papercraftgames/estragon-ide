@@ -1,0 +1,70 @@
+Merged baseline
+
+PASS Pinned host ready
+PASS Disposable Counter opens with the recommended pinned SDK
+PASS Copied shipped Design2D.gogo
+PASS Copied shipped Design3D.gogo
+PASS Pinned source analysis supplies symbols
+METRIC typing_sync_ms=2.91
+PASS Completion returns an actual pinned worker reply
+METRIC completion_submit_ms=13.38 completion_reply_ms=2096.10
+METRIC tab_switch_sync_ms=14.11
+METRIC no_preview fps=0.00 ui_fps=47.27 max_ui_ms=431.11 host_ticks_s=40.30 target_ticks_s=0.00
+PASS 2d pinned Designer analysis is ready
+PASS 2d real frame requires explicit trust
+PASS 2d real frame shows native viewport frames
+PASS 2d real frame transport connected
+METRIC 2d_stationary fps=13.32 ui_fps=53.95 max_ui_ms=49.74 host_ticks_s=144.87 target_ticks_s=30.31
+PASS 2D input reaches the real target handler
+METRIC 2d_handler_input_ms=1794.57
+METRIC 2d_moving fps=9.63 ui_fps=42.16 max_ui_ms=345.38 host_ticks_s=146.72 target_ticks_s=31.20
+METRIC 2d_hidden fps=14.00 ui_fps=60.00 max_ui_ms=34.37 host_ticks_s=94.00 target_ticks_s=32.67
+PASS Returning from Preferences resumes 2d rendering
+PASS Close ends the isolated renderer
+PASS 3d pinned Designer analysis is ready
+PASS 3d real frame requires explicit trust
+PASS 3d real frame shows native viewport frames
+PASS 3d real frame transport connected
+METRIC 3d_stationary fps=10.62 ui_fps=52.09 max_ui_ms=59.19 host_ticks_s=128.73 target_ticks_s=75.98
+PASS 3D input moves the real target camera
+METRIC 3d_view_input_ms=153.35
+METRIC 3d_moving fps=10.64 ui_fps=51.53 max_ui_ms=57.08 host_ticks_s=132.99 target_ticks_s=74.47
+METRIC 3d_hidden fps=11.92 ui_fps=59.91 max_ui_ms=27.57 host_ticks_s=77.46 target_ticks_s=77.13
+PASS Returning from Preferences resumes 3d rendering
+PASS Close ends the isolated renderer
+
+Candidate
+
+PASS Pinned host ready
+PASS Disposable Counter opens with the recommended pinned SDK
+PASS Copied shipped Design2D.gogo
+PASS Copied shipped Design3D.gogo
+PASS Pinned source analysis supplies symbols
+METRIC typing_sync_ms=2.85
+PASS Completion returns an actual pinned worker reply
+METRIC completion_submit_ms=12.18 completion_reply_ms=1572.94
+METRIC tab_switch_sync_ms=7.46
+METRIC no_preview fps=0.00 ui_fps=43.91 max_ui_ms=311.33 host_ticks_s=42.99 target_ticks_s=0.00
+PASS 2d pinned Designer analysis is ready
+PASS 2d real frame requires explicit trust
+PASS 2d real frame shows native viewport frames
+PASS 2d real frame transport connected
+METRIC 2d_stationary fps=13.62 ui_fps=56.81 max_ui_ms=42.24 host_ticks_s=133.90 target_ticks_s=27.91
+PASS 2D input reaches the real target handler
+METRIC 2d_handler_input_ms=33.69
+METRIC 2d_observed_input_ms=1262.86
+METRIC 2d_moving fps=12.18 ui_fps=50.35 max_ui_ms=274.17 host_ticks_s=133.28 target_ticks_s=26.66
+METRIC 2d_hidden fps=1.99 ui_fps=60.15 max_ui_ms=25.52 host_ticks_s=20.27 target_ticks_s=10.97
+PASS Returning from Preferences resumes 2d rendering
+PASS Close ends the isolated renderer
+PASS 3d pinned Designer analysis is ready
+PASS 3d real frame requires explicit trust
+PASS 3d real frame shows native viewport frames
+PASS 3d real frame transport connected
+METRIC 3d_stationary fps=11.94 ui_fps=56.40 max_ui_ms=42.44 host_ticks_s=119.43 target_ticks_s=67.67
+PASS 3D input moves the real target camera
+METRIC 3d_view_input_ms=136.17
+METRIC 3d_moving fps=11.32 ui_fps=55.93 max_ui_ms=46.65 host_ticks_s=118.19 target_ticks_s=67.58
+METRIC 3d_hidden fps=1.99 ui_fps=60.14 max_ui_ms=24.12 host_ticks_s=18.94 target_ticks_s=17.28
+PASS Returning from Preferences resumes 3d rendering
+PASS Close ends the isolated renderer

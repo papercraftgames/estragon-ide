@@ -724,7 +724,7 @@ native Run window preserve the project's renderer and appearance.
 
 ## ADR 0025 · Native project tools
 
-**Proposed for IDE-UXR-06 owner review.** Route directly from the workbench
+**Accepted through the owner merge of [PR #53](https://github.com/papercraftgames/estragon-ide/pull/53).** Route directly from the workbench
 to native Assets, Project Settings and Export controls and keep the editor
 in memory. Assets use the managed source and media inventories, native
 file selection, serialized folder creation and copies that protect existing
@@ -745,3 +745,24 @@ Existing output directories are protected. Project export and portable
 IDE packaging use their existing independent paths.
 [Issue #36](https://github.com/papercraftgames/estragon-ide/issues/36) ·
 [Evidence](evidence/ide-uxr-06/README.md)
+
+## ADR 0026 · Embedded Preview demand and compact layout
+
+**Proposed for IDE-UXR-07 owner review.** Keep native project rendering in
+the isolated pinned Preview child and retain one unacknowledged frame.
+Update the native viewports when there is room to send a frame. While the
+host hides the canvas, keep a low-rate frame heartbeat and resume promptly
+when the canvas returns. Limit this work inside the Preview process.
+
+On narrow workbench layouts, keep the central editing or preview area
+available by default. Use a minimum native render target and fit the
+resulting texture to the available canvas. Map pointer positions and
+deltas through the same scale. Pane commands still restore the Explorer
+and Inspector or Outline. The regular product Run uses the owned game
+window and its own project settings.
+
+Reuse the sanitized class index only when its input bytes, authored paths
+and previously written output still match. Keep exact SDK and engine
+checks, full source inventory checks and stale-response rejection.
+[Issue #37](https://github.com/papercraftgames/estragon-ide/issues/37) ·
+[Acceptance evidence](evidence/ide-uxr-07/README.md)

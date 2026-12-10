@@ -1,0 +1,63 @@
+#!/bin/bash
+set -euo pipefail
+profile="$1"
+stage="$2"
+engine="$3"
+cache="$4"
+mode="${5:-gallery}"
+export UXR07_MODE="$mode"
+here="$(cd "$(dirname "$0")" && pwd)"
+probe="$(mktemp -d)"
+trap 'rm -rf "$probe"' EXIT
+if [[ "$mode" == performance || "$mode" == live ]]; then
+  cp "$here/../ide-uxr-05/native-workspaces.gd.txt" "$probe/native-workspaces.gd"
+  cp "$here/responsiveness.gd.txt" "$probe/native-workspaces.gd.txt"
+  sed 's|probe="$(mktemp --suffix=.gd)"|probe="$evidence/launch.gd"|' "$here/../ide-uxr-05/replay.sh.txt" > "$probe/replay.sh"
+  export ESTRAGON_IDE_PROFILE=1 LIBGL_ALWAYS_SOFTWARE=1
+  xvfb-run -a -s '-screen 0 1600x1024x24' bash "$probe/replay.sh" "$profile" "$stage" "$engine" "$probe" "$cache" full
+else
+  sed '/    for index in ws.exact_rows.size():/,/            break/d' "$here/../ide-uxr-ff05/gallery.gd.txt" > "$probe/gallery-base.gd"
+  cp "$here/acceptance.gd.txt" "$probe/gallery.gd"
+  if [[ "$mode" == restore || "$mode" == dialogs || "$mode" == compact || "$mode" == crash || "$mode" == recovered || "$mode" == missing ]]; then
+    export FF05_WORK="$profile" XDG_DATA_HOME="$profile/data" XDG_CACHE_HOME="$profile/cache" XDG_CONFIG_HOME="$profile/config"
+    export LP_NUM_THREADS=3 LIBGL_ALWAYS_SOFTWARE=1
+    export XDG_RUNTIME_DIR="$profile/runtime" XDG_CURRENT_DESKTOP=GNOME
+    mkdir -p -m 700 "$XDG_RUNTIME_DIR"
+    status=0
+    display='-screen 0 1600x1024x24'
+    if [[ "$mode" == dialogs ]]; then
+      display='-screen 0 1024x768x24'
+      export XDG_CONFIG_HOME="$probe/config" UXR07_PICKER_MEDIA="$probe/media"
+      mkdir -p "$XDG_CONFIG_HOME/gtk-3.0" "$UXR07_PICKER_MEDIA"
+      printf 'file://%s ReviewMedia\n' "$UXR07_PICKER_MEDIA" > "$XDG_CONFIG_HOME/gtk-3.0/bookmarks"
+    fi
+    xvfb-run -a -s "$display" dbus-run-session -- bash -c '
+      set -e
+      openbox >/dev/null 2>&1 &
+      if [[ "$UXR07_MODE" == dialogs ]]; then
+        dbus-update-activation-environment DISPLAY XAUTHORITY XDG_CURRENT_DESKTOP XDG_RUNTIME_DIR XDG_CONFIG_HOME
+        gdbus call --session --dest org.freedesktop.portal.Desktop --object-path /org/freedesktop/portal/desktop \
+          --method org.freedesktop.DBus.Properties.Get org.freedesktop.portal.FileChooser version
+      fi
+      exec "$1" --path "$2/IDE host" --audio-driver Dummy --script "$3" -- "$2/bootstrap"
+    ' _ "$engine" "$stage" "$probe/gallery.gd" || status=$?
+    if [[ "$mode" == crash ]]; then
+      [[ "$status" == 137 ]]
+      exit
+    fi
+    exit "$status"
+  fi
+  sed -e 's|cp "$here/gallery.gd.txt" "$probe"|cp "$UXR07_SCRIPT/gallery.gd" "$probe"|' \
+    -e 's|probe="$(mktemp --suffix=.gd)"|probe="$UXR07_SCRIPT/launch.gd"|' \
+    -e 's|timeout 320|timeout 540|' "$here/../ide-uxr-ff05/replay.sh.txt" > "$probe/replay.sh"
+  if [[ "$mode" == gallery && -n "${UXR07_TEMPLATE_CACHE:-}" ]]; then
+    sed '/^mkdir -p /a cp -a "$UXR07_TEMPLATE_CACHE" "$store/export-templates"' "$probe/replay.sh" > "$probe/cache-replay.sh"
+    mv "$probe/cache-replay.sh" "$probe/replay.sh"
+  fi
+  if [[ "$mode" == dark-startup ]]; then
+    sed 's/"theme":"Light"/"theme":"Dark"/' "$probe/replay.sh" > "$probe/dark-replay.sh"
+    mv "$probe/dark-replay.sh" "$probe/replay.sh"
+  fi
+  export UXR07_SCRIPT="$probe"
+  xvfb-run -a -s '-screen 0 1600x1024x24' bash "$probe/replay.sh" "$profile" "$stage" "$engine" "$cache"
+fi

@@ -24,6 +24,8 @@ var timer: Timer
 var request: Dictionary
 var deadline: int
 var staged_sources: Dictionary
+var class_index_key: Array
+var class_index_output: PackedByteArray
 var started_us: int
 
 func setup(project: String, bootstrap: String, sdk_cache: String, engine: String) -> void:
@@ -41,6 +43,8 @@ func setup(project: String, bootstrap: String, sdk_cache: String, engine: String
 func close() -> void:
     cancel()
     staged_sources.clear()
+    class_index_key.clear()
+    class_index_output.clear()
     mirror_lock = {}
     if not mirror.is_empty():
         Files.remove_tree(mirror)
@@ -115,7 +119,7 @@ func analyze(job: Dictionary, documents: Dictionary) -> void:
         close()
         failed.emit("Could not stage the source buffer for analysis.")
         return
-    export_class_index(state.sources)
+    export_class_index(state.sources, record.sdk.files)
     var wire := job.duplicate(true)
     wire.protocol = 2
     wire.request_id = Files.nonce()
@@ -166,16 +170,23 @@ func stage_sources(sources: Dictionary, documents: Dictionary) -> bool:
     Timing.record("language_stage", started, written)
     return true
 
-func export_class_index(sources: Dictionary) -> void:
+func export_class_index(sources: Dictionary, trusted_addon: Dictionary) -> void:
     var output := mirror.path_join(".godot/global_script_class_cache.cfg")
+    var input := workspace.path_join(".godot/global_script_class_cache.cfg")
+    var bytes := Files.read_bytes(input, 1048576)
+    var names := sources.keys()
+    names.sort()
+    var key := [bytes, names]
+    if not class_index_output.is_empty() and class_index_key == key \
+            and Files.read_bytes(output, 1048576) == class_index_output:
+        return
+    class_index_key.clear()
+    class_index_output.clear()
     if FileAccess.file_exists(output):
         DirAccess.remove_absolute(output)
-    var input := workspace.path_join(".godot/global_script_class_cache.cfg")
     var previous := ConfigFile.new()
-    var bytes := Files.read_bytes(input, 1048576)
     if bytes.is_empty() or previous.parse(bytes.get_string_from_utf8()) != OK:
         return
-    var trusted_addon: Dictionary = Projects.manifest(workspace).get("sdk", {}).get("files", {})
     var allowed := {}
     for path in sources:
         allowed["res://" + Tree.generated_path(path)] = true
@@ -194,8 +205,10 @@ func export_class_index(sources: Dictionary) -> void:
                     "path": path, "language": &"GDScript", "icon": "", "is_abstract": false, "is_tool": false})
     var cache_file := ConfigFile.new()
     cache_file.set_value("", "list", registered)
-    if DirAccess.make_dir_recursive_absolute(output.get_base_dir()) == OK:
-        cache_file.save(output)
+    var safe_bytes := cache_file.encode_to_text().to_utf8_buffer()
+    if DirAccess.make_dir_recursive_absolute(output.get_base_dir()) == OK and Files.write_atomic(output, safe_bytes):
+        class_index_key = key
+        class_index_output = safe_bytes
 
 func check() -> void:
     if OS.is_process_running(pid):

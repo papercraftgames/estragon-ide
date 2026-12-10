@@ -199,6 +199,11 @@ x86-64 and experimental macOS Universal 2 on a Linux runner. Managed
 project export remains a Linux workflow.
 [Portable packages and first launch](docs/RELEASE.md)
 
+The [whole-product acceptance evidence](docs/evidence/ide-uxr-07/README.md)
+shows the native workspaces in light and dark themes, compact navigation
+at 200%, and the Linux project and packaging checks. The release guide
+lists the manual owner checks for macOS and Windows.
+
 On Linux x86-64, use the same verified engine and SDK ZIP as the contributor
 bootstrap, plus the official matching template TPZ.
 

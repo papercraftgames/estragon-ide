@@ -1,0 +1,241 @@
+Native build passed (38 validated)
+
+Integrated Linux journey
+
+PASS startup-dark · 1440×900
+PASS Native host restored local readiness
+PASS Startup capture came from actual initialization
+PASS startup-light · 1440×900
+PASS Native host restored local readiness
+PASS Startup capture came from actual initialization
+PASS welcome-empty · 1440×900
+PASS Ctrl+N opens the real New Project form
+PASS new-light · 1440×900
+PASS new-dark · 1440×900
+PASS Isolated the disposable editor to exercise a cold offline setup
+PASS Setup is displaying real exact-dependency work
+PASS Cold offline setup finishes with a real failure
+PASS setup-offline · 1440×900
+PASS setup-offline-dark · 1440×900
+PASS setup-light · 1440×900
+PASS Cold setup starts the official editor transfer
+PASS setup-transfer · 1440×900
+PASS Cancelled setup leaves its destination uncommitted
+PASS Restored the verified disposable editor
+PASS Native create opens the managed Counter
+PASS Setup frame was captured while native acquisition was active
+PASS Source opens with a reviewed lock and no owned execution
+PASS Copied src/Design2D.gogo
+PASS Copied src/Design3D.gogo
+PASS Native Outline contains the real Counter symbols
+PASS editor-light · 1440×900
+PASS Native Explorer splitter remains draggable
+PASS editor-dark · 1440×900
+PASS Native Designer mode has a hover state alongside selected Code
+PASS editor-hover-dark · 1440×900
+PASS preferences-dark · 1440×900
+PASS Tab reaches the next native Preferences control
+PASS preferences-light · 1440×900
+PASS preferences-general-light · 1440×900
+PASS preferences-appearance-light · 1440×900
+PASS preferences-toolchains-light · 1440×900
+PASS preferences-paths-light · 1440×900
+PASS preferences-keyboard-light · 1440×900
+PASS preferences-updates-light · 1440×900
+PASS preferences-general-dark · 1440×900
+PASS preferences-appearance-dark · 1440×900
+PASS preferences-toolchains-dark · 1440×900
+PASS preferences-paths-dark · 1440×900
+PASS preferences-keyboard-dark · 1440×900
+PASS preferences-updates-dark · 1440×900
+PASS appearance-light · 1440×900
+PASS Interface and code sizes change independently
+PASS toolchains-light · 1440×900
+PASS toolchains-dark · 1440×900
+PASS Available tab shows the real catalog inventory
+PASS welcome-light · 1440×900
+PASS welcome-dark · 1440×900
+PASS welcome-compact · 1024×768
+PASS new-compact · 1024×768
+PASS Compact zoomed Create action is visible within the logical viewport
+PASS Native reopen activates the managed Counter
+PASS editor-compact · 1024×768
+PASS Compact workbench keeps the native Run action in the viewport
+PASS preferences-compact · 1024×768
+PASS Native source edit updates the current tab
+PASS editor-dirty · 1024×768
+PASS Wrote a separate disk revision in the disposable project
+PASS Native source labels expose the actual recovery conflict
+PASS editor-recovery · 1024×768
+PASS Restored the disposable disk fixture without modifying the draft
+PASS Native undo restores saved source and preserves the exact lock
+PASS 2d reconciles the pinned Designer analysis
+PASS 2d Preview requires explicit trust
+PASS 2d preview receives native frames
+PASS Native hierarchy resolves caption
+PASS Renderer acknowledges the selected caption
+PASS designer-light · 1440×900
+PASS designer-dark · 1440×900
+PASS Native preview reports a changed view after zoom
+PASS Closing Preview clears its texture and process
+PASS 3d reconciles the pinned Designer analysis
+PASS 3d Preview requires explicit trust
+PASS 3d preview receives native frames
+PASS Native hierarchy resolves cube
+PASS Renderer acknowledges the selected cube
+PASS scene-light · 1440×900
+PASS scene-dark · 1440×900
+PASS Native preview reports a changed view after zoom
+PASS scene-compact · 1024×768
+PASS Zoomed compact Designer retains the native canvas
+PASS Closing Preview clears its texture and process
+PASS Run requires explicit trust
+PASS Real Counter opens with its SDK Live View session
+PASS run-light · 1440×900
+PASS run-dark · 1440×900
+PASS run-compact · 1024×768
+PASS Counter has its own native window and process
+PASS Captured the interactive Counter window
+PASS The real Counter responds to native input
+PASS Return to editor keeps the owned game running
+PASS Stop releases the owned Run and Live View processes
+PASS Create the disposable media fixture
+PASS Asset source is copied into the managed project
+PASS Assets selects and copies the canonical resource path
+PASS assets-light · 1440×900
+PASS assets-dark · 1440×900
+PASS Native asset import requires explicit trust
+PASS The project worker imports the authorized image
+PASS Applying project settings preserves the exact reviewed pair
+PASS project-light · 1440×900
+PASS project-dark · 1440×900
+PASS project-toolchain-light · 1440×900
+PASS project-toolchain-dark · 1440×900
+PASS project-input-light · 1440×900
+PASS project-input-dark · 1440×900
+PASS export-light · 1440×900
+PASS export-dark · 1440×900
+PASS Debug export requires explicit trust
+PASS Debug publishes the verified native executable and pack
+PASS Release export requires explicit trust
+PASS Release publishes the verified native executable and pack
+PASS export-complete · 1440×900
+PASS 200% uses a 512×384 logical viewport in a 1024×768 native window
+PASS Code font remains independently adjustable at 200%
+PASS code-200 · 1024×768
+PASS 200% code keeps a usable central work area
+PASS Compact Designer resolves the authored fixture
+PASS Compact Preview trust is reachable
+PASS Compact trust shows its confirmation button
+PASS trust-2d-200 · 1024×768
+PASS 2d compact preview requires explicit trust
+PASS Compact embedded frames arrive
+PASS Compact 2D frame includes actual fixture pixels
+PASS Compact 2D native frame is fit inside the canvas
+FAIL Compact pointer maps back to the real native swatch
+PASS 2d-200 · 1024×768
+PASS 200% 2d keeps a usable central work area
+PASS Compact Preview closes cleanly
+PASS Compact Designer resolves the authored fixture
+PASS Compact Preview trust is reachable
+PASS Compact trust shows its confirmation button
+PASS trust-3d-200 · 1024×768
+PASS 3d compact preview requires explicit trust
+PASS Compact embedded frames arrive
+PASS 3d-200 · 1024×768
+PASS 200% 3d keeps a usable central work area
+PASS Compact Preview closes cleanly
+PASS explorer-200 · 1024×768
+PASS 200% can restore the Explorer
+PASS outline-200 · 1024×768
+PASS 200% can restore the Outline
+PASS assets-200 · 1024×768
+PASS Keyboard reaches the assets primary action at 200%
+PASS settings-200 · 1024×768
+PASS Keyboard reaches the settings primary action at 200%
+PASS export-200 · 1024×768
+PASS Keyboard reaches the export primary action at 200%
+PASS Workbench state is recorded independently of the project lock
+CATALOG Reviewed on GitHub · revision 3 · updated within an hour
+FAIL workspace:
+
+Compact recheck before storage failure
+
+PASS Fresh process automatically restores the offline managed project
+PASS Reopen restores local document tabs using the cached exact project
+PASS Reopen grants no execution trust
+PASS 200% uses a 512×384 logical viewport in a 1024×768 native window
+PASS Code font remains independently adjustable at 200%
+PASS code-200 · 1024×768
+PASS 200% code keeps a usable central work area
+PASS Compact Designer resolves the authored fixture
+PASS Compact Preview trust is reachable
+PASS Compact trust shows its confirmation button
+PASS trust-2d-200 · 1024×768
+PASS 2d compact preview requires explicit trust
+PASS Compact embedded frames arrive
+PASS Compact 2D frame includes actual fixture pixels
+PASS Compact 2D native frame is fit inside the canvas
+PASS Compact pointer maps back to the real native swatch
+PASS 2d-200 · 1024×768
+PASS 200% 2d keeps a usable central work area
+PASS Compact Preview closes cleanly
+PASS Compact Designer resolves the authored fixture
+PASS Compact Preview trust is reachable
+PASS Compact trust shows its confirmation button
+PASS trust-3d-200 · 1024×768
+PASS 3d compact preview requires explicit trust
+PASS Compact embedded frames arrive
+PASS 3d-200 · 1024×768
+PASS 200% 3d keeps a usable central work area
+PASS Compact Preview closes cleanly
+PASS explorer-200 · 1024×768
+PASS 200% can restore the Explorer
+PASS outline-200 · 1024×768
+PASS 200% can restore the Outline
+PASS assets-200 · 1024×768
+PASS Keyboard reaches the assets primary action at 200%
+PASS settings-200 · 1024×768
+PASS Keyboard reaches the settings primary action at 200%
+FAIL export-200 · 1024×768
+PASS Keyboard reaches the export primary action at 200%
+FAIL focused replay mode compact
+FAIL focused replay mode restore
+FAIL focused replay mode dialogs
+FAIL focused replay mode crash
+FAIL focused replay mode recovered
+
+Live View and Restart
+
+PASS Pinned host ready
+PASS Disposable Counter opens with the recommended pinned SDK
+PASS Live Counter Run requires explicit trust
+PASS SDK-owned Live View and Run session connect
+PASS Counter starts at zero
+PASS Actual Counter window belongs to the Run PID
+PASS Counter increments from native input
+PASS Captured the actual Counter window with its session
+PASS Captured run-session
+PASS Return to editor retains the running Counter and active source
+PASS Supported Live View edit reaches the running native label
+PASS Live View keeps the real count, process and rendered node
+PASS Invalid candidate rejected before it changes the running revision
+PASS Invalid Live View candidate preserves rendered state and generated bytes
+PASS Repair updates the running revision
+PASS The repaired revision receives its SDK acknowledgement
+PASS A fresh candidate begins validation
+PASS A changed disk revision is rejected as stale
+PASS Stale candidate preserves the running revision and generated bytes
+PASS Restart requires explicit trust
+PASS Restart creates a fresh native game
+PASS Restart reaps the former native game
+PASS Stop ends and clears the owned Run session
+
+Exported Counter runtime
+
+edaf3670eefe230dc711319e7bd4d08e546652a1c93922910d07baaf2d775fa0  /root/uxr07-review-gallery/Debug/Application.x86_64
+7cdc2748ff2cf0a34c7bb2211ce5b9a410c341101d00ab250591ff697e8a35ec  /root/uxr07-review-gallery/Debug/Application.pck
+PASS Debug executable reports the exact engine and accepts Increment and Reset
+3154bb4465f616e24b811dd576e9230022872cd80f8d5ab854efed2716b926d4  /root/uxr07-review-gallery/Release/Application.x86_64
+7cdc2748ff2cf0a34c7bb2211ce5b9a410c341101d00ab250591ff697e8a35ec  /root/uxr07-review-gallery/Release/Application.pck
+PASS Release executable reports the exact engine and accepts Increment and Reset
