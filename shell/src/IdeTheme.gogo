@@ -90,11 +90,11 @@ static func make(colors: Dictionary, ui_size: int, code_size: int) -> Theme:
             var fill: Color = {"normal": paper, "hover": hover, "pressed": selected, "hover_pressed": selected, "disabled": rail}[role]
             if type in ["CheckBox", "CheckButton"] and role in ["normal", "pressed", "disabled"]:
                 fill = Color.TRANSPARENT
-            theme.set_stylebox(role, type, surface(fill, edge, 10, 6))
+            theme.set_stylebox(role, type, surface(fill, edge, 10, 8 if type in ["Button", "OptionButton"] else 6))
     theme.set_type_variation("PrimaryButton", "Button")
     for role in ["normal", "hover", "pressed", "hover_pressed"]:
         var fill := Color(colors.primary).lerp(paper, 0.16 if role != "normal" else 0.0)
-        theme.set_stylebox(role, "PrimaryButton", surface(fill, fill, 10, 6))
+        theme.set_stylebox(role, "PrimaryButton", surface(fill, fill, 10, 8))
     for role in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color", "font_hover_pressed_color"]:
         theme.set_color(role, "PrimaryButton", Color(colors.on_primary))
     theme.set_stylebox("focus", "PrimaryButton", surface(Color.TRANSPARENT, Color(colors.on_primary), 0, 0))
@@ -111,8 +111,8 @@ static func make(colors: Dictionary, ui_size: int, code_size: int) -> Theme:
             box.border_width_left = 2
         theme.set_stylebox(role, "NavButton", box)
         theme.set_stylebox(role, "GhostButton", surface(Color.TRANSPARENT if role in ["normal", "disabled"] else fill, Color.TRANSPARENT, 8, 4))
-    theme.set_stylebox("normal", "LineEdit", surface(paper, strong, 8, 7))
-    theme.set_stylebox("read_only", "LineEdit", surface(rail, line, 8, 7))
+    theme.set_stylebox("normal", "LineEdit", surface(paper, strong, 8, 9))
+    theme.set_stylebox("read_only", "LineEdit", surface(rail, line, 8, 9))
     theme.set_color("font_placeholder_color", "LineEdit", Color(colors.quiet))
     for type in ["LineEdit", "TextEdit", "CodeEdit"]:
         theme.set_color("caret_color", type, ink)

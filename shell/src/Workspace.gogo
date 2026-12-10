@@ -311,6 +311,8 @@ func begin_startup() -> void:
 
 func continue_to_welcome() -> void:
     skip_restore = true
+    startup = false
+    focus_project_path.call_deferred()
 
 func fit_shell() -> void:
     var width := get_viewport_rect().size.x
@@ -395,15 +397,16 @@ func finish_startup(candidate: String) -> void:
     if startup_engine != null:
         startup_engine.wait_to_finish()
         startup_engine = null
-    engine_path = candidate
-    engine_input.text = engine_path
-    engine_status = "Choose Godot 4.7.0 or use Get Godot to install the verified editor." if engine_path.is_empty() else "Godot 4.7.0 editor ready."
+    if engine_input.text.is_empty():
+        engine_path = candidate
+        engine_input.text = engine_path
+        engine_status = "Choose Godot 4.7.0 or use Get Godot to install the verified editor." if engine_path.is_empty() else "Godot 4.7.0 editor ready."
     startup = false
     var last: String = session.values.get("last_project", "")
     if not skip_restore and session.values.reopen_project and not last.is_empty() and not Projects.manifest(last).is_empty():
         show_project(last)
         show_editor()
-    else:
+    elif not skip_restore:
         focus_project_path.call_deferred()
     Timing.record("workspace_ready", 0)
     if not offline:
@@ -503,7 +506,9 @@ func cancel_transfer() -> void:
         catalog_status = "Catalog refresh cancelled · showing cached entries"
 
 func save_preferences() -> void:
-    var values := {} if startup else {"engine_path": engine_path, "offline": offline}
+    var values := {} if startup else {"offline": offline}
+    if not engine_path.is_empty():
+        values.engine_path = engine_path
     if desktop != null:
         values.merge(desktop.preferences())
     session.update(values)
