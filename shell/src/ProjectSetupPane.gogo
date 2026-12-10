@@ -1,0 +1,143 @@
+extends Control
+
+signal cancel_requested
+signal retry_requested
+signal edit_requested
+signal toolchains_requested
+
+const Element = preload("../../addons/estragon/runtime/composition/element.gd")
+const TITLES = ["Resolve compatible versions", "Estragon SDK", "Godot engine", "Create project", "Open workspace"]
+
+@bindable var active: bool
+@bindable var problem: String
+@bindable var project_name: String
+@bindable var template_name: String
+@bindable var destination: String
+@bindable var cache_path: String
+@bindable var pinned_actions: bool
+
+var rows: Array
+var history: PackedStringArray
+var current := 0
+
+func build_view() -> Element:
+    return <VBoxContainer id="page" anchor_right={1.0} anchor_bottom={1.0}>
+        <Label text="PROJECT CREATION" theme_type_variation="Kicker" />
+        <Label text="Preparing your project" theme_type_variation="PageTitle" />
+        <Label text="Missing dependencies are acquired once, verified and reused across projects."
+            theme_type_variation="Muted" autowrap_mode={TextServer.AUTOWRAP_WORD_SMART} />
+        <HSeparator />
+        <HFlowContainer id="columns">
+            <VBoxContainer id="steps" size_flags_horizontal={Control.SIZE_EXPAND_FILL} />
+            <VSeparator visible={not self.pinned_actions} />
+            <VBoxContainer id="summary" size_flags_horizontal={Control.SIZE_EXPAND_FILL}>
+                <Label text="Project" theme_type_variation="SectionTitle" />
+                <HSeparator />
+                <Label text={self.project_name} theme_type_variation="SettingTitle" autowrap_mode={TextServer.AUTOWRAP_WORD_SMART} />
+                <Label text={self.template_name} />
+                <Label text={self.destination} theme_type_variation="Detail" autowrap_mode={TextServer.AUTOWRAP_WORD_SMART} />
+                <Label text="Dependency storage" theme_type_variation="SectionTitle" />
+                <HSeparator />
+                <Label text={self.cache_path} theme_type_variation="Detail" autowrap_mode={TextServer.AUTOWRAP_WORD_SMART} />
+                <Button text="Toolchain details" disabled={self.active} pressed={toolchains_requested.emit} />
+                <CheckButton text="Setup log" toggled={toggle_log} />
+                <TextEdit id="log_view" visible={false} editable={false} custom_minimum_size={Vector2(0, 138)} wrap_mode={TextEdit.LINE_WRAPPING_BOUNDARY} />
+            </VBoxContainer>
+        </HFlowContainer>
+        <HSeparator />
+        <Label text={self.problem} visible={not self.problem.is_empty()} theme_type_variation="Detail" autowrap_mode={TextServer.AUTOWRAP_WORD_SMART} />
+        <HFlowContainer visible={not self.pinned_actions} alignment={FlowContainer.ALIGNMENT_END}>
+            <Button text={"Cancel setup" if self.active else "Back to project"} pressed={cancel_or_edit} />
+            <Button text="Retry" visible={not self.active} theme_type_variation="PrimaryButton" pressed={retry_requested.emit} />
+        </HFlowContainer>
+    </VBoxContainer>
+
+func _ready() -> void:
+    render_complete.connect(initialize, CONNECT_ONE_SHOT)
+
+func initialize() -> void:
+    page.minimum_size_changed.connect(update_minimum_size)
+    page.add_theme_constant_override("separation", 14)
+    columns.add_theme_constant_override("h_separation", 44)
+    columns.add_theme_constant_override("v_separation", 20)
+    summary.add_theme_constant_override("separation", 12)
+    steps.add_theme_constant_override("separation", 4)
+    resized.connect(fit_page)
+    fit_page()
+    for title in TITLES:
+        steps.add_child(HSeparator.new())
+        var line := HBoxContainer.new()
+        line.custom_minimum_size.y = 75
+        var block := VBoxContainer.new()
+        block.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+        block.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+        var heading := Label.new()
+        heading.text = title
+        heading.theme_type_variation = "SettingTitle"
+        block.add_child(heading)
+        var detail := Label.new()
+        detail.theme_type_variation = "Detail"
+        detail.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+        block.add_child(detail)
+        var bar := ProgressBar.new()
+        bar.show_percentage = false
+        bar.visible = false
+        block.add_child(bar)
+        line.add_child(block)
+        var state := Label.new()
+        state.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+        state.theme_type_variation = "Detail"
+        line.add_child(state)
+        steps.add_child(line)
+        rows.append({"state": state, "detail": detail, "bar": bar})
+
+func _get_minimum_size() -> Vector2:
+    return Vector2(0, page.get_combined_minimum_size().y) if page != null else Vector2.ZERO
+
+func fit_page() -> void:
+    steps.custom_minimum_size.x = 490 if size.x >= 850 else maxf(300, size.x - 8)
+    summary.custom_minimum_size.x = 270 if size.x >= 850 else maxf(300, size.x - 8)
+
+func begin(request: Dictionary, template: String, resolution: String, cache: String) -> void:
+    history.clear()
+    current = 0
+    project_name = request.name
+    template_name = template
+    destination = request.target
+    cache_path = cache
+    problem = ""
+    active = true
+    for index in rows.size():
+        set_step(index, "Queued", "")
+    set_step(0, "Complete", resolution)
+
+func set_step(index: int, state: String, detail: String) -> void:
+    current = index
+    var row: Dictionary = rows[index]
+    row.state.text = state
+    row.state.theme_type_variation = "Success" if state in ["Complete", "Cached", "Installed", "Verified"] else "Detail"
+    row.detail.text = detail
+    row.bar.visible = false
+    if not detail.is_empty():
+        history.append(TITLES[index] + " · " + detail)
+        log_view.text = "\n".join(history)
+
+func update_progress(received: int, total: int) -> void:
+    var bar: ProgressBar = rows[current].bar
+    bar.visible = true
+    bar.indeterminate = total <= 0
+    bar.value = clampf(received * 100.0 / total, 0, 100) if total > 0 else 0.0
+
+func fail(message: String) -> void:
+    set_step(current, "Cancelled" if message.to_lower().contains("cancel") else "Needs attention", message)
+    problem = message
+    active = false
+
+func cancel_or_edit() -> void:
+    if active:
+        cancel_requested.emit()
+    else:
+        edit_requested.emit()
+
+func toggle_log(show_log: bool) -> void:
+    log_view.visible = show_log

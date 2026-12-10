@@ -17,6 +17,8 @@ const DARK = {
 const SYNTAX = {"keyword": "keyword", "tag": "type", "property": "ink", "annotation": "keyword",
     "string": "string", "comment": "comment", "type": "type", "function": "type", "number": "number", "expression": "number"}
 const GLYPHS = {
+    "plus": "M5 12h14M12 5v14",
+    "grid": "M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z",
     "folder": "M3 6h7l2 3h9v11H3z",
     "code": "M9 6l-6 6 6 6M15 6l6 6-6 6",
     "check": "M4 12l5 5L20 6",
@@ -180,12 +182,12 @@ static func make(colors: Dictionary, ui_size: int, code_size: int) -> Theme:
     for role in ["Muted", "Quiet", "Danger", "Success"]:
         theme.set_type_variation(role, "Label")
         theme.set_color("font_color", role, Color(colors[role.to_lower()]))
-    for pair in [["PageTitle", 33], ["SectionTitle", 17], ["SettingTitle", 13], ["Detail", 12], ["Status", 11], ["Kicker", 11]]:
+    for pair in [["WelcomeTitle", 46], ["WelcomeSection", 24], ["PageTitle", 33], ["SectionTitle", 17], ["SettingTitle", 13], ["Detail", 12], ["Status", 11], ["Kicker", 11]]:
         theme.set_type_variation(pair[0], "Label")
         theme.set_font_size("font_size", pair[0], ui_size + int(pair[1]) - 14)
         if pair[0] in ["Detail", "Status", "Kicker"]:
             theme.set_color("font_color", pair[0], muted)
-        if pair[0] in ["PageTitle", "SectionTitle", "SettingTitle", "Kicker"]:
+        if pair[0] in ["WelcomeTitle", "WelcomeSection", "PageTitle", "SectionTitle", "SettingTitle", "Kicker"]:
             theme.set_font("font", pair[0], medium)
     for name in GLYPHS:
         theme.set_icon(name, "IdeGlyph", glyph(name, ink))

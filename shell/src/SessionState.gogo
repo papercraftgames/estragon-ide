@@ -42,6 +42,8 @@ func load_state() -> void:
                     values[key] = int(value)
         if saved.get("theme") in THEMES:
             values.theme = saved.theme
+        if saved.get("project_template") in [0, 1]:
+            values.project_template = int(saved.project_template)
         for key in ["default_location", "last_location", "last_project", "engine_path"]:
             var value: Variant = saved.get(key)
             if value is String and Files.safe_path(value):
@@ -62,7 +64,12 @@ func load_state() -> void:
     if rows is Array:
         for row in rows.slice(0, 10):
             if row is Dictionary and row.get("path") is String and row.get("name") is String and Files.safe_path(row.path):
-                values.recent.append({"path": row.path, "name": row.name})
+                var location := Files.project_location(row.path)
+                if values.recent.any(func(item): return Files.same_location(item.path, location)):
+                    continue
+                var stamp: Variant = row.get("opened")
+                var opened := int(stamp) if (stamp is int or stamp is float) and stamp >= 0 and stamp <= 4102444800 else 0
+                values.recent.append({"path": location, "name": row.name, "opened": opened})
     if schema == null and not values.recent.is_empty():
         var last: String = values.recent[0].path
         values.last_project = last
