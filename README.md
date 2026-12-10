@@ -119,6 +119,11 @@ The IDE remembers each project's tabs, active file, caret, selection,
 scroll and workbench layout. Document restoration and layout restoration
 can be switched independently in **Preferences → General**.
 
+Diagnostics, formatting, completion, symbol navigation and Designer
+edits use the project's locked SDK and Godot engine. When the verified
+tools are unavailable, the IDE displays the reason and keeps source
+editing available.
+
 **Refresh** reloads clean buffers when files change on disk. A conflicting
 draft remains available and **Recover** saves it to a new path. Closing a tab
 or the IDE keeps recovery drafts in IDE user data. Rename and delete can be

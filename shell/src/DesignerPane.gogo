@@ -1,15 +1,13 @@
 extends VBoxContainer
 
 signal locate(offset: int)
-signal patch(edits: Array)
+signal edit_requested(command: Dictionary)
 signal picked(id: String)
 signal workbench_context_changed
 
 const DesktopWindow = preload("DesktopWindow.gd")
 const Element = preload("../../addons/estragon/runtime/composition/element.gd")
-const Design = preload("DesignSource.gd")
-const TreeFiles = preload("SourceTree.gd")
-const Files = preload("ProjectFiles.gd")
+const Design = preload("DesignProjection.gd")
 
 @bindable var blocked: bool = false
 @bindable var note: String = "Open a Gogo source to inspect its structure."
@@ -24,7 +22,6 @@ const Files = preload("ProjectFiles.gd")
 @bindable var transform_3d: bool
 var design: Design
 var path: String
-var project_root: String
 var items: Array[TreeItem]
 var properties: Array
 var selected: int = -1
@@ -145,14 +142,14 @@ func update_properties(previous_name: String = "") -> void:
     node_type = row.get("tag", "Read-only source" if not row.is_empty() else "No node selected")
     var id: String = row.get("id", "")
     node_id = "ID  " + id if not id.is_empty() else ("No explicit ID" if row.has("tag") else "")
-    can_insert = not row.is_empty() and not design.insert_child(row, "Node").is_empty()
-    can_move_up = not row.is_empty() and not design.move_sibling(row, -1).is_empty()
-    can_move_down = not row.is_empty() and not design.move_sibling(row, 1).is_empty()
+    can_insert = row.get("insert", false)
+    can_move_up = row.get("up", false)
+    can_move_down = row.get("down", false)
     property_picker.clear()
-    properties = [] if row.is_empty() else design.native_fields(row)
+    properties = row.get("fields", [])
     var chosen := -1
     for info in properties:
-        if info.name == previous_name or chosen < 0 and design.property(row, info).present:
+        if info.name == previous_name or chosen < 0 and info.spec.present:
             chosen = property_picker.item_count
         property_picker.add_item(str(info.name) + " · " + ("Length" if info.type == Design.LENGTH_TYPE else type_string(info.type)))
     if chosen < 0 and not properties.is_empty():
@@ -190,7 +187,7 @@ func restore_property(name: String) -> void:
 func choose_property(index: int) -> void:
     workbench_context_changed.emit()
     var enabled := index >= 0 and index < properties.size()
-    var spec := design.property(current(), properties[index]) if enabled else {}
+    var spec: Dictionary = properties[index].spec if enabled else {}
     property_value.text = spec.get("value", "")
     can_apply = spec.get("editable", false)
     property_value.editable = can_apply
@@ -198,18 +195,17 @@ func choose_property(index: int) -> void:
 
 func configure_transform() -> void:
     var visibility := field_named("visible")
-    var spec := design.property(current(), visibility) if not visibility.is_empty() else {}
-    var native: bool = current().get("native", false)
-    visible_property = spec.get("editable", false) and (spec.get("present", false) or native)
+    var spec: Dictionary = visibility.get("spec", {})
+    visible_property = spec.get("editable", false) and (spec.get("present", false) or visibility.has("default_visible"))
     var visible_value: bool = str(spec.get("value", "")).contains("true")
     if visible_property and not spec.present:
-        visible_value = ClassDB.class_get_property_default_value(current().tag, &"visible") == true
+        visible_value = visibility.default_visible
     visibility_input.set_pressed_no_signal(visible_value)
     transform_picker.clear()
     for field in properties:
         if field.name in ["position", "rotation", "rotation_degrees", "scale"] and field.type in [TYPE_VECTOR2, TYPE_VECTOR3]:
-            spec = design.property(current(), field)
-            if spec.editable and (spec.present or native):
+            spec = field.spec
+            if spec.editable and (spec.present or field.has("components")):
                 transform_picker.add_item(str(field.name).capitalize())
                 transform_picker.set_item_metadata(transform_picker.item_count - 1, field)
     transform_available = transform_picker.item_count > 0
@@ -226,19 +222,15 @@ func field_named(name: String) -> Dictionary:
 func choose_transform(index: int) -> void:
     transform_field = transform_picker.get_item_metadata(index)
     transform_3d = transform_field.type == TYPE_VECTOR3
-    var spec := design.property(current(), transform_field)
-    var parts := Design.vector3_parts(spec.value) if spec.present else default_transform()
+    var spec: Dictionary = transform_field.spec
+    var parts := PackedStringArray(transform_field.get("components", []))
+    if spec.present:
+        var value: String = spec.value
+        var start := value.find("(") + 1
+        parts = value.substr(start, value.rfind(")") - start).split(",")
     transform_x.text = parts[0].strip_edges()
     transform_y.text = parts[1].strip_edges()
     transform_z.text = parts[2].strip_edges() if transform_3d else ""
-
-func default_transform() -> PackedStringArray:
-    var value: Variant = ClassDB.class_get_property_default_value(current().tag, transform_field.name)
-    if value is Vector3:
-        return PackedStringArray([str(value.x), str(value.y), str(value.z)])
-    if value is Vector2:
-        return PackedStringArray([str(value.x), str(value.y)])
-    return PackedStringArray(["0", "0", "0"])
 
 func apply_transform() -> void:
     if blocked or not transform_available:
@@ -261,11 +253,8 @@ func apply_property() -> void:
     apply_field(properties[index], property_value.text)
 
 func apply_field(field: Dictionary, value: String) -> void:
-    var edits := design.property_edit(current(), field, value)
-    if edits.is_empty():
-        note = "Enter a supported literal. Bindings and expressions stay read only."
-        return
-    patch.emit(edits)
+    if not blocked and field.get("spec", {}).get("editable", false):
+        edit_requested.emit({"kind": "property", "node": selected, "field": field.name, "value": value})
 
 func add_child_tag() -> void:
     insert_child(tag_input.text.strip_edges(), source_input.text.strip_edges())
@@ -273,27 +262,7 @@ func add_child_tag() -> void:
 func insert_child(name: String, target: String = "") -> void:
     if blocked or not can_insert:
         return
-    var edits := design.insert_child(current(), name)
-    if edits.is_empty():
-        note = "Choose a static parent and a simple tag name."
-        return
-    if not target.is_empty():
-        if not TreeFiles.valid(target) or target == path or ClassDB.class_exists(name) or design.has_identifier(name) \
-                or not Files.safe_path(project_root.path_join(target)) or not FileAccess.file_exists(project_root.path_join(target)):
-            note = "Choose a new alias and a different managed Gogo source."
-            return
-        var from := "res://" + TreeFiles.generated_path(path).get_base_dir()
-        var to := "res://" + TreeFiles.generated_path(target)
-        var relative := Design.Source.relative_path(from, to)
-        var offset := design.import_offset()
-        if offset < 0:
-            note = "Add this import in code when the file uses a custom header."
-            return
-        edits.append([offset, offset, "const " + name + " = preload(" + JSON.stringify(relative) + ")" + design.newline])
-    elif not design.aliases.has(name) and not (ClassDB.class_exists(name) and ClassDB.is_parent_class(name, &"Node") and ClassDB.can_instantiate(name)):
-        note = "Choose a native type, an existing alias, or a managed Gogo source."
-        return
-    patch.emit(edits)
+    edit_requested.emit({"kind": "insert", "node": selected, "tag": name, "target": target})
 
 func ask_child() -> void:
     var row := current()
@@ -312,10 +281,5 @@ func move_down() -> void:
     move(1)
 
 func move(step: int) -> void:
-    if blocked or design == null:
-        return
-    var edits := design.move_sibling(current(), step)
-    if edits.is_empty():
-        note = "Move supported between static siblings separated only by whitespace."
-        return
-    patch.emit(edits)
+    if not blocked and (can_move_up if step < 0 else can_move_down):
+        edit_requested.emit({"kind": "reorder", "node": selected, "step": step})

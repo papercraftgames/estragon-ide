@@ -1,0 +1,246 @@
+=== Pinned native host build and source tools replay ===
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+Native build passed (37 validated)
+/root/ff01-proof-g/cache/estragon-ide/5faea000da4c10a7f1fbdb35758ec4a2beacc92dde1a9a6652669a6f47bd3fb3.zip: OK
+/root/ff01-proof-g/cache/estragon-ide/af3b7ea9b2cf4311833a18bb29125212a0e02d8af7beff9f1d8599b5cc995353.zip: OK
+/root/ff01-proof-g/cache/estragon-ide/native/4.7.stable/Godot_v4.7-stable_linux.x86_64: OK
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+WARNING: Could not set V-Sync mode, as changing V-Sync mode is not supported by the graphics driver.
+     at: set_use_vsync (platform/linuxbsd/x11/gl_manager_x11.cpp:372)
+OpenGL API 4.5 (Core Profile) Mesa 22.3.6 - Compatibility - Using Device: Mesa/X.org - llvmpipe (LLVM 15.0.6, 256 bits)
+
+PASS Pinned host ready
+PASS Catalog has reviewed v0.1.0-beta.61
+PASS Opened managed Older
+PASS Project lock records v0.1.0-beta.61
+PASS Installed shipped src/Design2D.gogo
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+
+TARGET 0.1.0-beta.61 5b4e0cb0f 5faea000da4c10a7f1fbdb35758ec4a2beacc92dde1a9a6652669a6f47bd3fb3 f85bbc6b15e22416c7d797cd60b63286dd67b9cb13498847056c18520ae55a75 completion src/Design2D.gogo da2e4f734926
+PASS Completion from v0.1.0-beta.61
+PASS Completion includes the target import plan
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+
+TARGET 0.1.0-beta.61 5b4e0cb0f 5faea000da4c10a7f1fbdb35758ec4a2beacc92dde1a9a6652669a6f47bd3fb3 f85bbc6b15e22416c7d797cd60b63286dd67b9cb13498847056c18520ae55a75 analyze src/Design2D.gogo da2e4f734926
+PASS Syntax from v0.1.0-beta.61
+PASS Browsing and source analysis do not execute project code
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+
+TARGET 0.1.0-beta.61 5b4e0cb0f 5faea000da4c10a7f1fbdb35758ec4a2beacc92dde1a9a6652669a6f47bd3fb3 f85bbc6b15e22416c7d797cd60b63286dd67b9cb13498847056c18520ae55a75 definition src/Design2D.gogo 28672d7b6247
+PASS Definition from v0.1.0-beta.61
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+
+TARGET 0.1.0-beta.61 5b4e0cb0f 5faea000da4c10a7f1fbdb35758ec4a2beacc92dde1a9a6652669a6f47bd3fb3 f85bbc6b15e22416c7d797cd60b63286dd67b9cb13498847056c18520ae55a75 format src/Design2D.gogo d165bc1bd6a5
+PASS Format from v0.1.0-beta.61
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+
+TARGET 0.1.0-beta.61 5b4e0cb0f 5faea000da4c10a7f1fbdb35758ec4a2beacc92dde1a9a6652669a6f47bd3fb3 f85bbc6b15e22416c7d797cd60b63286dd67b9cb13498847056c18520ae55a75 analyze src/Design2D.gogo 28672d7b6247
+PASS Designer projection from v0.1.0-beta.61
+PASS Target supplies authored Outline symbols
+PASS Target hierarchy reports authored #caption
+PASS Target engine exposes editable text
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+
+TARGET 0.1.0-beta.61 5b4e0cb0f 5faea000da4c10a7f1fbdb35758ec4a2beacc92dde1a9a6652669a6f47bd3fb3 f85bbc6b15e22416c7d797cd60b63286dd67b9cb13498847056c18520ae55a75 design_edit src/Design2D.gogo 28672d7b6247
+PASS Literal edit from v0.1.0-beta.61
+PASS Designer edit stays in the authored buffer until Save
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+
+TARGET 0.1.0-beta.61 5b4e0cb0f 5faea000da4c10a7f1fbdb35758ec4a2beacc92dde1a9a6652669a6f47bd3fb3 f85bbc6b15e22416c7d797cd60b63286dd67b9cb13498847056c18520ae55a75 analyze src/Design2D.gogo 28672d7b6247
+PASS Undo keeps the original source and refreshes projection
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+
+TARGET 0.1.0-beta.61 5b4e0cb0f 5faea000da4c10a7f1fbdb35758ec4a2beacc92dde1a9a6652669a6f47bd3fb3 f85bbc6b15e22416c7d797cd60b63286dd67b9cb13498847056c18520ae55a75 design_edit src/Design2D.gogo 28672d7b6247
+PASS Target insertion creates a native TextureRect
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+
+TARGET 0.1.0-beta.61 5b4e0cb0f 5faea000da4c10a7f1fbdb35758ec4a2beacc92dde1a9a6652669a6f47bd3fb3 f85bbc6b15e22416c7d797cd60b63286dd67b9cb13498847056c18520ae55a75 analyze src/Design2D.gogo 28672d7b6247
+PASS Insertion undo refreshes target projection
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+
+TARGET 0.1.0-beta.61 5b4e0cb0f 5faea000da4c10a7f1fbdb35758ec4a2beacc92dde1a9a6652669a6f47bd3fb3 f85bbc6b15e22416c7d797cd60b63286dd67b9cb13498847056c18520ae55a75 design_edit src/Design2D.gogo 28672d7b6247
+PASS Target reorder swaps static siblings
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+
+TARGET 0.1.0-beta.61 5b4e0cb0f 5faea000da4c10a7f1fbdb35758ec4a2beacc92dde1a9a6652669a6f47bd3fb3 f85bbc6b15e22416c7d797cd60b63286dd67b9cb13498847056c18520ae55a75 analyze src/Design2D.gogo 28672d7b6247
+PASS Reorder undo refreshes target projection
+PASS Dynamic node is read only in the target projection
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+
+TARGET 0.1.0-beta.61 5b4e0cb0f 5faea000da4c10a7f1fbdb35758ec4a2beacc92dde1a9a6652669a6f47bd3fb3 f85bbc6b15e22416c7d797cd60b63286dd67b9cb13498847056c18520ae55a75 design_edit src/Design2D.gogo 28672d7b6247
+PASS Target refuses invalid literal
+PASS Rejected Designer edit changes no source
+PASS Target Designer and undo have not executed application code
+PASS v0.1.0-beta.61 Preview requires explicit trust
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+
+PASS v0.1.0-beta.61 builds and renders native Preview
+PASS Trusted Preview uses the exact project lock
+TARGET 0.1.0-beta.61 5b4e0cb0f 5faea000da4c10a7f1fbdb35758ec4a2beacc92dde1a9a6652669a6f47bd3fb3 f85bbc6b15e22416c7d797cd60b63286dd67b9cb13498847056c18520ae55a75 analyze src/Design2D.gogo 28672d7b6247
+PASS Preview uses target-authored native ID #caption
+PASS Preview cleanup releases the project process
+PASS Catalog has reviewed v0.1.0-beta.62
+PASS Opened managed Newer
+PASS Project lock records v0.1.0-beta.62
+PASS Installed shipped src/Design3D.gogo
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+
+TARGET 0.1.0-beta.62 5b4e0cb0f af3b7ea9b2cf4311833a18bb29125212a0e02d8af7beff9f1d8599b5cc995353 f85bbc6b15e22416c7d797cd60b63286dd67b9cb13498847056c18520ae55a75 completion src/Design3D.gogo da2e4f734926
+PASS Completion from v0.1.0-beta.62
+PASS Completion includes the target import plan
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+
+TARGET 0.1.0-beta.62 5b4e0cb0f af3b7ea9b2cf4311833a18bb29125212a0e02d8af7beff9f1d8599b5cc995353 f85bbc6b15e22416c7d797cd60b63286dd67b9cb13498847056c18520ae55a75 analyze src/Design3D.gogo da2e4f734926
+PASS Syntax from v0.1.0-beta.62
+PASS Browsing and source analysis do not execute project code
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+
+TARGET 0.1.0-beta.62 5b4e0cb0f af3b7ea9b2cf4311833a18bb29125212a0e02d8af7beff9f1d8599b5cc995353 f85bbc6b15e22416c7d797cd60b63286dd67b9cb13498847056c18520ae55a75 definition src/Design3D.gogo 2bd8c1111cd5
+PASS Definition from v0.1.0-beta.62
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+
+TARGET 0.1.0-beta.62 5b4e0cb0f af3b7ea9b2cf4311833a18bb29125212a0e02d8af7beff9f1d8599b5cc995353 f85bbc6b15e22416c7d797cd60b63286dd67b9cb13498847056c18520ae55a75 format src/Design3D.gogo 1bb88b5ec0e5
+PASS Format from v0.1.0-beta.62
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+
+TARGET 0.1.0-beta.62 5b4e0cb0f af3b7ea9b2cf4311833a18bb29125212a0e02d8af7beff9f1d8599b5cc995353 f85bbc6b15e22416c7d797cd60b63286dd67b9cb13498847056c18520ae55a75 analyze src/Design3D.gogo 2bd8c1111cd5
+PASS Designer projection from v0.1.0-beta.62
+PASS Target supplies authored Outline symbols
+PASS Target hierarchy reports authored #cube
+PASS Target engine exposes editable position
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+
+TARGET 0.1.0-beta.62 5b4e0cb0f af3b7ea9b2cf4311833a18bb29125212a0e02d8af7beff9f1d8599b5cc995353 f85bbc6b15e22416c7d797cd60b63286dd67b9cb13498847056c18520ae55a75 design_edit src/Design3D.gogo 2bd8c1111cd5
+PASS Literal edit from v0.1.0-beta.62
+PASS Designer edit stays in the authored buffer until Save
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+
+TARGET 0.1.0-beta.62 5b4e0cb0f af3b7ea9b2cf4311833a18bb29125212a0e02d8af7beff9f1d8599b5cc995353 f85bbc6b15e22416c7d797cd60b63286dd67b9cb13498847056c18520ae55a75 analyze src/Design3D.gogo 2bd8c1111cd5
+PASS Undo keeps the original source and refreshes projection
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+
+TARGET 0.1.0-beta.62 5b4e0cb0f af3b7ea9b2cf4311833a18bb29125212a0e02d8af7beff9f1d8599b5cc995353 f85bbc6b15e22416c7d797cd60b63286dd67b9cb13498847056c18520ae55a75 design_edit src/Design3D.gogo 2bd8c1111cd5
+PASS Target insertion creates a native Node3D
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+
+TARGET 0.1.0-beta.62 5b4e0cb0f af3b7ea9b2cf4311833a18bb29125212a0e02d8af7beff9f1d8599b5cc995353 f85bbc6b15e22416c7d797cd60b63286dd67b9cb13498847056c18520ae55a75 analyze src/Design3D.gogo 2bd8c1111cd5
+PASS Insertion undo refreshes target projection
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+
+TARGET 0.1.0-beta.62 5b4e0cb0f af3b7ea9b2cf4311833a18bb29125212a0e02d8af7beff9f1d8599b5cc995353 f85bbc6b15e22416c7d797cd60b63286dd67b9cb13498847056c18520ae55a75 design_edit src/Design3D.gogo 2bd8c1111cd5
+PASS Target refuses invalid literal
+PASS Rejected Designer edit changes no source
+PASS Target Designer and undo have not executed application code
+PASS v0.1.0-beta.62 Preview requires explicit trust
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+
+TARGET 0.1.0-beta.62 5b4e0cb0f af3b7ea9b2cf4311833a18bb29125212a0e02d8af7beff9f1d8599b5cc995353 f85bbc6b15e22416c7d797cd60b63286dd67b9cb13498847056c18520ae55a75 analyze src/Design3D.gogo 2bd8c1111cd5
+PASS v0.1.0-beta.62 builds and renders native Preview
+PASS Trusted Preview uses the exact project lock
+PASS Preview uses target-authored native ID #cube
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+
+TARGET 0.1.0-beta.62 5b4e0cb0f af3b7ea9b2cf4311833a18bb29125212a0e02d8af7beff9f1d8599b5cc995353 f85bbc6b15e22416c7d797cd60b63286dd67b9cb13498847056c18520ae55a75 design_edit src/Design3D.gogo 2bd8c1111cd5
+PASS Native Preview transform sends a locked source edit
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+
+TARGET 0.1.0-beta.62 5b4e0cb0f af3b7ea9b2cf4311833a18bb29125212a0e02d8af7beff9f1d8599b5cc995353 f85bbc6b15e22416c7d797cd60b63286dd67b9cb13498847056c18520ae55a75 analyze src/Design3D.gogo 2bd8c1111cd5
+PASS Undo restores the authored 3D transform
+PASS Preview cleanup releases the project process
+PASS Live Run requires explicit trust
+PASS Beta.62 SDK-owned Live View connects
+PASS Trusted Run mounts the project under its exact lock
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+
+TARGET 0.1.0-beta.62 5b4e0cb0f af3b7ea9b2cf4311833a18bb29125212a0e02d8af7beff9f1d8599b5cc995353 f85bbc6b15e22416c7d797cd60b63286dd67b9cb13498847056c18520ae55a75 analyze src/Counter.gogo 085d6b1dbacc
+PASS Live View applies supported edit with the same process
+PASS Live View Stop reaps the owned processes
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+
+TARGET 0.1.0-beta.62 5b4e0cb0f af3b7ea9b2cf4311833a18bb29125212a0e02d8af7beff9f1d8599b5cc995353 f85bbc6b15e22416c7d797cd60b63286dd67b9cb13498847056c18520ae55a75 analyze src/Design3D.gogo 2bd8c1111cd5
+PASS Projection ready before cache test
+PASS Temporarily moved the exact SDK archive aside
+PASS A missing cache disables target mutations
+PASS A corrupt cache cannot fall back to host semantics
+PASS Captured unavailable source tools
+PASS Restored the exact SDK bytes
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+
+TARGET 0.1.0-beta.62 5b4e0cb0f af3b7ea9b2cf4311833a18bb29125212a0e02d8af7beff9f1d8599b5cc995353 f85bbc6b15e22416c7d797cd60b63286dd67b9cb13498847056c18520ae55a75 analyze src/Design3D.gogo 2bd8c1111cd5
+PASS Verified target tools recover
+PASS Prepared a disposable payload without the Designer adapter
+PASS Copied the source mirror configuration
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+
+TARGET 0.1.0-beta.62 5b4e0cb0f af3b7ea9b2cf4311833a18bb29125212a0e02d8af7beff9f1d8599b5cc995353 f85bbc6b15e22416c7d797cd60b63286dd67b9cb13498847056c18520ae55a75 analyze src/Design3D.gogo 2bd8c1111cd5
+PASS A missing Designer capability does not enable host mutation
+PASS Unavailable Designer leaves the buffer untouched
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+
+TARGET 0.1.0-beta.62 5b4e0cb0f af3b7ea9b2cf4311833a18bb29125212a0e02d8af7beff9f1d8599b5cc995353 f85bbc6b15e22416c7d797cd60b63286dd67b9cb13498847056c18520ae55a75 analyze src/Design3D.gogo 2bd8c1111cd5
+PASS Restoring the adapter restores verified Designer actions
+PASS Request identity rejects a reply with stale provenance
+PASS An older result cannot replace the edited buffer
+PASS Reviewed replacement pair is available
+PASS Change toolchain requires explicit trust
+PASS Managed project switches after target validation
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+
+TARGET 0.1.0-beta.61 5b4e0cb0f 5faea000da4c10a7f1fbdb35758ec4a2beacc92dde1a9a6652669a6f47bd3fb3 f85bbc6b15e22416c7d797cd60b63286dd67b9cb13498847056c18520ae55a75 analyze src/Design3D.gogo 4efa14fbb565
+PASS Subsequent source analysis uses the replacement lock
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+
+TARGET 0.1.0-beta.61 5b4e0cb0f 5faea000da4c10a7f1fbdb35758ec4a2beacc92dde1a9a6652669a6f47bd3fb3 f85bbc6b15e22416c7d797cd60b63286dd67b9cb13498847056c18520ae55a75 analyze src/Design3D.gogo 4efa14fbb565
+PASS Reopenable Designer context is ready
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+WARNING: Could not set V-Sync mode, as changing V-Sync mode is not supported by the graphics driver.
+     at: set_use_vsync (platform/linuxbsd/x11/gl_manager_x11.cpp:372)
+OpenGL API 4.5 (Core Profile) Mesa 22.3.6 - Compatibility - Using Device: Mesa/X.org - llvmpipe (LLVM 15.0.6, 256 bits)
+
+PASS Pinned host ready
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+
+TARGET 0.1.0-beta.61 5b4e0cb0f 5faea000da4c10a7f1fbdb35758ec4a2beacc92dde1a9a6652669a6f47bd3fb3 f85bbc6b15e22416c7d797cd60b63286dd67b9cb13498847056c18520ae55a75 analyze src/Design3D.gogo 4efa14fbb565
+PASS Reopen restored the locked 3D source
+PASS Restoring source tools never executes the project
+
+=== Released SDK member comparison ===
+PASS published SDK member compiler/parser.gd 4724e38d5ea7b104d0d76c0ec7b3afef5f7d40c7166a466b9993d6d1cd0d3d0b
+PASS published SDK member compiler/project_sources.gd e926bccd8b07ad0acc5d9eb8cc0e8d6cf20b22bf51dcdab6cade063f825020a3
+PASS published SDK member editor/completion.gd c53c9776a9cf41785924f0b0d027d41e8024ff9e7d1d9d03df183f6ff3819704
+PASS published SDK member editor/lexical_context.gd 0816942c091db710d0557d821d64f7ea489f5fb3a3273c657bfb9b4789b54ee1
+PASS published SDK member editor/formatter.gd 88ab197d750be9f017f44aae91fce857db0eb540b44c6a93526f6fb31378319e
+PASS published SDK member editor/format_edit.gd 4151033156d1b1fe8dff03e6bfc6f026e88fb441e24dbda6f6ec3ef9154ced04
+PASS published SDK member runtime/composition/native_attributes.gd 738adcde31ed4fd0e472b0bd1ced2a0cb3be3193d7fb6a3e6b36c186f1704661
+PASS published SDK member runtime/node/internal/length.gd 0fcbbca6e08d3f289c11be524eec1290005295ff26d16b34966dc6ddf34feeef
+
+=== Direct worker probes for both released SDKs ===
+PASS target SDK tag, alias imports, native property and signal, Gogo expression and Unicode definition
+PASS target SDK tag, alias imports, native property and signal, Gogo expression and Unicode definition
+{"request":{"protocol":2,"request_id":"definition","source":"src/View.gogo","digest":"e1e99dc4fdc1bee7e89ffe18bdf1c365e2b131da024a8db79900df2bc14ac847","operation":"definition","symbol":"score_label","row":3,"column":47},"reply":{"protocol":2,"request_id":"definition","source":"src/View.gogo","digest":"e1e99dc4fdc1bee7e89ffe18bdf1c365e2b131da024a8db79900df2bc14ac847","operation":"definition","sdk":"0.1.0-beta.61","engine":"5b4e0cb0f","capabilities":["completion","imports","definition","diagnostics","symbols","format","design","design_edit"],"location":{"column":32,"row":3,"source":"res://src/View.gogo"}}}
+{"request":{"protocol":2,"request_id":"definition","source":"src/View.gogo","digest":"e1e99dc4fdc1bee7e89ffe18bdf1c365e2b131da024a8db79900df2bc14ac847","operation":"definition","symbol":"score_label","row":3,"column":47},"reply":{"protocol":2,"request_id":"definition","source":"src/View.gogo","digest":"e1e99dc4fdc1bee7e89ffe18bdf1c365e2b131da024a8db79900df2bc14ac847","operation":"definition","sdk":"0.1.0-beta.62","engine":"5b4e0cb0f","capabilities":["completion","imports","definition","diagnostics","symbols","format","design","design_edit"],"location":{"column":32,"row":3,"source":"res://src/View.gogo"}}}
+
+=== Final host build and unavailable status replay ===
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+Native build passed (37 validated)
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+WARNING: Could not set V-Sync mode, as changing V-Sync mode is not supported by the graphics driver.
+     at: set_use_vsync (platform/linuxbsd/x11/gl_manager_x11.cpp:372)
+OpenGL API 4.5 (Core Profile) Mesa 22.3.6 - Compatibility - Using Device: Mesa/X.org - llvmpipe (LLVM 15.0.6, 256 bits)
+
+PASS Pinned host ready
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+
+TARGET 0.1.0-beta.61 5b4e0cb0f 5faea000da4c10a7f1fbdb35758ec4a2beacc92dde1a9a6652669a6f47bd3fb3 f85bbc6b15e22416c7d797cd60b63286dd67b9cb13498847056c18520ae55a75 analyze src/Design3D.gogo 4efa14fbb565
+PASS Reopen restored the locked 3D source
+PASS Restoring source tools never executes the project
+PASS Temporarily moved the restored project's locked SDK
+PASS Designer shows source authority and disables structural edits
+PASS Captured the final unavailable source tools UI
+PASS Code remains editable with unavailable diagnostics
+PASS Captured the unavailable source diagnostics UI
+PASS Restored the locked SDK after the screenshot

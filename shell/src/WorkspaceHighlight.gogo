@@ -6,8 +6,6 @@ const IdeTheme = preload("IdeTheme.gd")
 var palette: Dictionary = IdeTheme.LIGHT
 var lexical := Lexical.new()
 var revision := -1
-var symbol_revision := -1
-var declarations: Array
 
 func apply_palette(colors: Dictionary) -> void:
     palette = colors
@@ -15,38 +13,11 @@ func apply_palette(colors: Dictionary) -> void:
 
 func _clear_highlighting_cache() -> void:
     revision = -1
-    symbol_revision = -1
 
 func update_document(text: String, version: int) -> void:
     if revision != version:
         lexical.update(text)
         revision = version
-
-func symbols(text: String, version: int) -> Array:
-    update_document(text, version)
-    if symbol_revision == version:
-        return declarations
-    declarations.clear()
-    for row in lexical.lines.size():
-        var line: String = lexical.lines[row]
-        if line.is_empty() or line[0] in [" ", "\t", "#"]:
-            continue
-        var tokens: Array = lexical.line(row).tokens
-        for index in range(tokens.size() - 1):
-            var token: Dictionary = tokens[index]
-            if not token.native or token.kind != "keyword" or token.text not in ["func", "var", "const", "signal", "class", "class_name", "enum", "layout"]:
-                continue
-            if token.text == "const" and tokens.slice(index + 2).any(func(next): return next.native and next.text == "preload"):
-                break
-            var name: Dictionary = tokens[index + 1]
-            if name.native and str(name.text).is_valid_identifier():
-                declarations.append({"name": name.text + ("()" if token.text in ["func", "signal"] else ""),
-                    "row": row, "column": name.start})
-            break
-        if declarations.size() >= 256:
-            break
-    symbol_revision = version
-    return declarations
 
 func _get_line_syntax_highlighting(row: int) -> Dictionary:
     var edit := get_text_edit()

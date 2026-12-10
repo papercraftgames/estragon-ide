@@ -84,6 +84,8 @@ const report = JSON.parse(readFileSync(reportPath, "utf8"));
 if (report.protocol !== 1 || report.ok !== true || !report.outputs.includes("src/generated/Workspace.gd")) {
   throw new Error("Host build did not return a successful native receipt");
 }
+// The target processes load this adapter against their own SDK and ClassDB.
+copy(join(host, "src/generated/DesignSource.gd"), join(payload, "design-source.gd"));
 if (mode !== "--build-only") {
   run(["--audio-driver", "Dummy", "--log-file", join(output, "host.log"), "--", payload, engine]);
 }

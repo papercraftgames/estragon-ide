@@ -1,9 +1,10 @@
 extends RefCounted
 
-const Source = preload("../../addons/estragon/compiler/source.gd")
-const Parser = preload("../../addons/estragon/compiler/parser.gd")
-const Native = preload("../../addons/estragon/runtime/composition/native_attributes.gd")
-const Length = preload("../../addons/estragon/runtime/node/internal/length.gd")
+const Source = preload("res://addons/estragon/compiler/source.gd")
+const Parser = preload("res://addons/estragon/compiler/parser.gd")
+const Scope = preload("res://addons/estragon/compiler/project_sources.gd")
+const Native = preload("res://addons/estragon/runtime/composition/native_attributes.gd")
+const Length = preload("res://addons/estragon/runtime/node/internal/length.gd")
 const SDK_NODES = "res://addons/estragon/runtime/node/"
 const LENGTH_TYPE = -1
 const MAX_NODES = 512
@@ -21,6 +22,7 @@ var identifiers: PackedStringArray
 var sdk_aliases: Dictionary
 var aliases: Dictionary
 var native_extends_end: int = -1
+var native_base: String
 var valid: bool
 var truncated: bool
 var newline: String
@@ -37,7 +39,7 @@ func _init(text: String, path: String) -> void:
     indentation = module.indentation
     identifiers = module.identifiers
     var imports := RegEx.create_from_string("^const\\s+([A-Za-z_][A-Za-z_0-9]*)\\s*(?::=|=)\\s*preload\\(\"([^\"]+)\"\\)\\s*(?:#.*)?$")
-    var native_extends := RegEx.create_from_string("^extends[ \\t]+[A-Za-z_][A-Za-z_0-9]*[ \\t]*(?:#.*)?$")
+    var native_extends := RegEx.create_from_string("^extends[ \\t]+([A-Za-z_][A-Za-z_0-9]*)[ \\t]*(?:#.*)?$")
     var declarations := {}
     for token in parser.lexer.tokens:
         if token.kind != "identifier" or token.span.start.column != 1 or not token.text in DECLARATIONS:
@@ -46,8 +48,12 @@ func _init(text: String, path: String) -> void:
         var end := source.line_start(token.span.start.line + 1)
         var line := text.substr(start, end - start).strip_edges()
         declarations[start] = line
-        if token.text == "extends" and native_extends.search(line) != null and end > start and text[end - 1] == "\n":
-            native_extends_end = end
+        if token.text == "extends":
+            var match_base := native_extends.search(line)
+            if match_base != null:
+                native_base = match_base.get_string(1)
+                if end > start and text[end - 1] == "\n":
+                    native_extends_end = end
         elif token.text == "const":
             var item := imports.search(line)
             if item != null:
@@ -80,9 +86,9 @@ func register_alias(name: String, file: String, path: String) -> void:
     if resource.begins_with(SDK_NODES) and resource.get_base_dir() == SDK_NODES.trim_suffix("/") \
             and resource.get_extension() == "gd" and ResourceLoader.exists(resource):
         sdk_aliases[name] = resource
-        aliases[name] = true
+        aliases[name] = resource
     elif resource.begins_with("res://src/") and resource.get_base_dir().get_file() == "generated" and resource.get_extension() == "gd":
-        aliases[name] = true
+        aliases[name] = resource
 
 func declaration(line: int) -> String:
     for number in range(line - 1, 0, -1):
@@ -351,3 +357,140 @@ func has_identifier(name: String) -> bool:
 
 func import_offset() -> int:
     return native_extends_end
+
+func projection() -> Dictionary:
+    var items := []
+    var remaining := 8192
+    for row in rows:
+        var item: Dictionary = row.duplicate()
+        item.erase("attrs")
+        item.fields = []
+        item.insert = not insert_child(row, "Node").is_empty()
+        item.up = not move_sibling(row, -1).is_empty()
+        item.down = not move_sibling(row, 1).is_empty()
+        if row.has("tag"):
+            for info in native_fields(row):
+                var spec := property(row, info)
+                if remaining == 0:
+                    break
+                if not spec.present and (not spec.editable or row.dynamic):
+                    continue
+                var field := {"name": str(info.name), "type": info.type, "spec": spec}
+                if row.native and not spec.present and info.name in ["visible", "position", "rotation", "rotation_degrees", "scale"]:
+                    var value: Variant = ClassDB.class_get_property_default_value(row.tag, info.name)
+                    if value is bool:
+                        field.default_visible = value
+                    elif value is Vector3:
+                        field.components = [str(value.x), str(value.y), str(value.z)]
+                    elif value is Vector2:
+                        field.components = [str(value.x), str(value.y)]
+                item.fields.append(field)
+                remaining -= 1
+        items.append(item)
+    return {"valid": valid, "rows": items, "ids": ids, "previewable": has_view(),
+        "truncated": truncated or remaining == 0, "palette": palette(), "mode": design_mode()}
+
+func design_mode() -> String:
+    for row in rows:
+        if row.get("native", false) and ClassDB.is_parent_class(row.tag, &"Node3D"):
+            return "3d"
+    return "2d"
+
+static func palette() -> Dictionary:
+    var available := {"2d": [], "3d": []}
+    var candidates := {"2d": ["Label", "Button", "ColorRect", "Node2D", "Sprite2D", "TextureRect"],
+        "3d": ["Node3D", "MeshInstance3D", "Camera3D", "DirectionalLight3D", "OmniLight3D"]}
+    for mode in candidates:
+        for kind in candidates[mode]:
+            if native_child(kind):
+                available[mode].append(kind)
+    return available
+
+static func native_child(name: String) -> bool:
+    return ClassDB.class_exists(name) and ClassDB.is_parent_class(name, &"Node") and ClassDB.can_instantiate(name)
+
+func propose(command: Dictionary, scoped_sources: Dictionary, path: String) -> Array:
+    var index := int(command.get("node", -1))
+    if not valid or index < 0 or index >= rows.size():
+        return []
+    var row: Dictionary = rows[index]
+    if not row.has("tag") or row.dynamic:
+        return []
+    match command.get("kind"):
+        "property":
+            for field in native_fields(row):
+                if field.name == command.get("field") and command.get("value") is String and command.value.length() <= 65536:
+                    return property_edit(row, field, command.value)
+        "reorder":
+            var step := int(command.get("step", 0))
+            if absi(step) == 1:
+                return move_sibling(row, step)
+        "insert":
+            return insert_proposal(row, str(command.get("tag", "")), str(command.get("target", "")), scoped_sources, path)
+        "translate":
+            return translate_proposal(row, int(command.get("axis", -1)), float(command.get("delta", 0)))
+    return []
+
+func insert_proposal(row: Dictionary, name: String, target: String, scoped_sources: Dictionary, path: String) -> Array:
+    var edits := insert_child(row, name)
+    if edits.is_empty():
+        return []
+    if target.is_empty():
+        if sdk_aliases.has(name):
+            var script := load(sdk_aliases[name]) as Script
+            return edits if script != null and native_child(script.get_instance_base_type()) else []
+        if aliases.has(name):
+            for authored in scoped_sources:
+                if authored != path and "res://" + Scope.output_for(authored) == aliases[name] and constructible_source(authored):
+                    return edits
+            return []
+        return edits if native_child(name) else []
+    if not scoped_sources.has(target) or path == target or ClassDB.class_exists(name) or has_identifier(name) or import_offset() < 0 \
+            or not constructible_source(target):
+        return []
+    var from := "res://" + Scope.output_for(path).get_base_dir()
+    var to := "res://" + Scope.output_for(target)
+    var relative := Source.relative_path(from, to)
+    edits.append([import_offset(), import_offset(), "const " + name + " = preload(" + JSON.stringify(relative) + ")" + newline])
+    return edits
+
+func constructible_source(path: String) -> bool:
+    var text := FileAccess.get_file_as_string("res://" + path)
+    var authored = get_script().new(text, path)
+    return authored.valid and native_child(authored.native_base) and not authored.identifiers.has("_init") and not text.contains("@abstract")
+
+func translate_proposal(row: Dictionary, axis: int, delta: float) -> Array:
+    if axis < 0 or axis > 2 or not is_finite(delta) or absf(delta) > 25.0 or not row.native or not ClassDB.is_parent_class(row.tag, &"Node3D"):
+        return []
+    for field in native_fields(row):
+        if field.name == "position" and field.type == TYPE_VECTOR3:
+            var spec := property(row, field)
+            if not spec.present or not spec.editable:
+                return []
+            var parts := vector3_parts(spec.value)
+            var value := snappedf(clampf(parts[axis].to_float() + delta, -10000.0, 10000.0), 0.01)
+            var component := parts[axis].strip_edges()
+            var start: int = spec.from + spec.value.find("(") + 1
+            for prior in axis:
+                start += parts[prior].length() + 1
+            start += parts[axis].find(component)
+            return [[start, start + component.length(), str(value)]]
+    return []
+
+func preview_ids(limit: int) -> Dictionary:
+    var mapped := {}
+    for row in rows:
+        var id: String = row.get("id", "")
+        if mapped.size() >= limit:
+            break
+        if id.is_empty() or id.length() > 128 or ids[id] != 1:
+            continue
+        var movable := false
+        if row.native and not row.dynamic and ClassDB.is_parent_class(row.tag, &"Node3D"):
+            for field in native_fields(row):
+                if field.name == "position":
+                    var spec := property(row, field)
+                    movable = spec.present and spec.editable and field.type == TYPE_VECTOR3
+                    break
+        mapped[id] = movable
+    return mapped

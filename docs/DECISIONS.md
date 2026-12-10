@@ -580,7 +580,7 @@ The history resets when the native buffer is replaced.
 
 ## ADR 0019 · Embedded native Preview and owned Run session
 
-**Proposed for IDE-UXR-05 owner review.** Use the exact project engine
+**Accepted through the owner merge of [PR #47](https://github.com/papercraftgames/estragon-ide/pull/47).** Use the exact project engine
 and existing Preview owner to render the selected, validated Gogo view
 in a native SubViewport. The project process draws its own scene and
 selection overlay. It presents frames to a native TextureRect in the
@@ -607,3 +607,24 @@ and the existing SDK packages. The host uploads decoded RGB bytes after
 renderer readback. Runtime evidence currently covers Linux X11.
 [Issue #35](https://github.com/papercraftgames/estragon-ide/issues/35) ·
 [Native proof](evidence/ide-uxr-05/README.md)
+
+## ADR 0020 · Project-pinned source tool semantics
+
+**Proposed for IDE-UXR-FF01 owner review.** Run completion and import
+planning, definition, parser diagnostics, symbols, formatting, and
+Designer projection and validation in the source-only mirror. It
+contains verified target SDK files and bounded Gogo snapshots, including
+open buffers. Reuse the parser-backed Designer adapter with the worker's
+SDK and native ClassDB. Project scripts and their generated output stay
+outside the analysis mirror. The host's lexer supplies color cues.
+
+Use protocol 2 for source tooling. The host verifies the lock and tool
+files, then checks request identity, source identity, operation, digest,
+and capabilities. It checks project inventory and open buffer generation
+before applying a reply. Edits use the existing CodeEdit undo history.
+When tools are absent or a reply is stale, the source remains editable
+and target-derived actions wait for verified analysis.
+
+Preview maps IDs in the trusted target process from the validated source
+inventory. Native Build and Live View keep their own mapped validation
+and trust boundaries. [Issue #42](https://github.com/papercraftgames/estragon-ide/issues/42)
