@@ -36,8 +36,9 @@ func load_state() -> void:
             var value: Variant = saved.get(key)
             if DEFAULTS[key] is bool and value is bool:
                 values[key] = value
-            elif key in ["ui_size", "code_size"] and (value is float or value is int) and value in SIZES:
-                values[key] = int(value)
+            elif key in ["ui_size", "code_size"] and (value is float or value is int):
+                if value == floorf(float(value)) and int(value) in SIZES:
+                    values[key] = int(value)
         if saved.get("theme") in THEMES:
             values.theme = saved.theme
         for key in ["default_location", "last_location", "last_project", "engine_path"]:
