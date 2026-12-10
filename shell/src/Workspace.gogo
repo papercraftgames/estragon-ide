@@ -2792,6 +2792,7 @@ func preview_input(event: Array) -> void:
         preview.send_input(event)
 
 func check_preview() -> void:
+    preview.update_demand(editor.is_visible_in_tree() and editor.designing)
     for event in preview.poll():
         if event.size() == 2 and event[0] == "unavailable" and not preview.ready:
             preview.fault = "The display driver could not prepare an embedded Preview."

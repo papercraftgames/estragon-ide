@@ -33,6 +33,7 @@ var frame_number: int
 var awaiting_frame := false
 var next_frame: int
 var view_changed := false
+var stream_active := true
 
 func _initialize() -> void:
 	var address := OS.get_environment("ESTRAGON_IDE_PREVIEW").split(":", false, 2)
@@ -97,6 +98,7 @@ func mount() -> void:
 	if DisplayServer.window_get_mode() != DisplayServer.WINDOW_MODE_MINIMIZED:
 		pipe.send(["unavailable", "The display driver could not minimize the Preview rendering context."])
 		return
+	Engine.max_fps = 60
 	var script := load(target) as Script
 	if script != null and script.can_instantiate() and ClassDB.is_parent_class(script.get_instance_base_type(), &"Node"):
 		application = script.new()
@@ -107,7 +109,7 @@ func mount() -> void:
 	caption = Label.new()
 	canvas = SubViewport.new()
 	canvas.size = Vector2i(720, 460)
-	canvas.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	canvas.render_target_update_mode = SubViewport.UPDATE_DISABLED
 	root.add_child(canvas)
 	var holder := Control.new()
 	canvas.add_child(holder)
@@ -120,8 +122,8 @@ func mount() -> void:
 	container.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	viewport = SubViewport.new()
 	viewport.handle_input_locally = false
-	viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	container.add_child(viewport)
+	viewport.render_target_update_mode = SubViewport.UPDATE_DISABLED
 	if mode == "3D":
 		camera = Camera3D.new()
 		viewport.add_child(camera)
@@ -190,6 +192,10 @@ func exchange() -> void:
 
 func send_frame() -> void:
 	surface.queue_redraw()
+	# Render only for a frame with transport credit. The minimized context
+	# otherwise updates two nested viewports between delivered frames.
+	viewport.render_target_update_mode = SubViewport.UPDATE_ONCE
+	canvas.render_target_update_mode = SubViewport.UPDATE_ONCE
 	RenderingServer.force_draw(false)
 	var frame := canvas.get_texture().get_image()
 	if frame == null or frame.is_empty():
@@ -203,11 +209,15 @@ func send_frame() -> void:
 		view_changed = false
 	frame_number += 1
 	awaiting_frame = pipe.send(["frame", frame_number, frame.get_size(), packed if compressed else raw, compressed])
-	next_frame = Time.get_ticks_msec() + 45
+	next_frame = Time.get_ticks_msec() + (45 if stream_active else 500)
 
 func read_view_command(message: Array) -> void:
 	if message.size() == 2 and message[0] == "frame_ack" and message[1] == frame_number:
 		awaiting_frame = false
+	elif message.size() == 2 and message[0] == "stream_active" and message[1] is bool:
+		stream_active = message[1]
+		if stream_active:
+			next_frame = 0
 	elif message.size() == 2 and message[0] == "resize" and message[1] is Vector2i:
 		canvas.size = message[1].clamp(Vector2i(96, 64), Vector2i(1024, 768))
 	elif message.size() == 2 and message[0] == "action" and message[1] is String:

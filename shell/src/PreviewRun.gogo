@@ -17,6 +17,7 @@ var frame_deadline: int
 var last_frame: int
 var view_size: Vector2i
 var pending_motion: Array
+var stream_active := true
 
 func open(payload: String, request: String, sources: Dictionary) -> bool:
     protocol = load(payload.path_join("live-wire.gd"))
@@ -75,6 +76,11 @@ func send_selection(path: String, id: String) -> void:
 func action(value: String) -> void:
     if ready:
         peer.send(["action", value])
+
+func update_demand(active: bool) -> void:
+    if ready and active != stream_active:
+        stream_active = active
+        peer.send(["stream_active", active])
 
 func resize(value: Vector2i) -> void:
     if ready and value != view_size:
