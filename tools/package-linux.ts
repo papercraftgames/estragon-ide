@@ -42,7 +42,7 @@ const macBuildVersion = macCommitTimes.length ? String(macCommitTimes.length) : 
 // ZIP stores time in two-second increments. Give each reviewed build a newer stamp.
 const macArchiveTimestamp = macCommitTimes.reduce((previous, time) => Math.max(previous + 2, time - time % 2), zipEpoch);
 const inputs = git("ls-files", "-z", "--", "shell", "bootstrap", "counter", "blank", "design2d", "design3d",
-  "packaging", "docs/design/approved-ux/assets/estragon-black.svg", "docs/design/approved-ux/assets/estragon-white.svg",
+  "packaging", "catalog/toolchains.json", "docs/design/approved-ux/assets/estragon-black.svg", "docs/design/approved-ux/assets/estragon-white.svg",
   "tools/bootstrap.ts", "tools/package-linux.ts", "tools/dist-pins.ts", "tools/dist-files.ts",
   "tools/inspect-dist.ts", "tools/windows-icon.ts", "tools/verify-host-pack.gd").split("\0").filter(Boolean).sort();
 const hashInputs = () => createHash("sha256").update(JSON.stringify(inputs.map(path => [
@@ -190,7 +190,7 @@ try {
     if (windows) packageOptions.push('application/modify_resources=false', "codesign/enable=false", "debug/export_console_wrapper=0");
     writeFileSync(join(project, "export_presets.cfg"), [
       "[preset.0]", 'name="Estragon IDE"', "platform=" + JSON.stringify(platform.godot), "runnable=true",
-      'export_filter="all_resources"', 'include_filter=""', 'exclude_filter="*.gogo,*.gd.map.json,estragon.ide.json,gogo.config.json"',
+      'export_filter="all_resources"', 'include_filter="toolchains.json"', 'exclude_filter="*.gogo,*.gd.map.json,estragon.ide.json,gogo.config.json"',
       "", "[preset.0.options]", "custom_template/release=" + JSON.stringify(template), ...packageOptions, "",
     ].join("\n"));
     godot(["--export-release", "Estragon IDE", exportPath], project);

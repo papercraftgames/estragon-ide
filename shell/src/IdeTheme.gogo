@@ -153,6 +153,8 @@ static func make(colors: Dictionary, ui_size: int, code_size: int) -> Theme:
     theme.set_stylebox("hover", "PopupMenu", surface(hover))
     theme.set_stylebox("separator", "PopupMenu", surface(line))
     theme.set_stylebox("panel", "TooltipPanel", surface(paper, strong, 8, 5))
+    theme.set_stylebox("background", "ProgressBar", surface(rail, line, 0, 4))
+    theme.set_stylebox("fill", "ProgressBar", surface(ink, Color.TRANSPARENT, 0, 4))
     theme.set_stylebox("panel", "AcceptDialog", surface(paper, line, 12, 12))
     theme.set_stylebox("embedded_border", "Window", surface(paper, strong, 8, 8))
     theme.set_stylebox("embedded_unfocused_border", "Window", surface(rail, line, 8, 8))

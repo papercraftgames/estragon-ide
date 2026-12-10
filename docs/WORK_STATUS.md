@@ -1,20 +1,24 @@
 # Work status
 
-**IDE-UXR-01 · Native foundation ready for owner review.** The branch imports
-all 26 approved design files byte for byte, uses one native chooser service,
-and adds the monochrome shell, startup and versioned Preferences. The
-existing editor, project worker, cache pins and release packaging remain
-the base for subsequent phases. Project startup restores a valid source
-workspace with explicit trust still required for execution.
-Linux verified the portal chooser, legacy migration, relaunch, draft
-recovery, Build/Run/Stop, export and portable launch. The Windows and macOS
-packages pass static inspection. Their runtime checks remain manual.
-[Issue #32](https://github.com/papercraftgames/estragon-ide/issues/32) ·
+**IDE-UXR-02 · Candidate for owner review.** New projects resolve a reviewed
+exact SDK and Godot pair and acquire missing official dependencies
+automatically. Existing projects keep their locks. The standalone host
+ships an offline seed and can consume reviewed compatibility updates
+without rebuilding. Toolchains and Preferences expose installation state,
+policy and provenance. This phase includes two SDKs and a single reviewed
+Godot version. The next gate is owner review and merge of this phase.
+[Issue #11](https://github.com/papercraftgames/estragon-ide/issues/11) ·
+[Evidence and handoff](evidence/ide-uxr-02/README.md) ·
+[ADR 0016](DECISIONS.md#adr-0016--reviewed-project-toolchain-compatibility)
+
+**IDE-UXR-01 · Merged.** The owner merged the native theme, picker, startup
+and Preferences work at `bd6fc5d1ca56585ef310f379e2f28f7e6a8469f5`.
+Linux verified the portal chooser, startup, preferences migration,
+recovery, Build/Run/Stop, export and portable launch. The Windows and
+macOS packages passed static inspection.
+[PR #38](https://github.com/papercraftgames/estragon-ide/pull/38) ·
 [Evidence and handoff](evidence/ide-uxr-01/README.md) ·
 [ADR 0015](DECISIONS.md#adr-0015--native-ide-theme-pickers-and-local-session-state)
-
-The next gate is owner review and merge of IDE-UXR-01. IDE-UXR-02 stays
-queued for separate owner handoff under the approved sequential plan.
 
 **IDE-MAC-01 · Released window verified, same-path Dock recovery reproduced.** The candidate packages
 explicit Retina representations of the original Tree, gives reviewed

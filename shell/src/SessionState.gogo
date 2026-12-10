@@ -31,6 +31,7 @@ func load_state() -> void:
     var schema: Variant = saved.get("schema")
     writable = schema == null or schema == SCHEMA
     values = DEFAULTS.duplicate()
+    values.engine_paths = {}
     if writable:
         for key in DEFAULTS:
             var value: Variant = saved.get(key)
@@ -45,6 +46,12 @@ func load_state() -> void:
             var value: Variant = saved.get(key)
             if value is String and Files.safe_path(value):
                 values[key] = value
+        var engines: Variant = saved.get("engine_paths")
+        if engines is Dictionary:
+            var hash := RegEx.create_from_string("^[a-f0-9]{64}$")
+            for digest in engines.keys().slice(0, 128):
+                if digest is String and hash.search(digest) != null and engines[digest] is String and Files.safe_path(engines[digest]):
+                    values.engine_paths[digest] = engines[digest]
         for key in ["desktop", "zoom", "scale_mode", "interface_scale"]:
             if saved.has(key):
                 values[key] = saved[key]

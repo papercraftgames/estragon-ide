@@ -457,7 +457,7 @@ Apple Silicon runtime verification remains open.
 
 ## ADR 0015 · Native IDE theme, pickers and local session state
 
-**Proposed for IDE-UXR-01 owner review.** The approved
+**Accepted in [PR #38](https://github.com/papercraftgames/estragon-ide/pull/38).** The approved
 [design snapshot](design/approved-ux/README.md) is the source for the
 monochrome and semantic palette, proportions, icon linework and horizontal
 logos. The app uses a host-local Godot Theme with system sans and monospace
@@ -494,3 +494,30 @@ tab and references to local drafts. IDE-UXR-04 owns complete capture and
 restoration. Existing digest-checked recovery stays in `user://drafts`.
 IDE-UXR-02 owns the automatic compatibility policy. Preferences identify
 controls awaiting those phases. [Verification](evidence/ide-uxr-01/README.md)
+
+## ADR 0016 · Reviewed project toolchain compatibility
+
+**Proposed for IDE-UXR-02 owner review.** Publish a versioned, additive
+catalog through owner-reviewed changes to this repository's main branch.
+The host ships an offline seed and fetches the canonical HTTPS GitHub
+Contents resource using standard TLS validation with redirects disabled.
+The client validates the Git blob and known capabilities before
+acceptance. A locally authenticated last-good cache retains compatibility
+offline. Exact SDK, editor archive and executable hashes govern acceptance
+of dependency bytes. An older revision or rewritten identity leaves the
+active catalog intact. [Catalog contract](../catalog/README.md)
+
+Resolve new projects by SDK semantic version, with preference for a stable
+SDK, then by newest reviewed compatible Godot for the actual platform.
+Fall back to the newest eligible beta. Explicit prereleases and exact
+overrides remain available. Open and Build use project locks. Switching
+requires trust and a staged native build with verified rollback data.
+Browsing, verification and acquisition leave execution in the managed
+project worker behind the existing trust boundary.
+
+The IDE updates compatibility data independently of its own executable
+and SDK. Official project archives stay in the external digest cache.
+Export templates remain separate and on demand. Catalog revision 2
+contains two SDKs and one approved Godot release per platform. Linux
+proof and archive-only platform coverage are recorded in the handoff.
+[Issue #11](https://github.com/papercraftgames/estragon-ide/issues/11)

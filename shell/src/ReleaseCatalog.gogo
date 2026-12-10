@@ -2,16 +2,16 @@ extends RefCounted
 
 const API = "https://api.github.com/repos/papercraftgames/Estragon/releases"
 const ASSETS = "https://github.com/papercraftgames/Estragon/releases/download/"
-const PIN = "v0.1.0-beta.61"
-const PIN_HASH = "5faea000da4c10a7f1fbdb35758ec4a2beacc92dde1a9a6652669a6f47bd3fb3"
-const LIVE_PIN = "v0.1.0-beta.62"
-const LIVE_HASH = "af3b7ea9b2cf4311833a18bb29125212a0e02d8af7beff9f1d8599b5cc995353"
-const REVIEWED_DIGESTS = {PIN: PIN_HASH, LIVE_PIN: LIVE_HASH}
 const PAGE_SIZE = 25
 const MAX_PAGES = 20
+const BUNDLED = "res://toolchains.json"
+const COMPATIBILITY_URL = "https://api.github.com/repos/papercraftgames/estragon-ide/contents/catalog/toolchains.json?ref=main"
+
+static var reviewed: Dictionary
+static var bundled: Dictionary
 
 static func reviewed_digest(tag: String) -> String:
-    return REVIEWED_DIGESTS.get(tag, "")
+    return sdk(tag).get("sha256", "")
 
 static func asset_name(tag: String) -> String:
     return "estragon-" + tag.trim_prefix("v") + ".zip"
@@ -20,10 +20,11 @@ static func zip_url(tag: String) -> String:
     return ASSETS + tag + "/" + asset_name(tag)
 
 static func known_pin(tag: String) -> Dictionary:
-    return {"tag": tag, "kind": "Prerelease", "available": true, "draft": false, "digest": reviewed_digest(tag)}
+    var kind := "Stable" if version_parts(tag)[1].is_empty() else "Prerelease"
+    return {"tag": tag, "kind": kind, "available": true, "draft": false, "digest": reviewed_digest(tag)}
 
 static func read_page(body: PackedByteArray) -> Variant:
-    var source: Variant = JSON.parse_string(body.get_string_from_utf8())
+    var source: Variant = decode(body.get_string_from_utf8())
     if not source is Array:
         return null
     var releases: Array[Dictionary] = []
@@ -102,3 +103,158 @@ static func newest(left: Dictionary, right: Dictionary) -> bool:
     if ap.size() != bp.size():
         return ap.size() > bp.size()
     return left.tag > right.tag
+
+static func decode(text: String) -> Variant:
+    var json := JSON.new()
+    return json.data if json.parse(text) == OK else null
+
+static func load_bundled() -> Dictionary:
+    if bundled.is_empty():
+        bundled = validate(decode(FileAccess.get_file_as_string(BUNDLED)))
+    return bundled
+
+static func current() -> Dictionary:
+    return load_bundled() if reviewed.is_empty() else reviewed
+
+static func revision() -> int:
+    return int(current().get("revision", 0))
+
+static func sdk(tag: String) -> Dictionary:
+    return current().get("sdks", {}).get(tag, {})
+
+static func engine_key(host: String, version: String) -> String:
+    return host + "/" + version
+
+static func engine_for(pin: Dictionary) -> Dictionary:
+    var key := engine_key(str(pin.get("platform", "")), str(pin.get("version", "")))
+    var artifact: Dictionary = current().get("engines", {}).get(key, {})
+    return artifact if not artifact.is_empty() and pin == engine_pin(artifact) else {}
+
+static func engine_pin(artifact: Dictionary) -> Dictionary:
+    return {} if artifact.is_empty() else {"version": artifact.version, "sha256": artifact.sha256, "platform": artifact.host}
+
+static func engine_display(pin: Dictionary) -> String:
+    var entry := engine_for(pin)
+    return str(entry.get("release", "Unknown")).trim_suffix("-stable")
+
+static func pair_key(tag: String, host: String, version: String) -> String:
+    return tag + "/" + engine_key(host, version)
+
+static func exact(tag: String, pin: Dictionary) -> Dictionary:
+    var artifact := engine_for(pin)
+    if artifact.is_empty():
+        return {}
+    var row: Dictionary = current().get("pairs", {}).get(pair_key(tag, artifact.host, artifact.version), {})
+    return enriched(row) if not row.is_empty() else {}
+
+static func enriched(row: Dictionary) -> Dictionary:
+    var editor: Dictionary = current().engines[engine_key(row.host, row.engine)]
+    return {"tag": row.sdk, "sdk": sdk(row.sdk), "pin": engine_pin(editor), "editor": editor,
+        "language": row.language, "live": row.live, "verification": row.verification}
+
+static func pairs_for(host: String) -> Array:
+    var result := []
+    for row in current().get("pairs", {}).values():
+        if row.host == host:
+            result.append(enriched(row))
+    result.sort_custom(newer_pair)
+    return result
+
+static func newer_pair(a: Dictionary, b: Dictionary) -> bool:
+    if a.tag != b.tag:
+        return newest(a, b)
+    return newest({"tag": semantic_engine(a.editor.release)}, {"tag": semantic_engine(b.editor.release)})
+
+static func semantic_engine(release: String) -> String:
+    var plain := release.trim_suffix("-stable")
+    return plain + ".0" if plain.count(".") == 1 else plain
+
+static func recommend(host: String, published: Array, include_prerelease: bool) -> Dictionary:
+    var beta := {}
+    for pair in pairs_for(host):
+        if not available(pair, published):
+            continue
+        var suffix: PackedStringArray = version_parts(pair.tag)[1]
+        if suffix.is_empty() or include_prerelease:
+            pair.reason = "Latest reviewed pair by SDK, then Godot" if include_prerelease else "Latest reviewed stable pair by SDK, then Godot"
+            return pair
+        if beta.is_empty() and suffix[0] == "beta":
+            beta = pair
+    if not beta.is_empty():
+        beta.reason = "No eligible stable SDK. Latest reviewed beta, then newest compatible Godot."
+    return beta
+
+static func available(pair: Dictionary, published: Array) -> bool:
+    for row in published:
+        if row.tag == pair.tag:
+            return not row.draft and row.available and (row.digest.is_empty() or row.digest == pair.sdk.sha256)
+    # Reviewed rows remain usable offline or if discovery has never completed.
+    return true
+
+static func validate(source: Variant) -> Dictionary:
+    if not source is Dictionary or source.get("schema") != 1 or not whole(source.get("revision"), 1, 1000000000):
+        return {}
+    for key in ["sdks", "engines", "pairs"]:
+        if not source.get(key) is Array or source[key].is_empty() or source[key].size() > 512:
+            return {}
+    var result := {"revision": int(source.revision), "sdks": {}, "engines": {}, "pairs": {}}
+    for row in source.sdks:
+        if not row is Dictionary or not matches(row.get("tag"), "^v[0-9][0-9A-Za-z.+-]{0,78}$") or version_parts(row.tag).is_empty() \
+                or not matches(row.get("sha256"), "^[0-9a-f]{64}$") or not matches(row.get("commit"), "^[0-9a-f]{40}$") or result.sdks.has(row.tag):
+            return {}
+        result.sdks[row.tag] = {"tag": row.tag, "sha256": row.sha256, "commit": row.commit}
+    for row in source.engines:
+        var entry := validate_engine(row)
+        if entry.is_empty() or result.engines.has(engine_key(entry.host, entry.version)):
+            return {}
+        result.engines[engine_key(entry.host, entry.version)] = entry
+    for row in source.pairs:
+        if not row is Dictionary or not row.get("sdk") is String or not row.get("host") is String or not row.get("engine") is String:
+            return {}
+        var key := pair_key(row.sdk, row.host, row.engine)
+        if not result.sdks.has(row.sdk) or not result.engines.has(engine_key(row.host, row.engine)) or result.pairs.has(key) \
+                or row.get("worker") != 1 or not whole(row.get("language"), 0, 1) or not whole(row.get("live"), 0, 1) \
+                or row.get("verification") not in ["native", "archive"]:
+            return {}
+        result.pairs[key] = {"sdk": row.sdk, "host": row.host, "engine": row.engine, "worker": 1,
+            "language": int(row.language), "live": int(row.live), "verification": row.verification}
+    return result
+
+static func validate_engine(row: Variant) -> Dictionary:
+    if not row is Dictionary or not matches(row.get("release"), "^(0|[1-9][0-9]{0,3})\\.(0|[1-9][0-9]{0,3})(?:\\.(0|[1-9][0-9]{0,3}))?-stable$") \
+            or not matches(row.get("sha256"), "^[0-9a-f]{64}$") or not matches(row.get("archive_sha"), "^[0-9a-f]{64}$"):
+        return {}
+    var hosts := {
+        "linux.x86_64": ["Linux x86-64", "linux.x86_64", ""],
+        "windows.x86_64": ["Windows x86-64", "win64.exe", ""],
+        "macos.universal": ["macOS Universal 2", "macos.universal", "Godot.app/Contents/MacOS/Godot"],
+    }
+    if not row.get("host") is String or not hosts.has(row.host):
+        return {}
+    var host: Array = hosts[row.host]
+    var basename: String = "Godot_v" + row.release + "_" + host[1]
+    var report_prefix: String = row.release.trim_suffix("-stable") + ".stable.official."
+    if row.get("archive") != basename + ".zip" or row.get("binary") != (basename if host[2].is_empty() else host[2]) \
+            or not row.get("version") is String or not row.version.begins_with(report_prefix) \
+            or not matches(row.version.trim_prefix(report_prefix), "^[a-f0-9]{9,40}$"):
+        return {}
+    return {"host": row.host, "label": host[0], "release": row.release, "version": row.version, "archive": row.archive,
+        "binary": row.binary, "archive_sha": row.archive_sha, "sha256": row.sha256}
+
+static func matches(value: Variant, pattern: String) -> bool:
+    return value is String and RegEx.create_from_string(pattern).search(value) != null
+
+static func whole(value: Variant, minimum: int, maximum: int) -> bool:
+    return (value is int or value is float) and value >= minimum and value <= maximum and floorf(float(value)) == value
+
+static func extends_catalog(candidate: Dictionary, previous: Dictionary) -> bool:
+    if candidate.is_empty() or candidate.revision < previous.get("revision", 0):
+        return false
+    if candidate.revision == previous.get("revision", 0):
+        return candidate == previous
+    # Existing locks retain their provenance and capabilities after an update.
+    for kind in ["sdks", "engines", "pairs"]:
+        for key in previous.get(kind, {}):
+            if candidate[kind].get(key) != previous[kind][key]:
+                return false
+    return true

@@ -1,0 +1,99 @@
+extends RefCounted
+
+const Catalog = preload("ReleaseCatalog.gd")
+const Files = preload("ProjectFiles.gd")
+const LIMIT := 256 * 1024
+const PATH := "catalog/toolchains.json"
+
+var directory: String
+var fetched_at: int
+var origin := "Bundled reviewed catalog"
+var secret: PackedByteArray
+
+func _init(cache: String) -> void:
+    directory = cache.path_join("compatibility")
+    Catalog.load_bundled()
+    secret = read_secret()
+    if secret.size() != 32 or not Files.safe_path(directory):
+        return
+    var files := DirAccess.get_files_at(directory)
+    files.sort()
+    # Revision names are zero-padded. Newest authenticated compatible record wins.
+    for index in range(files.size() - 1, -1, -1):
+        var record: Variant = Files.read_json(directory.path_join(files[index]), LIMIT * 2)
+        if not record is Dictionary or not record.get("body") is String or not Catalog.matches(record.get("seal"), "^[0-9a-f]{64}$"):
+            continue
+        if not Crypto.new().constant_time_compare(record.seal.hex_decode(), seal(record.body)):
+            continue
+        var entry: Variant = Catalog.decode(record.body)
+        if not entry is Dictionary or not Catalog.whole(entry.get("received"), 1, 4102444800):
+            continue
+        var validated := inspect_response(entry.get("response"))
+        if Catalog.extends_catalog(validated, Catalog.load_bundled()):
+            Catalog.reviewed = validated
+            fetched_at = int(entry.received)
+            origin = "Cached reviewed catalog"
+            return
+
+func fetch_needed() -> bool:
+    return fetched_at == 0 or Time.get_unix_time_from_system() - fetched_at >= 6 * 3600
+
+func summary() -> String:
+    if fetched_at == 0:
+        return "%s · revision %d" % [origin, Catalog.revision()]
+    var hours := int(maxf(0.0, Time.get_unix_time_from_system() - fetched_at) / 3600.0)
+    return "%s · revision %d · %s" % [origin, Catalog.revision(), "updated within an hour" if hours == 0 else "updated %d h ago" % hours]
+
+static func inspect_response(response: Variant) -> Dictionary:
+    if not response is Dictionary or response.get("path") != PATH or response.get("type") != "file" \
+            or response.get("encoding") != "base64" or not response.get("content") is String \
+            or not Catalog.matches(response.get("sha"), "^[a-f0-9]{40}$") or not Catalog.whole(response.get("size"), 1, LIMIT):
+        return {}
+    var bytes := Marshalls.base64_to_raw(str(response.content).replace("\n", ""))
+    if bytes.size() != int(response.size):
+        return {}
+    var payload := ("blob %d" % bytes.size()).to_utf8_buffer()
+    payload.append(0)
+    payload.append_array(bytes)
+    var hash := HashingContext.new()
+    hash.start(HashingContext.HASH_SHA1)
+    hash.update(payload)
+    if hash.finish().hex_encode() != response.sha:
+        return {}
+    return Catalog.validate(Catalog.decode(bytes.get_string_from_utf8()))
+
+func accept_https(response: Variant) -> String:
+    var candidate := inspect_response(response)
+    if not Catalog.extends_catalog(candidate, Catalog.current()):
+        return "Reviewed catalog rejected. Its format, revision or existing pins changed."
+    # Publish only replies obtained by the canonical HTTPS request. The offline seal
+    # detects cache alteration and is local to this IDE user data directory.
+    Catalog.reviewed = candidate
+    fetched_at = int(Time.get_unix_time_from_system())
+    origin = "Reviewed on GitHub"
+    if secret.is_empty():
+        secret = create_secret()
+    if secret.is_empty() or not Files.safe_path(directory) or DirAccess.make_dir_recursive_absolute(directory) != OK:
+        return "Reviewed catalog updated for this session. Offline cache unavailable."
+    var body := JSON.stringify({"received": fetched_at, "response": response})
+    var file := directory.path_join("%010d.json" % candidate.revision)
+    if not Files.safe_path(file) or not Files.write_json(file, {"body": body, "seal": seal(body).hex_encode()}):
+        return "Reviewed catalog updated for this session. Offline cache could not be saved."
+    return ""
+
+func seal(value: String) -> PackedByteArray:
+    return Crypto.new().hmac_digest(HashingContext.HASH_SHA256, secret, value.to_utf8_buffer())
+
+func read_secret() -> PackedByteArray:
+    return Files.read_bytes(ProjectSettings.globalize_path("user://catalog-identity/key"), 32)
+
+func create_secret() -> PackedByteArray:
+    var folder := ProjectSettings.globalize_path("user://catalog-identity")
+    if not Files.safe_path(folder) or DirAccess.make_dir_absolute(folder) != OK:
+        return read_secret()
+    var key := Crypto.new().generate_random_bytes(32)
+    if not Files.private_directory(folder) or not Files.write_bytes(folder.path_join("key"), key):
+        DirAccess.remove_absolute(folder.path_join("key"))
+        DirAccess.remove_absolute(folder)
+        return PackedByteArray()
+    return key

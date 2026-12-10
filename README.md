@@ -36,19 +36,22 @@ For a new child directory, choose **New subfolder**, pick the parent with
 **Folder**, and enter an unused name. On Windows, use **New subfolder** so
 the existing native helper can publish to an unused name atomically.
 
-**Choose Godot** accepts the pinned executable and, on macOS, the official
-Godot.app bundle. **Get Godot** opens the editor download and local ZIP
-installation tools. The manager shows the editor verification result
-alongside the creation controls.
+Create uses the recommended reviewed SDK and Godot pair. The resolver prefers
+the newest compatible stable SDK and falls back to the newest eligible beta
+when no stable SDK is available. For the same SDK, it prefers the newest
+compatible Godot version. Choose an exact pair in the project form to override
+the recommendation.
 
-The reviewed project ZIPs are **v0.1.0-beta.61** and **v0.1.0-beta.62**.
-Both prereleases require explicit selection. The IDE host stays on beta.61. **Work offline** uses the
-last-good catalog and verified SDK cache. You can also pick a local ZIP and
-its published SHA-256 file, or leave the checksum beside the ZIP as
-`<archive>.zip.sha256`.
+The IDE verifies a located editor and downloads missing reviewed artifacts
+when automatic downloads are enabled. **Toolchains** lists the recommendation,
+installed and available components, exact provenance, and local installation
+options. **Work offline** uses the last verified catalog and installed tools.
+You can also select an official SDK ZIP and its published SHA-256 file, or leave
+the checksum beside the ZIP as `<archive>.zip.sha256`. The IDE's own SDK and
+engine are pinned separately. [Compatibility catalog](catalog/README.md)
 
-Browse to select a schema 2 project and choose **Open**, or use **Recent projects**. Its lock fixes
-the toolchain. **Change toolchain** shows the old and candidate versions and
+Browse to select a schema 2 project and choose **Open**, or use **Recent projects**.
+Open resolves the exact pair in the project lock. **Change toolchain** shows the old and candidate versions and
 validates the candidate against the project before saving the new lock. Projects
 with an IDE-01 or foreign manifest are reported as legacy or unmanaged.
 Select **Build** or **Run** and confirm trust. The project runs with your user

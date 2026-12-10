@@ -15,9 +15,9 @@ const ENTRIES = ["src/Counter.gogo", "src/Blank.gogo", "src/Design2D.gogo", "src
 const TEMPLATES = ["counter", "blank", "design2d", "design3d"]
 
 static func compatible(tag: String, engine: Dictionary) -> bool:
-    return not Catalog.reviewed_digest(tag).is_empty() and not engine.is_empty() and engine == Platform.pin(str(engine.get("platform", "")))
+    return not Catalog.exact(tag, engine).is_empty()
 
-static func discover_engine(supplied: String, preferred: String) -> String:
+static func discover_engine(supplied: String, preferred: String, pin: Dictionary = {}) -> String:
     var direct := PackedStringArray([preferred, supplied])
     if OS.get_name() == "Linux":
         direct.append_array(["/usr/local/bin/godot", "/usr/bin/godot"])
@@ -25,8 +25,22 @@ static func discover_engine(supplied: String, preferred: String) -> String:
             if folder.begins_with("/"):
                 direct.append(folder.path_join("godot"))
                 direct.append(folder.path_join("godot4"))
+    elif OS.get_name() == "macOS":
+        direct.append("/Applications/Godot.app")
+        direct.append(OS.get_environment("HOME").path_join("Applications/Godot.app"))
+    elif OS.get_name() == "Windows":
+        for base in [OS.get_environment("ProgramFiles"), OS.get_environment("LOCALAPPDATA").path_join("Programs")]:
+            direct.append(base.path_join("Godot/Godot.exe"))
+            direct.append(base.path_join("Godot").path_join(Catalog.engine_for(pin if not pin.is_empty() else Platform.pin()).get("binary", "")))
+        for folder in OS.get_environment("PATH").split(";", false):
+            direct.append(folder.path_join("godot.exe"))
+            direct.append(folder.path_join("godot4.exe"))
+    var visited := {}
     for candidate in direct:
-        var result := inspect_engine(candidate)
+        if visited.has(candidate):
+            continue
+        visited[candidate] = true
+        var result := inspect_engine(candidate, pin)
         if result.has("path"):
             return result.path
     return ""
@@ -37,18 +51,18 @@ static func engine_executable(path: String, platform: String) -> String:
         return location.path_join("Contents/MacOS/Godot")
     return location
 
-static func verify_engine(path: String) -> bool:
-    return inspect_engine(path).has("path")
+static func verify_engine(path: String, pin: Dictionary = {}) -> bool:
+    return inspect_engine(path, pin).has("path")
 
-static func inspect_engine(candidate: String) -> Dictionary:
+static func inspect_engine(candidate: String, pin: Dictionary = {}) -> Dictionary:
     var path := engine_executable(candidate, OS.get_name())
-    var expected: String = Platform.tool().get("sha256", "")
-    if expected.is_empty():
+    var artifact := Catalog.engine_for(pin if not pin.is_empty() else Platform.pin())
+    if artifact.is_empty() or artifact.host != Platform.key():
         return {"error": "A pinned Godot editor is unavailable for this host."}
     if not Files.safe_path(path) or not FileAccess.file_exists(path):
         return {"error": "Choose a local Godot editor executable without symlinks, or the official Godot.app bundle on macOS."}
-    if FileAccess.get_sha256(path) != expected:
-        return {"error": "The editor checksum differs from the pinned official Godot 4.7.0 build. Use Get Godot or choose the exact release."}
+    if FileAccess.get_size(path) > 512 * 1024 * 1024 or FileAccess.get_sha256(path) != artifact.sha256:
+        return {"error": "The editor checksum differs from the reviewed " + str(artifact.version) + " build."}
     # Only run the version probe after accepting the official digest.
     var probe := OS.execute_with_pipe(path, ["--version"], false)
     if probe.is_empty():
@@ -61,8 +75,8 @@ static func inspect_engine(candidate: String) -> Dictionary:
         OS.delay_msec(2)
     var stream: FileAccess = probe.stdio
     var reported := stream.get_buffer(256).get_string_from_utf8().strip_edges()
-    if reported != ENGINE_VERSION or OS.get_process_exit_code(probe.pid) != 0:
-        return {"error": "The editor did not report the pinned Godot version " + ENGINE_VERSION + "."}
+    if reported != artifact.version or OS.get_process_exit_code(probe.pid) != 0:
+        return {"error": "The editor did not report the pinned Godot version " + str(artifact.version) + "."}
     return {"path": path}
 
 static func valid_name(value: String) -> bool:
@@ -248,8 +262,8 @@ static func create(request: Dictionary, sdk: Dictionary, data: Dictionary, paylo
     if DirAccess.make_dir_absolute(stage) != OK:
         return "Could not create a private project stage."
     var template: String = TEMPLATES[ENTRIES.find(entry)]
-    var record := {"schema": 2, "entry": entry, "name": name, "engine": Platform.pin(), "sdk": sdk}
-    var ready := Files.private_directory(stage) \
+    var record := {"schema": 2, "entry": entry, "name": name, "engine": request.get("engine", Platform.pin()), "sdk": sdk}
+    var ready: bool = compatible(sdk.tag, record.engine) and sdk.sha256 == Catalog.reviewed_digest(sdk.tag) and Files.private_directory(stage) \
             and DirAccess.make_dir_absolute(stage.path_join("src")) == OK \
                     and DirAccess.copy_absolute(payload.path_join(template).path_join(entry), stage.path_join(entry)) == OK \
                     and DirAccess.copy_absolute(payload.path_join("project.godot.in"), stage.path_join("project.godot")) == OK \
