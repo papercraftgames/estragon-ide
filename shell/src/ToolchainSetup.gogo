@@ -50,7 +50,7 @@ func start(pair: Dictionary, paths: Dictionary, downloads: bool, skip_sdk: bool 
     stage.emit("engine", "Checking", "Checking for the exact reviewed Godot editor.")
     progress.emit("Checking for the exact reviewed Godot editor…")
     discovery = Thread.new()
-    if discovery.start(find_editor.bind(pair.pin, paths.get("editor", ""), paths.get("preferred", ""))) != OK:
+    if discovery.start(find_editor.bind(reviewed.pin, paths.get("editor", ""), paths.get("preferred", ""))) != OK:
         discovery = null
         reject("Could not start editor discovery.")
 

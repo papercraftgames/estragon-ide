@@ -9,29 +9,40 @@ var directory: String
 var fetched_at: int
 var origin := "Bundled reviewed catalog"
 var secret: PackedByteArray
+var accepted: bool
+var blob: String
 
 func _init(cache: String) -> void:
-    directory = cache.path_join("compatibility")
+    directory = ProjectSettings.globalize_path("user://reviewed-catalog")
     Catalog.load_bundled()
     secret = read_secret()
-    if secret.size() != 32 or not Files.safe_path(directory):
+    if secret.size() != 32:
         return
-    var files := DirAccess.get_files_at(directory)
+    load_records(cache.path_join("compatibility"))
+    load_records(directory)
+
+func load_records(folder: String) -> void:
+    if not Files.safe_path(folder) or not DirAccess.dir_exists_absolute(folder):
+        return
+    var files := DirAccess.get_files_at(folder)
     files.sort()
     # Revision names are zero-padded. Newest authenticated compatible record wins.
     for index in range(files.size() - 1, -1, -1):
-        var record: Variant = Files.read_json(directory.path_join(files[index]), LIMIT * 2)
+        var record: Variant = Files.read_json(folder.path_join(files[index]), LIMIT * 2)
         if not record is Dictionary or not record.get("body") is String or not Catalog.matches(record.get("seal"), "^[0-9a-f]{64}$"):
             continue
         if not Crypto.new().constant_time_compare(record.seal.hex_decode(), seal(record.body)):
             continue
         var entry: Variant = Catalog.decode(record.body)
-        if not entry is Dictionary or not Catalog.whole(entry.get("received"), 1, 4102444800):
+        if not entry is Dictionary or not Catalog.whole(entry.get("received"), 1, int(Time.get_unix_time_from_system())):
             continue
         var validated := inspect_response(entry.get("response"))
-        if Catalog.extends_catalog(validated, Catalog.load_bundled()):
+        if Catalog.extends_catalog(validated, Catalog.current()):
+            if validated.revision == Catalog.revision() and entry.received < fetched_at:
+                return
             Catalog.reviewed = validated
             fetched_at = int(entry.received)
+            blob = entry.response.sha
             origin = "Cached reviewed catalog"
             return
 
@@ -63,17 +74,23 @@ static func inspect_response(response: Variant) -> Dictionary:
     return Catalog.validate(Catalog.decode(bytes.get_string_from_utf8()))
 
 func accept_https(response: Variant) -> String:
+    if secret.size() != 32:
+        secret = read_secret()
+    if secret.size() == 32:
+        load_records(directory)
     var candidate := inspect_response(response)
-    if not Catalog.extends_catalog(candidate, Catalog.current()):
+    accepted = Catalog.extends_catalog(candidate, Catalog.current())
+    if not accepted:
         return "Reviewed catalog rejected. Its format, revision or existing pins changed."
     # Publish only replies obtained by the canonical HTTPS request. The offline seal
     # detects cache alteration and is local to this IDE user data directory.
     Catalog.reviewed = candidate
+    blob = response.sha
     fetched_at = int(Time.get_unix_time_from_system())
     origin = "Reviewed on GitHub"
-    if secret.is_empty():
+    if secret.size() != 32:
         secret = create_secret()
-    if secret.is_empty() or not Files.safe_path(directory) or DirAccess.make_dir_recursive_absolute(directory) != OK:
+    if secret.size() != 32 or not Files.safe_path(directory) or DirAccess.make_dir_recursive_absolute(directory) != OK:
         return "Reviewed catalog updated for this session. Offline cache unavailable."
     var body := JSON.stringify({"received": fetched_at, "response": response})
     var file := directory.path_join("%010d.json" % candidate.revision)
@@ -89,11 +106,14 @@ func read_secret() -> PackedByteArray:
 
 func create_secret() -> PackedByteArray:
     var folder := ProjectSettings.globalize_path("user://catalog-identity")
-    if not Files.safe_path(folder) or DirAccess.make_dir_absolute(folder) != OK:
+    if not Files.safe_path(folder) or DirAccess.dir_exists_absolute(folder):
+        return read_secret()
+    var stage := folder + "." + Files.nonce()
+    if DirAccess.make_dir_absolute(stage) != OK:
         return read_secret()
     var key := Crypto.new().generate_random_bytes(32)
-    if not Files.private_directory(folder) or not Files.write_bytes(folder.path_join("key"), key):
-        DirAccess.remove_absolute(folder.path_join("key"))
-        DirAccess.remove_absolute(folder)
-        return PackedByteArray()
-    return key
+    if Files.private_directory(stage) and Files.write_bytes(stage.path_join("key"), key) \
+            and Files.rename(stage, folder, false) == OK:
+        return key
+    Files.remove_tree(stage)
+    return read_secret()

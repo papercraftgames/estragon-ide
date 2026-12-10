@@ -26,6 +26,10 @@ var selection: Dictionary
 var digest: String
 var store: Store
 var catalog_note: String
+var catalog_checked: bool
+var catalog_failure: bool
+var retry_after: int
+var discover_releases: bool
 
 func initialize(work_offline: bool) -> void:
     offline = work_offline
@@ -55,9 +59,13 @@ func catalog_message() -> String:
     return ("Offline · " if offline else "") + store.summary() + (" · " + catalog_note if not catalog_note.is_empty() else "")
 
 func refresh(automatic: bool = false) -> void:
-    if offline or (automatic and not store.fetch_needed()):
+    if offline:
         catalog_ready.emit(catalog, catalog_message())
         return
+    catalog_checked = false
+    catalog_failure = false
+    retry_after = 0
+    discover_releases = not automatic
     catalog_note = ""
     progress.emit("Checking the reviewed compatibility catalog…")
     start("compatibility", Catalog.COMPATIBILITY_URL, CATALOG_LIMIT, API_HEADERS)
@@ -137,10 +145,15 @@ func report_failure(message: String) -> void:
     var catalog_request := phase
     cancel()
     if catalog_request == "compatibility":
-        fetch_releases(message)
+        catalog_failure = true
+        catalog_note = message
+        add_reviewed_rows()
+        catalog_ready.emit(catalog, catalog_message())
     elif catalog_request == "catalog":
         catalog_note += (" · " if not catalog_note.is_empty() else "") + message
         catalog_ready.emit(catalog, catalog_message())
+    elif not offline and (catalog_request in ["checksum", "archive"]) and cached(selection.tag):
+        verify(Files.read_bytes(cache.path_join(digest + ".zip"), Archive.MAX_ZIP), digest, "cache")
     else:
         failed.emit(message)
 
@@ -151,10 +164,9 @@ func completed(result: int, code: int, headers: PackedStringArray, body: PackedB
     request = null
     timer.stop()
     if code in [403, 429]:
-        var retry := ""
-        for header in headers:
-            if header.to_lower().begins_with("retry-after:"):
-                retry = " Retry after " + header.get_slice(":", 1).strip_edges() + " seconds."
+        if phase in ["compatibility", "catalog"]:
+            retry_after = retry_seconds(headers)
+        var retry := " Retry after %d seconds." % retry_after if retry_after > 0 else ""
         report_failure("GitHub denied the request or rate-limited this connection." + retry)
         return
     if result != HTTPRequest.RESULT_SUCCESS or code != 200:
@@ -162,7 +174,17 @@ func completed(result: int, code: int, headers: PackedStringArray, body: PackedB
         return
     match phase:
         "compatibility":
-            fetch_releases(store.accept_https(Catalog.decode(body.get_string_from_utf8())))
+            catalog_note = store.accept_https(Catalog.decode(body.get_string_from_utf8()))
+            catalog_checked = store.accepted
+            if catalog_checked:
+                # Fresh review supersedes availability flags from old discovery.
+                catalog = catalog.filter(func(row): return Catalog.sdk(row.tag).is_empty())
+            if catalog_checked and discover_releases:
+                fetch_releases(catalog_note)
+            else:
+                phase = ""
+                add_reviewed_rows()
+                catalog_ready.emit(catalog, catalog_message())
         "catalog":
             save_page(body)
         "checksum":
@@ -176,6 +198,24 @@ func completed(result: int, code: int, headers: PackedStringArray, body: PackedB
         "archive":
             phase = ""
             verify(body, digest, "github")
+
+static func retry_seconds(headers: PackedStringArray) -> int:
+    var delay := 0
+    var remaining := ""
+    var reset := ""
+    for header in headers:
+        var value := header.get_slice(":", 1).strip_edges()
+        match header.get_slice(":", 0).to_lower():
+            "retry-after":
+                if value.is_valid_int():
+                    delay = clampi(int(value), 0, 86400)
+            "x-ratelimit-remaining":
+                remaining = value
+            "x-ratelimit-reset":
+                reset = value
+    if remaining == "0" and reset.is_valid_int():
+        delay = maxi(delay, clampi(int(reset) - int(Time.get_unix_time_from_system()), 0, 86400))
+    return maxi(30, delay)
 
 func save_page(body: PackedByteArray) -> void:
     var parsed: Variant = Catalog.read_page(body)
@@ -212,23 +252,26 @@ func verify(bytes: PackedByteArray, checksum: String, source: String) -> void:
     if not Files.safe_path(cache) or not Files.safe_path(cache.path_join(checksum + ".zip")) or DirAccess.make_dir_recursive_absolute(cache) != OK:
         failed.emit("Could not open the external SDK cache.")
         return
-    var temporary := cache.path_join(".verify-" + Files.nonce() + ".zip")
-    if not Files.write_bytes(temporary, bytes):
-        DirAccess.remove_absolute(temporary)
+    var stage := cache.path_join(".verify-" + Files.nonce())
+    if DirAccess.make_dir_absolute(stage) != OK:
+        failed.emit("Could not reserve a private SDK cache stage.")
+        return
+    var temporary := stage.path_join("package.zip")
+    if not Files.private_directory(stage) or not Files.write_bytes(temporary, bytes):
+        Files.remove_tree(stage)
         failed.emit("Could not stage the ZIP in the external SDK cache.")
         return
     var contents := Archive.contents(temporary, info)
     if contents.has("error"):
-        DirAccess.remove_absolute(temporary)
+        Files.remove_tree(stage)
         failed.emit(contents.get("error", "This ZIP is outside the reviewed compatibility pin."))
         return
-    if cached(selection.tag):
-        DirAccess.remove_absolute(temporary)
-    elif Files.rename(temporary, cache.path_join(checksum + ".zip")) != OK:
-        DirAccess.remove_absolute(temporary)
-        if not cached(selection.tag):
-            failed.emit("Could not publish the verified archive cache.")
-            return
+    var destination := cache.path_join(checksum + ".zip")
+    var published := cached(selection.tag) or (Files.safe_path(destination) and Files.rename(temporary, destination) == OK)
+    Files.remove_tree(stage)
+    if not published and not cached(selection.tag):
+        failed.emit("Could not publish the verified archive cache.")
+        return
     var sdk := {"tag": selection.tag, "sha256": checksum, "source": source, "url": Catalog.zip_url(selection.tag),
         "layout": "addons/estragon", "files": contents.hashes}
     package_ready.emit(sdk, contents.data)

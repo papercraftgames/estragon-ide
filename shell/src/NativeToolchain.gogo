@@ -7,6 +7,7 @@ signal advance(received: int, total: int)
 const Files = preload("ProjectFiles.gd")
 const Platform = preload("HostPlatform.gd")
 const Catalog = preload("ReleaseCatalog.gd")
+const Projects = preload("Projects.gd")
 const VERSION := "4.7.stable"
 const RELEASE := "https://github.com/godotengine/godot-builds/releases/download/4.7-stable/"
 const TEMPLATE := "Godot_v4.7-stable_export_templates.tpz"
@@ -66,9 +67,13 @@ func acquire(kind: String, local: String = "", pin: Dictionary = {}) -> void:
         complete(false, "This native toolchain operation is unavailable on this host.")
         return
     var root := target
-    stage = root.path_join(".install-" + Files.nonce())
-    if not Files.safe_path(stage) or DirAccess.make_dir_recursive_absolute(root) != OK \
-            or DirAccess.make_dir_absolute(stage) != OK or not Files.private_directory(stage):
+    var incoming := root.path_join(".install-" + Files.nonce())
+    if not Files.safe_path(incoming) or DirAccess.make_dir_recursive_absolute(root) != OK \
+            or DirAccess.make_dir_absolute(incoming) != OK:
+        complete(false, "Could not create a private toolchain cache stage.")
+        return
+    stage = incoming
+    if not Files.private_directory(stage):
         complete(false, "Could not create a private toolchain cache stage.")
         return
     if not local.is_empty():
@@ -105,6 +110,9 @@ func downloaded(result: int, code: int, _headers: PackedStringArray, _body: Pack
     request.queue_free()
     request = null
     if result != HTTPRequest.RESULT_SUCCESS or code != 200:
+        if job == "engine" and Projects.verify_engine(target.path_join(artifact.binary), Catalog.engine_pin(artifact)):
+            complete(true, "")
+            return
         var retry := " Retry later or use an official local archive." if code in [403, 429] else ""
         complete(false, "Godot download failed (HTTP %d, transport %d)." % [code, result] + retry)
     else:
@@ -169,11 +177,12 @@ static func install_app(zip: ZIPReader, temporary: String, target: String, tool:
         return "The official editor bundle executable did not match the pin."
     if not Files.safe_path(destination):
         return "The editor bundle cache path is unsafe."
+    var installed: String = target.path_join(tool.binary)
     if DirAccess.dir_exists_absolute(destination):
-        if FileAccess.get_sha256(target.path_join(tool.binary)) == tool.sha256:
+        if Files.safe_path(installed) and FileAccess.get_sha256(installed) == tool.sha256:
             return ""
         return "Move the invalid cached Godot.app aside before reinstalling."
-    if Files.rename(bundle, destination, false) == OK or FileAccess.get_sha256(target.path_join(tool.binary)) == tool.sha256:
+    if Files.rename(bundle, destination, false) == OK or (Files.safe_path(installed) and FileAccess.get_sha256(installed) == tool.sha256):
         return ""
     return "Could not publish the verified editor bundle."
 
