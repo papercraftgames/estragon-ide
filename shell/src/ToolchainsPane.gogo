@@ -54,8 +54,8 @@ func build_view() -> Element:
                     <VBoxContainer id="recommended_rows" />
                     <HFlowContainer>
                         <Label id="table_title" text="Installed versions" theme_type_variation="SectionTitle" size_flags_horizontal={Control.SIZE_EXPAND_FILL} />
-                        <Button id="installed" text="Installed" toggle_mode={true} pressed={show_installed} />
-                        <Button id="offered" text="Available" toggle_mode={true} pressed={show_available} />
+                        <Button id="installed" text="Installed" theme_type_variation="CompactButton" toggle_mode={true} pressed={show_installed} />
+                        <Button id="offered" text="Available" theme_type_variation="CompactButton" toggle_mode={true} pressed={show_available} />
                     </HFlowContainer>
                     <VBoxContainer id="inventory_rows" />
                     <HSeparator />
@@ -98,7 +98,7 @@ func fit_page() -> void:
     var pad := maxi(16 if size.x < 620 else 36, floori((size.x - 944.0) / 2.0))
     margins.add_theme_constant_override("margin_left", pad)
     margins.add_theme_constant_override("margin_right", pad)
-    margins.add_theme_constant_override("margin_top", 28)
+    margins.add_theme_constant_override("margin_top", 40 if size.x >= 900 else 24)
     margins.add_theme_constant_override("margin_bottom", 24)
 
 func show_model(model: Dictionary) -> void:
@@ -134,43 +134,59 @@ func clear_rows(container: VBoxContainer) -> void:
 func add_headers(container: VBoxContainer, headings: Array) -> void:
     container.add_child(HSeparator.new())
     var line := HBoxContainer.new()
+    line.add_theme_constant_override("separation", 12)
     line.custom_minimum_size.y = 32
     for index in headings.size():
         var heading := label(headings[index], "Detail")
         if index == 3:
             heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-        line.add_child(cell(heading, 1.5 if index == 0 else 1.0))
+        line.add_child(cell(heading, index))
     container.add_child(line)
     container.add_child(HSeparator.new())
 
 func add_line(container: VBoxContainer, item: Dictionary, recommended: bool) -> void:
     var line := HBoxContainer.new()
-    line.custom_minimum_size.y = 44 if recommended else 54
+    line.add_theme_constant_override("separation", 12)
+    line.custom_minimum_size.y = 44 if recommended else 56
     var identity := VBoxContainer.new()
     identity.add_theme_constant_override("separation", 3)
     identity.add_child(label(item.name, "SettingTitle"))
     if not recommended:
         identity.add_child(label(item.source, "Detail"))
-    line.add_child(cell(identity, 1.5))
-    line.add_child(cell(label(item.version if recommended else item.used_by), 1.0))
-    line.add_child(cell(label(item.source if recommended else item.state, "Success" if item.installed and not recommended else ""), 1.0))
+    if recommended:
+        var component := HBoxContainer.new()
+        var icon := TextureRect.new()
+        var glyph := "layers" if item.kind == "sdk" else "monitor"
+        icon.texture = get_theme_icon(glyph, "IdeGlyph")
+        icon.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
+        icon.theme_changed.connect(func(): icon.texture = get_theme_icon(glyph, "IdeGlyph"))
+        identity.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+        component.add_child(icon)
+        component.add_child(identity)
+        line.add_child(cell(component, 0))
+    else:
+        line.add_child(cell(identity, 0))
+    line.add_child(cell(label(item.version if recommended else item.used_by), 1))
+    line.add_child(cell(label(item.source if recommended else item.state, "Success" if item.installed and not recommended else ""), 2))
     if recommended:
         var status := label(item.state, "Success" if item.installed else "Detail")
         status.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-        line.add_child(cell(status, 1.0))
+        line.add_child(cell(status, 3))
     else:
         var action := Button.new()
         action.text = "Details"
+        action.theme_type_variation = "CompactButton"
         action.size_flags_horizontal = Control.SIZE_SHRINK_END
         action.pressed.connect(show_details.bind(item))
-        line.add_child(cell(action, 1.0))
+        line.add_child(cell(action, 3))
     container.add_child(line)
     container.add_child(HSeparator.new())
 
-func cell(node: Control, ratio: float) -> Control:
+func cell(node: Control, column: int) -> Control:
     var slot := MarginContainer.new()
     slot.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-    slot.size_flags_stretch_ratio = ratio
+    slot.size_flags_stretch_ratio = 1.5 if column == 0 else 1.0
+    slot.custom_minimum_size.x = 68 if column == 3 else 0
     slot.size_flags_vertical = Control.SIZE_SHRINK_CENTER
     slot.add_child(node)
     return slot

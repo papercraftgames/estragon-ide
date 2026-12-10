@@ -26,12 +26,12 @@ const Element = preload("../../addons/estragon/runtime/composition/element.gd")
 func build_view() -> Element:
     return <VBoxContainer id="session_root" anchor_right={1.0} anchor_bottom={1.0}>
         <PanelContainer theme_type_variation="Strip">
-            <HFlowContainer>
+            <HFlowContainer id="session_tools">
                 <Label text={self.entry} theme_type_variation="Detail" size_flags_horizontal={Control.SIZE_EXPAND_FILL}
                     text_overrun_behavior={TextServer.OVERRUN_TRIM_ELLIPSIS} />
-                <CheckBox text="Live View" button_pressed={self.opted_in} disabled={not self.can_toggle_live} toggled={set_live} />
-                <Button text={"Restart" if self.running else "Run"} disabled={not self.can_run} pressed={request.bind("run")} />
-                <Button text="Stop" disabled={not self.can_stop} pressed={request.bind("stop")} />
+                <CheckBox text="Live View" theme_type_variation="CompactToggle" button_pressed={self.opted_in} disabled={not self.can_toggle_live} toggled={set_live} />
+                <Button text={"Restart" if self.running else "Run"} theme_type_variation="CompactButton" disabled={not self.can_run} pressed={request.bind("run")} />
+                <Button text="Stop" theme_type_variation="CompactButton" disabled={not self.can_stop} pressed={request.bind("stop")} />
                 <Button text="Session" visible={self.compact} pressed={toggle_inspector} />
                 <Button text="Return to editor" theme_type_variation="GhostButton" pressed={request.bind("leave_run_session")} />
             </HFlowContainer>
@@ -40,14 +40,16 @@ func build_view() -> Element:
             <VSplitContainer id="session_output" theme_type_variation="WorkbenchVSplit" size_flags_horizontal={Control.SIZE_EXPAND_FILL}>
                 <PanelContainer theme_type_variation="Rail" size_flags_vertical={Control.SIZE_EXPAND_FILL} visible={not self.compact or not self.inspector_open}>
                     <CenterContainer>
-                        <VBoxContainer custom_minimum_size={Vector2(210, 0)}>
-                            <Label text={self.state} theme_type_variation="SectionTitle" horizontal_alignment={HORIZONTAL_ALIGNMENT_CENTER} />
-                            <Label text={self.detail} theme_type_variation="Detail" autowrap_mode={TextServer.AUTOWRAP_WORD_SMART}
-                                horizontal_alignment={HORIZONTAL_ALIGNMENT_CENTER} />
-                            <Label visible={self.running} text="The project is running in its own native window."
-                                theme_type_variation="Detail" autowrap_mode={TextServer.AUTOWRAP_WORD_SMART}
-                                horizontal_alignment={HORIZONTAL_ALIGNMENT_CENTER} />
-                        </VBoxContainer>
+                        <PanelContainer theme_type_variation="SessionCard">
+                            <VBoxContainer custom_minimum_size={Vector2(240, 0)}>
+                                <Label text={self.state} theme_type_variation="SectionTitle" horizontal_alignment={HORIZONTAL_ALIGNMENT_CENTER} />
+                                <Label visible={not self.detail.is_empty()} text={self.detail} theme_type_variation="Detail" autowrap_mode={TextServer.AUTOWRAP_WORD_SMART}
+                                    horizontal_alignment={HORIZONTAL_ALIGNMENT_CENTER} />
+                                <Label visible={self.running} text="The project is running in its own native window."
+                                    theme_type_variation="Detail" autowrap_mode={TextServer.AUTOWRAP_WORD_SMART}
+                                    horizontal_alignment={HORIZONTAL_ALIGNMENT_CENTER} />
+                            </VBoxContainer>
+                        </PanelContainer>
                     </CenterContainer>
                 </PanelContainer>
                 <VBoxContainer custom_minimum_size={Vector2(140, 100)}>
@@ -68,8 +70,15 @@ func build_view() -> Element:
                             <Label text="SESSION" theme_type_variation="Kicker" />
                             <HSeparator />
                             <Label text={self.state} theme_type_variation="SettingTitle" />
-                            <Label text={self.entry + "\nEstragon " + self.sdk + "\nGodot " + self.engine} tooltip_text={"SDK " + self.sdk_digest + "\nEngine " + self.engine_digest}
-                                theme_type_variation="Detail" autowrap_mode={TextServer.AUTOWRAP_WORD_SMART} />
+                            <GridContainer columns={2}>
+                                <Label text="Entry" theme_type_variation="Detail" />
+                                <Label text={self.entry.get_file()} tooltip_text={self.entry} theme_type_variation="Detail"
+                                    size_flags_horizontal={Control.SIZE_EXPAND_FILL} horizontal_alignment={HORIZONTAL_ALIGNMENT_RIGHT} text_overrun_behavior={TextServer.OVERRUN_TRIM_ELLIPSIS} />
+                                <Label text="SDK" theme_type_variation="Detail" />
+                                <Label text={self.sdk} tooltip_text={self.sdk_digest} theme_type_variation="Detail" horizontal_alignment={HORIZONTAL_ALIGNMENT_RIGHT} />
+                                <Label text="Engine" theme_type_variation="Detail" />
+                                <Label text={self.engine} tooltip_text={self.engine_digest} theme_type_variation="Detail" horizontal_alignment={HORIZONTAL_ALIGNMENT_RIGHT} />
+                            </GridContainer>
                             <Label visible={self.process_id > 0} text={"Process %d" % self.process_id} theme_type_variation="Detail" />
                             <HSeparator />
                             <Label text="Live View" theme_type_variation="SettingTitle" />
@@ -85,6 +94,8 @@ func _ready() -> void:
     render_complete.connect(setup, CONNECT_ONE_SHOT)
 
 func setup() -> void:
+    session_root.add_theme_constant_override("separation", 1)
+    session_tools.add_theme_constant_override("h_separation", 6)
     for edge in ["left", "right", "top", "bottom"]:
         session_inset.add_theme_constant_override("margin_" + edge, 10)
     session_split.split_offsets = PackedInt32Array([-268])
