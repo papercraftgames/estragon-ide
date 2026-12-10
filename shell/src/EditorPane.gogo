@@ -334,6 +334,7 @@ func setup() -> void:
     state_writer.timeout.connect(save_pending_workspace)
     add_child(state_writer)
     frame.resized.connect(fit_workbench)
+    get_viewport().size_changed.connect(fit_workbench)
     preview_canvas.draw.connect(draw_preview_grid)
     preview_canvas.resized.connect(preview_canvas.queue_redraw)
     preview_canvas.resized.connect(send_preview_action.bind("resize"))
@@ -550,16 +551,18 @@ func restore_layout_state(saved: Dictionary) -> void:
 func fit_workbench() -> void:
     if explorer_split == null:
         return
-    var width := frame.size.x
-    var height := frame.size.y
+    var extent := workspace_extent()
+    var width := extent.x
+    var height := extent.y
     var compact := width < 655
+    var bottom_breakpoint := 320 if designing else 235
     if not compact:
         compact_side = ""
-    if height >= 235:
+    if height >= bottom_breakpoint:
         compact_bottom = false
     explorer_visible = pane_intent.left and (not compact or (width >= 400 and compact_side == "left"))
     outline_visible = pane_intent.right and (not compact or (width >= 380 and compact_side == "right"))
-    bottom_visible = pane_intent.bottom and (height >= 235 or (height >= 145 and compact_bottom))
+    bottom_visible = pane_intent.bottom and (height >= bottom_breakpoint or (height >= 145 and compact_bottom))
     var left_limit := maxi(144, int(width * 0.29)) if not compact else 144
     var right_limit := maxi(158, int(width * 0.31)) if not compact else 158
     # Godot 4.7 places the zero offset at the edge of the expanded child.
@@ -567,12 +570,17 @@ func fit_workbench() -> void:
     outline_split.split_offsets = PackedInt32Array([-mini(pane_sizes.right, right_limit)])
     bottom_split.split_offsets = PackedInt32Array([-mini(pane_sizes.bottom, maxi(83, int(height * 0.45)))])
 
+func workspace_extent() -> Vector2:
+    var viewport := get_viewport_rect().size
+    return frame.size.min(Vector2(viewport.x, maxf(0.0, viewport.y - frame.get_global_rect().position.y - 22.0)))
+
 func toggle_pane(pane: String) -> void:
-    if pane == "bottom" and frame.size.y < 235:
+    var extent := workspace_extent()
+    if pane == "bottom" and extent.y < (320 if designing else 235):
         compact_bottom = not compact_bottom
         if compact_bottom:
             pane_intent.bottom = true
-    elif pane != "bottom" and frame.size.x < 655:
+    elif pane != "bottom" and extent.x < 655:
         if compact_side == pane:
             compact_side = ""
         else:
@@ -589,7 +597,7 @@ func toggle_pane(pane: String) -> void:
     elif pane == "bottom" and bottom_visible:
         bottom_tabs.grab_focus.call_deferred()
     else:
-        code.grab_focus.call_deferred()
+        focus_workbench.call_deferred()
 
 func focus_outline() -> void:
     if designing:
@@ -625,7 +633,7 @@ func set_mode(value: String, target: Dictionary = {}) -> void:
     if designing:
         if not restoring:
             pane_intent.right = true
-        if frame.size.x < 655:
+        if workspace_extent().x < 655:
             compact_side = "right"
         refresh_design(-1, target if not target.is_empty() else design_context)
     fit_workbench()
