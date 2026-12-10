@@ -265,13 +265,13 @@ func build_view() -> Element:
                                     <Label text={self.document_name} theme_type_variation="SectionTitle" text_overrun_behavior={TextServer.OVERRUN_TRIM_ELLIPSIS} />
                                     <Label text={self.document_detail} theme_type_variation="Detail" autowrap_mode={TextServer.AUTOWRAP_WORD_SMART} />
                                     <Label text="Symbols" theme_type_variation="SettingTitle" />
-                                    <Label visible={self.symbol_count == 0} text="No symbols in this document." theme_type_variation="Detail" autowrap_mode={TextServer.AUTOWRAP_WORD_SMART} />
+                                    <Label visible={self.symbol_count == 0} text={"No symbols in this document." if self.source_authority.is_empty() else self.source_authority}
+                                        theme_type_variation="Detail" autowrap_mode={TextServer.AUTOWRAP_WORD_SMART} />
                                     <ItemList id="symbols" visible={self.symbol_count > 0} theme_type_variation="WorkbenchList"
                                         item_activated={navigate_symbol} item_selected={select_symbol} />
                                     <HSeparator />
                                     <Label text="Document" theme_type_variation="SettingTitle" />
                                     <Label text={self.document_metadata} theme_type_variation="Detail" autowrap_mode={TextServer.AUTOWRAP_WORD_SMART} />
-                                    <Label visible={not self.source_authority.is_empty()} text={self.source_authority} theme_type_variation="Detail" autowrap_mode={TextServer.AUTOWRAP_WORD_SMART} />
                                     <HSeparator />
                                     <Label text="Actions" theme_type_variation="SettingTitle" />
                                     <Button text="Format source" pressed={request_command.bind("format")} disabled={self.locked or not self.editable_source} />
