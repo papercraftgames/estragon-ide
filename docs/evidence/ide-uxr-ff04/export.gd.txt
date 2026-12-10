@@ -1,0 +1,353 @@
+extends SceneTree
+
+const Workspace = preload("res://src/generated/Workspace.gd")
+const Templates = preload("res://src/generated/ExportTemplates.gd")
+const Catalog = preload("res://src/generated/ReleaseCatalog.gd")
+const Projects = preload("res://src/generated/Projects.gd")
+const Files = preload("res://src/generated/ProjectFiles.gd")
+const DesktopExport = preload("res://src/generated/DesktopExport.gd")
+const SDK := "v0.1.0-beta.62"
+const SECOND := "4.8.stable.official.111111111"
+
+var work := OS.get_environment("FF04_WORK")
+var archive := OS.get_environment("FF04_TPZ")
+var project := work.path_join("Export Counter")
+var source := project.path_join("src/Counter.gogo")
+var ws: Workspace
+var errors := 0
+var downloads := 0
+var completion := ""
+var selection: Dictionary
+var locked: Dictionary
+var lock_digest: String
+var source_digest: String
+
+func _initialize() -> void:
+    exercise.call_deferred()
+
+func check(ok: bool, label: String) -> bool:
+    print(("PASS " if ok else "FAIL ") + label)
+    if not ok:
+        errors += 1
+    return ok
+
+func until(label: String, predicate: Callable, seconds := 45) -> bool:
+    var deadline := Time.get_ticks_msec() + seconds * 1000
+    while not predicate.call() and Time.get_ticks_msec() < deadline:
+        await create_timer(0.06).timeout
+    return check(predicate.call(), label)
+
+func snapshot(name: String) -> void:
+    await create_timer(0.35).timeout
+    RenderingServer.force_draw()
+    check(root.get_texture().get_image().save_png(work.path_join(name + ".png")) == OK, "Captured " + name)
+
+func exercise() -> void:
+    ws = load("res://src/generated/launch.tscn").instantiate()
+    root.add_child(ws)
+    if await until("Pinned native host ready", func(): return not ws.startup and not ws.busy):
+        ws.toolchain.completed.connect(func(_kind, _path, message): completion = message)
+        ws.toolchain.progress.connect(func(message):
+            if message.begins_with("Downloading"):
+                downloads += 1)
+        await replay()
+    if errors:
+        printerr("FAIL last workspace status ", ws.status, " · ", ws.output.right(3500), " · ", completion)
+    ws.project_tools.hide_tools()
+    await create_timer(0.25).timeout
+    ws.close_workspace()
+    quit(1 if errors else 0)
+
+func replay() -> void:
+    root.size = Vector2i(1440, 900)
+    ws.new_command()
+    ws.name_input.text = "Export Counter"
+    ws.parent_input.text = work
+    ws.choose_template(0)
+    for index in ws.exact_rows.size():
+        if ws.exact_rows[index].tag == SDK:
+            ws.select_release(index + 1)
+            break
+    ws.create_project()
+    if not await until("Real Counter created with the reviewed beta.62 lock", func():
+            return ws.editing and ws.project_path == project and not ws.busy):
+        return
+    locked = Projects.manifest(project)
+    lock_digest = FileAccess.get_sha256(project.path_join(Projects.MANIFEST))
+    source_digest = FileAccess.get_sha256(source)
+    selection = Templates.resolve(locked, Templates.TARGET, true)
+    if not check(not selection.has("error") and selection.artifact.engine == locked.engine.version
+            and selection.member.name == "linux_debug.x86_64", "Resolve exact locked Godot, Linux x86-64 and Debug"):
+        return
+    print("PIN ", locked.engine.version, " ", locked.engine.sha256, " ", locked.sdk.tag, " ", locked.sdk.sha256)
+    print("TPZ ", selection.artifact.url, " ", selection.artifact.archive_bytes, " ", selection.artifact.archive_sha)
+    check(not DirAccess.dir_exists_absolute(selection.folder) and downloads == 0, "Creation leaves templates absent")
+    ws.manager_command()
+    check(not ws.editing, "Returned to Welcome before opening the project")
+    ws.request_open(project)
+    if not await until("Normal open resolves only the project SDK and editor", func():
+            return not ws.busy and ws.editing and ws.status.contains("Exact locked toolchain ready")):
+        return
+    check(not DirAccess.dir_exists_absolute(selection.folder) and downloads == 0, "Normal open leaves templates absent")
+    ws.show_project_tools(2)
+    check(ws.project_tools.template_source.contains(selection.artifact.archive_sha), "Existing Export tools show the reviewed archive and digest")
+    archive_checks()
+    if not await acquire():
+        return
+    catalog_checks()
+    await fail_safely()
+    await reject_changed_executable()
+    if not await actual_export("Debug", true):
+        return
+    if not await actual_export("Release", false):
+        return
+    check(unchanged() and downloads == 0, "Both native exports reused the offline cache without source or lock changes")
+
+func raw_catalog() -> Dictionary:
+    return Catalog.decode(FileAccess.get_file_as_string("res://toolchains.json"))
+
+func catalog_checks() -> void:
+    var previous := Catalog.current()
+    var original := Catalog.reviewed
+    var unchanged_seed := raw_catalog()
+    var prior_format := unchanged_seed.duplicate(true)
+    prior_format.erase("exports")
+    prior_format.revision -= 1
+    check(Catalog.extends_catalog(previous, Catalog.validate(prior_format)), "Catalog remains compatible with revision 2 without export metadata")
+    var candidate := unchanged_seed.duplicate(true)
+    candidate.revision -= 1
+    check(not Catalog.extends_catalog(Catalog.validate(candidate), previous), "Older catalog cannot replace the reviewed templates")
+    candidate = unchanged_seed.duplicate(true)
+    candidate.revision += 1
+    candidate.exports[0].debug.sha256 = "a".repeat(64)
+    check(not Catalog.extends_catalog(Catalog.validate(candidate), previous), "Reviewed template digest is immutable")
+    candidate.exports[0].engine = SECOND
+    check(Catalog.validate(candidate).is_empty(), "Export metadata for an unreviewed engine is invalid")
+    check(Templates.resolve(locked, "windows.x86_64", true).has("error"), "Unsupported target cannot select Linux templates")
+    var wrong := locked.duplicate(true)
+    wrong.engine.sha256 = "a".repeat(64)
+    check(Templates.resolve(wrong, Templates.TARGET, true).has("error"), "Engine version alone cannot resolve templates for a wrong binary digest")
+
+    candidate = unchanged_seed.duplicate(true)
+    candidate.revision += 1
+    var editor: Dictionary = candidate.engines[0].duplicate(true)
+    editor.release = "4.8-stable"
+    editor.version = SECOND
+    editor.archive = "Godot_v4.8-stable_linux.x86_64.zip"
+    editor.binary = "Godot_v4.8-stable_linux.x86_64"
+    editor.sha256 = "f".repeat(64)
+    candidate.engines.append(editor)
+    var pair: Dictionary = candidate.pairs[0].duplicate(true)
+    pair.engine = SECOND
+    candidate.pairs.append(pair)
+    wrong.sdk = Catalog.sdk(pair.sdk)
+    wrong.engine = Catalog.engine_pin(editor)
+    Catalog.reviewed = Catalog.validate(candidate)
+    check(Templates.resolve(wrong, Templates.TARGET, true).get("error", "").contains("no reviewed"),
+        "Reviewed second project engine without a template row cannot use host templates")
+    var row: Dictionary = candidate.exports[0].duplicate(true)
+    row.engine = SECOND
+    row.archive_sha = "b".repeat(64)
+    candidate.exports.append(row)
+    var reviewed := Catalog.validate(candidate)
+    check(Catalog.extends_catalog(reviewed, previous), "Current host accepts additive template metadata from a newer catalog")
+    Catalog.reviewed = reviewed
+    var other := Templates.resolve(wrong, Templates.TARGET, false)
+    check(not other.has("error") and other.artifact.version == "4.8.stable" and other.artifact.url.contains("/4.8-stable/")
+        and other.folder != selection.folder and other.member.name == "linux_release.x86_64" and Templates.cached(other).is_empty(),
+        "Controlled second engine resolves a separate identity and never reuses the host template path")
+    Catalog.reviewed = original
+
+func zip_member(zip: ZIPPacker, path: String, text: String) -> void:
+    zip.start_file(path)
+    zip.write_file(text.to_utf8_buffer())
+    zip.close_file()
+
+func fixture(name: String, version: String, extra: String = "") -> Dictionary:
+    var zip := ZIPPacker.new()
+    var path := work.path_join(name + ".tpz")
+    check(zip.open(path) == OK, "Opened disposable archive fixture " + name)
+    zip_member(zip, "templates/version.txt", version)
+    zip_member(zip, "templates/linux_debug.x86_64", "debug")
+    zip_member(zip, "templates/linux_release.x86_64", "release")
+    if not extra.is_empty():
+        zip_member(zip, extra, "unsafe")
+    zip.close()
+    var item: Dictionary = selection.artifact.duplicate(true)
+    item.archive_bytes = FileAccess.get_size(path)
+    item.archive_sha = FileAccess.get_sha256(path)
+    for profile in ["debug", "release"]:
+        item.profiles[profile].sha256 = profile.sha256_text()
+        item.profiles[profile].bytes = profile.length()
+    var stage := work.path_join("stage-" + name)
+    DirAccess.make_dir_absolute(stage)
+    return {"path": path, "stage": stage, "artifact": item}
+
+func archive_checks() -> void:
+    var wrong := fixture("wrong-version", "4.8.stable")
+    var result := Templates.stage_archive(wrong.path, wrong.stage, wrong.artifact)
+    check(result.contains("does not identify"), "Verified archive digest does not override an incorrect internal version")
+    wrong.artifact.archive_sha = "c".repeat(64)
+    check(Templates.stage_archive(wrong.path, wrong.stage, wrong.artifact).contains("SHA-256"), "Wrong archive digest is refused before extraction")
+    var unsafe := fixture("traversal", "4.7.stable", "templates/../Outside")
+    check(Templates.stage_archive(unsafe.path, unsafe.stage, unsafe.artifact).contains("unsafe"), "Traversal member is rejected before extraction")
+    var malformed := fixture("malformed", "4.7.stable")
+    var bytes := Files.read_bytes(malformed.path, 4096)
+    bytes.resize(bytes.size() - 10)
+    Files.write_bytes(malformed.path, bytes)
+    malformed.artifact.archive_bytes = bytes.size()
+    malformed.artifact.archive_sha = Files.sha(bytes)
+    check(Templates.stage_archive(malformed.path, malformed.stage, malformed.artifact).contains("unsupported ZIP"), "Truncated archive is rejected before extraction")
+    var expanded := fixture("wrong-member-size", "4.7.stable")
+    expanded.artifact.profiles.release.bytes = 4
+    check(Templates.stage_archive(expanded.path, expanded.stage, expanded.artifact).contains("unsupported ZIP"), "Member allocation is bounded by reviewed expanded size")
+    check(not FileAccess.file_exists(work.path_join("Outside")) and not DirAccess.dir_exists_absolute(selection.folder), "Fixture failures leave the real cache untouched")
+
+func confirm_destination(path: String, debug: bool) -> bool:
+    ws.show_project_tools(2)
+    ws.request_export(path, debug)
+    if not check(ws.trust_dialog.visible, "Managed export requests explicit trust"):
+        return false
+    ws.trust_dialog.hide()
+    ws.confirm_action()
+    return true
+
+func unchanged() -> bool:
+    return FileAccess.get_sha256(project.path_join(Projects.MANIFEST)) == lock_digest and FileAccess.get_sha256(source) == source_digest
+
+func clean_export(path: String) -> bool:
+    var root_dir := DirAccess.open(work)
+    root_dir.include_hidden = true
+    return not DirAccess.dir_exists_absolute(path) and not FileAccess.file_exists(project.path_join(DesktopExport.PRESET)) \
+        and not Array(root_dir.get_directories()).any(func(name): return name.begins_with(".estragon-export-"))
+
+func acquire() -> bool:
+    var missing := work.path_join("Missing")
+    if not confirm_destination(missing, true):
+        return false
+    check(ws.status.contains("Offline") and clean_export(missing) and unchanged(), "Offline cache miss is actionable and preserves lock, source and output")
+    # Allow only this export request online. Cancel synchronously after the real
+    # HTTPS request starts, before any response can publish bytes.
+    ws.offline = false
+    ws.client.offline = false
+    ws.change_preference("auto_download", false)
+    var manual := work.path_join("Manual")
+    if not confirm_destination(manual, true):
+        return false
+    check(ws.status.contains("downloads are disabled") and ws.toolchain.request == null and clean_export(manual),
+        "Download preference prevents export from starting a network transfer")
+    ws.change_preference("auto_download", true)
+    if not confirm_destination(work.path_join("Download Cancelled"), true):
+        return false
+    check(ws.toolchain.request != null and DirAccess.dir_exists_absolute(ws.toolchain.stage), "Online first export starts official acquisition in a private stage")
+    var partial: String = ws.toolchain.stage
+    ws.cancel_project_tools()
+    check(ws.status.contains("cancelled") and not ws.busy and not DirAccess.dir_exists_absolute(partial) and unchanged(),
+        "Acquisition cancel removes its private stage and never starts export")
+    ws.offline = true
+    ws.client.offline = true
+
+    ws.show_project_tools(2)
+    completion = ""
+    ws.acquire_native("templates", archive)
+    if not await until("Real official TPZ acquired through existing tools", func(): return not ws.busy, 160):
+        return false
+    check(completion.contains("Verified Godot templates") and Templates.installed(selection),
+        "Official version marker and both extracted templates verified")
+    check(not selection.folder.begins_with(ws.client.cache.path_join("native") + "/")
+        and selection.folder.contains(locked.engine.sha256) and selection.folder.ends_with(selection.artifact.archive_sha),
+        "Export cache uses exact engine and archive digests outside the editor and packaging cache")
+    print("CACHE ", selection.folder)
+    await snapshot("exact-templates")
+    ws.change_preference("theme", "Dark")
+    root.size = Vector2i(1024, 768)
+    ws.show_project_tools(2)
+    await snapshot("exact-templates-compact")
+    ws.change_preference("theme", "Light")
+    root.size = Vector2i(1440, 900)
+    return errors == 0
+
+func fail_safely() -> void:
+    ws.show_project_tools(2)
+    var collision := work.path_join("Collision")
+    DirAccess.make_dir_absolute(collision)
+    var owned := collision.path_join("owned.txt")
+    Files.write_bytes(owned, "external bytes".to_utf8_buffer())
+    ws.request_export(collision, false)
+    check(ws.status.contains("already exists") and not ws.trust_dialog.visible
+        and FileAccess.get_file_as_string(owned) == "external bytes", "Existing output is refused before trust and remains untouched")
+
+    var dirty := work.path_join("Dirty")
+    ws.editor.open_path("src/Counter.gogo")
+    ws.editor.code.insert_text_at_caret("# Unsaved fixture\n")
+    ws.editor.edited()
+    if confirm_destination(dirty, true):
+        check(ws.status.contains("Save source edits") and clean_export(dirty) and unchanged()
+            and ws.editor.code.text.contains("Unsaved fixture"), "Export preserves edits in memory and leaves their disk version untouched")
+    ws.editor.undo_edit()
+
+    var cancelled := work.path_join("Cancelled")
+    if confirm_destination(cancelled, true) and await until("Owned Godot export reaches its staged process", func():
+            return ws.worker != null and ws.phase == "Export", 100):
+        ws.cancel_project_tools()
+        check(ws.status.contains("cancelled") and clean_export(cancelled) and Templates.installed(selection) and unchanged(),
+            "Cancelling actual export cleans the destination, temporary preset and stage and retains verified templates")
+
+    var stale := work.path_join("Invalid")
+    var valid := Files.read_bytes(source, 65536)
+    Files.write_atomic(source, valid + "\nfunc invalid(".to_utf8_buffer())
+    var invalid_digest := FileAccess.get_sha256(source)
+    if confirm_destination(stale, false):
+        await until("Invalid source stops the native build", func(): return not ws.busy, 100)
+        check(ws.status.contains("rejected") and clean_export(stale) and FileAccess.get_sha256(source) == invalid_digest
+            and FileAccess.get_sha256(project.path_join(Projects.MANIFEST)) == lock_digest, "Rejected build leaves authored source and lock untouched")
+    Files.write_atomic(source, valid)
+    ws.editor.refresh()
+
+    var member := Templates.cached(selection)
+    var held := member + ".held"
+    if check(Files.rename(member, held, false) == OK, "Held a disposable cached template for corruption probe"):
+        Files.write_bytes(member, "bad bytes".to_utf8_buffer())
+        var dest := work.path_join("Corrupt")
+        if confirm_destination(dest, true):
+            check(ws.status.contains("corrupt") and clean_export(dest) and unchanged(), "Corrupt exact cache fails preflight without replacing existing files")
+        DirAccess.remove_absolute(member)
+        Files.rename(held, member, false)
+
+func reject_changed_executable() -> void:
+    var path := work.path_join("Changed Executable")
+    if not confirm_destination(path, false):
+        return
+    if not await until("Godot staged the executable and started pack verification", func():
+            return ws.worker != null and ws.phase == "Validate export", 100):
+        return
+    var staged: String = ws.exporting.stage.path_join(DesktopExport.BINARY)
+    var handle := FileAccess.open(staged, FileAccess.READ_WRITE)
+    if not check(handle != null, "Opened the disposable staged executable for a same-size mutation"):
+        return
+    var first := handle.get_8()
+    handle.seek(0)
+    handle.store_8(first ^ 1)
+    handle.close()
+    await until("Changed executable terminates export", func(): return not ws.busy, 45)
+    check(ws.status.contains("differs from the reviewed template") and clean_export(path)
+        and Templates.installed(selection) and unchanged(), "A staged executable with the wrong digest cannot be published")
+
+func actual_export(name: String, debug: bool) -> bool:
+    var dest := work.path_join(name)
+    if not confirm_destination(dest, debug):
+        return false
+    if not await until(name + " selects the actual Godot export process", func(): return ws.worker != null and ws.phase == "Export", 100):
+        return false
+    var preset := ConfigFile.new()
+    var resolved := Templates.resolve(locked, Templates.TARGET, debug)
+    var key := "custom_template/debug" if debug else "custom_template/release"
+    check(preset.load(project.path_join(DesktopExport.PRESET)) == OK
+        and preset.get_value("preset.0.options", key, "") == Templates.cached(resolved),
+        name + " preset points to the matching reviewed binary")
+    if not await until(name + " publishes a real Linux application", func(): return not ws.busy, 120):
+        return false
+    return check(ws.status.begins_with("Exported Linux application") and FileAccess.file_exists(dest.path_join(DesktopExport.BINARY))
+        and FileAccess.file_exists(dest.path_join("Application.pck")) and FileAccess.file_exists(dest.path_join("licenses/Godot-MIT.txt"))
+        and FileAccess.file_exists(dest.path_join("licenses/Godot-third-party.json")) and not FileAccess.file_exists(project.path_join(DesktopExport.PRESET)),
+        name + " output, pack and target engine notices verified with temporary preset removed")

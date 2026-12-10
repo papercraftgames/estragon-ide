@@ -1,6 +1,15 @@
 # Work status
 
-**IDE-UXR-FF03 · Candidate for owner review.** Open Gogo tabs retain
+**IDE-UXR-FF04 · Candidate for owner review.** Project export resolves the
+locked editor and reviewed Linux Debug or Release template. Verified
+templates are acquired on demand and cached by editor and archive digest.
+[Issue #45](https://github.com/papercraftgames/estragon-ide/issues/45) ·
+[Evidence](evidence/ide-uxr-ff04/README.md) ·
+[ADR 0023](DECISIONS.md#adr-0023--reviewed-templates-for-the-locked-project-engine)
+
+**IDE-UXR-FF03 · Merged.** The owner merged
+[PR #50](https://github.com/papercraftgames/estragon-ide/pull/50) at
+`aa1a2681c573f9a7b4b1e47b522faa170b75c80b`. Open Gogo tabs retain
 native undo across Save, tab and mode changes. Separate recovery
 journals preserve concurrent edits. The workspace offers explicit
 recovery and reload when it detects a newer disk version.

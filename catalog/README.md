@@ -17,7 +17,7 @@ artifacts and leaves runtime validation to the owner. Use an incremented
 revision and include the evidence in the review. The SDK and engine URLs are
 derived from official release repositories.
 
-Schema 1 has three arrays. `sdks` identifies Estragon ZIPs, `engines` identifies
+Schema 1 has three required arrays. `sdks` identifies Estragon ZIPs, `engines` identifies
 platform editor artifacts, and `pairs` declares exact host combinations and
 worker, language, and Live View protocol versions. A host checks that it
 understands every declared protocol. Existing published pin and pair identities
@@ -25,6 +25,23 @@ are immutable so projects can keep resolving their locks. A malformed or
 downgraded catalog leaves the last good revision in use. Removing a capability
 or revoking a reviewed artifact requires an explicit protocol change and owner
 review.
+
+Revision 3 adds the optional `exports` array. Each row references a reviewed
+Linux x86-64 engine by its full reported engine version and names the Linux
+x86-64 target. The official Godot release tag from that engine row determines
+the TPZ URL, filename, and internal `templates/version.txt` value. Record
+`archive_sha` and `archive_bytes` for the uploaded TPZ and `sha256` and
+`bytes` under each `debug` and `release` profile for the extracted Linux
+binaries. The IDE validates paths and member sizes before native extraction.
+A pair without an export row has no reviewed template capability. Older
+catalogs without this optional array can still resolve their SDK and editor
+locks. New template rows can be added through normal catalog review. Once
+published, a template row is immutable under the same rules as other pins.
+
+The project export cache separates the exact editor digest and template archive
+digest under `estragon-ide/export-templates`. Acquisition publishes the
+verified profiles together and revalidates the requested binary before use.
+The portable IDE release workflow keeps its own exact-tag inputs and cache.
 
 Successful HTTPS responses are cached by revision and authenticated locally
 with an HMAC key in the IDE's private user-data directory. The HMAC detects
