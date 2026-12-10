@@ -1,0 +1,39 @@
+#!/bin/sh
+set -eu
+base=$(mktemp -d /tmp/uxr-portable-run.XXXXXX)
+mkdir -p "$base/unpack" "$base/data" "$base/config" "$base/cache"
+cd "${1:-/tmp/uxr-package-complete}"
+sha256sum -c SHA256SUMS
+tar -xzf Estragon-IDE-0.1.0-beta.5-linux-x86_64.tar.gz -C "$base/unpack"
+export ESTRAGON_IDE_PROFILE=1
+export XDG_DATA_HOME="$base/data" XDG_CONFIG_HOME="$base/config" XDG_CACHE_HOME="$base/cache"
+user="$XDG_DATA_HOME/godot/app_userdata/Estragon IDE Proof"
+mkdir -p "$user"
+echo '{"offline":true}' > "$user/preferences.json"
+openbox > "$base/wm.log" 2>&1 &
+"$base/unpack/Estragon-IDE/estragon-ide" /pins/native/Godot_v4.7-stable_linux.x86_64 > "$base/portable.log" 2>&1 &
+app=$!
+trap 'kill "$app" 2>/dev/null || true' EXIT
+window=$(timeout 18 xdotool search --sync --onlyvisible --name '^Estragon IDE' | head -1)
+xdotool windowactivate --sync "$window"
+ready=0
+for attempt in $(seq 1 45); do
+    if grep -qs workspace_ready "$user"/performance-*.jsonl; then
+        ready=1
+        break
+    fi
+    sleep .4
+done
+test "$ready" -eq 1
+xdotool key ctrl+comma
+sleep .7
+import -window "$window" "$base/portable-preferences.png"
+tesseract "$base/portable-preferences.png" stdout --psm 11 > "$base/portable-ocr.txt" 2>/dev/null
+grep -q General "$base/portable-ocr.txt"
+convert "$base/portable-preferences.png" -gravity southeast -crop 310x32+0+0 +repage -resize 300% "$base/version.png"
+tesseract "$base/version.png" stdout --psm 7 2>/dev/null | grep -q '0.1.0-beta.5'
+xdotool key alt+F4
+wait "$app"
+trap - EXIT
+! grep -Eq '^SCRIPT ERROR:' "$base/portable.log"
+echo 'PASS portable Linux launch, Ctrl+, Preferences and embedded preview version'

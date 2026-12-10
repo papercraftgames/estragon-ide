@@ -1,5 +1,21 @@
 # Work status
 
+**IDE-UXR-01 · Native foundation ready for owner review.** The branch imports
+all 26 approved design files byte for byte, uses one native chooser service,
+and adds the monochrome shell, startup and versioned Preferences. The
+existing editor, project worker, cache pins and release packaging remain
+the base for subsequent phases. Project startup restores a valid source
+workspace with explicit trust still required for execution.
+Linux verified the portal chooser, legacy migration, relaunch, draft
+recovery, Build/Run/Stop, export and portable launch. The Windows and macOS
+packages pass static inspection. Their runtime checks remain manual.
+[Issue #32](https://github.com/papercraftgames/estragon-ide/issues/32) ·
+[Evidence and handoff](evidence/ide-uxr-01/README.md) ·
+[ADR 0015](DECISIONS.md#adr-0015--native-ide-theme-pickers-and-local-session-state)
+
+The next gate is owner review and merge of IDE-UXR-01. IDE-UXR-02 stays
+queued for separate owner handoff under the approved sequential plan.
+
 **IDE-MAC-01 · Released window verified, same-path Dock recovery reproduced.** The candidate packages
 explicit Retina representations of the original Tree, gives reviewed
 macOS builds distinct build numbers and applies the signed bundle icon
