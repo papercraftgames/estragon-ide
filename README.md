@@ -178,12 +178,15 @@ renderer and optional `ide_action` key. The IDE records the selections in
 the project lock and generates the corresponding `project.godot` settings
 on the next trusted operation. Other allowed native settings are retained.
 
-In **Export**, enter the path to the official Godot editor ZIP or template
-TPZ and use the corresponding Install button. The tools can also download
-the official archives. Choose **Debug** or **Release** and an unused output
-directory outside the project. Successful export writes the native
-executable, its PCK and the license notices. Keep these together when moving
-the artifact. [IDE-06 evidence](docs/evidence/ide-06/README.md)
+In **Export**, choose **Debug** or **Release** and an unused output directory
+outside the project. Save any source edits before exporting. The IDE verifies
+the reviewed templates for the project's locked Godot editor and acquires
+them when needed and downloads are enabled. For offline use, reuse the
+verified cache or install the matching official TPZ from a local file. You
+can prepare the native editor and templates explicitly in Project tools.
+Export writes the Linux x86-64
+executable, its PCK and the license notices. Keep them together when moving
+the artifact. [Export template evidence](docs/evidence/ide-uxr-ff04/README.md)
 
 ## Package the IDE
 

@@ -1,0 +1,131 @@
+extends RefCounted
+
+const Catalog = preload("ReleaseCatalog.gd")
+const Files = preload("ProjectFiles.gd")
+const Platform = preload("HostPlatform.gd")
+const TARGET = Catalog.LINUX_EXPORT
+const VERSION_FILE = "templates/version.txt"
+
+static func resolve(locked: Dictionary, target: String, debug: bool) -> Dictionary:
+    if not Platform.project_export() or target != TARGET:
+        return {"error": "Managed project export supports Linux x86-64 on a Linux x86-64 host."}
+    var sdk: Dictionary = locked.get("sdk", {})
+    var engine: Dictionary = locked.get("engine", {})
+    var pair := Catalog.exact(sdk.get("tag", ""), engine)
+    if pair.is_empty() or pair.pin.platform != Platform.key() or sdk.get("sha256") != pair.sdk.sha256:
+        return {"error": "Export requires the project's exact reviewed toolchain. Refresh Toolchains or check the project lock."}
+    var artifact: Dictionary = Catalog.current().get("exports", {}).get(pair.pin.version, {})
+    if artifact.is_empty():
+        return {"error": "Godot " + pair.pin.version + " has no reviewed Linux x86-64 templates. Refresh Toolchains and retry."}
+    var folder := OS.get_cache_dir().path_join("estragon-ide/export-templates").path_join(pair.pin.sha256).path_join(artifact.archive_sha)
+    return {"artifact": artifact, "engine": pair.pin, "folder": folder,
+        "member": artifact.profiles.debug if debug else artifact.profiles.release}
+
+static func verified(folder: String, member: Dictionary) -> bool:
+    var path := folder.path_join(member.name)
+    return Files.safe_path(path) and FileAccess.file_exists(path) and FileAccess.get_size(path) == member.bytes \
+        and (FileAccess.get_unix_permissions(path) & FileAccess.UNIX_EXECUTE_OWNER) != 0 \
+        and FileAccess.get_sha256(path) == member.sha256
+
+static func cached(resolution: Dictionary) -> String:
+    return resolution.folder.path_join(resolution.member.name) if verified(resolution.folder, resolution.member) else ""
+
+static func installed(resolution: Dictionary) -> bool:
+    for member in resolution.artifact.profiles.values():
+        if not verified(resolution.folder, member):
+            return false
+    return true
+
+static func cache_error(resolution: Dictionary) -> String:
+    var folder: String = resolution.folder
+    if not Files.safe_path(folder) or FileAccess.file_exists(folder) or DirAccess.dir_exists_absolute(folder):
+        return "The exact template cache is corrupt or unsafe. Move it aside before reinstalling: " + folder
+    return ""
+
+static func stage_archive(path: String, stage: String, artifact: Dictionary) -> String:
+    if not Files.safe_path(path) or not FileAccess.file_exists(path) or FileAccess.get_size(path) != artifact.archive_bytes:
+        return "Choose the official " + artifact.archive + " with the reviewed size and SHA-256."
+    var private_archive := stage.path_join("archive")
+    if path != private_archive and DirAccess.copy_absolute(path, private_archive) != OK:
+        return "Could not stage the local template archive in the cache."
+    if FileAccess.get_size(private_archive) != artifact.archive_bytes or FileAccess.get_sha256(private_archive) != artifact.archive_sha:
+        return "The template archive SHA-256 differs from the reviewed " + artifact.archive + "."
+    if not inspect_archive(private_archive, artifact):
+        return "The template archive has an unsafe or unsupported ZIP layout."
+    var zip := ZIPReader.new()
+    if zip.open(private_archive) != OK:
+        return "Could not read the verified template archive."
+    if zip.read_file(VERSION_FILE).get_string_from_utf8().strip_edges() != artifact.version:
+        return "The template archive does not identify Godot " + artifact.version + "."
+    var extracted := stage.path_join("verified")
+    if DirAccess.make_dir_absolute(extracted) != OK or not Files.private_directory(extracted):
+        return "Could not create the verified template stage."
+    for member in artifact.profiles.values():
+        var bytes := zip.read_file("templates/" + member.name)
+        var output := extracted.path_join(member.name)
+        if bytes.size() != member.bytes or Files.sha(bytes) != member.sha256 \
+                or not Files.write_bytes(output, bytes) or not Platform.executable(output):
+            return "Could not verify and prepare " + member.name + "."
+    zip.close()
+    return ""
+
+static func publish(stage: String, resolution: Dictionary) -> String:
+    var folder: String = resolution.folder
+    var error := cache_error(resolution)
+    if error.is_empty() and Files.rename(stage.path_join("verified"), folder, false) == OK:
+        return ""
+    # Directory rename cannot replace a nonempty installation. Accept a winner
+    # only after examining both profile binaries.
+    if installed(resolution):
+        return ""
+    return error if not error.is_empty() else "Could not publish the verified template cache."
+
+# Bound native ZIPReader's allocations before reading any member. The
+# official TPZ uses a flat templates/ directory with ordinary ZIP entries.
+static func inspect_archive(path: String, artifact: Dictionary) -> bool:
+    var file := FileAccess.open(path, FileAccess.READ)
+    if file == null or file.get_length() < 22:
+        return false
+    var end := file.get_length() - 22
+    file.seek(end)
+    var footer := file.get_buffer(22)
+    var count := footer.decode_u16(10)
+    var size := footer.decode_u32(12)
+    var start := footer.decode_u32(16)
+    if footer.decode_u32(0) != 0x06054b50 or footer.decode_u32(4) != 0 or footer.decode_u16(8) != count \
+            or footer.decode_u16(20) != 0 or count == 0 or count > 512 or size > 256 * 1024 or start + size != end:
+        return false
+    file.seek(start)
+    var directory := file.get_buffer(size)
+    var required := {VERSION_FILE: 64}
+    for member in artifact.profiles.values():
+        required["templates/" + member.name] = member.bytes
+    var found := {}
+    var position := 0
+    var pattern := RegEx.create_from_string("^templates/[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$")
+    for index in count:
+        if position + 46 > size or directory.decode_u32(position) != 0x02014b50:
+            return false
+        var length := directory.decode_u16(position + 28)
+        var next := position + 46 + length + directory.decode_u16(position + 30) + directory.decode_u16(position + 32)
+        if length == 0 or next > size or directory.decode_u16(position + 34) != 0:
+            return false
+        var name := directory.slice(position + 46, position + 46 + length).get_string_from_ascii()
+        var attributes := directory.decode_u32(position + 38)
+        var mode := (attributes >> 16) & 0xf000
+        var expanded := directory.decode_u32(position + 24)
+        var is_root := name == "templates/" and expanded == 0 and mode in [0, 0x4000] and (attributes & 0x10) != 0
+        if found.has(name.to_lower()) or (not is_root and (pattern.search(name) == null or mode not in [0, 0x8000] or (attributes & 0x10) != 0)):
+            return false
+        found[name.to_lower()] = true
+        if required.has(name):
+            var compressed := directory.decode_u32(position + 20)
+            var offset := directory.decode_u32(position + 42)
+            var method := directory.decode_u16(position + 10)
+            if expanded == 0 or expanded > required[name] or (name != VERSION_FILE and expanded != required[name]) \
+                    or offset + 30 + length + compressed > start or method not in [0, 8] \
+                    or (directory.decode_u16(position + 8) & 0xf7f9) != 0:
+                return false
+            required.erase(name)
+        position = next
+    return position == size and required.is_empty()

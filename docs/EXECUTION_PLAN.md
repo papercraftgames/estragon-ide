@@ -23,7 +23,9 @@
 | IDE-UXR-05 | [#35](https://github.com/papercraftgames/estragon-ide/issues/35) | Owner merged [#47](https://github.com/papercraftgames/estragon-ide/pull/47). [Evidence](evidence/ide-uxr-05/README.md) |
 | IDE-UXR-FF01 | [#42](https://github.com/papercraftgames/estragon-ide/issues/42) | Owner merged [#48](https://github.com/papercraftgames/estragon-ide/pull/48). [Evidence](evidence/ide-uxr-ff01/README.md) |
 | IDE-UXR-FF02 | [#43](https://github.com/papercraftgames/estragon-ide/issues/43) | Owner merged [#49](https://github.com/papercraftgames/estragon-ide/pull/49). [Evidence](evidence/ide-uxr-ff02/README.md) |
-| IDE-UXR-FF03 | [#44](https://github.com/papercraftgames/estragon-ide/issues/44) | Per-document native undo, conflict recovery and source publication. [Evidence](evidence/ide-uxr-ff03/README.md) |
+| IDE-UXR-FF03 | [#44](https://github.com/papercraftgames/estragon-ide/issues/44) | Owner merged [#50](https://github.com/papercraftgames/estragon-ide/pull/50). [Evidence](evidence/ide-uxr-ff03/README.md) |
+| IDE-UXR-FF04 | [#45](https://github.com/papercraftgames/estragon-ide/issues/45) | Per-project reviewed export template acquisition. [Evidence](evidence/ide-uxr-ff04/README.md) |
+| IDE-UXR-FF05 | [#46](https://github.com/papercraftgames/estragon-ide/issues/46) | Visual fidelity review of completed native screens |
 | IDE-UXR-06 | [#36](https://github.com/papercraftgames/estragon-ide/issues/36) | Assets, project settings and export screens |
 | IDE-UXR-07 | [#37](https://github.com/papercraftgames/estragon-ide/issues/37) | Whole-product visual and release acceptance |
 

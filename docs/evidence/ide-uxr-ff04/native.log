@@ -1,0 +1,126 @@
+=== Pinned Linux native bootstrap ===
+Native build passed (38 validated)
+
+=== Verified official archive SHA-512 ===
+1035dfde4edcc2472bb0c0b9610ce3ee9302642c2b9957e9066372f9f6bb759ab250c8887551a66f0bc5f51bbd9a58bb45e33a0f29844e97615a9b1138c1120e  Godot_v4.7-stable_export_templates.tpz
+
+=== Real native replay ===
+/root/ff04-proof-f/cache/estragon-ide/5faea000da4c10a7f1fbdb35758ec4a2beacc92dde1a9a6652669a6f47bd3fb3.zip: OK
+/root/ff04-proof-f/cache/estragon-ide/af3b7ea9b2cf4311833a18bb29125212a0e02d8af7beff9f1d8599b5cc995353.zip: OK
+/root/ff04-proof-f/cache/estragon-ide/native/4.7.stable/Godot_v4.7-stable_linux.x86_64: OK
+/pins/templates/Godot_v4.7-stable_export_templates.tpz: OK
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+WARNING: Could not set V-Sync mode, as changing V-Sync mode is not supported by the graphics driver.
+     at: set_use_vsync (platform/linuxbsd/x11/gl_manager_x11.cpp:372)
+OpenGL API 4.5 (Core Profile) Mesa 22.3.6 - Compatibility - Using Device: Mesa/X.org - llvmpipe (LLVM 15.0.6, 256 bits)
+
+PASS Pinned native host ready
+PASS Real Counter created with the reviewed beta.62 lock
+PASS Resolve exact locked Godot, Linux x86-64 and Debug
+PIN 4.7.stable.official.5b4e0cb0f f85bbc6b15e22416c7d797cd60b63286dd67b9cb13498847056c18520ae55a75 v0.1.0-beta.62 af3b7ea9b2cf4311833a18bb29125212a0e02d8af7beff9f1d8599b5cc995353
+TPZ https://github.com/godotengine/godot-builds/releases/download/4.7-stable/Godot_v4.7-stable_export_templates.tpz 1279207690 9714459dc071907c0f3d5f17d608faf69e7cda21331fc5d39c4503ffa4e99eec
+PASS Creation leaves templates absent
+PASS Returned to Welcome before opening the project
+PASS Normal open resolves only the project SDK and editor
+PASS Normal open leaves templates absent
+PASS Existing Export tools show the reviewed archive and digest
+PASS Opened disposable archive fixture wrong-version
+PASS Verified archive digest does not override an incorrect internal version
+PASS Wrong archive digest is refused before extraction
+PASS Opened disposable archive fixture traversal
+PASS Traversal member is rejected before extraction
+PASS Opened disposable archive fixture malformed
+PASS Truncated archive is rejected before extraction
+PASS Opened disposable archive fixture wrong-member-size
+PASS Member allocation is bounded by reviewed expanded size
+PASS Fixture failures leave the real cache untouched
+PASS Managed export requests explicit trust
+PASS Offline cache miss is actionable and preserves lock, source and output
+PASS Managed export requests explicit trust
+PASS Download preference prevents export from starting a network transfer
+PASS Managed export requests explicit trust
+PASS Online first export starts official acquisition in a private stage
+PASS Acquisition cancel removes its private stage and never starts export
+PASS Real official TPZ acquired through existing tools
+PASS Official version marker and both extracted templates verified
+PASS Export cache uses exact engine and archive digests outside the editor and packaging cache
+CACHE /root/ff04-proof-f/cache/estragon-ide/export-templates/f85bbc6b15e22416c7d797cd60b63286dd67b9cb13498847056c18520ae55a75/9714459dc071907c0f3d5f17d608faf69e7cda21331fc5d39c4503ffa4e99eec
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+
+PASS Captured exact-templates
+PASS Captured exact-templates-compact
+PASS Catalog remains compatible with revision 2 without export metadata
+PASS Older catalog cannot replace the reviewed templates
+PASS Reviewed template digest is immutable
+PASS Export metadata for an unreviewed engine is invalid
+PASS Unsupported target cannot select Linux templates
+PASS Engine version alone cannot resolve templates for a wrong binary digest
+PASS Reviewed second project engine without a template row cannot use host templates
+PASS Current host accepts additive template metadata from a newer catalog
+PASS Controlled second engine resolves a separate identity and never reuses the host template path
+PASS Existing output is refused before trust and remains untouched
+PASS Managed export requests explicit trust
+PASS Export preserves edits in memory and leaves their disk version untouched
+PASS Managed export requests explicit trust
+PASS Owned Godot export reaches its staged process
+PASS Cancelling actual export cleans the destination, temporary preset and stage and retains verified templates
+PASS Managed export requests explicit trust
+PASS Invalid source stops the native build
+PASS Rejected build leaves authored source and lock untouched
+PASS Held a disposable cached template for corruption probe
+PASS Managed export requests explicit trust
+PASS Corrupt exact cache fails preflight without replacing existing files
+PASS Managed export requests explicit trust
+PASS Godot staged the executable and started pack verification
+PASS Opened the disposable staged executable for a same-size mutation
+PASS Changed executable terminates export
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+
+PASS A staged executable with the wrong digest cannot be published
+PASS Managed export requests explicit trust
+PASS Debug selects the actual Godot export process
+PASS Debug preset points to the matching reviewed binary
+PASS Debug publishes a real Linux application
+PASS Debug output, pack and target engine notices verified with temporary preset removed
+PASS Managed export requests explicit trust
+PASS Release selects the actual Godot export process
+PASS Release preset points to the matching reviewed binary
+PASS Release publishes a real Linux application
+PASS Release output, pack and target engine notices verified with temporary preset removed
+PASS Both native exports reused the offline cache without source or lock changes
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+
+edaf3670eefe230dc711319e7bd4d08e546652a1c93922910d07baaf2d775fa0  /root/ff04-proof-f/Debug/Application.x86_64
+693314d32dc085a34ff20d0ef6e0c11ffaa8ffa08c31dab57b56632c0e65c36c  /root/ff04-proof-f/Debug/Application.pck
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+WARNING: Could not set V-Sync mode, as changing V-Sync mode is not supported by the graphics driver.
+     at: set_use_vsync (platform/linuxbsd/x11/gl_manager_x11.cpp:372)
+OpenGL API 4.5 (Core Profile) Mesa 22.3.6 - Compatibility - Using Device: Mesa/X.org - llvmpipe (LLVM 15.0.6, 256 bits)
+
+PASS Debug executable reports the exact engine and accepts Increment and Reset
+3154bb4465f616e24b811dd576e9230022872cd80f8d5ab854efed2716b926d4  /root/ff04-proof-f/Release/Application.x86_64
+693314d32dc085a34ff20d0ef6e0c11ffaa8ffa08c31dab57b56632c0e65c36c  /root/ff04-proof-f/Release/Application.pck
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+WARNING: Could not set V-Sync mode, as changing V-Sync mode is not supported by the graphics driver.
+     at: set_use_vsync (platform/linuxbsd/x11/gl_manager_x11.cpp:372)
+OpenGL API 4.5 (Core Profile) Mesa 22.3.6 - Compatibility - Using Device: Mesa/X.org - llvmpipe (LLVM 15.0.6, 256 bits)
+
+PASS Release executable reports the exact engine and accepts Increment and Reset
+
+=== Final graphical replay against those exported artifacts ===
+edaf3670eefe230dc711319e7bd4d08e546652a1c93922910d07baaf2d775fa0  /root/ff04-artifacts-f/Debug/Application.x86_64
+693314d32dc085a34ff20d0ef6e0c11ffaa8ffa08c31dab57b56632c0e65c36c  /root/ff04-artifacts-f/Debug/Application.pck
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+WARNING: Could not set V-Sync mode, as changing V-Sync mode is not supported by the graphics driver.
+     at: set_use_vsync (platform/linuxbsd/x11/gl_manager_x11.cpp:372)
+OpenGL API 4.5 (Core Profile) Mesa 22.3.6 - Compatibility - Using Device: Mesa/X.org - llvmpipe (LLVM 15.0.6, 256 bits)
+
+PASS Debug executable reports the exact engine and accepts Increment and Reset
+3154bb4465f616e24b811dd576e9230022872cd80f8d5ab854efed2716b926d4  /root/ff04-artifacts-f/Release/Application.x86_64
+693314d32dc085a34ff20d0ef6e0c11ffaa8ffa08c31dab57b56632c0e65c36c  /root/ff04-artifacts-f/Release/Application.pck
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+WARNING: Could not set V-Sync mode, as changing V-Sync mode is not supported by the graphics driver.
+     at: set_use_vsync (platform/linuxbsd/x11/gl_manager_x11.cpp:372)
+OpenGL API 4.5 (Core Profile) Mesa 22.3.6 - Compatibility - Using Device: Mesa/X.org - llvmpipe (LLVM 15.0.6, 256 bits)
+
+PASS Release executable reports the exact engine and accepts Increment and Reset

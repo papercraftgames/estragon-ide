@@ -6,14 +6,15 @@ func _initialize() -> void:
 	if args.size() != 1 or not args[0].is_absolute_path():
 		quit(2)
 		return
-	var folder := args[0]
+	quit(0 if write_notices(args[0]) else 1)
+
+static func write_notices(folder: String) -> bool:
 	var engine := FileAccess.open(folder.path_join("Godot-MIT.txt"), FileAccess.WRITE)
 	var third_party := FileAccess.open(folder.path_join("Godot-third-party.json"), FileAccess.WRITE)
 	if engine == null or third_party == null:
-		quit(1)
-		return
+		return false
 	engine.store_string(Engine.get_license_text())
 	third_party.store_string(JSON.stringify({"licenses": Engine.get_license_info(), "copyright": Engine.get_copyright_info()}, "\t") + "\n")
 	engine.flush()
 	third_party.flush()
-	quit(0 if engine.get_error() == OK and third_party.get_error() == OK else 1)
+	return engine.get_error() == OK and third_party.get_error() == OK

@@ -652,7 +652,7 @@ only a verified winner on a publication race.
 
 ## ADR 0022 · Per-document native history and recovery
 
-**Proposed for IDE-UXR-FF03 owner review.** Give each open authored
+**Accepted through the owner merge of [PR #50](https://github.com/papercraftgames/estragon-ide/pull/50).** Give each open authored
 tab one native CodeEdit within the existing workbench. Inactive editors
 stay hidden. Closing a tab or changing projects releases its control.
 Use the existing 50-tab workspace limit and Godot's 1,024-operation
@@ -678,3 +678,30 @@ names. A staged move or delete checks the object actually moved.
 External writers do not acquire the IDE lock. Native Save still has a
 filesystem race between the last identity check and atomic replacement.
 [Issue #44](https://github.com/papercraftgames/estragon-ide/issues/44)
+
+## ADR 0023 · Reviewed templates for the locked project engine
+
+**Proposed for IDE-UXR-FF04 owner review.** Project export resolves a
+reviewed SDK/editor lock, native target and export profile through
+one service. Optional catalog rows identify template capabilities
+independently of the embedded host, with official Godot release URLs
+derived from the associated editor. The catalog pins both the complete
+TPZ and its extracted Linux Debug and Release members.
+
+Acquire on explicit template setup or trusted export. Stage private
+bytes, verify the archive digest, bound native extraction using its
+directory and the pinned member sizes, then publish both profiles as
+one directory. An existing verified installation can win publication.
+Preserve a conflicting or unsafe cache for inspection. Recheck the
+selected binary immediately before the native export worker uses it.
+Require the emitted executable to match that reviewed binary before
+publishing the external resource pack and application.
+Prepare project exports from saved authored source and keep the lock
+when preflight fails. Generate the Godot notices with the project
+editor that verifies the exported pack.
+
+Managed project export proof covers Linux x86-64 only. Each new
+engine pair requires review before being advertised. Exact-tag IDE
+release builds retain their own dependency pins and workflow.
+[Issue #45](https://github.com/papercraftgames/estragon-ide/issues/45) ·
+[Catalog contract](../catalog/README.md)

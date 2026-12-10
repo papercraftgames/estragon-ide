@@ -1,0 +1,90 @@
+#!/bin/bash
+set -euo pipefail
+work="$1"
+stage="$2"
+engine="$3"
+sdk61="$4"
+sdk62="$5"
+export FF04_TPZ="$6" FF04_WORK="$work"
+export XDG_DATA_HOME="$work/data" XDG_CACHE_HOME="$work/cache" XDG_CONFIG_HOME="$work/config"
+export LP_NUM_THREADS=3 LIBGL_ALWAYS_SOFTWARE=1
+cache="$XDG_CACHE_HOME/estragon-ide"
+profile="$XDG_DATA_HOME/godot/app_userdata/Estragon IDE Proof"
+here="$(cd "$(dirname "$0")" && pwd)"
+mkdir "$work"
+mkdir -p "$profile" "$cache/native/4.7.stable"
+h61=5faea000da4c10a7f1fbdb35758ec4a2beacc92dde1a9a6652669a6f47bd3fb3
+h62=af3b7ea9b2cf4311833a18bb29125212a0e02d8af7beff9f1d8599b5cc995353
+hg=f85bbc6b15e22416c7d797cd60b63286dd67b9cb13498847056c18520ae55a75
+ht=9714459dc071907c0f3d5f17d608faf69e7cda21331fc5d39c4503ffa4e99eec
+cp "$sdk61" "$cache/$h61.zip"
+cp "$sdk62" "$cache/$h62.zip"
+cp "$engine" "$cache/native/4.7.stable/Godot_v4.7-stable_linux.x86_64"
+printf '%s  %s\n' "$h61" "$cache/$h61.zip" "$h62" "$cache/$h62.zip" \
+  "$hg" "$cache/native/4.7.stable/Godot_v4.7-stable_linux.x86_64" "$ht" "$FF04_TPZ" | sha256sum -c -
+printf '%s\n' '{"schema":1,"offline":true,"check_updates":false,"theme":"Light","desktop":{"normal":[48,48,1440,900],"display_scale":1}}' \
+  > "$profile/preferences.json"
+
+game=
+probe="$(mktemp --suffix=.gd)"
+cleanup() {
+  if [[ -n "$game" ]]; then kill "$game" 2>/dev/null || true; fi
+  rm -f "$probe"
+}
+trap cleanup EXIT
+openbox > "$work/wm.log" 2>&1 &
+cp "$here/export.gd.txt" "$probe"
+result=0
+timeout 600 "$engine" --path "$stage/IDE host" --audio-driver Dummy --script "$probe" -- "$stage/bootstrap" \
+  > "$work/native.log" 2>&1 || result=$?
+cat "$work/native.log"
+(( result == 0 )) && ! grep -E '^(SCRIPT )?ERROR:|^FAIL' "$work/native.log" || exit 1
+
+wait_text() {
+  local window="$1" expected="$2" capture="$3"
+  for ((attempt=0; attempt<20; attempt++)); do
+    import -window "$window" "$capture"
+    if tesseract "$capture" stdout --psm 11 2>/dev/null | grep -Eiq "$expected"; then
+      return
+    fi
+    sleep 0.2
+  done
+  return 1
+}
+
+for mode in Debug Release; do
+  app="$work/$mode/Application.x86_64"
+  pack="$work/$mode/Application.pck"
+  test "$("$app" --version)" = "4.7.stable.official.5b4e0cb0f"
+  sha256sum "$app" "$pack"
+  "$app" --audio-driver Dummy > "$work/$mode-game.log" 2>&1 &
+  game=$!
+  window=
+  for ((attempt=0; attempt<80; attempt++)); do
+    window="$(xdotool search --onlyvisible --pid "$game" --name '^Estragon Counter$' 2>/dev/null | tail -1 || true)"
+    [[ -n "$window" ]] && break
+    sleep 0.15
+  done
+  test -n "$window"
+  xdotool windowactivate --sync "$window"
+  wait_text "$window" 'Count:[[:space:]]*0' "$work/$mode-initial.png"
+  xdotool mousemove --window "$window" 155 228 click 1
+  wait_text "$window" 'Count:[[:space:]]*1' "$work/$mode-count.png"
+  xdotool mousemove --window "$window" 365 228 click 1
+  wait_text "$window" 'Count:[[:space:]]*0' "$work/$mode-reset.png"
+  xdotool windowactivate --sync "$window"
+  xdotool key Alt+F4
+  for ((attempt=0; attempt<40; attempt++)); do
+    kill -0 "$game" 2>/dev/null || break
+    sleep 0.15
+  done
+  if kill -0 "$game" 2>/dev/null; then
+    printf "FAIL %s native window did not close\n" "$mode" >&2
+    exit 1
+  fi
+  wait "$game"
+  game=
+  cat "$work/$mode-game.log"
+  ! grep -E '^(SCRIPT )?ERROR:' "$work/$mode-game.log"
+  printf 'PASS %s executable reports the exact engine and accepts Increment and Reset\n' "$mode"
+done

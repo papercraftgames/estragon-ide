@@ -6,6 +6,10 @@ const PAGE_SIZE = 25
 const MAX_PAGES = 20
 const BUNDLED = "res://toolchains.json"
 const COMPATIBILITY_URL = "https://api.github.com/repos/papercraftgames/estragon-ide/contents/catalog/toolchains.json?ref=main"
+const GODOT_RELEASES = "https://github.com/godotengine/godot-builds/releases/download/"
+const LINUX_EXPORT = "linux.x86_64"
+const MAX_TEMPLATE_ARCHIVE = 1600 * 1024 * 1024
+const MAX_TEMPLATE_BINARY = 256 * 1024 * 1024
 
 static var reviewed: Dictionary
 static var bundled: Dictionary
@@ -197,7 +201,7 @@ static func validate(source: Variant) -> Dictionary:
     for key in ["sdks", "engines", "pairs"]:
         if not source.get(key) is Array or source[key].is_empty() or source[key].size() > 512:
             return {}
-    var result := {"revision": int(source.revision), "sdks": {}, "engines": {}, "pairs": {}}
+    var result := {"revision": int(source.revision), "sdks": {}, "engines": {}, "pairs": {}, "exports": {}}
     for row in source.sdks:
         if not row is Dictionary or not matches(row.get("tag"), "^v[0-9][0-9A-Za-z.+-]{0,78}$") or version_parts(row.tag).is_empty() \
                 or not matches(row.get("sha256"), "^[0-9a-f]{64}$") or not matches(row.get("commit"), "^[0-9a-f]{40}$") or result.sdks.has(row.tag):
@@ -218,7 +222,35 @@ static func validate(source: Variant) -> Dictionary:
             return {}
         result.pairs[key] = {"sdk": row.sdk, "host": row.host, "engine": row.engine, "worker": 1,
             "language": int(row.language), "live": int(row.live), "verification": row.verification}
+    var exports: Variant = source.get("exports", [])
+    if not exports is Array or exports.size() > 512:
+        return {}
+    for row in exports:
+        var artifact := validate_export(row, result.engines)
+        if artifact.is_empty() or result.exports.has(artifact.engine):
+            return {}
+        result.exports[artifact.engine] = artifact
     return result
+
+static func validate_export(row: Variant, engines: Dictionary) -> Dictionary:
+    if not row is Dictionary or row.get("target") != LINUX_EXPORT or not row.get("engine") is String \
+            or not matches(row.get("archive_sha"), "^[0-9a-f]{64}$") or not whole(row.get("archive_bytes"), 1, MAX_TEMPLATE_ARCHIVE):
+        return {}
+    var engine: Dictionary = engines.get(engine_key(LINUX_EXPORT, row.engine), {})
+    if engine.is_empty():
+        return {}
+    var profiles := {}
+    for profile in ["debug", "release"]:
+        var member: Variant = row.get(profile)
+        if not member is Dictionary or not matches(member.get("sha256"), "^[0-9a-f]{64}$") \
+                or not whole(member.get("bytes"), 1, MAX_TEMPLATE_BINARY):
+            return {}
+        profiles[profile] = {"sha256": member.sha256, "bytes": int(member.bytes),
+            "name": "linux_" + profile + ".x86_64"}
+    var name: String = "Godot_v" + engine.release + "_export_templates.tpz"
+    return {"engine": row.engine, "target": row.target, "archive": name, "archive_sha": row.archive_sha,
+        "archive_bytes": int(row.archive_bytes), "url": GODOT_RELEASES + engine.release + "/" + name,
+        "version": engine.release.replace("-", "."), "profiles": profiles}
 
 static func validate_engine(row: Variant) -> Dictionary:
     if not row is Dictionary or not matches(row.get("release"), "^(0|[1-9][0-9]{0,3})\\.(0|[1-9][0-9]{0,3})(?:\\.(0|[1-9][0-9]{0,3}))?-stable$") \
@@ -253,7 +285,7 @@ static func extends_catalog(candidate: Dictionary, previous: Dictionary) -> bool
     if candidate.revision == previous.get("revision", 0):
         return candidate == previous
     # Existing locks retain their provenance and capabilities after an update.
-    for kind in ["sdks", "engines", "pairs"]:
+    for kind in ["sdks", "engines", "pairs", "exports"]:
         for key in previous.get(kind, {}):
             if candidate[kind].get(key) != previous[kind][key]:
                 return false
