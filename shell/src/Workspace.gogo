@@ -96,6 +96,15 @@ var preference_focus: WeakRef
 @bindable var toolchains_open: bool
 @bindable var version_label: String = "Development build"
 @bindable var catalog_refreshing: bool
+@bindable var local_recommendation: bool = true
+var catalog_pending: bool
+var catalog_manual: bool
+var catalog_active_manual: bool
+var catalog_retry: Timer
+var catalog_retries: int
+var catalog_wait_until: int
+var catalog_auto_cancelled: bool
+var unreviewed_path: String
 @bindable var project_name: String
 var session: Session
 var picker: NativePicker
@@ -298,7 +307,7 @@ func build_view() -> Element:
                           <Label visible={not self.form_switch} text="The editor opens as soon as the project is ready." theme_type_variation="Detail"
                             size_flags_horizontal={Control.SIZE_EXPAND_FILL} size_flags_vertical={Control.SIZE_SHRINK_CENTER} />
                           <Button text="Cancel" disabled={self.busy} pressed={leave_form} />
-                          <Button id="create_button" text={"Validate change" if self.form_switch else "Create project"} theme_type_variation="PrimaryButton"
+                          <Button id="create_button" text={"Validate change" if self.form_switch else ("Create with local catalog" if self.local_recommendation else "Create project")} theme_type_variation="PrimaryButton"
                             disabled={self.busy or self.running} pressed={submit_form} />
                         </HFlowContainer>
                       </VBoxContainer>
@@ -398,7 +407,7 @@ func build_view() -> Element:
           <MarginContainer id="compact_actions" visible={not self.startup and not self.editing and not self.toolchains_open and not self.preferences_open and ((self.project_screen == "new" and (self.compact_project_flow or self.advanced_open)) or (self.project_screen == "setup" and self.compact_project_flow))}>
             <HFlowContainer alignment={FlowContainer.ALIGNMENT_END}>
               <Button visible={self.project_screen == "new"} text="Cancel" disabled={self.busy} pressed={leave_form} />
-              <Button id="pinned_create" visible={self.project_screen == "new"} text={"Validate change" if self.form_switch else "Create project"}
+              <Button id="pinned_create" visible={self.project_screen == "new"} text={"Validate change" if self.form_switch else ("Create with local catalog" if self.local_recommendation else "Create project")}
                 theme_type_variation="PrimaryButton" disabled={self.busy} pressed={submit_form} />
               <Button visible={self.project_screen == "setup"} text={"Cancel setup" if self.transferring else "Back to project"} pressed={setup_cancel_or_edit} />
               <Button visible={self.project_screen == "setup" and not self.busy} text="Retry" theme_type_variation="PrimaryButton" pressed={create_project} />
@@ -560,6 +569,10 @@ func setup_manager() -> void:
     setup.progress.connect(setup_progress)
     setup.stage.connect(setup_stage)
     setup.advance.connect(update_setup_progress)
+    catalog_retry = Timer.new()
+    catalog_retry.one_shot = true
+    catalog_retry.timeout.connect(drain_catalog)
+    add_child(catalog_retry)
     client.initialize(offline)
     update_recents()
     supplied_engine = args[1] if args.size() == 2 else ""
@@ -592,7 +605,10 @@ func finish_startup(candidate: String, pin: Dictionary = {}) -> void:
     var last: String = session.values.get("last_project", "")
     refresh_readiness()
     if not skip_restore and session.values.reopen_project and not last.is_empty():
-        if Projects.manifest(last).is_empty():
+        if not Projects.unreviewed_lock(last).is_empty():
+            explain_unreviewed(last)
+            focus_welcome.call_deferred()
+        elif Projects.manifest(last).is_empty():
             welcome_notice = "The last project is unavailable. Locate its folder in Recent projects or open another project."
             focus_welcome.call_deferred()
         else:
@@ -642,22 +658,77 @@ func close_workspace() -> void:
     get_tree().quit()
 
 func refresh_catalog(automatic: bool = false) -> void:
-    if client == null or busy or running or offline or catalog_refreshing:
+    if client == null or offline or catalog_refreshing:
         return
+    if automatic and (catalog_auto_cancelled or (not catalog_pending and not client.store.fetch_needed())):
+        return
+    if not automatic and Time.get_ticks_msec() < catalog_wait_until:
+        catalog_status = client.catalog_message() + " · Wait before trying again."
+        return
+    catalog_pending = true
+    catalog_manual = catalog_manual or not automatic
+    if not automatic:
+        catalog_retries = 0
+        catalog_auto_cancelled = false
+    catalog_status = client.catalog_message() + " · Refresh queued."
+    update_recommendation()
+    update_toolchain_reason()
+    drain_catalog()
+
+func drain_catalog() -> void:
+    if not catalog_pending or startup or busy or running or offline or catalog_refreshing or not catalog_retry.is_stopped():
+        return
+    catalog_pending = false
+    catalog_active_manual = catalog_manual
+    catalog_manual = false
     catalog_refreshing = true
-    client.refresh(automatic)
+    update_recommendation()
+    client.refresh(not catalog_active_manual)
+
+func pause_catalog(requeue: bool) -> void:
+    if catalog_refreshing:
+        client.cancel()
+        catalog_refreshing = false
+        if requeue:
+            catalog_pending = true
+            catalog_manual = catalog_active_manual
+    if not requeue:
+        catalog_pending = false
+        catalog_manual = false
+        catalog_retry.stop()
+        catalog_retries = 0
+    client.catalog_checked = false
+    catalog_status = client.catalog_message() + (" · Refresh queued." if catalog_pending else "")
+    update_recommendation()
+    update_toolchain_reason()
+
+func become_idle() -> void:
+    busy = false
+    drain_catalog.call_deferred()
 
 func catalog_ready(rows: Array, message: String) -> void:
     catalog = rows
     catalog_status = message
     catalog_refreshing = false
+    if client.retry_after > 0:
+        catalog_wait_until = Time.get_ticks_msec() + client.retry_after * 1000
+    if client.catalog_failure and not offline and catalog_retries < 1 and client.retry_after <= 120:
+        catalog_retries += 1
+        catalog_pending = true
+        catalog_retry.start(maxi(10, client.retry_after))
+        catalog_status += " · One background retry scheduled."
     update_pair_choices()
+    update_recents()
+    if not unreviewed_path.is_empty() and not Projects.manifest(unreviewed_path).is_empty():
+        welcome_notice = "The reviewed catalog recognizes the exact lock. Reopen " + unreviewed_path.get_file() + "."
+        status = welcome_notice
+        unreviewed_path = ""
 
 func update_pair_choices() -> void:
     var previous := selection
     exact_rows = Catalog.pairs_for(Platform.key()).filter(func(pair): return Catalog.available(pair, catalog))
     release_list.clear()
-    release_list.add_item("Automatic · latest reviewed compatible pair")
+    release_list.add_item("Automatic · reviewed compatible pair")
     release_list.select(0)
     selection = {}
     for pair in exact_rows:
@@ -679,6 +750,7 @@ func update_pair_choices() -> void:
 func update_recommendation() -> void:
     var pair := chosen_pair()
     form_automatic = selection.is_empty()
+    local_recommendation = form_automatic and not live_catalog()
     form_policy = "Include prereleases" if form_prerelease else "Stable preferred"
     form_sdk = pair.get("tag", "Unavailable")
     form_engine = Catalog.engine_display(pair.pin) if not pair.is_empty() else "Unavailable"
@@ -688,8 +760,15 @@ func update_recommendation() -> void:
         recommendation = "No reviewed pair is currently available for " + Platform.label()
     else:
         recommendation = pair.get("reason", "Reviewed exact selection")
+        if local_recommendation:
+            recommendation = "%s · %s" % [client.store.summary(),
+                "Refresh pending. Create can use this local catalog." if catalog_pending or catalog_refreshing else "Create uses this local catalog."]
         if client != null and checked_editors.has(pair.pin.sha256) and FileAccess.file_exists(checked_editors[pair.pin.sha256]) and client.cached(pair.tag):
             form_tool_status = "Verified local editor and SDK archive are ready."
+
+func live_catalog() -> bool:
+    return client != null and not offline and not catalog_refreshing and not catalog_pending \
+        and client.catalog_checked and not client.store.fetch_needed()
 
 func chosen_pair() -> Dictionary:
     if selection.is_empty():
@@ -715,23 +794,26 @@ func update_setup_progress(received: int, total: int) -> void:
 func toggle_offline() -> void:
     if client == null or transferring:
         return
-    offline = not offline
+    set_offline(not offline)
+    save_preferences()
+
+func set_offline(value: bool) -> void:
+    offline = value
     client.offline = offline
-    if offline and catalog_refreshing:
-        client.cancel()
-        catalog_refreshing = false
+    if offline:
+        pause_catalog(false)
     check_updates()
     catalog_status = client.catalog_message()
     update_recommendation()
     refresh_readiness()
-    save_preferences()
     if not offline:
+        catalog_auto_cancelled = false
         refresh_catalog(true)
 
 func cancel_transfer() -> void:
-    if catalog_refreshing:
-        client.cancel()
-        catalog_refreshing = false
+    if (catalog_refreshing or catalog_pending) and not transferring:
+        pause_catalog(false)
+        catalog_auto_cancelled = true
         catalog_status = "Catalog refresh cancelled · " + client.catalog_message()
     if transferring and not setup.cancel():
         status = "Cancelling after the current verification finishes…"
@@ -853,13 +935,11 @@ func project_parent() -> String:
 
 func reset_preferences() -> void:
     session.restore_defaults()
-    offline = session.values.offline
+    set_offline(session.values.offline)
     form_prerelease = session.values.allow_prerelease
-    client.offline = offline
     desktop.set_zoom(0.0)
     update_parent()
     apply_appearance()
-    check_updates()
     preferences.show_section(preferences.current)
     preferences.show_note("Preferences restored to defaults.")
     update_pair_choices()
@@ -972,6 +1052,8 @@ func show_new() -> void:
     if editing and not show_manager():
         return
     prepare_form(false)
+    if not client.catalog_failure:
+        refresh_catalog(true)
     name_input.grab_focus.call_deferred()
     name_input.select_all.call_deferred()
 
@@ -1245,9 +1327,14 @@ func update_recents() -> void:
     var rows := []
     for item in recent:
         var locked := Projects.manifest(item.path)
-        var missing := locked.is_empty()
-        var name: String = item.name if missing else locked.name
-        var detail: String = "Folder missing or lock unavailable · Locate project" if missing else recent_detail(locked)
+        var unreviewed := Projects.unreviewed_lock(item.path) if locked.is_empty() else {}
+        var missing := locked.is_empty() and unreviewed.is_empty()
+        var name: String = item.name if locked.is_empty() else locked.name
+        var detail := "Folder missing or lock unavailable · Locate project"
+        if not unreviewed.is_empty():
+            detail = unreviewed.sdk.tag + " · Exact lock needs a reviewed catalog"
+        elif not locked.is_empty():
+            detail = recent_detail(locked)
         var opened: int = int(item.get("opened", 0))
         rows.append({"path": item.path, "name": name, "missing": missing, "detail": detail,
             "opened": Time.get_date_string_from_unix_time(opened) if opened > 0 else ""})
@@ -1292,7 +1379,7 @@ func resume_project() -> void:
     var last: String = session.values.get("last_project", "")
     if last.is_empty():
         return
-    if Projects.manifest(last).is_empty():
+    if Projects.manifest(last).is_empty() and Projects.unreviewed_lock(last).is_empty():
         locate_recent(last)
     else:
         request_open(last)
@@ -1327,10 +1414,22 @@ func request_open(path: String, old_path: String = "") -> void:
         return
     var location := Files.project_location(path)
     if Projects.manifest(location).is_empty():
+        if not Projects.unreviewed_lock(location).is_empty():
+            explain_unreviewed(location)
+            return
         status = "Open requires a supported managed project. Choose the folder containing its Estragon lock."
         welcome_notice = status
         return
     navigate_to(enter_project.bind(location, old_path), editing and Files.same_location(project_path, location))
+
+func explain_unreviewed(path: String) -> void:
+    var locked := Projects.unreviewed_lock(path)
+    if locked.is_empty():
+        return
+    unreviewed_path = path
+    welcome_notice = "Exact lock for %s is unknown to this catalog. %s Then reopen the project." % [locked.sdk.tag,
+        "Go online to refresh, or restore this profile's verified catalog." if offline else "Refresh the reviewed catalog in Toolchains."]
+    status = welcome_notice
 
 func enter_project(path: String, old_path: String = "") -> void:
     if not editing or not Files.same_location(path, project_path):
@@ -1563,6 +1662,8 @@ func acquire_native(kind: String, local: String) -> void:
         paths.engine_archive = local
         begin_setup("install", pair, paths, true, false, true)
         return
+    if catalog_refreshing:
+        pause_catalog(true)
     busy = true
     toolchain.acquire(kind, local)
 
@@ -1574,7 +1675,7 @@ func native_progress(message: String) -> void:
 func native_acquired(_kind: String, _path: String, message: String) -> void:
     if setup.state == "engine":
         return
-    busy = false
+    become_idle()
     status = message
     if toolchains_open:
         refresh_toolchains()
@@ -1692,6 +1793,11 @@ func locked_paths(pair: Dictionary) -> Dictionary:
 func create_project() -> void:
     if client == null or busy or running:
         return
+    if selection.is_empty() and not local_recommendation and not live_catalog():
+        update_recommendation()
+        refresh_catalog(true)
+        status = "The catalog check is due. Wait for the refresh or choose Create with local catalog."
+        return
     var pair := chosen_pair()
     if pair.is_empty():
         status = "No reviewed compatible pair is available. Refresh the catalog or choose a reviewed exact pair."
@@ -1746,8 +1852,7 @@ func change_toolchain() -> void:
 
 func begin_setup(kind: String, pair: Dictionary, paths: Dictionary, skip_sdk: bool = false, sdk_only: bool = false, explicit: bool = false) -> void:
     if catalog_refreshing:
-        client.cancel()
-        catalog_refreshing = false
+        pause_catalog(true)
     busy = true
     transferring = true
     setup_kind = kind
@@ -1773,12 +1878,12 @@ func setup_ready(pair: Dictionary, path: String, sdk: Dictionary, data: Dictiona
     refresh_readiness(true)
     match completed:
         "open":
-            busy = false
+            become_idle()
             status = "Exact locked toolchain ready. Build or Run requires trust."
             if form_switch and project_screen == "new":
                 show_editor()
         "install":
-            busy = false
+            become_idle()
             status = ("Verified SDK " + pair.tag + "." if path.is_empty() else ("Verified Godot " + Catalog.engine_display(pair.pin) + " editor." if sdk.is_empty() else "Verified toolchain ready."))
             if toolchains_open:
                 refresh_toolchains()
@@ -1811,7 +1916,7 @@ func publish_project(sdk: Dictionary, data: Dictionary) -> void:
     Projects.release_destination(new_project)
     new_project = {}
     pending_action = ""
-    busy = false
+    become_idle()
     if not error.is_empty():
         project_screen = "setup"
         project_setup.fail(error)
@@ -1841,7 +1946,7 @@ func install_failed(message: String) -> void:
     play_after_build = false
     preview_after_build = false
     transferring = false
-    busy = false
+    become_idle()
     status = message
     if toolchains_open:
         refresh_toolchains()
@@ -1882,7 +1987,16 @@ func refresh_toolchains() -> void:
         godot.name = "Godot engine"
         recommended = [sdk, godot]
     toolchains_view.show_model({"recommended": recommended, "inventory": rows,
-        "reason": picked.get("reason", "No reviewed compatible pair is available for " + Platform.label() + ".")})
+        "reason": toolchain_reason(picked)})
+
+func toolchain_reason(pair: Dictionary) -> String:
+    if pair.is_empty():
+        return "No reviewed compatible pair is available for " + Platform.label() + "."
+    return pair.reason if live_catalog() else "Recommendation from the local reviewed catalog."
+
+func update_toolchain_reason() -> void:
+    if toolchains_open and toolchains_view.reason != null:
+        toolchains_view.reason.text = toolchain_reason(Catalog.recommend(Platform.key(), catalog, session.values.allow_prerelease))
 
 func project_usage() -> Dictionary:
     var result := {}
@@ -2110,7 +2224,7 @@ func reset_operation(message: String, ok: bool = false) -> void:
     switch_state = {}
     pending_action = ""
     transfer_source = {}
-    busy = false
+    become_idle()
     status = message
 
 func restore_toolchain() -> bool:
@@ -2453,6 +2567,7 @@ func finish_run(message: String, result: String = "Stopped") -> void:
     editor.run_report(run_diagnostics.from_output(game_output), accepted_sources)
     game = null
     running = false
+    drain_catalog.call_deferred()
     status = message
     # Another workspace can hold the lock for a source save. In that case
     # leave the dead marker for the next serialized build to reclaim.

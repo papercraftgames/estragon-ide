@@ -1,0 +1,31 @@
+extends SceneTree
+
+var resume_started: bool
+var canonical_started: int
+
+func _initialize() -> void:
+    exercise.call_deferred()
+
+func watch(workspace) -> void:
+    workspace.setup.stage.connect(func(component, state, _detail):
+        if workspace.setup_kind == "open" and component == "engine" and state == "Checking":
+            resume_started = workspace.busy)
+    workspace.client.progress.connect(func(message):
+        if message.begins_with("Checking the reviewed compatibility catalog"):
+            canonical_started += 1)
+
+func exercise() -> void:
+    var workspace = load("res://src/generated/launch.tscn").instantiate()
+    root.add_child(workspace)
+    if workspace.client == null:
+        workspace.render_complete.connect(watch.bind(workspace), CONNECT_ONE_SHOT)
+    else:
+        watch(workspace)
+    while workspace.startup or workspace.busy:
+        await create_timer(0.03).timeout
+    await create_timer(3.0).timeout
+    print("BASELINE exact_setup_busy=", resume_started, " resumed=", workspace.editing, " idle=", not workspace.busy,
+        " canonical_requests=", canonical_started, " verified_https_at=", workspace.client.store.fetched_at)
+    var reproduced: bool = resume_started and workspace.editing and not workspace.busy and canonical_started == 0
+    workspace.close_workspace()
+    quit(0 if reproduced else 1)

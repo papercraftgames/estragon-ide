@@ -44,14 +44,19 @@ the recommendation.
 The IDE verifies a located editor and downloads missing reviewed artifacts
 when automatic downloads are enabled. **Toolchains** lists the recommendation,
 installed and available components, exact provenance, and local installation
-options. **Work offline** uses the last verified catalog and installed tools.
+options. The IDE checks the reviewed catalog when an online session needs a
+refresh. While that check is pending or unavailable, **Create with local
+catalog** uses the reviewed data already available on the machine.
+**Work offline** uses that data and the installed tools.
 You can also select an official SDK ZIP and its published SHA-256 file, or leave
 the checksum beside the ZIP as `<archive>.zip.sha256`. The IDE's own SDK and
 engine are pinned separately. [Compatibility catalog](catalog/README.md)
 
 Use **Open project** and confirm the folder selection, select a recent
 project or choose **Resume last project**. Open resolves the exact pair in
-the project lock. **Project → Change toolchain** shows the old and candidate versions and
+the project lock. If the local catalog does not recognize the lock, refresh in
+**Toolchains** and reopen once the exact pair is reviewed.
+**Project → Change toolchain** shows the old and candidate versions and
 validates the candidate against the project before saving the new lock. Projects
 with an IDE-01 or foreign manifest are reported as legacy or unmanaged.
 Select **Build** or **Run** and confirm trust. The project runs with your user

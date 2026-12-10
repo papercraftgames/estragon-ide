@@ -1,0 +1,312 @@
+extends SceneTree
+
+const Workspace = preload("res://src/generated/Workspace.gd")
+const Projects = preload("res://src/generated/Projects.gd")
+const Catalog = preload("res://src/generated/ReleaseCatalog.gd")
+const Client = preload("res://src/generated/ReleaseClient.gd")
+const TAG61 := "v0.1.0-beta.61"
+const TAG62 := "v0.1.0-beta.62"
+const STABLE := "v0.1.1"
+const FIXTURE_BETA := "v0.2.0-beta.3"
+var profile := OS.get_environment("FF02_ROOT")
+var mode := OS.get_environment("FF02_MODE")
+var ws: Workspace
+var failures := 0
+var checks_started := 0
+var busy_resume: bool
+var checked_while_busy: bool
+
+func _initialize() -> void:
+    exercise.call_deferred()
+
+func check(ok: bool, label: String) -> bool:
+    print(("PASS " if ok else "FAIL ") + label)
+    if not ok:
+        failures += 1
+    return ok
+
+func until(label: String, predicate: Callable, seconds := 40) -> bool:
+    var deadline := Time.get_ticks_msec() + seconds * 1000
+    while not predicate.call() and Time.get_ticks_msec() < deadline:
+        await create_timer(0.04).timeout
+    return check(predicate.call(), label)
+
+func watch_transfers() -> void:
+    ws.setup.stage.connect(func(component, state, _detail):
+        if mode == "resume" and ws.setup_kind == "open" and component == "engine" and state == "Checking":
+            busy_resume = ws.busy and ws.client.request == null)
+    ws.client.progress.connect(func(message):
+        if message.begins_with("Checking the reviewed compatibility catalog"):
+            checks_started += 1
+            checked_while_busy = checked_while_busy or ws.busy or ws.running)
+
+func verify_live(label: String) -> bool:
+    if not await until(label, func(): return ws.live_catalog() and Catalog.revision() == 2):
+        printerr("FAIL canonical outcome ", ws.catalog_status)
+        return false
+    print("CANONICAL ", Catalog.COMPATIBILITY_URL, " · ", ws.client.store.summary(), " · blob ", ws.client.store.blob, " · accepted")
+    return true
+
+func pane_shot(name: String) -> void:
+    await create_timer(0.30).timeout
+    RenderingServer.force_draw()
+    check(root.get_texture().get_image().save_png(profile.path_join(name + ".png")) == OK, "Captured " + name)
+
+func exercise() -> void:
+    ws = load("res://src/generated/launch.tscn").instantiate()
+    root.add_child(ws)
+    if ws.client == null:
+        ws.render_complete.connect(watch_transfers, CONNECT_ONE_SHOT)
+    else:
+        watch_transfers()
+    if await until("Native host is ready", func(): return not ws.startup):
+        if mode == "current":
+            await verify_live("Unmodified distributed seed refreshes from canonical HTTPS")
+        elif mode == "welcome":
+            await welcome()
+        elif mode == "resume":
+            await resume()
+        elif mode == "unknown":
+            await recover_unknown()
+        elif mode == "fixture":
+            await fixture()
+        elif mode == "offline":
+            await offline_restore()
+        elif mode == "run":
+            if await verify_live("Run case starts with a reviewed catalog"):
+                var project := profile.path_join("Newer")
+                ws.request_open(project)
+                if await until("Reviewed beta.62 project is ready for Run",
+                        func(): return ws.project_path == project and ws.editing and not ws.busy):
+                    await check_run(FileAccess.get_sha256(project.path_join("estragon.ide.json")))
+    ws.close_workspace()
+    quit(1 if failures else 0)
+
+func create_project(name: String, exact_tag: String = "") -> bool:
+    ws.new_command()
+    ws.name_input.text = name
+    ws.parent_input.text = profile
+    ws.choose_template(0)
+    if not exact_tag.is_empty():
+        for i in ws.exact_rows.size():
+            if ws.exact_rows[i].tag == exact_tag:
+                ws.select_release(i + 1)
+                break
+        check(ws.chosen_pair().tag == exact_tag, "Exact override selects " + exact_tag)
+    var expected := exact_tag if not exact_tag.is_empty() else TAG62
+    ws.create_project()
+    var target := profile.path_join(name)
+    if not await until("Created and opened " + name, func(): return ws.editing and ws.project_path == target and not ws.busy, 65):
+        print("CREATE STATUS ", ws.status)
+        return false
+    var record := Projects.manifest(target)
+    check(record.get("sdk", {}).get("tag") == expected and record.sdk.sha256 == Catalog.reviewed_digest(expected)
+        and record.engine == Projects.Platform.pin() and ws.game == null, "Created project has the exact pins and no running game")
+    print("LOCK ", name, " ", record.sdk.tag, " ", record.sdk.sha256, " ", record.engine.version, " ", record.engine.sha256)
+    return true
+
+func welcome() -> void:
+    check(not ws.editing and ws.project_path.is_empty(), "Clean online profile opens Welcome")
+    if not await verify_live("Welcome accepts the real GitHub contents response"):
+        return
+    ws.show_engine_tools()
+    await pane_shot("catalog-live")
+    ws.show_welcome()
+    if not await create_project("Newer"):
+        return
+    if not await create_project("Older", TAG61):
+        return
+    checks_started = 0
+    var original := FileAccess.get_sha256(profile.path_join("Newer/estragon.ide.json"))
+    ws.refresh_catalog()
+    var cancelled: HTTPRequest = ws.client.request
+    ws.request_open(profile.path_join("Newer"))
+    check(cancelled != null and ws.busy and ws.catalog_pending and not ws.catalog_refreshing, "Exact open interrupts and retains one catalog refresh")
+    ws.refresh_catalog()
+    ws.refresh_catalog()
+    if await verify_live("Interrupted refresh resumes at idle"):
+        check(checks_started == 2, "Repeated refresh commands coalesced with the interrupted request")
+    check(ws.project_path == profile.path_join("Newer") and FileAccess.get_sha256(profile.path_join("Newer/estragon.ide.json")) == original,
+        "Cached reopen left the exact beta.62 lock unchanged")
+    ws.refresh_catalog()
+    ws.cancel_transfer()
+    var request := ws.client.request
+    await create_timer(0.35).timeout
+    check(request == null and ws.client.request == null and not ws.catalog_pending and ws.catalog_status.contains("cancelled"),
+        "Explicit catalog cancellation clears pending work")
+    ws.refresh_catalog(true)
+    check(ws.client.request == null and not ws.catalog_pending, "Automatic refresh stays paused after explicit cancel")
+    ws.refresh_catalog()
+    ws.toggle_offline()
+    await create_timer(0.35).timeout
+    check(ws.offline and ws.client.request == null and not ws.catalog_pending, "Work offline cancels background refresh")
+    ws.request_open(profile.path_join("Older"))
+    await until("Cached beta.61 opens offline", func(): return ws.editing and not ws.busy and ws.project_path == profile.path_join("Older"))
+
+func check_run(original: String) -> void:
+    ws.run_project()
+    if not check(ws.trust_dialog.visible, "Run still requires explicit trust"):
+        return
+    ws.trust_dialog.hide()
+    ws.confirm_action()
+    if not await until("The beta.62 lock builds and starts its own Run process",
+            func(): return ws.running and ws.run_state == "Running", 55):
+        return
+    var pid: int = ws.game.pid
+    ws.refresh_catalog()
+    check(ws.catalog_pending and not ws.catalog_refreshing and ws.game.pid == pid,
+        "Catalog work waits for the active exact Run process")
+    ws.stop_project()
+    if await verify_live("Stopping Run releases the queued refresh"):
+        check(ws.game == null and FileAccess.get_sha256(profile.path_join("Newer/estragon.ide.json")) == original,
+            "Catalog scheduling preserved the Run lifecycle and project lock")
+
+func resume() -> void:
+    var project := profile.path_join("Older")
+    var lock_path := project.path_join("estragon.ide.json")
+    var digest := FileAccess.get_sha256(lock_path)
+    check(busy_resume and ws.project_path == project, "Normal auto-resume begins exact setup before catalog access")
+    if await verify_live("Auto-resume eventually fetches the real catalog"):
+        check(checks_started == 1 and not checked_while_busy and not ws.busy and ws.game == null,
+            "Idle resume refresh ran once without starting the project")
+    check(FileAccess.get_sha256(lock_path) == digest and Projects.manifest(profile.path_join("Older")).sdk.tag == TAG61,
+        "The resumed beta.61 lock stays byte-identical")
+
+func recover_unknown() -> void:
+    var path := profile.path_join("Newer")
+    var digest := FileAccess.get_sha256(path.path_join("estragon.ide.json"))
+    check(ws.offline and not ws.editing and ws.project_path.is_empty() and ws.client.request == null, "Offline profile with newer lock stays in Welcome")
+    check(Projects.manifest(path).is_empty() and Projects.unreviewed_lock(path).sdk.tag == TAG62 and ws.welcome_notice.contains("unknown"),
+        "Exact newer lock is distinct from missing or corrupt")
+    await pane_shot("unknown-lock")
+    ws.toggle_offline()
+    if not await verify_live("Going online refreshes canonical compatibility"):
+        return
+    check(ws.welcome_notice.contains("recognizes the exact lock"), "Recovery notice invites reopening the now-reviewed pair")
+    ws.request_open(path)
+    await until("The formerly unknown lock opens exactly", func(): return ws.editing and not ws.busy and ws.project_path == path)
+    check(FileAccess.get_sha256(path.path_join("estragon.ide.json")) == digest and ws.game == null and not ws.trust_dialog.visible,
+        "Catalog recovery preserves lock bytes and does not execute user code")
+    var broken := profile.path_join("Corrupt")
+    DirAccess.make_dir_recursive_absolute(broken.path_join("src"))
+    var record := Projects.manifest(path)
+    record.sdk.sha256 = "0".repeat(64)
+    Projects.Files.write_json(broken.path_join("estragon.ide.json"), record)
+    DirAccess.copy_absolute(path.path_join(record.entry), broken.path_join(record.entry))
+    check(Projects.manifest(broken).is_empty() and Projects.unreviewed_lock(broken).is_empty(),
+        "A changed hash for a known release is corrupt rather than unreviewed")
+
+func offline_restore() -> void:
+    var project := profile.path_join("Newer")
+    var digest := FileAccess.get_sha256(project.path_join("estragon.ide.json"))
+    if await until("Authenticated previously checked catalog reopens beta.62 offline",
+            func(): return ws.editing and not ws.busy and ws.project_path == project):
+        check(ws.offline and Catalog.revision() == 2 and ws.client.store.origin == "Cached reviewed catalog"
+            and ws.client.request == null and checks_started == 0, "Offline reuse made no catalog request")
+    check(FileAccess.get_sha256(project.path_join("estragon.ide.json")) == digest and ws.game == null, "Offline restore preserves the exact lock")
+
+func github_response(data: Variant) -> PackedByteArray:
+    var bytes := JSON.stringify(data).to_utf8_buffer()
+    var git_blob := ("blob %d" % bytes.size()).to_utf8_buffer()
+    git_blob.append(0)
+    git_blob.append_array(bytes)
+    var hash := HashingContext.new()
+    hash.start(HashingContext.HASH_SHA1)
+    hash.update(git_blob)
+    return JSON.stringify({"path": "catalog/toolchains.json", "type": "file", "encoding": "base64",
+        "size": bytes.size(), "sha": hash.finish().hex_encode(), "content": Marshalls.raw_to_base64(bytes)}).to_utf8_buffer()
+
+func reply(body: PackedByteArray, code: int = 200, headers: PackedStringArray = []) -> void:
+    ws.refresh_catalog()
+    var owned := ws.client.request
+    owned.cancel_request()
+    ws.client.discover_releases = false
+    ws.client.completed(HTTPRequest.RESULT_SUCCESS, code, headers, body, owned)
+    print("FIXTURE ", code, " · ", ws.catalog_status)
+
+func fixture() -> void:
+    if not await verify_live("Fixture profile first accepts canonical data"):
+        return
+    ws.new_command()
+    ws.name_input.text = "Stale catalog fixture"
+    ws.parent_input.text = profile
+    var verified_at := ws.client.store.fetched_at
+    ws.client.store.fetched_at = verified_at - 7 * 3600
+    ws.create_project()
+    check(ws.catalog_refreshing and ws.local_recommendation and not ws.transferring
+        and not DirAccess.dir_exists_absolute(profile.path_join("Stale catalog fixture")), "A stale live recommendation requires an explicit local fallback")
+    ws.cancel_transfer()
+    ws.client.store.fetched_at = verified_at
+    var original := Catalog.current().duplicate(true)
+    var wire := {"schema": 1, "revision": original.revision, "sdks": original.sdks.values(),
+        "engines": original.engines.values(), "pairs": original.pairs.values()}
+    var candidate: Dictionary = wire.duplicate(true)
+    candidate.revision += 1
+    candidate.sdks.append({"tag": STABLE, "sha256": "a".repeat(64), "commit": "b".repeat(40)})
+    candidate.sdks.append({"tag": FIXTURE_BETA, "sha256": "c".repeat(64), "commit": "d".repeat(40)})
+    var pin := Projects.Platform.pin()
+    var existing := Catalog.engine_for(pin)
+    var newer := existing.duplicate(true)
+    newer.release = "4.8-stable"
+    newer.version = "4.8.stable.official.123456789"
+    newer.binary = "Godot_v4.8-stable_linux.x86_64"
+    newer.archive = newer.binary + ".zip"
+    newer.sha256 = "e".repeat(64)
+    newer.archive_sha = "f".repeat(64)
+    candidate.engines.append(newer)
+    for item in [[STABLE, existing.version], [STABLE, newer.version], [FIXTURE_BETA, existing.version]]:
+        candidate.pairs.append({"sdk": item[0], "host": pin.platform, "engine": item[1], "worker": 1, "language": 1, "live": 0, "verification": "native"})
+    var changed: Dictionary = candidate.duplicate(true)
+    changed.sdks[0].sha256 = "0".repeat(64)
+    reply(github_response(changed))
+    check(Catalog.current() == original and not ws.live_catalog(), "New revision with modified reviewed SHA rejected")
+    reply("{not GitHub JSON".to_utf8_buffer())
+    check(Catalog.current() == original and ws.catalog_status.contains("rejected"), "Bad response preserves last-good revision")
+    reply(github_response(candidate))
+    check(Catalog.revision() == 3 and ws.live_catalog(), "Controlled non-published revision accepted by the unchanged host")
+    ws.new_command()
+    check(ws.chosen_pair().tag == STABLE and ws.chosen_pair().pin.version == newer.version, "Default picks stable SDK then newer semantic engine")
+    ws.toggle_form_prerelease(true)
+    check(ws.chosen_pair().tag == FIXTURE_BETA and ws.chosen_pair().pin == pin, "Prerelease opt-in still orders SDK first")
+    ws.toggle_form_prerelease(false)
+    for i in ws.exact_rows.size():
+        if ws.exact_rows[i].tag == TAG61:
+            ws.select_release(i + 1)
+            break
+    check(ws.chosen_pair().tag == TAG61, "Exact selection fixes the chosen pin")
+    reply(github_response(wire))
+    check(Catalog.revision() == 3 and ws.chosen_pair().tag == TAG61 and not ws.live_catalog(), "Downgrade rejected and exact override preserved")
+    ws.select_release(0)
+    reply(PackedByteArray(), 503)
+    check(ws.catalog_pending and ws.catalog_retry.time_left > 0 and ws.local_recommendation, "Temporary failure schedules one retry with local fallback")
+    ws.catalog_retry.stop()
+    ws.drain_catalog()
+    var retry := ws.client.request
+    retry.cancel_request()
+    ws.client.completed(HTTPRequest.RESULT_SUCCESS, 503, [], PackedByteArray(), retry)
+    check(not ws.catalog_pending and ws.catalog_retry.is_stopped(), "A second failure ends the automatic retry")
+    reply(PackedByteArray(), 429, ["Retry-After: 35"])
+    check(ws.catalog_pending and ws.client.retry_after == 35 and ws.catalog_retry.time_left > 30.0 and ws.local_recommendation,
+        "Rate limit keeps a single bounded retry and truthful fallback")
+    check(Client.retry_seconds(["x-ratelimit-remaining: 0", "x-ratelimit-reset: " + str(int(Time.get_unix_time_from_system()) + 85)]) >= 84,
+        "GitHub rate-reset header is respected")
+    ws.refresh_catalog()
+    check(ws.client.request == null, "Manual refresh does not bypass rate-limit backoff")
+    ws.name_input.text = "Catalog fallback"
+    ws.parent_input.text = profile
+    ws.refresh_create_target()
+    await pane_shot("local-recommendation")
+    root.size = Vector2i(880, 680)
+    ws.change_preference("theme", "Dark")
+    await process_frame
+    ws.workspace_scroll.scroll_vertical = int(ws.workspace_scroll.get_v_scroll_bar().max_value)
+    await pane_shot("local-recommendation-compact")
+    ws.toggle_offline()
+    check(ws.client.request == null and not ws.catalog_pending and ws.catalog_retry.is_stopped(), "Going offline cancels the rate-limit retry")
+    var fake := profile.path_join("unverified-editor")
+    var handle := FileAccess.open(fake, FileAccess.WRITE)
+    handle.store_string("#!/bin/sh\ntouch " + profile.path_join("unexpected-editor-probe") + "\n")
+    handle.close()
+    FileAccess.set_unix_permissions(fake, FileAccess.UNIX_READ_OWNER | FileAccess.UNIX_EXECUTE_OWNER)
+    check(not Projects.verify_engine(fake, pin) and not FileAccess.file_exists(profile.path_join("unexpected-editor-probe")),
+        "Editor discovery hashes bytes before probing")

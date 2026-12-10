@@ -84,6 +84,24 @@ static func valid_name(value: String) -> bool:
     return value == value.strip_edges() and not value.ends_with(".") and pattern.search(value) != null
 
 static func manifest(location: String) -> Dictionary:
+    var record := lock_shape(location)
+    if record.is_empty() or not compatible(record.sdk.tag, record.engine) or record.sdk.sha256 != Catalog.reviewed_digest(record.sdk.tag):
+        return {}
+    return record
+
+static func unreviewed_lock(location: String) -> Dictionary:
+    var record := lock_shape(location)
+    if record.is_empty():
+        return {}
+    var sdk := Catalog.sdk(record.sdk.tag)
+    var editor: Dictionary = Catalog.current().get("engines", {}).get(Catalog.engine_key(record.engine.platform, record.engine.version), {})
+    if (not sdk.is_empty() and sdk.sha256 != record.sdk.sha256) \
+            or (not editor.is_empty() and editor.sha256 != record.engine.sha256) \
+            or compatible(record.sdk.tag, record.engine):
+        return {}
+    return record
+
+static func lock_shape(location: String) -> Dictionary:
     if not Files.safe_path(location):
         return {}
     var record: Variant = Files.read_json(location.path_join(MANIFEST))
@@ -94,7 +112,12 @@ static func manifest(location: String) -> Dictionary:
     if record.has("settings") and not SettingsFile.valid(record.settings):
         return {}
     var sdk: Dictionary = record.sdk
-    if not compatible(str(sdk.get("tag")), record.engine) or sdk.get("sha256") != Catalog.reviewed_digest(sdk.tag) \
+    var engine: Dictionary = record.engine
+    if not Catalog.matches(sdk.get("tag"), "^v[0-9][0-9A-Za-z.+-]{0,78}$") or Catalog.version_parts(sdk.tag).is_empty() \
+            or not Catalog.matches(sdk.get("sha256"), "^[a-f0-9]{64}$") \
+            or engine.size() != 3 or not Catalog.matches(engine.get("platform"), "^[a-z0-9._-]{1,60}$") \
+            or not Catalog.matches(engine.get("version"), "^[0-9]+\\.[0-9]+(?:\\.[0-9]+)?\\.stable\\.official\\.[a-f0-9]{9,40}$") \
+            or not Catalog.matches(engine.get("sha256"), "^[a-f0-9]{64}$") \
             or sdk.get("layout") != LAYOUT or sdk.get("source") not in ["github", "cache", "local"] \
             or sdk.get("url") != Catalog.zip_url(sdk.tag) or not sdk.get("files") is Dictionary \
             or sdk.files.size() > Archive.MAX_ENTRIES:

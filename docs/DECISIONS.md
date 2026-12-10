@@ -610,7 +610,7 @@ renderer readback. Runtime evidence currently covers Linux X11.
 
 ## ADR 0020 · Project-pinned source tool semantics
 
-**Proposed for IDE-UXR-FF01 owner review.** Run completion and import
+**Accepted through the owner merge of [PR #48](https://github.com/papercraftgames/estragon-ide/pull/48).** Run completion and import
 planning, definition, parser diagnostics, symbols, formatting, and
 Designer projection and validation in the source-only mirror. It
 contains verified target SDK files and bounded Gogo snapshots, including
@@ -628,3 +628,24 @@ and target-derived actions wait for verified analysis.
 Preview maps IDs in the trusted target process from the validated source
 inventory. Native Build and Live View keep their own mapped validation
 and trust boundaries. [Issue #42](https://github.com/papercraftgames/estragon-ide/issues/42)
+
+## ADR 0021 · Reviewed catalog refresh and exact-lock recovery
+
+**Proposed for IDE-UXR-FF02 owner review.** Keep a single pending
+catalog request. Startup may open the exact project before starting its
+canonical check. Exact setup coalesces interrupted requests. Returning
+to idle drains the request, temporary failure can schedule one delayed
+retry, and explicit cancel or offline mode clears the queue.
+
+Show whether the recommendation comes from a recent successful live
+check or the local catalog. Revalidate the selection before setup and
+resolve exact pins for the duration of the operation. Separate lock
+shape checks from catalog membership. A newly reviewed pair can reopen
+the same lock. A hash that conflicts with a reviewed identity is invalid.
+
+Keep canonical HTTPS and immutable identities as the trust boundary.
+Store the authenticated catalog in the profile that owns its HMAC key.
+Use private stages for shared SDK and engine acquisitions and accept
+only a verified winner on a publication race.
+[Issue #43](https://github.com/papercraftgames/estragon-ide/issues/43) ·
+[Catalog contract](../catalog/README.md)
