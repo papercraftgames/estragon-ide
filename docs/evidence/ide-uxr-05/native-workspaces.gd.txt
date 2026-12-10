@@ -1,0 +1,377 @@
+extends SceneTree
+
+const Workspace = preload("res://src/generated/Workspace.gd")
+const TWO = "src/Design2D.gogo"
+const THREE = "src/Design3D.gogo"
+const COUNTER = "src/Counter.gogo"
+var profile := OS.get_environment("UXR05_PROFILE")
+var project := profile.path_join("Design and Run")
+var ws: Workspace
+var pane
+var failures: int
+
+func _initialize() -> void:
+    run.call_deferred()
+
+func check(ok: bool, label: String) -> bool:
+    print(("PASS " if ok else "FAIL ") + label)
+    if not ok:
+        failures += 1
+    return ok
+
+func until(label: String, condition: Callable, seconds := 95) -> bool:
+    var deadline := Time.get_ticks_msec() + seconds * 1000
+    while not condition.call() and Time.get_ticks_msec() < deadline:
+        await create_timer(0.12).timeout
+    return check(condition.call(), label)
+
+func settle() -> void:
+    await create_timer(0.35).timeout
+
+func capture(name: String) -> void:
+    await settle()
+    RenderingServer.force_draw()
+    check(root.get_texture().get_image().save_png(profile.path_join(name + ".png")) == OK, "Captured " + name)
+
+func run() -> void:
+    ws = load("res://src/generated/launch.tscn").instantiate()
+    root.add_child(ws)
+    if await until("Pinned host ready", func(): return not ws.startup and not ws.busy):
+        pane = ws.editor
+        if OS.get_environment("UXR05_MODE") == "restore":
+            verify_reopen()
+        else:
+            await exercise()
+    if failures:
+        printerr("FAIL host status: ", ws.status, " · ", ws.live_status, " · ", ws.preview_detail)
+        printerr(ws.output.right(4000))
+        await settle()
+        ws.close_workspace()
+        quit(1)
+    else:
+        ws.close_workspace()
+
+func exercise() -> void:
+    ws.new_command()
+    ws.name_input.text = "Design and Run"
+    ws.parent_input.text = profile
+    ws.choose_template(0)
+    ws.create_project()
+    if not await until("Disposable Counter project opened", func(): return ws.editing and not ws.busy):
+        return
+    root.size = Vector2i(1440, 900)
+    ws.change_preference("zoom", 1.0)
+    for fixture in [["design2d", TWO], ["design3d", THREE]]:
+        check(DirAccess.copy_absolute(ws.payload.path_join(fixture[0]).path_join(fixture[1]), project.path_join(fixture[1])) == OK,
+            "Copied shipped " + fixture[1].get_file())
+    var source := FileAccess.get_file_as_string(project.path_join(TWO))
+    var instrumented := FileAccess.open(project.path_join(TWO), FileAccess.WRITE)
+    instrumented.store_string(source.replace("presses += 1", 'presses += 1\n    print("UXR05_INTERACT_PRESSES ", presses)'))
+    instrumented.close()
+    pane.refresh()
+    if not await preview_two():
+        return
+    if not await preview_three():
+        return
+    await counter_run()
+    if ws.game == null:
+        pane.open_path(THREE)
+        ws.dispatch("mode_3d")
+        pane.designer.select_index(pane.designer.design.identity("cube"))
+        pane.resize_pane("left", 24)
+        await settle()
+        check(pane.save_documents_state(), "Saved the Designer workbench context")
+
+func verify_reopen() -> void:
+    check(ws.project_path == project and pane.mode == "3d" and pane.active == THREE and pane.tabs.has(TWO) and pane.tabs.has(COUNTER),
+        "A new process restores the 3D Designer, source and tab order")
+    check(pane.designer.current().get("id") == "cube" and pane.pane_sizes.left == 260,
+        "Restart restores the selected node and hierarchy width")
+    var view: Array = pane.preview_views.get(THREE, [])
+    check(view.size() == 9 and absf(float(view[3]) - 0.6) > 0.2,
+        "Restart restores the saved perspective camera position")
+    check(ws.game == null and not ws.previewing and not ws.run_session_open,
+        "Restart restores no native Preview or Run process")
+
+func trust(label: String) -> bool:
+    if not check(ws.trust_dialog.visible, label + " requires explicit trust"):
+        return false
+    ws.trust_dialog.hide()
+    ws.confirm_action()
+    return true
+
+func start_preview(label: String) -> bool:
+    ws.preview_project()
+    return trust(label) and await until(label + " shows native viewport frames",
+        func(): return ws.preview_connected and pane.preview_has_frame or not ws.busy and ws.game == null) \
+        and check(ws.preview_connected and pane.preview_has_frame and ws.game != null, label + " transport connected")
+
+func preview_two() -> bool:
+    pane.open_path(TWO)
+    ws.dispatch("mode_2d")
+    await settle()
+    check(pane.design_outline.is_visible_in_tree() and pane.designer.is_visible_in_tree() and not pane.code.is_visible_in_tree(),
+        "Designer uses shared left and right panes around the canvas")
+    ws.preview_project()
+    check(ws.trust_dialog.visible, "Opening Preview offers a trust decision")
+    ws.trust_dialog.hide()
+    ws.cancel_confirmation()
+    check(ws.game == null and not ws.busy and not pane.preview_has_frame, "Cancelling trust leaves the project unexecuted")
+    if not await start_preview("Design2D from non-entry source"):
+        return false
+    var preview_pid: int = ws.game.pid
+    var frame = pane.preview_texture.get_image()
+    check(frame.get_size().x >= 500 and frame.get_size().y >= 240, "Native viewport follows the Designer canvas dimensions")
+    var accent := find_accent(frame)
+    if not check(accent != Vector2i(-1, -1), "Native 2D frame contains the fixture swatch"):
+        return false
+    var x11_ids := []
+    OS.execute("xdotool", ["search", "--onlyvisible", "--pid", str(preview_pid)], x11_ids, true)
+    print("PREVIEW VISIBLE X11 IDS ", x11_ids)
+    check(str(x11_ids[0]).strip_edges().is_empty(), "Renderer has no visible X11 window")
+    var first_frame: int = ws.preview.last_frame
+    var sample_at := Time.get_ticks_msec()
+    await create_timer(1.0).timeout
+    print("2D FRAMES PER SECOND ", (ws.preview.last_frame - first_frame) * 1000.0 / (Time.get_ticks_msec() - sample_at))
+    var pick := InputEventMouseButton.new()
+    var size: Vector2 = pane.preview_texture.get_size()
+    var box: Vector2 = pane.canvas_texture.size
+    pick.position = (box - size) * 0.5 + Vector2(accent)
+    pick.button_index = MOUSE_BUTTON_LEFT
+    pick.pressed = true
+    pane.canvas_input(pick)
+    pick.pressed = false
+    pane.canvas_input(pick)
+    if not await until("Native canvas selection selects the authored swatch", func(): return pane.designer.current().get("id") == "swatch", 6):
+        return false
+    var caption: int = pane.designer.design.identity("caption")
+    pane.designer.select_index(caption)
+    pane.designer.choose_outline()
+    await until("Hierarchy selects the one matching live caption", func(): return ws.status == "Preview selected #caption.", 6)
+    await capture("designer-light")
+    ws.change_preference("theme", "Dark")
+    await capture("designer-dark")
+    pane.set_canvas_tool("project_input")
+    await settle()
+    var interaction_start := Time.get_ticks_msec()
+    pick.position = (box - size) * 0.5 + Vector2(150, 263)
+    pick.pressed = true
+    pane.canvas_input(pick)
+    pick.pressed = false
+    pane.canvas_input(pick)
+    await until("Embedded Interact mode forwards input to the native 2D button",
+        func(): return ws.game_output.contains("UXR05_INTERACT_PRESSES 1"), 8)
+    print("EMBEDDED INPUT ROUND TRIP MS ", Time.get_ticks_msec() - interaction_start)
+    pane.set_canvas_tool("select")
+    ws.control_preview("zoom_in")
+    await until("2D zoom is reported by the renderer", func():
+        return pane.preview_views.get(TWO, [0.0])[0] > 1.05, 8)
+    var before_pan: float = pane.preview_views.get(TWO, [0.0, 0.0])[1]
+    ws.preview_input(["pointer", Vector2(360, 215), Vector2(20, 12), MOUSE_BUTTON_MASK_RIGHT])
+    await until("2D pan changes the camera origin", func():
+        return pane.preview_views.get(TWO, [0.0, 0.0])[1] > before_pan + 15.0, 8)
+    var camera_state: Array = pane.preview_views.get(TWO, []).duplicate()
+    var original: String = pane.code.text
+    pane.designer.restore_property("text")
+    pane.designer.property_value.text = "\"Edited in Designer\""
+    pane.designer.apply_property()
+    check(pane.code.text.contains("Edited in Designer") and pane.designer.current().get("id") == "caption", "Literal edit changes the authored buffer and retains the node")
+    pane.undo_edit()
+    await settle()
+    check(pane.code.text == original, "Designer Undo returns to the same source")
+    pane.redo_edit()
+    await settle()
+    check(pane.code.text.contains("Edited in Designer"), "Designer Redo reapplies the source edit")
+    pane.designer.select_index(pane.designer.design.identity("canvas"))
+    pane.designer.insert_child("TextureRect")
+    check(pane.code.text.contains("<TextureRect />"), "Component palette inserts a native GGX child")
+    pane.designer.select_index(pane.designer.design.identity("swatch"))
+    pane.designer.move_up()
+    check(pane.code.text.find("id=\"swatch\"") < pane.code.text.find("id=\"caption\""), "Safe sibling reorder moves the authored tags")
+    pane.designer.select_index(pane.designer.design.identity("caption"))
+    var latest: String = pane.code.text
+    pane.designer.restore_property("position")
+    pane.designer.property_value.text = "calculate_position()"
+    pane.designer.apply_property()
+    check(pane.code.text == latest, "Nonliteral transform edit leaves the source untouched")
+    var runtime: int = pane.designer.design.identity("runtime_label")
+    var dynamic := false
+    for row in pane.designer.design.rows:
+        if row.get("tag") == "Label" and row.get("dynamic", false):
+            dynamic = true
+            pane.designer.select_index(row.index)
+            break
+    check(dynamic and (runtime == -1 or pane.designer.current().get("dynamic")) and not pane.designer.can_apply,
+        "Runtime-generated rows are read only")
+    pane.designer.select_index(pane.designer.design.identity("caption"))
+    pane.designer.locate_tag()
+    check(pane.mode == "code" and pane.code.get_line(pane.code.get_caret_line()).contains("id=\"caption\""), "Locate opens the same source at the selected tag")
+    ws.dispatch("mode_2d")
+    if not await start_preview("Refreshed Design2D"):
+        return false
+    check(ws.game.pid != preview_pid and not pid_alive(preview_pid), "Refresh revalidates source and replaces only the owned Preview")
+    await until("Refresh restores the 2D camera settings", func(): return pane.preview_views.get(TWO) == camera_state, 8)
+    ws.control_preview("close")
+    return await until("Close cleans the 2D renderer", func(): return ws.game == null and not pane.preview_has_frame, 10)
+
+func find_accent(frame: Image) -> Vector2i:
+    for y in range(20, frame.get_height() - 20, 4):
+        for x in range(8, frame.get_width() - 8, 4):
+            var pixel := frame.get_pixel(x, y)
+            if pixel.g > 0.62 and pixel.r < 0.30 and pixel.b > 0.40:
+                return Vector2i(x, y)
+    return Vector2i(-1, -1)
+
+func find_axis(frame: Image) -> Vector2i:
+    var endpoint := Vector2i(-1, -1)
+    for y in range(4, frame.get_height() - 4, 2):
+        for x in range(maxi(4, endpoint.x + 1), frame.get_width() - 4, 2):
+            var color := frame.get_pixel(x, y)
+            if color.r > 0.97 and absf(color.g - 0.459) < 0.025 and absf(color.b - 0.459) < 0.025:
+                endpoint = Vector2i(x, y)
+    return endpoint
+
+func preview_three() -> bool:
+    pane.open_path(THREE)
+    ws.dispatch("mode_3d")
+    ws.change_preference("theme", "Light")
+    await settle()
+    if not await start_preview("Design3D native perspective"):
+        return false
+    pane.designer.select_index(pane.designer.design.identity("cube"))
+    pane.designer.choose_outline()
+    await until("Perspective selection maps to the authored cube", func(): return ws.status == "Preview selected #cube.", 6)
+    await capture("designer-3d")
+    var handle := find_axis(pane.preview_texture.get_image())
+    if check(handle != Vector2i(-1, -1), "The native frame shows the selected cube's X handle"):
+        var before: String = pane.code.text
+        var end := Vector2(handle) + Vector2(30, 0)
+        ws.preview_input(["pointer", Vector2(handle), MOUSE_BUTTON_LEFT, true])
+        ws.preview_input(["pointer", end, Vector2(30, 0), MOUSE_BUTTON_MASK_LEFT])
+        ws.preview_input(["pointer", end, MOUSE_BUTTON_LEFT, false])
+        if await until("Dragging the rendered 3D handle updates authored position", func(): return pane.code.text != before, 8):
+            pane.undo_edit()
+            await settle()
+            check(pane.code.text == before, "Undo reverses the native 3D handle edit")
+    var first := hash(pane.preview_texture.get_image().get_data())
+    ws.preview_input(["pointer", Vector2(260, 140), Vector2(95, 30), MOUSE_BUTTON_MASK_RIGHT])
+    ws.control_preview("zoom_in")
+    await until("Orbit and zoom change the real rendered frame",
+        func(): return hash(pane.preview_texture.get_image().get_data()) != first, 8)
+    pane.designer.transform_x.text = "-0.75"
+    pane.designer.apply_transform()
+    check(pane.code.text.contains("Vector3(-0.75, 0.4, 0)"), "Transform writes a validated authored Vector3")
+    ws.change_preference("zoom", 1.25)
+    root.size = Vector2i(1024, 768)
+    await capture("designer-compact")
+    ws.change_preference("zoom", 2.0)
+    await capture("designer-200")
+    check(pane.preview_has_frame and pane.canvas_texture.size.y >= 60, "200 percent zoom keeps a usable embedded canvas")
+    ws.change_preference("zoom", 1.0)
+    root.size = Vector2i(1440, 900)
+    var pid: int = ws.game.pid
+    OS.execute("kill", ["-KILL", str(pid)], [], true)
+    await until("Preview death cleans its texture and process", func(): return ws.game == null and not pane.preview_has_frame, 10)
+    check(not pid_alive(pid), "The failed Preview PID is gone")
+    pane.save_all()
+    return true
+
+func buffer(value: String) -> void:
+    pane.code.text = value
+    pane.edited()
+
+func pid_alive(pid: int) -> bool:
+    return OS.execute("kill", ["-0", str(pid)], [], true) == 0
+
+func runtime_sample() -> Dictionary:
+    var path: String = ws.request_dir.path_join("data/godot/app_userdata/Estragon IDE Proof/counter-proof.json")
+    if not FileAccess.file_exists(path):
+        return {}
+    var value: Variant = JSON.parse_string(FileAccess.get_file_as_string(path))
+    return value if value is Dictionary else {}
+
+func counter_run() -> void:
+    ws.dispatch("mode_code")
+    pane.open_path(COUNTER)
+    var source: String = pane.code.text.replace('text="Counter"', 'name="ProofTitle" text="Counter"') \
+        .replace("get_window().size = Vector2i(520, 310)", "get_window().size = Vector2i(520, 310)\n    get_tree().create_timer(0.10).timeout.connect(proof_sample)")
+    source += '''
+
+func proof_sample() -> void:
+    var label := find_child("ProofTitle", true, false)
+    if label != null:
+        var sample := FileAccess.open("user://counter-proof.tmp", FileAccess.WRITE)
+        sample.store_string(JSON.stringify({"pid": OS.get_process_id(), "count": count, "title": label.text, "instance": str(label.get_instance_id())}))
+        sample.close()
+        DirAccess.rename_absolute("user://counter-proof.tmp", "user://counter-proof.json")
+    get_tree().create_timer(0.10).timeout.connect(proof_sample)
+'''
+    buffer(source)
+    pane.save_current()
+    ws.choose_live(true)
+    ws.run_project()
+    if not trust("Live Counter Run") or not await until("SDK-owned Live View and Run session connect", func(): return ws.run_state == "Running" and ws.run_session_open and ws.live != null):
+        return
+    await until("Counter starts at zero", func(): return runtime_sample().get("count") == 0, 15)
+    var game_pid: int = ws.game.pid
+    var handles: Array = []
+    OS.execute("xdotool", ["search", "--onlyvisible", "--pid", str(game_pid)], handles, true)
+    var window_id := str(handles[0]).strip_edges().get_slice("\n", 0)
+    if not check(not window_id.is_empty(), "Actual Counter window belongs to the Run PID"):
+        return
+    OS.execute("xdotool", ["mousemove", "--window", window_id, "155", "228", "click", "1"])
+    if not await until("Counter increments from native input", func(): return runtime_sample().get("count") == 1, 12):
+        return
+    var original := runtime_sample()
+    OS.execute("xdotool", ["windowmove", window_id, str(root.position.x + 310), str(root.position.y + 260)])
+    await settle()
+    var bounds := "%dx%d+%d+%d" % [root.size.x, root.size.y, root.position.x, root.position.y]
+    check(OS.execute("import", ["-window", "root", "-crop", bounds, profile.path_join("run-desktop.png")]) == 0,
+        "Captured the actual Counter window with its session")
+    root.grab_focus()
+    await capture("run-session")
+    ws.leave_run_session()
+    check(pane.active == COUNTER and not ws.run_session_open and ws.game.pid == game_pid, "Return to editor retains the running Counter and active source")
+    var changed := source.replace('text="Counter"', 'text="Live title"')
+    buffer(changed)
+    pane.save_current()
+    if not await until("Supported Live View edit reaches the running native label", func(): return runtime_sample().get("title") == "Live title"):
+        return
+    var retained := runtime_sample()
+    check(retained.count == 1 and retained.pid == original.pid and retained.instance == original.instance,
+        "Live View keeps the real count, process and rendered node")
+    var digest := FileAccess.get_sha256(project.path_join("src/generated/Counter.gd"))
+    buffer(changed.replace('<Text name="ProofTitle"', '<MissingPreviewFixture name="ProofTitle"'))
+    pane.save_current()
+    if not await until("Invalid candidate rejected before it changes the running revision",
+        func(): return ws.live_status.to_lower().contains("rejected")):
+        return
+    check(runtime_sample() == retained and FileAccess.get_sha256(project.path_join("src/generated/Counter.gd")) == digest,
+        "Invalid Live View candidate preserves rendered state and generated bytes")
+    buffer(source.replace('text="Counter"', 'text="Repaired title"'))
+    pane.save_current()
+    if not await until("Repair updates the running revision", func(): return runtime_sample().get("title") == "Repaired title"):
+        return
+    if not await until("The repaired revision receives its SDK acknowledgement", func(): return not ws.live_publishing and ws.live_phase == "idle", 12):
+        return
+    var repaired := runtime_sample()
+    var repaired_source := source.replace('text="Counter"', 'text="Repaired title"')
+    digest = FileAccess.get_sha256(project.path_join("src/generated/Counter.gd"))
+    buffer(source.replace('text="Counter"', 'text="Stale title"'))
+    pane.save_current()
+    if not await until("A fresh candidate begins validation", func(): return ws.live_publishing, 8):
+        return
+    var external := FileAccess.open(project.path_join(COUNTER), FileAccess.WRITE)
+    external.store_string(repaired_source + "\n# External change while validating\n")
+    external.close()
+    if not await until("A changed disk revision is rejected as stale",
+        func(): return not ws.live_publishing and ws.live_status.to_lower().contains("changed")):
+        return
+    check(runtime_sample() == repaired and FileAccess.get_sha256(project.path_join("src/generated/Counter.gd")) == digest,
+        "Stale candidate preserves the running revision and generated bytes")
+    ws.run_project()
+    if not trust("Restart") or not await until("Restart creates a fresh native game", func(): return ws.game != null and ws.game.pid != game_pid and runtime_sample().get("count") == 0):
+        return
+    check(not pid_alive(game_pid), "Restart reaps the former native game")
+    ws.stop_project()
+    await until("Stop ends and clears the owned Run session", func(): return ws.game == null and ws.live == null and ws.run_state == "Stopped", 12)

@@ -127,21 +127,29 @@ requires confirmation and keeps a recovery copy.
 
 ## Designer and Preview
 
-Create **Design 2D** or **Design 3D** to try the source-only samples. Open
-**Designer** beside the project files. Select a tag to locate it in CodeEdit.
-Edit a supported property as a literal, including quotes for strings and
-unit lengths. **Add child** accepts a native node or a component alias. To add
-an alias at the same time, provide a managed Gogo path under `src/`. **Up**
-and **Down** move adjacent static siblings separated by whitespace. Save and
-undo work through the same source buffer.
+Open a Gogo view and choose **2D** or **3D**. The left hierarchy follows the
+authored view. The right inspector edits supported literals and transforms.
+The component palette inserts native children. **Another type…** also accepts
+a component alias and its managed Gogo path under `src/`. The reorder
+buttons move adjacent static siblings separated by whitespace. **Locate in
+code** returns to the selected tag. Undo and redo use the same source buffer.
 
-Choose **Open Preview** and confirm trust to build and render the entry in a
-separate Godot window. Literal GGX IDs link supported native instances back
-to their source. Repeated instances report their shared site as read only.
-In **Select** mode, right-drag to pan or orbit, and scroll to zoom. Turn off
-**Select** to send input to the application. In 3D, drag an axis endpoint on
-a selected node with an editable literal position. The handle edits the Gogo
-buffer. **Refresh Preview** builds the buffer and starts a fresh preview.
+Choose **Open Preview** and confirm trust to render the selected Gogo view
+in the Designer canvas. The locked project process streams the rendered
+viewport and receives input from the canvas. Literal GGX IDs link unique
+native instances to their source. Dynamic and ambiguous instances are read
+only. Choose **Select** to pick nodes, **Pan** or **Orbit** to drag the view,
+and **Interact** to send input to the running preview. Scroll to zoom.
+In 3D, drag an axis endpoint on a selected node with an editable literal
+position to change its source. **Refresh Preview** validates the saved
+source and starts a fresh preview. **Close** stops its process.
+
+**Run** opens the session view with the entry, pinned SDK and engine,
+process status and output. The game's native window accepts ordinary
+application input. Enable **Live View** before starting a supported
+session. **Return to editor** keeps the process running so supported
+saved edits can reach it. **Restart** opens a fresh validated session,
+and **Stop** ends the owned process.
 
 ## Assets, project settings and export
 

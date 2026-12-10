@@ -550,7 +550,7 @@ Build, Run and Preview remain separate trust actions.
 
 ## ADR 0018 · Native workbench and per-project restoration
 
-**Proposed for IDE-UXR-04 owner review.** Keep one native CodeEdit for the
+**Accepted through the owner merge of [PR #41](https://github.com/papercraftgames/estragon-ide/pull/41).** Keep one native CodeEdit for the
 active document. Document and worker services retain ownership of source,
 conflicts, completion, format, and build diagnostics. The Outline uses the
 existing Gogo lexical context to list authored declarations. The Explorer
@@ -577,3 +577,33 @@ Recovery drafts remain separately journaled. Undo history survives
 ordinary edits, layout and appearance changes in the active buffer.
 The history resets when the native buffer is replaced.
 [Issue #34](https://github.com/papercraftgames/estragon-ide/issues/34)
+
+## ADR 0019 · Embedded native Preview and owned Run session
+
+**Proposed for IDE-UXR-05 owner review.** Use the exact project engine
+and existing Preview owner to render the selected, validated Gogo view
+in a native SubViewport. The project process draws its own scene and
+selection overlay. It presents frames to a native TextureRect in the
+IDE and receives resized viewport bounds and interactive input over
+the existing authenticated loopback channel. Keep a single outstanding
+frame and use bounded, lossless RGB data. Use the stock display mode
+API to minimize the renderer's main window. If the display backend
+cannot initialize the minimized rendering context, report the failure.
+
+The workbench reuses its CodeEdit, parser-backed ranges, command
+registry and project session store. Inspector edits, insertions and
+sibling moves use the same source buffer and undo. Retain only numeric
+view preferences for the authored document. Launching and refreshing
+still require explicit trust. Run and Live View use the existing whole
+project launcher and SDK protocol. The session view surfaces the real
+process, output and lock without restoring runtime state.
+
+Godot's editor uses platform-specific embedding in native C++.
+A general native extension would need a reviewed platform bridge or
+new exported engine calls. Direct GPU sharing would additionally
+require portable external memory and synchronization across different
+project and host renderers. The bounded pixel transfer uses stock Godot
+and the existing SDK packages. The host uploads decoded RGB bytes after
+renderer readback. Runtime evidence currently covers Linux X11.
+[Issue #35](https://github.com/papercraftgames/estragon-ide/issues/35) ·
+[Native proof](evidence/ide-uxr-05/README.md)
