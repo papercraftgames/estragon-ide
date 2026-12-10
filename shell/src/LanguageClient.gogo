@@ -12,6 +12,7 @@ const Timing = preload("Timing.gd")
 var workspace: String
 var mirror: String
 var mirror_tag: String
+var mirror_engine: String
 var payload: String
 var cache: String
 var binary: String
@@ -50,8 +51,8 @@ func cancel() -> void:
 
 func prepare() -> bool:
     var record := Projects.manifest(workspace)
-    if record.is_empty() or record.engine != Projects.Platform.pin() \
-            or not Projects.verify_engine(binary):
+    if record.is_empty() or Projects.Catalog.exact(record.sdk.tag, record.engine).get("language", 0) != 1 \
+            or not Projects.verify_engine(binary, record.engine):
         return false
     var verified := Projects.locked_contents(record.sdk, cache)
     if verified.has("error"):
@@ -67,13 +68,16 @@ func prepare() -> bool:
         close()
         return false
     mirror_tag = record.sdk.tag
+    mirror_engine = record.engine.version
     return true
 
 func analyze(job: Dictionary, documents: Dictionary) -> void:
     started_us = Time.get_ticks_usec()
     cancel()
-    if not mirror.is_empty() and Projects.manifest(workspace).get("sdk", {}).get("tag") != mirror_tag:
-        close()
+    if not mirror.is_empty():
+        var locked := Projects.manifest(workspace)
+        if locked.get("sdk", {}).get("tag") != mirror_tag or locked.get("engine", {}).get("version") != mirror_engine:
+            close()
     if mirror.is_empty() and not prepare():
         failed.emit("Language worker unavailable for this toolchain or cache.")
         return
@@ -168,7 +172,7 @@ func check() -> void:
     pid = -1
     var reply: Variant = Files.read_json(mirror.path_join("reply.json"))
     if exit != 0 or not reply is Dictionary or reply.get("protocol") != 1 or reply.get("sdk") != mirror_tag.trim_prefix("v") \
-            or reply.get("engine") != Projects.ENGINE_VERSION.split(".")[-1] or reply.get("capabilities") != ["completion", "imports", "definition"]:
+            or reply.get("engine") != mirror_engine.get_slice(".official.", 1) or reply.get("capabilities") != ["completion", "imports", "definition"]:
         failed.emit("The target language worker did not provide the required capabilities.")
         return
     Timing.record("language_" + str(request.operation), started_us, reply.get("options", []).size())

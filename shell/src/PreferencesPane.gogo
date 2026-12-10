@@ -22,6 +22,7 @@ var controls: Dictionary
 var version: String
 var note := "Preferences save automatically."
 var release_status: String
+var project_status := "Project pins change with explicit approval."
 
 func build_view() -> Element:
     return <HBoxContainer id="columns" anchor_right={1.0} anchor_bottom={1.0}>
@@ -131,9 +132,9 @@ func show_section(index: int) -> void:
                 ["Automatic", "75%", "100%", "125%", "150%", "175%", "200%", "225%", "250%"])
         2:
             heading("Version selection")
-            row("New project versions", "Automatic compatible selection is planned for project setup.", label("Manual", "Detail"))
-            flag("Allow prerelease versions", "Policy for automatic compatible selection.", "allow_prerelease", true)
-            flag("Download missing dependencies", "Policy for automatic toolchain setup.", "auto_download", true)
+            row("New project versions", "Prefer the newest reviewed stable SDK, then its newest compatible Godot. Use a reviewed beta when no stable SDK is eligible.", label("Automatic", "Detail"))
+            flag("Include prerelease versions", "Consider reviewed prereleases even when a stable SDK is eligible.", "allow_prerelease")
+            flag("Download missing dependencies", "Acquire and verify missing archives during setup when online.", "auto_download")
             heading("Installed components")
             row("Manage toolchains", "Inspect the engine and export templates.", button("Open toolchains", manage_toolchains.emit))
         3:
@@ -150,7 +151,7 @@ func show_section(index: int) -> void:
             actions.add_child(path)
             actions.add_child(button("Choose…", choose_location.emit))
             row("New project location", "Used when the last location is unavailable or disabled.", actions)
-            row("Toolchain cache", "Verified SDK archives, editor and export templates.", button("Reveal cache", reveal_cache.emit))
+            row("Toolchain cache", "Verified SDK archives, editor and export templates.", button("Manage cache", reveal_cache.emit))
         4:
             heading("Common actions")
             for title in keys:
@@ -162,7 +163,7 @@ func show_section(index: int) -> void:
             var result := label(release_status, "Detail")
             controls.release_status = result
             body.add_child(result)
-            row("Project SDK updates", "Project pins change with explicit approval.", label("Manual approval", "Detail"))
+            row("Project SDK updates", project_status, label("Manual approval", "Detail"))
     var footer := HFlowContainer.new()
     var status := label(note, "Detail")
     status.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -300,6 +301,9 @@ func show_note(text: String) -> void:
     note = text
     if controls.has("note"):
         controls.note.text = text
+
+func update_project_status(text: String) -> void:
+    project_status = text
 
 func update_status(text: String) -> void:
     release_status = text

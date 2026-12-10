@@ -1,0 +1,104 @@
+{
+  "schema": 1,
+  "revision": 2,
+  "sdks": [
+    {
+      "tag": "v0.1.0-beta.61",
+      "sha256": "5faea000da4c10a7f1fbdb35758ec4a2beacc92dde1a9a6652669a6f47bd3fb3",
+      "commit": "3c1d975c0062678a8d471bfc5a928497eed8e36f"
+    },
+    {
+      "tag": "v0.1.0-beta.62",
+      "sha256": "af3b7ea9b2cf4311833a18bb29125212a0e02d8af7beff9f1d8599b5cc995353",
+      "commit": "a3279f9bd2d8578939830414bacdae31e9eeca56"
+    }
+  ],
+  "engines": [
+    {
+      "host": "linux.x86_64",
+      "label": "Linux x86-64",
+      "release": "4.7-stable",
+      "version": "4.7.stable.official.5b4e0cb0f",
+      "archive": "Godot_v4.7-stable_linux.x86_64.zip",
+      "archive_sha": "0b1a6c54c2c619c12e169fe9241edda4b81080b519451cec2984bf0d2c6cb73c",
+      "binary": "Godot_v4.7-stable_linux.x86_64",
+      "sha256": "f85bbc6b15e22416c7d797cd60b63286dd67b9cb13498847056c18520ae55a75"
+    },
+    {
+      "host": "windows.x86_64",
+      "label": "Windows x86-64",
+      "release": "4.7-stable",
+      "version": "4.7.stable.official.5b4e0cb0f",
+      "archive": "Godot_v4.7-stable_win64.exe.zip",
+      "archive_sha": "02a5312236f4e0209c78bcb2f52135b1963e6b8888c873c9cee81459e60bcd71",
+      "binary": "Godot_v4.7-stable_win64.exe",
+      "sha256": "b2ca888d5115a6cedee564764a2ee494a625f2ec2edbabd010fe33c9a88a6bf8"
+    },
+    {
+      "host": "macos.universal",
+      "label": "macOS Universal 2",
+      "release": "4.7-stable",
+      "version": "4.7.stable.official.5b4e0cb0f",
+      "archive": "Godot_v4.7-stable_macos.universal.zip",
+      "archive_sha": "a6708c336f690e0dd8abd3d587d661707f4f33ed436946a3ec000d2fb497fd6c",
+      "binary": "Godot.app/Contents/MacOS/Godot",
+      "sha256": "445c6f95030e2ca767dd921be1e91bd99e50c3703f91d22a22cd31216c93a80f"
+    }
+  ],
+  "pairs": [
+    {
+      "sdk": "v0.1.0-beta.61",
+      "host": "linux.x86_64",
+      "engine": "4.7.stable.official.5b4e0cb0f",
+      "worker": 1,
+      "language": 1,
+      "live": 0,
+      "verification": "native"
+    },
+    {
+      "sdk": "v0.1.0-beta.61",
+      "host": "windows.x86_64",
+      "engine": "4.7.stable.official.5b4e0cb0f",
+      "worker": 1,
+      "language": 1,
+      "live": 0,
+      "verification": "archive"
+    },
+    {
+      "sdk": "v0.1.0-beta.61",
+      "host": "macos.universal",
+      "engine": "4.7.stable.official.5b4e0cb0f",
+      "worker": 1,
+      "language": 1,
+      "live": 0,
+      "verification": "archive"
+    },
+    {
+      "sdk": "v0.1.0-beta.62",
+      "host": "linux.x86_64",
+      "engine": "4.7.stable.official.5b4e0cb0f",
+      "worker": 1,
+      "language": 1,
+      "live": 1,
+      "verification": "native"
+    },
+    {
+      "sdk": "v0.1.0-beta.62",
+      "host": "windows.x86_64",
+      "engine": "4.7.stable.official.5b4e0cb0f",
+      "worker": 1,
+      "language": 1,
+      "live": 1,
+      "verification": "archive"
+    },
+    {
+      "sdk": "v0.1.0-beta.62",
+      "host": "macos.universal",
+      "engine": "4.7.stable.official.5b4e0cb0f",
+      "worker": 1,
+      "language": 1,
+      "live": 1,
+      "verification": "archive"
+    }
+  ]
+}

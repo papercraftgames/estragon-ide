@@ -1,0 +1,103 @@
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+WARNING: Could not set V-Sync mode, as changing V-Sync mode is not supported by the graphics driver.
+     at: set_use_vsync (platform/linuxbsd/x11/gl_manager_x11.cpp:372)
+OpenGL API 4.5 (Core Profile) Mesa 22.3.6 - Compatibility - Using Device: Mesa/X.org - llvmpipe (LLVM 15.0.6, 256 bits)
+
+PASS Native workspace ready
+PASS Fixture installed with reviewed beta.61 as the only eligible SDK
+PASS Cold profile has no engine or project SDK
+PASS Numeric prerelease ordering and stable precedence
+SETUP Checking for the exact reviewed Godot editor…
+PASS Cold setup starts the real editor download
+PASS Cancel releases acquisition state
+PASS Cancellation returned to manager
+PASS Cancel left no destination or owned staging directory
+SETUP Checking for the exact reviewed Godot editor…
+SETUP Downloading Godot engine · 0 MiB
+SETUP Downloading Godot engine · 53 MiB
+SETUP Verifying the official engine archive and Linux x86-64 files…
+SETUP Downloading checksum for v0.1.0-beta.61
+SETUP Downloading v0.1.0-beta.61 ZIP
+SETUP Verifying ZIP checksum, members and package metadata
+PASS Cold create completed from official artifacts
+PASS First project is pinned to beta.61
+PASS Downloaded editor executable matches exact platform and build
+PASS SDK cached and export templates still on demand
+PASS Tampered Git blob rejected
+PASS Unrecognized envelope rejected
+PASS Canonical compatibility request started
+PASS GitHub Contents fixture accepted with the reviewed beta.62 artifact
+PASS Official release discovery finished
+PASS New revision offered through catalog refresh
+PASS Same host resolves beta.62 after the data-only update
+PASS Older catalog revision cannot replace the current one
+PASS Unknown SDK has no reviewed pair
+SETUP Checking for the exact reviewed Godot editor…
+PASS Missing offline dependency stops setup
+PASS Missing offline SDK reported without project creation
+SETUP Checking for the exact reviewed Godot editor…
+PASS Automatic acquisition can be disabled
+PASS Policy blocks only missing downloads
+PASS toolchains-available-light screenshot
+SETUP Verifying ZIP checksum, members and package metadata
+PASS Corrupt local SDK rejected despite a matching checksum file
+SETUP Verifying the official engine archive and Linux x86-64 files…
+PASS Local engine verification finished
+PASS Corrupt engine archive leaves its verified cache intact
+SETUP Downloading checksum for v0.1.0-beta.62
+PASS SDK checksum request started before rate-limit fixture
+PASS Rate-limit response releases setup, preserves cache and shows retry interval
+SETUP Checking for the exact reviewed Godot editor…
+SETUP Downloading checksum for v0.1.0-beta.62
+SETUP Downloading v0.1.0-beta.62 ZIP
+SETUP Verifying ZIP checksum, members and package metadata
+PASS Second automatic create completed
+PASS Two independently locked official SDK versions
+PASS Second project reused the verified editor
+PASS Official beta.62 verified and cached
+SETUP Checking for the exact reviewed Godot editor…
+SETUP Verifying ZIP checksum, members and package metadata
+PASS Cached create completed
+PASS Another project reused both exact artifacts
+PASS toolchains-light screenshot
+PASS toolchains-dark screenshot
+PASS toolchains-available-dark screenshot
+PASS toolchains-dark-smaller screenshot
+PASS toolchains-light-smaller screenshot
+PASS policy-light-smaller screenshot
+SETUP Checking for the exact reviewed Godot editor…
+PASS Exact project opens before switch
+PASS Explicit trust confirmation
+SETUP Checking for the exact reviewed Godot editor…
+SETUP Verifying ZIP checksum, members and package metadata
+PASS Switch validation completed
+PASS Switch retained exact expected lock v0.1.0-beta.61
+SETUP Checking for the exact reviewed Godot editor…
+PASS Exact project opens before switch
+PASS Explicit trust confirmation
+SETUP Checking for the exact reviewed Godot editor…
+SETUP Verifying ZIP checksum, members and package metadata
+PASS Switch validation completed
+PASS Switch retained exact expected lock v0.1.0-beta.62
+PASS Explicit trust confirmation
+SETUP Checking for the exact reviewed Godot editor…
+SETUP Verifying ZIP checksum, members and package metadata
+PASS Switch validation completed
+PASS Switch retained exact expected lock v0.1.0-beta.61
+SETUP Checking for the exact reviewed Godot editor…
+PASS Exact project opens before switch
+PASS Explicit trust confirmation
+SETUP Checking for the exact reviewed Godot editor…
+SETUP Verifying ZIP checksum, members and package metadata
+PASS Switch validation completed
+PASS Switch retained exact expected lock v0.1.0-beta.62
+PASS Explicit trust confirmation
+SETUP Checking for the exact reviewed Godot editor…
+SETUP Verifying ZIP checksum, members and package metadata
+PASS Switch validation completed
+PASS Switch retained exact expected lock v0.1.0-beta.62
+PASS Failed switch rolled back lock, SDK and generated script
+PASS Switch did not overwrite the authored source
+/pins/native/Godot_v4.7-stable_linux.x86_64: OK
+/tmp/uxr02-final/IDE host/src/generated/Workspace.gd: OK
+/tmp/uxr02-final/bootstrap/estragon.zip: OK

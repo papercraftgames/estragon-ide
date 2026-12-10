@@ -28,6 +28,7 @@ const copy = (source: string, target: string) => writeFileSync(target, readFileS
 mkdirSync(join(host, "src"), { recursive: true });
 copy(join(repo, "shell/estragon.ide.json"), join(host, "estragon.ide.json"));
 mkdirSync(join(host, "assets"));
+copy(join(repo, "catalog/toolchains.json"), join(host, "toolchains.json"));
 for (const name of ["estragon-black.svg", "estragon-white.svg"]) {
   copy(join(repo, "docs/design/approved-ux/assets", name), join(host, "assets", name));
 }

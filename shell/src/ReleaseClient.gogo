@@ -4,9 +4,11 @@ signal catalog_ready(rows: Array, message: String)
 signal package_ready(sdk: Dictionary, data: Dictionary)
 signal failed(message: String)
 signal progress(message: String)
+signal advance(received: int, total: int)
 
 const Files = preload("ProjectFiles.gd")
 const Catalog = preload("ReleaseCatalog.gd")
+const Store = preload("CatalogStore.gd")
 const Archive = preload("SdkArchive.gd")
 const API_HEADERS = ["Accept: application/vnd.github+json", "X-GitHub-Api-Version: 2022-11-28", "User-Agent: Estragon-IDE"]
 const CHECKSUM_LIMIT = 4096
@@ -22,10 +24,13 @@ var pages: Dictionary
 var page: int
 var selection: Dictionary
 var digest: String
+var store: Store
+var catalog_note: String
 
 func initialize(work_offline: bool) -> void:
     offline = work_offline
     cache = OS.get_cache_dir().path_join("estragon-ide")
+    store = Store.new(cache)
     timer = Timer.new()
     timer.wait_time = 0.2
     timer.timeout.connect(show_transfer)
@@ -36,29 +41,46 @@ func initialize(work_offline: bool) -> void:
             if row is Dictionary and row.get("tag") is String and row.get("kind") is String \
                     and row.get("available") is bool and row.get("draft") is bool and row.get("digest") is String:
                 catalog.append(row)
-    for tag in Catalog.REVIEWED_DIGESTS:
+    add_reviewed_rows()
+    catalog_ready.emit(catalog, catalog_message())
+
+func add_reviewed_rows() -> void:
+    for tag in Catalog.current().get("sdks", {}):
         if not catalog.any(func(row): return row.tag == tag):
             catalog.append(Catalog.known_pin(tag))
     catalog.sort_custom(Catalog.newest)
-    catalog_ready.emit(catalog, "Offline · cached and local ZIPs" if offline else "Cached catalog · refresh for published releases")
 
-func refresh() -> void:
-    if offline:
-        catalog_ready.emit(catalog, "Offline · cached and local ZIPs")
+
+func catalog_message() -> String:
+    return ("Offline · " if offline else "") + store.summary() + (" · " + catalog_note if not catalog_note.is_empty() else "")
+
+func refresh(automatic: bool = false) -> void:
+    if offline or (automatic and not store.fetch_needed()):
+        catalog_ready.emit(catalog, catalog_message())
         return
-    page = 1
+    catalog_note = ""
+    progress.emit("Checking the reviewed compatibility catalog…")
+    start("compatibility", Catalog.COMPATIBILITY_URL, CATALOG_LIMIT, API_HEADERS)
+
+func fetch_releases(message: String = "") -> void:
+    catalog_note = message
+    add_reviewed_rows()
     pages = {}
+    page = 1
     fetch_page()
 
 func fetch_page() -> void:
     progress.emit("Fetching GitHub releases · page %d" % page)
     start("catalog", "%s?per_page=%d&page=%d" % [Catalog.API, Catalog.PAGE_SIZE, page], CATALOG_LIMIT, API_HEADERS)
 
-func acquire(release: Dictionary, local: String, checksum_path: String = "") -> void:
-    if phase == "catalog":
+func acquire(release: Dictionary, local: String, checksum_path: String = "", allow_download: bool = true) -> void:
+    if phase in ["catalog", "compatibility"]:
         cancel()
     selection = release
-    digest = str(release.get("digest", ""))
+    digest = Catalog.reviewed_digest(selection.tag)
+    if digest.is_empty():
+        failed.emit("This SDK has no reviewed compatibility entry.")
+        return
     if not local.is_empty():
         var checksum := Files.read_bytes(local + ".sha256" if checksum_path.is_empty() else checksum_path, CHECKSUM_LIMIT)
         verify(Files.read_bytes(local, Archive.MAX_ZIP), Archive.checksum(checksum), "local")
@@ -68,8 +90,8 @@ func acquire(release: Dictionary, local: String, checksum_path: String = "") -> 
     if not reviewed.is_empty() and not cached.is_empty() and Files.sha(cached) == reviewed:
         verify(cached, reviewed, "cache")
         return
-    if offline:
-        failed.emit("Offline and no valid cached ZIP exists for " + selection.tag + ". Choose its local ZIP or go online.")
+    if offline or not allow_download:
+        failed.emit(("Offline" if offline else "Automatic downloads are disabled") + " · no verified cached ZIP for " + selection.tag + ". Choose its official local ZIP and checksum.")
         return
     if not selection.get("available", false) or selection.get("draft", false):
         failed.emit("This release has no published ZIP and checksum.")
@@ -81,7 +103,7 @@ func start(kind: String, url: String, limit: int, headers: PackedStringArray = [
     phase = kind
     request = HTTPRequest.new()
     request.use_threads = true
-    request.max_redirects = 4
+    request.max_redirects = 0 if kind in ["compatibility", "catalog"] else 4
     request.timeout = 25
     request.accept_gzip = false
     request.body_size_limit = limit
@@ -96,6 +118,7 @@ func start(kind: String, url: String, limit: int, headers: PackedStringArray = [
 func show_transfer() -> void:
     var total := request.get_body_size()
     var received := request.get_downloaded_bytes()
+    advance.emit(received, total)
     if total > 0:
         progress.emit("Downloading %s · %d%% (%d KiB)" % [selection.tag, received * 100 / total, received / 1024])
     else:
@@ -111,10 +134,13 @@ func cancel() -> void:
     pages.clear()
 
 func report_failure(message: String) -> void:
-    var catalog_request := phase == "catalog"
+    var catalog_request := phase
     cancel()
-    if catalog_request:
-        catalog_ready.emit(catalog, message + " Showing cached entries.")
+    if catalog_request == "compatibility":
+        fetch_releases(message)
+    elif catalog_request == "catalog":
+        catalog_note += (" · " if not catalog_note.is_empty() else "") + message
+        catalog_ready.emit(catalog, catalog_message())
     else:
         failed.emit(message)
 
@@ -135,6 +161,8 @@ func completed(result: int, code: int, headers: PackedStringArray, body: PackedB
         report_failure("GitHub request failed (HTTP %d, transport %d)." % [code, result])
         return
     match phase:
+        "compatibility":
+            fetch_releases(store.accept_https(Catalog.decode(body.get_string_from_utf8())))
         "catalog":
             save_page(body)
         "checksum":
@@ -164,20 +192,24 @@ func save_page(body: PackedByteArray) -> void:
         fetch_page()
         return
     catalog = pages.values()
-    catalog.sort_custom(Catalog.newest)
+    add_reviewed_rows()
     phase = ""
     var saved := Files.safe_path(cache) and DirAccess.make_dir_recursive_absolute(cache) == OK \
             and Files.write_json(cache.path_join("releases.json"), catalog)
-    catalog_ready.emit(catalog, "GitHub · %d published releases" % catalog.size() if saved \
-            else "GitHub · %d releases (catalog cache could not be written)" % catalog.size())
+    if not saved:
+        catalog_note += " · Release discovery cache could not be written."
+    catalog_ready.emit(catalog, catalog_message())
 
 func verify(bytes: PackedByteArray, checksum: String, source: String) -> void:
+    if checksum.is_empty() or checksum != Catalog.reviewed_digest(selection.tag):
+        failed.emit("The SDK checksum differs from the reviewed compatibility entry.")
+        return
     progress.emit("Verifying ZIP checksum, members and package metadata")
     var info := Archive.inspect(bytes, checksum, selection.tag.trim_prefix("v"))
     if info.has("error"):
         failed.emit(info.error)
         return
-    if not Files.safe_path(cache) or DirAccess.make_dir_recursive_absolute(cache) != OK:
+    if not Files.safe_path(cache) or not Files.safe_path(cache.path_join(checksum + ".zip")) or DirAccess.make_dir_recursive_absolute(cache) != OK:
         failed.emit("Could not open the external SDK cache.")
         return
     var temporary := cache.path_join(".verify-" + Files.nonce() + ".zip")
@@ -186,14 +218,25 @@ func verify(bytes: PackedByteArray, checksum: String, source: String) -> void:
         failed.emit("Could not stage the ZIP in the external SDK cache.")
         return
     var contents := Archive.contents(temporary, info)
-    if contents.has("error") or checksum != Catalog.reviewed_digest(selection.tag):
+    if contents.has("error"):
         DirAccess.remove_absolute(temporary)
         failed.emit(contents.get("error", "This ZIP is outside the reviewed compatibility pin."))
         return
-    if Files.rename(temporary, cache.path_join(checksum + ".zip")) != OK:
+    if cached(selection.tag):
         DirAccess.remove_absolute(temporary)
-        failed.emit("Could not publish the verified archive cache.")
-        return
+    elif Files.rename(temporary, cache.path_join(checksum + ".zip")) != OK:
+        DirAccess.remove_absolute(temporary)
+        if not cached(selection.tag):
+            failed.emit("Could not publish the verified archive cache.")
+            return
     var sdk := {"tag": selection.tag, "sha256": checksum, "source": source, "url": Catalog.zip_url(selection.tag),
         "layout": "addons/estragon", "files": contents.hashes}
     package_ready.emit(sdk, contents.data)
+
+func cached(tag: String) -> bool:
+    var sha := Catalog.reviewed_digest(tag)
+    if sha.is_empty():
+        return false
+    var file := cache.path_join(sha + ".zip")
+    return Files.safe_path(file) and FileAccess.file_exists(file) and FileAccess.get_size(file) <= Archive.MAX_ZIP \
+        and FileAccess.get_sha256(file) == sha

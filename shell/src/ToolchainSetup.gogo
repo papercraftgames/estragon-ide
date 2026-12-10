@@ -1,0 +1,143 @@
+extends Node
+
+signal progress(message: String)
+signal advance(received: int, total: int)
+signal resolved(pair: Dictionary, engine: String, sdk: Dictionary, contents: Dictionary)
+signal failed(message: String)
+
+const Client = preload("ReleaseClient.gd")
+const Native = preload("NativeToolchain.gd")
+const Projects = preload("Projects.gd")
+const Catalog = preload("ReleaseCatalog.gd")
+
+var client: Client
+var native: Native
+var task: Dictionary
+var state: String
+var discovery: Thread
+var cancelled: bool
+
+func setup(releases: Client, installers: Native) -> void:
+    client = releases
+    native = installers
+    client.package_ready.connect(sdk_ready)
+    client.failed.connect(sdk_failed)
+    client.progress.connect(sdk_progress)
+    client.advance.connect(download_progress.bind("sdk"))
+    native.completed.connect(engine_installed)
+    native.progress.connect(engine_progress)
+    native.advance.connect(download_progress.bind("engine"))
+
+func start(pair: Dictionary, paths: Dictionary, downloads: bool, skip_sdk: bool = false, sdk_only: bool = false) -> void:
+    if not state.is_empty() or not native.job.is_empty():
+        failed.emit("A toolchain operation is already active.")
+        return
+    var reviewed := Catalog.exact(pair.get("tag", ""), pair.get("pin", {}))
+    if reviewed.is_empty():
+        failed.emit("No reviewed toolchain matches this request.")
+        return
+    task = {"pair": reviewed, "paths": paths.duplicate(), "downloads": downloads, "skip_sdk": skip_sdk}
+    cancelled = false
+    if sdk_only:
+        acquire_sdk("")
+        return
+    if not paths.get("engine_archive", "").is_empty():
+        state = "engine"
+        native.acquire("engine", paths.engine_archive, reviewed.pin)
+        return
+    state = "discover"
+    progress.emit("Checking for the exact reviewed Godot editor…")
+    discovery = Thread.new()
+    if discovery.start(find_editor.bind(pair.pin, paths.get("editor", ""), paths.get("preferred", ""))) != OK:
+        discovery = null
+        reject("Could not start editor discovery.")
+
+func find_editor(pin: Dictionary, explicit: String, preferred: String) -> void:
+    var candidate := ""
+    var failure := ""
+    if not explicit.is_empty():
+        var inspected := Projects.inspect_engine(explicit, pin)
+        candidate = inspected.get("path", "")
+        failure = inspected.get("error", "")
+    else:
+        candidate = Projects.discover_engine(Native.editor_path(pin), preferred, pin)
+    editor_found.call_deferred(candidate, failure)
+
+func editor_found(path: String, failure: String) -> void:
+    if discovery != null:
+        discovery.wait_to_finish()
+        discovery = null
+    if state != "discover":
+        return
+    if cancelled:
+        reject("Toolchain setup cancelled.")
+    elif not failure.is_empty():
+        reject(failure)
+    elif not path.is_empty():
+        acquire_sdk(path)
+    elif task.downloads and not client.offline:
+        state = "engine"
+        native.acquire("engine", task.paths.get("engine_archive", ""), task.pair.pin)
+    else:
+        reject("The exact Godot editor is missing. Locate it, select the official archive, or allow verified downloads online.")
+
+func acquire_sdk(path: String) -> void:
+    task.editor = path
+    state = "sdk"
+    if task.skip_sdk:
+        finish({}, {})
+    else:
+        client.acquire({"tag": task.pair.tag, "available": true}, task.paths.get("zip", ""), task.paths.get("checksum", ""), task.downloads)
+
+func engine_installed(kind: String, path: String, message: String) -> void:
+    if state != "engine" or kind != "engine":
+        return
+    if cancelled:
+        reject("Toolchain setup cancelled.")
+    elif path.is_empty():
+        reject(message)
+    else:
+        acquire_sdk(path)
+
+func engine_progress(message: String) -> void:
+    if state == "engine":
+        progress.emit(message)
+
+func sdk_progress(message: String) -> void:
+    if state == "sdk":
+        progress.emit(message)
+
+func download_progress(received: int, total: int, phase: String) -> void:
+    if state == phase:
+        advance.emit(received, total)
+
+func sdk_ready(sdk: Dictionary, data: Dictionary) -> void:
+    if state == "sdk":
+        finish(sdk, data)
+
+func sdk_failed(message: String) -> void:
+    if state == "sdk":
+        reject(message)
+
+func finish(sdk: Dictionary, data: Dictionary) -> void:
+    var completed := task
+    task = {}
+    state = ""
+    resolved.emit(completed.pair, completed.editor, sdk, data)
+
+func reject(message: String) -> void:
+    task = {}
+    state = ""
+    failed.emit(message)
+
+func cancel() -> bool:
+    cancelled = true
+    match state:
+        "discover":
+            return false
+        "engine":
+            return native.cancel()
+        "sdk":
+            client.cancel()
+            reject("Toolchain setup cancelled.")
+    return true

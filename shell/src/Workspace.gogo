@@ -15,6 +15,7 @@ const RuntimeDiagnostics = preload("RunDiagnostics.gd")
 const Live = preload("LiveRun.gd")
 const Preview = preload("PreviewRun.gd")
 const NativeTools = preload("NativeToolchain.gd")
+const Setup = preload("ToolchainSetup.gd")
 const DesktopWindow = preload("DesktopWindow.gd")
 const DesktopExport = preload("DesktopExport.gd")
 const Assets = preload("ProjectAssets.gd")
@@ -24,6 +25,7 @@ const Timing = preload("Timing.gd")
 const IdeTheme = preload("IdeTheme.gd")
 const Session = preload("SessionState.gd")
 const NativePicker = preload("NativePicker.gd")
+const ToolchainsPane = preload("ToolchainsPane.gd")
 const Preferences = preload("PreferencesPane.gd")
 const BrandLight = preload("res://assets/estragon-black.svg")
 const BrandDark = preload("res://assets/estragon-white.svg")
@@ -35,6 +37,7 @@ const BUILD_TIMEOUT_MS = 120000
 @bindable var project_path: String = ""
 @bindable var parent_path: String = ""
 @bindable var create_target: String = ""
+@bindable var recommendation: String
 @bindable var engine_status: String = ""
 @bindable var engine_path: String = ""
 @bindable var catalog_status: String = "Loading release catalog…"
@@ -54,6 +57,7 @@ const BUILD_TIMEOUT_MS = 120000
 @bindable var startup: bool = true
 @bindable var startup_wide: bool = true
 @bindable var preferences_open: bool
+@bindable var toolchains_open: bool
 @bindable var version_label: String = "Development build"
 @bindable var catalog_refreshing: bool
 @bindable var project_name: String
@@ -72,6 +76,15 @@ var play_after_build: bool
 var preview_after_build: bool
 var preview: Preview
 var toolchain: NativeTools
+var setup: Setup
+var setup_kind: String
+var transfer_pair: Dictionary
+var transfer_paths: Dictionary
+var transfer_source: Dictionary
+var supplied_engine: String
+var located_editor: String
+var known_editors: Dictionary
+var exact_rows: Array
 var exporting: DesktopExport
 var export_path: String
 var export_template: String
@@ -114,7 +127,7 @@ var snapshot: Dictionary
 var has_snapshot: bool
 var owns_lock: bool
 var timer: Timer
-var client: Node
+var client: ReleaseClient
 var catalog: Array
 var recent: Array
 var selection: Dictionary
@@ -135,12 +148,12 @@ func build_view() -> Element:
               <TextureRect texture={self.brand} custom_minimum_size={Vector2(122, 42)} expand_mode={TextureRect.EXPAND_IGNORE_SIZE}
                 stretch_mode={TextureRect.STRETCH_KEEP_ASPECT_CENTERED} mouse_filter={Control.MOUSE_FILTER_IGNORE} />
               <Label text="IDE" />
-              <VSeparator visible={self.editing and not self.preferences_open} />
-              <Label text={self.project_name} visible={self.editing and not self.preferences_open}
+              <VSeparator visible={self.editing and not self.preferences_open and not self.toolchains_open} />
+              <Label text={self.project_name} visible={self.editing and not self.preferences_open and not self.toolchains_open}
                 size_flags_horizontal={Control.SIZE_EXPAND_FILL} text_overrun_behavior={TextServer.OVERRUN_TRIM_ELLIPSIS} />
-              <Control visible={not self.editing or self.preferences_open} size_flags_horizontal={Control.SIZE_EXPAND_FILL} />
-              <Button id="header_projects" theme_type_variation="GhostButton" text="Projects" visible={self.editing or self.preferences_open} disabled={self.busy} pressed={dispatch.bind("projects")} />
-              <MenuButton id="manager_view" text="View" focus_mode={Control.FOCUS_ALL} visible={not self.editing and not self.preferences_open and not self.startup} />
+              <Control visible={not self.editing or self.preferences_open or self.toolchains_open} size_flags_horizontal={Control.SIZE_EXPAND_FILL} />
+              <Button id="header_projects" theme_type_variation="GhostButton" text="Projects" visible={self.editing or self.preferences_open or self.toolchains_open} disabled={self.busy} pressed={dispatch.bind("projects")} />
+              <MenuButton id="manager_view" text="View" focus_mode={Control.FOCUS_ALL} visible={not self.editing and not self.preferences_open and not self.toolchains_open and not self.startup} />
               <Button id="header_tools" theme_type_variation="GhostButton" text="Toolchains" disabled={self.busy or self.running or self.startup} pressed={dispatch.bind("toolchains")} />
               <Button id="header_preferences" theme_type_variation="GhostButton" text="Preferences" disabled={self.startup} pressed={dispatch.bind("preferences")} />
             </HFlowContainer>
@@ -148,7 +161,7 @@ func build_view() -> Element:
           <HSeparator />
           <Control size_flags_vertical={Control.SIZE_EXPAND_FILL}>
             <ScrollContainer id="workspace_scroll" anchor_right={1.0} anchor_bottom={1.0} follow_focus={true}
-              visible={not self.startup and not self.preferences_open}>
+              visible={not self.startup and not self.preferences_open and not self.toolchains_open}>
               <MarginContainer id="workspace_inset" size_flags_horizontal={Control.SIZE_EXPAND_FILL} size_flags_vertical={Control.SIZE_EXPAND_FILL}>
                 <VBoxContainer>
                   <HFlowContainer visible={self.editing}>
@@ -201,9 +214,10 @@ func build_view() -> Element:
                             <Button text={"Go online" if self.offline else "Work offline"} pressed={toggle_offline} disabled={self.busy or self.running} />
                         </HFlowContainer>
                         <Label text={self.create_target} autowrap_mode={TextServer.AUTOWRAP_WORD_SMART} />
+                        <Label text={self.recommendation} autowrap_mode={TextServer.AUTOWRAP_WORD_SMART} />
                         <Label text={self.catalog_status} theme_type_variation="Detail" autowrap_mode={TextServer.AUTOWRAP_WORD_SMART} />
                         <HFlowContainer>
-                            <LineEdit id="engine_input" placeholder_text={"Godot 4.7.0 · " + Platform.label()} text={self.engine_path} size_flags_horizontal={Control.SIZE_EXPAND_FILL} editable={not self.busy and not self.running} text_changed={engine_changed} />
+                            <LineEdit id="engine_input" placeholder_text={"Reviewed Godot editor · " + Platform.label()} text={self.engine_path} size_flags_horizontal={Control.SIZE_EXPAND_FILL} editable={not self.busy and not self.running} text_changed={engine_changed} />
                             <Button text="Choose Godot" pressed={browse_engine} disabled={self.busy or self.running} />
                             <Button text="Get Godot" pressed={show_engine_tools} disabled={self.busy or self.running} />
                         </HFlowContainer>
@@ -214,12 +228,13 @@ func build_view() -> Element:
                             <Button text="Checksum…" pressed={browse_checksum} disabled={self.busy or self.running} />
                         </HFlowContainer>
                         <Label text={self.engine_status} autowrap_mode={TextServer.AUTOWRAP_WORD_SMART} />
+                        <ProgressBar id="setup_bar" visible={self.transferring} show_percentage={false} />
                         <HFlowContainer>
                             <Button text="Create" theme_type_variation="PrimaryButton" pressed={create_project} disabled={self.busy or self.running} />
                             <Button text="Change toolchain" pressed={change_toolchain} disabled={self.project_path.is_empty() or self.busy or self.running} />
                             <Button text="Cancel" pressed={cancel_transfer} disabled={not self.transferring and not self.catalog_refreshing} />
                             <Button text="Editor" pressed={dispatch.bind("editor")} disabled={self.project_path.is_empty() or self.busy} />
-                            <Button text="Tools" pressed={dispatch.bind("tools")} disabled={self.busy or self.running} />
+                      <Button text="Tools" pressed={dispatch.bind("tools")} disabled={self.busy or self.running} />
                             <Label size_flags_horizontal={Control.SIZE_EXPAND_FILL} />
                             <Button text="Build" pressed={dispatch.bind("build")} disabled={self.project_path.is_empty() or self.busy or self.running} />
                             <Button text={"Restart" if self.running else "Run"} pressed={dispatch.bind("run")} disabled={self.project_path.is_empty() or self.busy or self.live_publishing} />
@@ -251,6 +266,12 @@ func build_view() -> Element:
                 </VBoxContainer>
               </HFlowContainer>
             </CenterContainer>
+            <ToolchainsPane id="toolchains_view" anchor_right={1.0} anchor_bottom={1.0} visible={self.toolchains_open and not self.preferences_open}
+              busy={self.busy or self.running} refreshing={self.catalog_refreshing} transferring={self.transferring or self.catalog_refreshing}
+              offline={self.offline} message={self.catalog_status} refresh_requested={refresh_catalog} offline_requested={toggle_offline}
+              policy_requested={toolchain_policy} locate_requested={locate_from_toolchains} archive_requested={browse_toolchain_archive}
+              cache_requested={reveal_cache} cancel_requested={cancel_transfer} install_requested={install_toolchain_row}
+              reveal_requested={reveal_toolchain} />
             <Preferences id="preferences" anchor_right={1.0} anchor_bottom={1.0} visible={self.preferences_open} changed={change_preference} choose_location={choose_default_location}
               restore_defaults={reset_preferences} back={dispatch.bind("projects")} manage_toolchains={dispatch.bind("toolchains")} reveal_cache={reveal_cache} />
           </Control>
@@ -261,7 +282,7 @@ func build_view() -> Element:
                 <Label text={"Starting" if self.startup else ("Ready" if self.preferences_open else self.status)}
                   tooltip_text={self.status} theme_type_variation="Status" size_flags_horizontal={Control.SIZE_EXPAND_FILL}
                   text_overrun_behavior={TextServer.OVERRUN_TRIM_ELLIPSIS} />
-                <Label visible={self.editing and not self.preferences_open} text={self.project_label} theme_type_variation="Status" />
+                <Label visible={self.editing and not self.preferences_open and not self.toolchains_open} text={self.project_label} theme_type_variation="Status" />
                 <Label text={"Estragon IDE  ·  " + self.version_label} theme_type_variation="Status" />
               </HBoxContainer>
             </MarginContainer>
@@ -354,6 +375,7 @@ func setup_manager() -> void:
         startup = false
         return
     offline = session.values.offline
+    known_editors = session.values.engine_paths.duplicate()
     recent = session.values.recent
     parent_path = project_parent()
     update_recents()
@@ -375,32 +397,41 @@ func setup_manager() -> void:
     toolchain.progress.connect(native_progress)
     add_child(toolchain)
     client.catalog_ready.connect(catalog_ready)
-    client.package_ready.connect(package_ready)
-    client.failed.connect(install_failed)
     client.progress.connect(show_progress)
     add_child(client)
+    setup = Setup.new()
+    add_child(setup)
+    setup.setup(client, toolchain)
+    setup.resolved.connect(setup_ready)
+    setup.failed.connect(install_failed)
+    setup.progress.connect(setup_progress)
+    setup.advance.connect(update_setup_progress)
     client.initialize(offline)
-    var supplied := args[1] if args.size() == 2 else ""
+    supplied_engine = args[1] if args.size() == 2 else ""
     var preferred: String = session.values.get("engine_path", "")
     startup_engine = Thread.new()
-    if startup_engine.start(discover_editor.bind(supplied, preferred)) != OK:
+    if startup_engine.start(discover_editor.bind(supplied_engine, preferred)) != OK:
         startup_engine = null
         finish_startup("")
 
 func discover_editor(supplied: String, preferred: String) -> void:
-    var candidate := Projects.discover_engine(supplied, preferred)
-    if candidate.is_empty() and Projects.verify_engine(NativeTools.editor_path()):
-        candidate = NativeTools.editor_path()
-    finish_startup.call_deferred(candidate)
+    var pair := Catalog.recommend(Platform.key(), [], session.values.allow_prerelease)
+    var pin: Dictionary = pair.get("pin", {})
+    var candidate := "" if pin.is_empty() else Projects.discover_engine(supplied, known_editors.get(pin.sha256, preferred), pin)
+    if candidate.is_empty() and not pin.is_empty() and Projects.verify_engine(NativeTools.editor_path(pin), pin):
+        candidate = NativeTools.editor_path(pin)
+    finish_startup.call_deferred(candidate, pin)
 
-func finish_startup(candidate: String) -> void:
+func finish_startup(candidate: String, pin: Dictionary = {}) -> void:
     if startup_engine != null:
         startup_engine.wait_to_finish()
         startup_engine = null
     if engine_input.text.is_empty():
         engine_path = candidate
         engine_input.text = engine_path
-        engine_status = "Choose Godot 4.7.0 or use Get Godot to install the verified editor." if engine_path.is_empty() else "Godot 4.7.0 editor ready."
+        engine_status = "The exact editor is discovered or acquired during setup." if engine_path.is_empty() else "Reviewed Godot editor ready."
+    if not candidate.is_empty() and not pin.is_empty():
+        known_editors[pin.sha256] = candidate
     startup = false
     var last: String = session.values.get("last_project", "")
     if not skip_restore and session.values.reopen_project and not last.is_empty() and not Projects.manifest(last).is_empty():
@@ -410,7 +441,7 @@ func finish_startup(candidate: String) -> void:
         focus_project_path.call_deferred()
     Timing.record("workspace_ready", 0)
     if not offline:
-        refresh_catalog.call_deferred()
+        refresh_catalog.call_deferred(true)
         check_updates.call_deferred()
 
 func close_workspace() -> void:
@@ -422,8 +453,10 @@ func close_workspace() -> void:
         return
     if editor != null and editor.language != null:
         editor.language.close()
+    if setup != null and not setup.state.is_empty() and not setup.cancel():
+        status = "Toolchain verification is finishing. Close again after it completes."
+        return
     if transferring:
-        client.cancel()
         Projects.release_destination(new_project)
     if toolchain != null and not toolchain.cancel():
         status = "Godot archive verification is still running. Close again after it finishes."
@@ -448,40 +481,70 @@ func close_workspace() -> void:
         printerr("Could not save local IDE preferences.")
     get_tree().quit()
 
-func refresh_catalog() -> void:
+func refresh_catalog(automatic: bool = false) -> void:
     if client == null or busy or running or offline or catalog_refreshing:
         return
     catalog_refreshing = true
-    client.refresh()
+    client.refresh(automatic)
 
 func catalog_ready(rows: Array, message: String) -> void:
     catalog = rows
     catalog_status = message
-    var tag := str(selection.get("tag", ""))
+    catalog_refreshing = false
+    update_pair_choices()
+
+func update_pair_choices() -> void:
+    var previous := selection
+    exact_rows = Catalog.pairs_for(Platform.key()).filter(func(pair): return Catalog.available(pair, catalog))
     release_list.clear()
-    release_list.add_item("Choose an exact Estragon release")
+    release_list.add_item("Automatic · latest reviewed compatible pair")
     release_list.select(0)
     selection = {}
-    for row in catalog:
-        var availability := " · Draft" if row.draft else (" · ZIP unavailable" if not row.available else "")
-        var supported := " · Verified with Godot 4.7.0" if not Catalog.reviewed_digest(row.tag).is_empty() and row.available else ""
-        release_list.add_item("%s · %s%s%s" % [row.tag, row.kind, availability, supported])
-        if row.tag == tag:
+    for pair in exact_rows:
+        release_list.add_item("%s · Godot %s" % [pair.tag, Catalog.engine_display(pair.pin)])
+        if previous.get("tag") == pair.tag and previous.get("pin") == pair.pin:
             release_list.select(release_list.item_count - 1)
-            selection = row
-    catalog_refreshing = false
+            selection = pair
+    if selection.is_empty() and not previous.is_empty():
+        selection = previous
+        release_list.add_item(previous.tag + " · previously selected pair is unavailable")
+        release_list.select(release_list.item_count - 1)
+        release_list.set_item_disabled(release_list.item_count - 1, true)
+    update_recommendation()
+    update_project_notice()
+    if toolchains_open:
+        refresh_toolchains()
+
+func update_recommendation() -> void:
+    var pair := chosen_pair()
+    if pair.is_empty():
+        recommendation = "No reviewed pair is currently available for " + Platform.label()
+    else:
+        recommendation = "%s · Godot %s — %s" % [pair.tag, Catalog.engine_display(pair.pin), pair.get("reason", "Exact reviewed selection")]
+
+func chosen_pair() -> Dictionary:
+    if selection.is_empty():
+        return Catalog.recommend(Platform.key(), catalog, session.values.allow_prerelease)
+    return selection if Catalog.available(selection, catalog) else {}
 
 func select_release(index: int) -> void:
-    selection = catalog[index - 1] if index > 0 else {}
+    selection = exact_rows[index - 1] if index > 0 and index <= exact_rows.size() else {}
+    update_recommendation()
 
 func show_progress(message: String) -> void:
-    if new_project.is_empty() and pending_action != "switch":
+    if not transferring:
         catalog_status = message
-    else:
-        status = message
+
+func setup_progress(message: String) -> void:
+    status = message
+
+func update_setup_progress(received: int, total: int) -> void:
+    setup_bar.indeterminate = total <= 0
+    setup_bar.value = clampf(received * 100.0 / total, 0.0, 100.0) if total > 0 else 0.0
+    toolchains_view.update_progress(received, total)
 
 func toggle_offline() -> void:
-    if client == null:
+    if client == null or transferring:
         return
     offline = not offline
     client.offline = offline
@@ -489,26 +552,25 @@ func toggle_offline() -> void:
         client.cancel()
         catalog_refreshing = false
     check_updates()
-    catalog_status = "Offline · cached and local ZIPs" if offline else "Online · refresh for published releases"
+    catalog_status = client.catalog_message()
     save_preferences()
+    if not offline:
+        refresh_catalog(true)
 
 func cancel_transfer() -> void:
     if catalog_refreshing:
         client.cancel()
         catalog_refreshing = false
-        catalog_status = "Catalog refresh cancelled · showing cached entries"
-    if not transferring:
-        return
-    var browsing := new_project.is_empty() and pending_action != "switch"
-    client.cancel()
-    install_failed("Operation cancelled.")
-    if browsing:
-        catalog_status = "Catalog refresh cancelled · showing cached entries"
+        catalog_status = "Catalog refresh cancelled · " + client.catalog_message()
+    if transferring and not setup.cancel():
+        status = "Cancelling after the current verification finishes…"
 
 func save_preferences() -> void:
     var values := {} if startup else {"offline": offline}
     if not engine_path.is_empty():
         values.engine_path = engine_path
+    if not known_editors.is_empty():
+        values.engine_paths = known_editors.duplicate()
     if desktop != null:
         values.merge(desktop.preferences())
     session.update(values)
@@ -545,6 +607,8 @@ func toggle_preferences() -> void:
     if preferences_open:
         preferences.show_section(preferences.current)
         preferences.navigation.get_child(preferences.current + 1).grab_focus.call_deferred()
+    elif toolchains_open:
+        refresh_toolchains()
     elif editing:
         editor.focus_source.call_deferred()
     else:
@@ -566,6 +630,8 @@ func change_preference(key: String, value: Variant) -> void:
             apply_appearance()
         elif key == "remember_location":
             update_parent()
+        elif key == "allow_prerelease":
+            update_pair_choices()
         elif key == "check_updates":
             check_updates()
     if key != "check_updates":
@@ -605,6 +671,7 @@ func reset_preferences() -> void:
     check_updates()
     preferences.show_section(preferences.current)
     preferences.show_note("Preferences restored to defaults.")
+    update_pair_choices()
 
 func preferences_failed() -> void:
     preferences.show_note("Could not save preferences. Check local data permissions or the file version.")
@@ -612,7 +679,7 @@ func preferences_failed() -> void:
 
 func reveal_cache() -> void:
     if not NativePicker.reveal(client.cache):
-        preferences.show_note("The toolchain cache is unavailable. It is created when a verified toolchain is acquired.")
+        status = "The cache is created when a verified toolchain is acquired."
 
 func check_updates() -> void:
     var update_note := ""
@@ -680,6 +747,7 @@ func focus_project_name() -> void:
 
 func manager_command() -> void:
     preferences_open = false
+    toolchains_open = false
     if editing and not busy:
         show_manager()
     focus_project_path.call_deferred()
@@ -745,9 +813,9 @@ func menu_command(index: int, menu: PopupMenu) -> void:
 func dispatch(id: String) -> bool:
     if startup or not commands.has(id):
         return false
-    if id in ["files", "source", "problems", "save", "save_all", "close_tab", "complete", "format"] and (not editing or preferences_open):
+    if id in ["files", "source", "problems", "save", "save_all", "close_tab", "complete", "format"] and (not editing or preferences_open or toolchains_open):
         return false
-    if id in ["run", "stop", "build"] and preferences_open:
+    if id in ["run", "stop", "build"] and (preferences_open or toolchains_open):
         return false
     commands[id].action.call()
     return true
@@ -763,7 +831,7 @@ func zoom_window(step: float) -> void:
 func _input(event: InputEvent) -> void:
     if not event is InputEventKey or not event.pressed or event.echo or client == null or startup:
         return
-    if trust_dialog.visible or picker.active or project_tools.dialog.visible or editor.dialog.visible:
+    if trust_dialog.visible or picker.active or project_tools.dialog.visible or editor.dialog.visible or toolchains_view.details.visible:
         return
     for id in commands:
         var command: Dictionary = commands[id]
@@ -838,6 +906,7 @@ func project_folder_selected(paths: PackedStringArray) -> void:
         if editing:
             return
     preferences_open = false
+    toolchains_open = false
     select_project_folder(paths[0])
     focus_project_path.call_deferred()
 
@@ -853,7 +922,8 @@ func zip_selected(paths: PackedStringArray) -> void:
 
 func engine_selected(paths: PackedStringArray) -> void:
     select_path(paths, engine_input)
-    use_engine()
+    if use_engine():
+        located_editor = engine_input.text
 
 func select_path(paths: PackedStringArray, field: LineEdit) -> void:
     field.text = Files.location(paths[0])
@@ -906,7 +976,7 @@ func open_project() -> void:
         elif not Projects.empty_directory(candidate_path):
             status = "Open requires a supported managed project lock. Existing files were left in place."
 
-func show_project(path: String) -> void:
+func show_project(path: String, repair: bool = true) -> void:
     var started := Time.get_ticks_usec()
     var location := Files.project_location(path)
     var opened := Projects.manifest(location)
@@ -917,7 +987,8 @@ func show_project(path: String) -> void:
         status = "Could not preserve the active project’s recovery drafts."
         return
     project_tools.hide_tools()
-    live_supported = opened.sdk.tag == Catalog.LIVE_PIN
+    var pair := Catalog.exact(opened.sdk.tag, opened.engine)
+    live_supported = pair.get("live", 0) == 1
     live_opt_in = false
     live_status = ""
     project_path = location
@@ -925,12 +996,15 @@ func show_project(path: String) -> void:
     path_input.text = location
     refresh_create_target()
     project_name = opened.name
-    project_label = "%s  ·  Godot 4.7.0" % opened.sdk.tag
-    status = "Project opened with its existing lock. Build or Run requires trust." if opened.engine == Platform.pin() \
+    project_label = "%s  ·  Godot %s" % [opened.sdk.tag, Catalog.engine_display(opened.engine)]
+    status = "Project opened with its existing lock. Build or Run requires trust." if opened.engine.platform == Platform.key() \
         else "Project opened with a %s lock. Use Change toolchain to validate on this host." % opened.engine.platform
     output = ""
     remember(location, opened.name)
+    update_project_notice()
     Timing.record("project_open", started)
+    if repair and opened.engine.platform == Platform.key():
+        begin_setup("open", pair, locked_paths(pair), client.cached(opened.sdk.tag))
 
 func editor_message(text: String) -> void:
     if previewing and text == "Saved Gogo sources.":
@@ -944,7 +1018,13 @@ func show_project_tools() -> void:
 
 func show_engine_tools() -> void:
     if not busy and not running:
-        project_tools.show_tools(project_path, Projects.manifest(project_path), 2)
+        preferences_open = false
+        toolchains_open = true
+        refresh_toolchains()
+
+func reveal_toolchain(path: String) -> void:
+    if not NativePicker.reveal(path):
+        status = "Could not reveal the verified toolchain in the system file manager."
 
 func lock_tools() -> Dictionary:
     if busy or running or project_path.is_empty() or project_tools.project != project_path:
@@ -992,7 +1072,7 @@ func save_project_settings(revised: Dictionary) -> void:
         current.settings = revised.settings
         if Files.write_json(project_path.path_join(Projects.MANIFEST), current):
             project_name = current.name
-            project_label = "%s  ·  Godot 4.7.0" % current.sdk.tag
+            project_label = "%s  ·  Godot %s" % [current.sdk.tag, Catalog.engine_display(current.engine)]
             project_tools.update_settings(current)
             remember(project_path, current.name)
             status = "Settings saved. The next trusted operation generates project.godot."
@@ -1004,31 +1084,40 @@ func acquire_native(kind: String, local: String) -> void:
     if busy or running:
         return
     if offline and local.is_empty():
-        native_progress_message(kind, "Work offline is enabled. Select the official local archive or go online.")
+        status = "Work offline is enabled. Select the official local archive or go online."
+        return
+    if kind == "engine":
+        var locked := Projects.manifest(project_path)
+        var pair := chosen_pair() if locked.is_empty() else Catalog.exact(locked.sdk.tag, locked.engine)
+        if pair.is_empty() or pair.pin.platform != Platform.key():
+            status = "No reviewed editor for this project on " + Platform.label() + ". Choose a compatible pair to switch."
+            return
+        var paths := locked_paths(pair)
+        paths.engine_archive = local
+        begin_setup("install", pair, paths, true, false, true)
         return
     busy = true
     toolchain.acquire(kind, local)
 
 func native_progress(message: String) -> void:
-    native_progress_message(toolchain.job, message)
-
-func native_progress_message(kind: String, message: String) -> void:
-    if kind == "engine":
-        engine_status = message
+    if setup.state == "engine":
+        return
     status = message
 
-func native_acquired(kind: String, path: String, message: String) -> void:
+func native_acquired(_kind: String, _path: String, message: String) -> void:
+    if setup.state == "engine":
+        return
     busy = false
-    native_progress_message(kind, message)
-    if kind == "engine" and not path.is_empty():
-        engine_input.text = path
-        if use_engine():
-            status = "Godot 4.7.0 editor ready. Close Tools and choose Create." if project_path.is_empty() else engine_status
+    status = message
+    if toolchains_open:
+        refresh_toolchains()
 
 func cancel_project_tools() -> void:
-    if not toolchain.job.is_empty():
+    if transferring:
+        cancel_transfer()
+    elif not toolchain.job.is_empty():
         if not toolchain.cancel():
-            native_progress_message(toolchain.job, "Archive verification is finishing.")
+            status = "Archive verification is finishing."
     else:
         stop_project()
 
@@ -1046,9 +1135,13 @@ func request_export(path: String, debug: bool) -> void:
             or FileAccess.file_exists(path) or DirAccess.dir_exists_absolute(path) or path.begins_with(project_path + "/"):
         status = "Choose an unused absolute output directory outside the project."
         return
+    var pinned := Projects.manifest(project_path)
+    if pinned.is_empty() or pinned.engine != Platform.pin():
+        status = "This engine has no reviewed Linux export template in this IDE."
+        return
     var template := NativeTools.template_path(debug)
     if template.is_empty():
-        status = "Matching Godot export template is missing or invalid. Install the official 4.7.0 templates."
+        status = "Matching Godot export template is missing or invalid. Install the official 4.7 templates."
         return
     export_template = template
     export_path = path
@@ -1060,7 +1153,8 @@ func show_editor() -> void:
         return
     var started := Time.get_ticks_usec()
     editing = true
-    editor.configure(project_path, payload, client.cache, engine_path, session.values.recover_drafts)
+    var locked := Projects.manifest(project_path)
+    editor.configure(project_path, payload, client.cache, known_editors.get(locked.get("engine", {}).get("sha256", ""), ""), session.values.recover_drafts)
     if game != null:
         editor.run_report(run_diagnostics.from_output(game_output), accepted_sources)
     editor.focus_source.call_deferred()
@@ -1084,35 +1178,41 @@ func unsaved(project: String) -> bool:
     return editor.has_unsaved(project) if editor != null else Documents.has_recovery(project)
 
 func engine_changed(path: String) -> void:
-    engine_status = "Godot 4.7.0 editor ready." if path == engine_path and not path.is_empty() else "Choose Godot or validate the path when creating a project."
+    located_editor = path.strip_edges()
+    engine_status = "The exact reviewed digest is checked during setup."
 
 func use_engine() -> bool:
-    var result := Projects.inspect_engine(engine_input.text)
+    var pair := chosen_pair()
+    var result := Projects.inspect_engine(engine_input.text, pair.get("pin", {}))
     if result.has("error"):
         engine_status = result.error
         status = result.error
         return false
     engine_path = result.path
     engine_input.text = engine_path
-    engine_status = "Godot 4.7.0 editor ready."
-    engine = engine_path
+    known_editors[pair.pin.sha256] = engine_path
+    engine_status = "Reviewed Godot " + Catalog.engine_display(pair.pin) + " editor ready."
     save_preferences()
     return true
 
-func install_inputs() -> bool:
-    if selection.is_empty():
-        status = "Select an exact Estragon release. The suggested beta.61 is a prerelease."
-        return false
-    if selection.draft or (not selection.available and zip_input.text.strip_edges().is_empty()):
-        status = "That release is unavailable through the published ZIP route."
-        return false
-    if not Projects.compatible(selection.tag, Platform.pin()):
-        status = "This release and engine pair is outside the verified compatibility set."
-        return false
-    return use_engine()
+func manual_paths() -> Dictionary:
+    var pair := chosen_pair()
+    return {"editor": located_editor, "preferred": known_editors.get(pair.get("pin", {}).get("sha256", ""), preferred_editor()),
+        "zip": zip_input.text.strip_edges(), "checksum": checksum_input.text.strip_edges()}
+
+func preferred_editor() -> String:
+    return engine_path if not engine_path.is_empty() else supplied_engine
+
+func locked_paths(pair: Dictionary) -> Dictionary:
+    var same_editor: String = known_editors.get(pair.pin.sha256, "")
+    return {"preferred": same_editor if not same_editor.is_empty() else preferred_editor()}
 
 func create_project() -> void:
-    if client == null or busy or running or not install_inputs():
+    if client == null or busy or running:
+        return
+    var pair := chosen_pair()
+    if pair.is_empty():
+        status = "No reviewed compatible pair is available. Refresh the catalog or choose a reviewed exact pair."
         return
     if editor != null and not editor.flush():
         status = "Could not preserve the active project’s recovery drafts."
@@ -1123,41 +1223,82 @@ func create_project() -> void:
         status = request.error
         return
     new_project = request
-    pending_action = "create"
-    status = "Installing the selected SDK in " + request.target
-    start_transfer()
+    new_project.engine = pair.pin
+    begin_setup("create", pair, manual_paths())
 
 func change_toolchain() -> void:
+    if client == null or busy or running:
+        return
+    var pair := chosen_pair()
     if unsaved(project_path):
         status = "Save or resolve all recovery drafts before changing toolchain."
         return
-    if client == null or busy or running or not install_inputs():
-        return
     var selected := Projects.manifest(project_path)
-    if selected.is_empty():
-        status = "The current project lock is missing or invalid."
+    if selected.is_empty() or pair.is_empty():
+        status = "Open a managed project and select an available reviewed pair."
         return
+    if pair.tag == selected.sdk.tag and pair.pin == selected.engine:
+        begin_setup("open", pair, manual_paths())
+        return
+    transfer_pair = pair
+    transfer_paths = manual_paths()
+    transfer_source = selected
     pending_root = project_path
     pending_action = "switch"
     trust_dialog.title = "Validate toolchain change?"
-    trust_dialog.dialog_text = "SDK: %s → %s. Editor platform: %s → %s. The candidate is compiled against your project. Beta versions may break sources. Building executes trusted project code with your user permissions." \
-            % [selected.sdk.tag, selection.tag, selected.engine.platform, Platform.key()]
+    trust_dialog.dialog_text = "SDK: %s → %s. Godot: %s → %s. The candidate is compiled against your project. Building executes trusted project code with your user permissions." \
+            % [selected.sdk.tag, pair.tag, Catalog.engine_display(selected.engine), Catalog.engine_display(pair.pin)]
     trust_dialog.ok_button_text = "Validate change"
     DesktopWindow.popup(trust_dialog, Vector2i(520, 200))
 
-func start_transfer() -> void:
+func begin_setup(kind: String, pair: Dictionary, paths: Dictionary, skip_sdk: bool = false, sdk_only: bool = false, explicit: bool = false) -> void:
+    if catalog_refreshing:
+        client.cancel()
+        catalog_refreshing = false
     busy = true
     transferring = true
-    catalog_refreshing = false
-    client.acquire(selection, zip_input.text.strip_edges(), checksum_input.text.strip_edges())
+    setup_kind = kind
+    update_setup_progress(0, 0)
+    setup.start(pair, paths, explicit or session.values.auto_download, skip_sdk, sdk_only)
 
-func package_ready(sdk: Dictionary, data: Dictionary) -> void:
+func setup_ready(pair: Dictionary, path: String, sdk: Dictionary, data: Dictionary) -> void:
     transferring = false
-    if pending_action == "switch":
-        replacement = {"sdk": sdk, "data": data}
-        play_after_build = false
-        start_build()
-        return
+    var completed := setup_kind
+    setup_kind = ""
+    if not path.is_empty():
+        known_editors[pair.pin.sha256] = path
+        engine_path = path
+        engine_input.text = path
+        engine_status = "Reviewed Godot " + Catalog.engine_display(pair.pin) + " editor ready."
+        if editor.language != null and editor.documents != null:
+            var active := Projects.manifest(editor.documents.root)
+            if not active.is_empty() and active.engine == pair.pin:
+                editor.language.binary = path
+        save_preferences()
+    match completed:
+        "open":
+            busy = false
+            status = "Exact locked toolchain ready. Build or Run requires trust."
+        "install":
+            busy = false
+            status = ("Verified SDK " + pair.tag + "." if path.is_empty() else ("Verified Godot " + Catalog.engine_display(pair.pin) + " editor." if sdk.is_empty() else "Verified toolchain ready."))
+            if toolchains_open:
+                refresh_toolchains()
+        "build":
+            engine = path
+            start_build()
+        "switch_baseline":
+            begin_setup("switch", transfer_pair, transfer_paths)
+        "switch":
+            replacement = {"sdk": sdk, "data": data, "engine": pair.pin}
+            engine = path
+            play_after_build = false
+            preview_after_build = false
+            start_build()
+        "create":
+            publish_project(sdk, data)
+
+func publish_project(sdk: Dictionary, data: Dictionary) -> void:
     var target: String = new_project.target
     var error := Projects.create(new_project, sdk, data, payload)
     Projects.release_destination(new_project)
@@ -1165,7 +1306,7 @@ func package_ready(sdk: Dictionary, data: Dictionary) -> void:
     pending_action = ""
     busy = false
     if error.is_empty():
-        show_project(target)
+        show_project(target, false)
         if Files.same_location(project_path, target):
             name_input.clear()
             create_mode.select(0)
@@ -1179,9 +1320,144 @@ func install_failed(message: String) -> void:
     Projects.release_destination(new_project)
     new_project = {}
     pending_action = ""
+    setup_kind = ""
+    transfer_source = {}
+    play_after_build = false
+    preview_after_build = false
     transferring = false
     busy = false
     status = message
+    if toolchains_open:
+        refresh_toolchains()
+
+func refresh_toolchains() -> void:
+    var picked := Catalog.recommend(Platform.key(), catalog, session.values.allow_prerelease)
+    var used := project_usage()
+    var rows := []
+    var engines := []
+    var seen := {}
+    for pair in Catalog.pairs_for(Platform.key()):
+        var key: String = pair.pin.sha256
+        if not seen.has("engine/" + key):
+            seen["engine/" + key] = true
+            engines.append(engine_row(pair, used))
+        if not seen.has(pair.tag):
+            seen[pair.tag] = true
+            rows.append(sdk_row(pair, used))
+    rows.append_array(engines)
+    if Platform.project_export():
+        var templates_ready := not NativeTools.template_path(false).is_empty() and not NativeTools.template_path(true).is_empty()
+        rows.append({"kind": "templates", "name": "Godot export templates 4.7", "source": "Official template archive",
+            "used_by": "Linux export", "state": "Verified" if templates_ready else "On demand",
+            "installed": templates_ready, "path": NativeTools.cache() if templates_ready else "",
+            "details": ["Linux Release and Debug templates", "SHA-256 " + NativeTools.TEMPLATE_ARCHIVE_SHA,
+                "Install on demand in the project's Tools → Export tab."]})
+    for release in catalog:
+        if seen.has(release.tag):
+            continue
+        rows.append({"kind": "unreviewed", "name": "Estragon " + release.tag.trim_prefix("v"), "source": "Official release listing",
+            "used_by": usage(used, release.tag), "state": "Unreviewed" if release.available else "ZIP unavailable", "installed": false,
+            "details": ["Estragon " + release.tag, "Release listings do not grant compatibility.", Catalog.zip_url(release.tag)]})
+    var recommended := []
+    if not picked.is_empty():
+        var sdk := sdk_row(picked, used)
+        sdk.name = "Estragon SDK"
+        var godot := engine_row(picked, used)
+        godot.name = "Godot engine"
+        recommended = [sdk, godot]
+    toolchains_view.show_model({"recommended": recommended, "inventory": rows,
+        "reason": picked.get("reason", "No reviewed compatible pair is available for " + Platform.label() + ".")})
+
+func project_usage() -> Dictionary:
+    var result := {}
+    for item in recent:
+        var locked := Projects.manifest(item.path)
+        if locked.is_empty():
+            continue
+        for key in [locked.sdk.tag, locked.engine.sha256]:
+            if not result.has(key):
+                result[key] = []
+            result[key].append(locked.name)
+    return result
+
+func usage(projects: Dictionary, key: String) -> String:
+    var names: Array = projects.get(key, [])
+    if names.is_empty():
+        return "—"
+    return names[0] if names.size() == 1 else "%d recent projects" % names.size()
+
+func sdk_row(pair: Dictionary, used: Dictionary) -> Dictionary:
+    var cached := client.cached(pair.tag)
+    var offered := Catalog.available(pair, catalog)
+    var location: String = client.cache.path_join(pair.sdk.sha256 + ".zip") if cached else ""
+    return {"kind": "sdk", "pair": pair, "name": "Estragon " + str(pair.tag).trim_prefix("v"), "version": pair.tag.trim_prefix("v"),
+        "source": "Verified SDK cache" if cached else "Official release", "used_by": usage(used, pair.tag), "installed": cached,
+        "state": "Verified" if cached else ("Reviewed · available" if offered else "ZIP unavailable"),
+        "install": not cached and offered, "path": location, "details": [
+            "SDK " + pair.tag + " · official Estragon release", "SHA-256 " + pair.sdk.sha256, "Upstream commit " + pair.sdk.commit,
+            "Reviewed with Godot " + Catalog.engine_display(pair.pin) + " for " + pair.editor.label,
+            "Worker protocol 1 · language " + str(pair.language) + " · Live View " + str(pair.live),
+            location if cached else Catalog.zip_url(pair.tag)]}
+
+func engine_row(pair: Dictionary, used: Dictionary) -> Dictionary:
+    var location: String = known_editors.get(pair.pin.sha256, NativeTools.editor_path(pair.pin))
+    var installed: bool = Files.safe_path(location) and FileAccess.file_exists(location) \
+        and FileAccess.get_size(location) <= 512 * 1024 * 1024 and FileAccess.get_sha256(location) == pair.pin.sha256
+    var version := Catalog.engine_display(pair.pin)
+    return {"kind": "engine", "pair": pair, "name": "Godot " + version, "version": version,
+        "source": ("Verified engine cache" if location == NativeTools.editor_path(pair.pin) else "Located installation") if installed else "Official Godot archive",
+        "used_by": usage(used, pair.pin.sha256), "state": "Ready" if installed else "Reviewed · available",
+        "installed": installed, "install": not installed, "path": location if installed else "", "details": [
+            pair.pin.version + " · " + pair.editor.label, "Executable SHA-256 " + pair.pin.sha256,
+            "Archive SHA-256 " + pair.editor.archive_sha, "Compatibility evidence · " + pair.verification,
+            location if installed else "Official Godot Builds archive · " + pair.editor.archive]}
+
+func install_toolchain_row(row: Dictionary) -> void:
+    if not busy and not running and not offline and row.get("kind") in ["engine", "sdk"]:
+        begin_setup("install", row.pair, {"preferred": preferred_editor()}, row.kind == "engine", row.kind == "sdk", true)
+
+func toolchain_policy() -> void:
+    if not preferences_open:
+        toggle_preferences()
+    preferences.show_section(2)
+
+func locate_from_toolchains() -> void:
+    var mode := DisplayServer.FILE_DIALOG_MODE_OPEN_ANY if OS.get_name() == "macOS" else DisplayServer.FILE_DIALOG_MODE_OPEN_FILE
+    var filters := PackedStringArray(["*.exe;Godot executable"]) if OS.get_name() == "Windows" else PackedStringArray()
+    picker.choose("Locate reviewed Godot editor", preferred_editor(), mode, filters, toolchains_view,
+        toolchain_editor_selected, picker_unavailable)
+
+func toolchain_editor_selected(paths: PackedStringArray) -> void:
+    var pair := chosen_pair()
+    if pair.is_empty():
+        status = "Select a reviewed compatible toolchain first."
+        return
+    begin_setup("install", pair, {"editor": Files.location(paths[0])}, true)
+
+func browse_toolchain_archive() -> void:
+    picker.choose("Install an official toolchain archive", client.cache, DisplayServer.FILE_DIALOG_MODE_OPEN_FILE,
+        ["*.zip;Godot editor or Estragon SDK"], toolchains_view, toolchain_archive_selected, picker_unavailable)
+
+func toolchain_archive_selected(paths: PackedStringArray) -> void:
+    var path := Files.location(paths[0])
+    var name := path.get_file()
+    for pair in Catalog.pairs_for(Platform.key()):
+        if name == pair.editor.archive:
+            begin_setup("install", pair, {"engine_archive": path}, true, false, true)
+            return
+        if name == Catalog.asset_name(pair.tag):
+            begin_setup("install", pair, {"zip": path}, false, true)
+            return
+    status = "Choose an official reviewed archive by its published filename. The project form accepts separately named ZIP and checksum files."
+
+func update_project_notice() -> void:
+    var locked := Projects.manifest(project_path)
+    var next := Catalog.recommend(Platform.key(), catalog, session.values.allow_prerelease)
+    var note := "Project pins change with explicit approval."
+    if not locked.is_empty() and not next.is_empty() and Catalog.newest({"tag": next.tag}, {"tag": locked.sdk.tag}):
+        note = "%s is available. This project remains pinned to %s." % [next.tag, locked.sdk.tag]
+    preferences.update_project_status(note)
+
 
 func build_project() -> void:
     ask_trust("build")
@@ -1194,7 +1470,7 @@ func preview_project() -> void:
 
 func ask_trust(action: String) -> void:
     if busy or live_publishing or (running != (action in ["restart", "refresh preview"])) \
-            or project_path.is_empty() or not use_engine():
+            or project_path.is_empty():
         return
     pending_root = project_path
     pending_action = action
@@ -1220,14 +1496,17 @@ func cancel_confirmation() -> void:
 
 func confirm_action() -> void:
     if pending_action == "switch":
-        start_transfer()
+        if client.cached(transfer_source.sdk.tag):
+            begin_setup("switch", transfer_pair, transfer_paths)
+        else:
+            begin_setup("switch_baseline", Catalog.exact(transfer_source.sdk.tag, transfer_source.engine), {}, false, true)
     elif pending_action in ["build", "run", "restart", "preview", "refresh preview", "export", "import assets"] and not busy:
         if pending_action in ["import assets", "export"]:
             project_tools.restore_tools.call_deferred()
         if pending_action == "import assets":
             play_after_build = false
             preview_after_build = false
-            start_build()
+            setup_locked_build()
             return
         var error := editor.save_for_build(pending_root)
         if not error.is_empty():
@@ -1238,7 +1517,16 @@ func confirm_action() -> void:
             return
         play_after_build = pending_action not in ["build", "export"]
         preview_after_build = pending_action in ["preview", "refresh preview"]
-        start_build()
+        setup_locked_build()
+
+func setup_locked_build() -> void:
+    var locked := Projects.manifest(pending_root)
+    if locked.is_empty() or locked.engine.platform != Platform.key():
+        reset_operation("The project requires its exact locked editor platform. Use Change toolchain to validate a different pair.")
+        return
+    transfer_source = locked
+    var pair := Catalog.exact(locked.sdk.tag, locked.engine)
+    begin_setup("build", pair, locked_paths(pair), client.cached(locked.sdk.tag))
 
 func start_build() -> void:
     build_started_us = Time.get_ticks_usec()
@@ -1248,15 +1536,15 @@ func start_build() -> void:
         reset_operation("Save or resolve all recovery drafts before Build or Run.")
         return
     record = Projects.manifest(root)
-    if record.is_empty() or (record.engine != Platform.pin() and replacement.is_empty()):
-        reset_operation("The project requires its exact locked editor platform.")
+    if record.is_empty() or record != transfer_source:
+        reset_operation("The project lock changed during toolchain preparation. Retry on the current lock.")
         return
     var lock := root.path_join(Projects.LOCK)
     if DirAccess.make_dir_absolute(lock) != OK:
         reset_operation("Cannot acquire the project build lock.")
         return
     owns_lock = true
-    if not Lease.available(root):
+    if Projects.manifest(root) != record or not Lease.available(root):
         release_lock()
         reset_operation("This project has an active Run or a session marker that needs inspection.")
         return
@@ -1289,6 +1577,7 @@ func reset_operation(message: String) -> void:
     replacement = {}
     switch_state = {}
     pending_action = ""
+    transfer_source = {}
     busy = false
     status = message
 
@@ -1322,7 +1611,7 @@ func release_lock() -> void:
     owns_lock = false
 
 func start_worker() -> void:
-    if play_after_build and not preview_after_build and live_opt_in and record.sdk.tag == Catalog.LIVE_PIN and replacement.is_empty():
+    if play_after_build and not preview_after_build and live_opt_in and Catalog.exact(record.sdk.tag, record.engine).get("live", 0) == 1 and replacement.is_empty():
         live = Live.new()
         if not live.open(engine, root, payload, request_dir, record.entry):
             fail_live("Could not start the Live View worker.", true)
@@ -1445,13 +1734,16 @@ func finish_build(ok: bool, message: String) -> void:
     if ok and not replacement.is_empty():
         var revised := record.duplicate(true)
         revised.sdk = replacement.sdk
-        revised.engine = Platform.pin()
+        revised.engine = replacement.engine
         if Files.write_json(root.path_join(Projects.MANIFEST), revised):
             record = revised
-            live_supported = record.sdk.tag == Catalog.LIVE_PIN
+            live_supported = Catalog.exact(record.sdk.tag, record.engine).get("live", 0) == 1
+            if editor.language != null:
+                editor.language.close()
+                editor.language.binary = engine
             live_opt_in = false
             live_status = ""
-            project_label = "%s  ·  Godot 4.7.0" % record.sdk.tag
+            project_label = "%s  ·  Godot %s" % [record.sdk.tag, Catalog.engine_display(record.engine)]
             message = "Toolchain validated and installed."
         else:
             ok = false

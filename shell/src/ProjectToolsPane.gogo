@@ -66,7 +66,8 @@ func build_view() -> Element:
                     </ScrollContainer>
                     <ScrollContainer name="Export" follow_focus={true}>
                         <VBoxContainer size_flags_horizontal={Control.SIZE_EXPAND_FILL}>
-                            <Label text={"Godot 4.7.0 · " + Platform.label()} />
+                            <Label text={Platform.label()} />
+                            <Label visible={Platform.project_export()} text="Reviewed Linux export templates · Godot 4.7" />
                             <Label visible={not Platform.project_export()} text="Managed project export is available on Linux x86-64." />
                             <HFlowContainer>
                                 <Button text="Download editor" pressed={download_engine} disabled={self.blocked} />

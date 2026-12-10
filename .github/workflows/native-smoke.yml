@@ -6,6 +6,7 @@ on:
       - '.github/workflows/native-smoke.yml'
       - '.github/actions/dist-dependencies/**'
       - 'bootstrap/**'
+      - 'catalog/toolchains.json'
       - 'blank/**'
       - 'counter/**'
       - 'design2d/**'

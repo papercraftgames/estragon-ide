@@ -2,9 +2,11 @@ extends Node
 
 signal completed(kind: String, path: String, message: String)
 signal progress(message: String)
+signal advance(received: int, total: int)
 
 const Files = preload("ProjectFiles.gd")
 const Platform = preload("HostPlatform.gd")
+const Catalog = preload("ReleaseCatalog.gd")
 const VERSION := "4.7.stable"
 const RELEASE := "https://github.com/godotengine/godot-builds/releases/download/4.7-stable/"
 const TEMPLATE := "Godot_v4.7-stable_export_templates.tpz"
@@ -18,13 +20,25 @@ var stage: String
 var job: String
 var thread: Thread
 var timer: Timer
+var artifact: Dictionary
+var target: String
 
 static func cache() -> String:
     var root := OS.get_cache_dir().path_join("estragon-ide/native").path_join(VERSION)
     return root if Platform.project_export() else root.path_join(Platform.key())
 
-static func editor_path() -> String:
-    return cache().path_join(str(Platform.tool().get("binary", "")))
+static func editor_cache(pin: Dictionary) -> String:
+    var row := Catalog.engine_for(pin)
+    if row.is_empty() or row.host != Platform.key():
+        return ""
+    if pin == Platform.pin():
+        return cache()
+    return OS.get_cache_dir().path_join("estragon-ide/engines").path_join(row.host).path_join(row.sha256)
+
+static func editor_path(pin: Dictionary = {}) -> String:
+    var selected := Platform.pin() if pin.is_empty() else pin
+    var folder := editor_cache(selected)
+    return folder.path_join(Catalog.engine_for(selected).binary) if not folder.is_empty() else ""
 
 static func template_path(debug: bool) -> String:
     if not Platform.project_export():
@@ -41,14 +55,17 @@ func _ready() -> void:
     timer.timeout.connect(observe)
     add_child(timer)
 
-func acquire(kind: String, local: String = "") -> void:
+func acquire(kind: String, local: String = "", pin: Dictionary = {}) -> void:
     if not job.is_empty():
         return
     job = kind
-    if Platform.tool().is_empty() or (kind == "templates" and not Platform.project_export()):
+    var selected := Platform.pin() if pin.is_empty() else pin
+    artifact = Catalog.engine_for(selected)
+    target = cache() if kind == "templates" else editor_cache(selected)
+    if target.is_empty() or artifact.is_empty() or (kind == "templates" and (not Platform.project_export() or selected != Platform.pin())):
         complete(false, "This native toolchain operation is unavailable on this host.")
         return
-    var root := cache()
+    var root := target
     stage = root.path_join(".install-" + Files.nonce())
     if not Files.safe_path(stage) or DirAccess.make_dir_recursive_absolute(root) != OK \
             or DirAccess.make_dir_absolute(stage) != OK or not Files.private_directory(stage):
@@ -64,45 +81,50 @@ func acquire(kind: String, local: String = "") -> void:
     request.body_size_limit = 1600 * 1024 * 1024 if kind == "templates" else 256 * 1024 * 1024
     request.accept_gzip = false
     request.max_redirects = 4
-    request.request_completed.connect(downloaded)
+    request.request_completed.connect(downloaded.bind(request))
     add_child(request)
-    if request.request(RELEASE + (TEMPLATE if kind == "templates" else str(Platform.tool().archive))) != OK:
+    var url := RELEASE + TEMPLATE if kind == "templates" else "https://github.com/godotengine/godot-builds/releases/download/%s/%s" % [artifact.release, artifact.archive]
+    if request.request(url) != OK:
         complete(false, "Could not start the official Godot download.")
         return
     timer.start()
 
 func observe() -> void:
     if request != null:
+        advance.emit(request.get_downloaded_bytes(), request.get_body_size())
         progress.emit("Downloading Godot %s · %d MiB" % [job, request.get_downloaded_bytes() / 1048576])
     elif thread != null and not thread.is_alive():
         var message: String = thread.wait_to_finish()
         thread = null
         complete(message.is_empty(), message)
 
-func downloaded(result: int, code: int, _headers: PackedStringArray, _body: PackedByteArray) -> void:
-    if request == null:
+func downloaded(result: int, code: int, _headers: PackedStringArray, _body: PackedByteArray, sender: HTTPRequest) -> void:
+    if sender != request:
         return
     var path := request.download_file
     request.queue_free()
     request = null
     if result != HTTPRequest.RESULT_SUCCESS or code != 200:
-        complete(false, "Godot download failed (HTTP %d, transport %d)." % [code, result])
+        var retry := " Retry later or use an official local archive." if code in [403, 429] else ""
+        complete(false, "Godot download failed (HTTP %d, transport %d)." % [code, result] + retry)
     else:
         unpack(path)
 
 func unpack(path: String) -> void:
     progress.emit("Verifying the official " + job + " archive and " + Platform.label() + " files…")
     thread = Thread.new()
-    if thread.start(install.bind(job, path, stage, cache())) != OK:
+    if thread.start(install.bind(job, path, stage, target, artifact)) != OK:
         thread = null
         complete(false, "Could not start archive verification.")
         return
     timer.start()
 
-static func install(kind: String, path: String, temporary: String, target: String) -> String:
-    var tool := Platform.tool()
+static func install(kind: String, path: String, temporary: String, target: String, tool: Dictionary = {}) -> String:
+    if tool.is_empty():
+        tool = Catalog.engine_for(Platform.pin())
     var expected: String = TEMPLATE_ARCHIVE_SHA if kind == "templates" else tool.archive_sha
-    if not Files.safe_path(path) or not FileAccess.file_exists(path) or FileAccess.get_sha256(path) != expected:
+    var limit := 1600 * 1024 * 1024 if kind == "templates" else 256 * 1024 * 1024
+    if not Files.safe_path(path) or not FileAccess.file_exists(path) or FileAccess.get_size(path) > limit or FileAccess.get_sha256(path) != expected:
         return "The archive did not match the pinned official Godot " + kind + " checksum."
     var zip := ZIPReader.new()
     if zip.open(path) != OK:
@@ -121,7 +143,11 @@ static func install(kind: String, path: String, temporary: String, target: Strin
     zip.close()
     for name in members:
         var destination := target.path_join(name)
-        if not Files.safe_path(destination) or Files.rename(temporary.path_join(name), destination) != OK:
+        if not Files.safe_path(destination):
+            return "Unsafe cache path for " + name + "."
+        if FileAccess.file_exists(destination) and FileAccess.get_sha256(destination) == members[name]:
+            continue
+        if Files.rename(temporary.path_join(name), destination) != OK and FileAccess.get_sha256(destination) != members[name]:
             return "Could not publish " + name + " to the native toolchain cache."
     return ""
 
@@ -147,7 +173,9 @@ static func install_app(zip: ZIPReader, temporary: String, target: String, tool:
         if FileAccess.get_sha256(target.path_join(tool.binary)) == tool.sha256:
             return ""
         return "Move the invalid cached Godot.app aside before reinstalling."
-    return "" if Files.rename(bundle, destination, false) == OK else "Could not publish the verified editor bundle."
+    if Files.rename(bundle, destination, false) == OK or FileAccess.get_sha256(target.path_join(tool.binary)) == tool.sha256:
+        return ""
+    return "Could not publish the verified editor bundle."
 
 func cancel() -> bool:
     if thread != null:
@@ -167,5 +195,7 @@ func complete(ok: bool, failure: String) -> void:
     stage = ""
     var kind := job
     job = ""
-    var path := editor_path() if kind == "engine" else cache()
+    var path := target.path_join(str(artifact.get("binary", ""))) if kind == "engine" else target
+    artifact = {}
+    target = ""
     completed.emit(kind, path if ok else "", ("Verified Godot " + kind + " installed.") if ok else failure)
