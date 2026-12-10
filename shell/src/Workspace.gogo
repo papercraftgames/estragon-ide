@@ -2579,7 +2579,7 @@ func finish_run(message: String, result: String = "Stopped") -> void:
         DirAccess.remove_absolute(lock)
 
 func preview_pick(path: String, id: String) -> void:
-    if preview != null and editor.code.text.sha256_text() == accepted_sources.get(path, ""):
+    if preview != null and editor.matches_preview(path, accepted_sources.get(path, "")):
         preview.send_selection(path, id)
 
 func control_preview(action: String) -> void:

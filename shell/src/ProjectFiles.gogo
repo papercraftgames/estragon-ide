@@ -80,12 +80,26 @@ static func write_bytes(path: String, bytes: PackedByteArray) -> bool:
     return ok
 
 static func write_json(path: String, value: Variant) -> bool:
+    return write_atomic(path, (JSON.stringify(value, "\t") + "\n").to_utf8_buffer())
+
+static func write_atomic(path: String, bytes: PackedByteArray) -> bool:
+    if not safe_path(path):
+        return false
     var temporary := path + "." + nonce() + ".tmp"
-    if write_bytes(temporary, (JSON.stringify(value, "\t") + "\n").to_utf8_buffer()) \
-            and rename(temporary, path) == OK:
+    if write_bytes(temporary, bytes) and safe_path(path) and rename(temporary, path) == OK:
         return true
     DirAccess.remove_absolute(temporary)
     return false
+
+static func publish_new_file(source: String, target: String) -> bool:
+    if not safe_path(source) or not safe_path(target) or FileAccess.file_exists(target) or DirAccess.dir_exists_absolute(target):
+        return false
+    if OS.get_name() == "Linux":
+        # -T also refuses a directory swapped into the destination name.
+        return OS.execute("/usr/bin/ln", ["-T", "--", source, target], []) == 0
+    # Windows uses the portable publication helper. macOS rechecks the name
+    # immediately before its native rename under the cooperating project lock.
+    return rename(source, target, false) == OK
 
 static func nonce() -> String:
     return Crypto.new().generate_random_bytes(12).hex_encode()

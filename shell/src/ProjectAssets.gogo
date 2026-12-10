@@ -111,6 +111,4 @@ static func copy_file(root: String, source: String) -> String:
     return ""
 
 static func publish_asset(source: String, target: String) -> bool:
-    if OS.get_name() == "Windows":
-        return Files.rename(source, target, false) == OK
-    return OS.execute("/usr/bin/ln", ["-T", "--", source, target], []) == 0
+    return Files.publish_new_file(source, target)

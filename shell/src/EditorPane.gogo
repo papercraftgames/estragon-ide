@@ -28,6 +28,7 @@ const IdeTheme = preload("IdeTheme.gd")
 const BOTTOM_TABS = ["problems", "output", "tasks"]
 const PANE_MIN = {"left": 144, "right": 158, "bottom": 83}
 const PANE_DEFAULT = {"left": 236, "right": 268, "bottom": 176}
+const MAX_TABS = 50
 
 @bindable var active: String = ""
 @bindable var editable_source: bool = false
@@ -82,6 +83,8 @@ var preview_views: Dictionary
 var compact_side: String
 var compact_bottom: bool
 var operation_path: String
+var operation_project: String
+var operation_digest: String
 var restoring: bool
 var rebuilding_tree: bool
 var read_positions: Dictionary
@@ -89,6 +92,9 @@ var state_writer: Timer
 var save_document_context := true
 var save_layout_context := true
 var documents: Documents
+var code: CodeEdit
+var read_only_code: CodeEdit
+var source_editors: Dictionary
 var language: LanguageClient
 var debounce: Timer
 var tabs: Array[String] = []
@@ -174,6 +180,7 @@ func build_view() -> Element:
                                 <Label text={self.label} size_flags_horizontal={Control.SIZE_EXPAND_FILL} theme_type_variation="Detail"
                                     text_overrun_behavior={TextServer.OVERRUN_TRIM_ELLIPSIS} />
                                 <Button visible={self.has_conflict} text="Recover draft" disabled={self.locked or self.transaction} pressed={recover_conflict} />
+                                <Button visible={self.has_conflict} text="Reload disk…" disabled={self.locked or self.transaction} pressed={ask_reload} />
                                 <Label text={self.document_state} theme_type_variation="Detail" />
                             </HBoxContainer>
                         </MarginContainer>
@@ -187,9 +194,7 @@ func build_view() -> Element:
                                 <Button text="×" tooltip_text="Close find" pressed={close_find} />
                             </HBoxContainer>
                         </PanelContainer>
-                        <CodeEdit id="code" visible={not self.designing} theme_type_variation="WorkbenchCode" editable={not self.locked and self.editable_source} size_flags_vertical={Control.SIZE_EXPAND_FILL}
-                            gutters_draw_line_numbers={true} gutters_draw_fold_gutter={true} highlight_current_line={true}
-                            indent_use_spaces={true} code_completion_enabled={true} text_changed={edited} code_completion_requested={complete} />
+                        <VBoxContainer id="code_slot" visible={not self.designing} size_flags_vertical={Control.SIZE_EXPAND_FILL} />
                         <VBoxContainer visible={self.designing} size_flags_vertical={Control.SIZE_EXPAND_FILL}>
                             <PanelContainer theme_type_variation="Strip">
                                 <HFlowContainer>
@@ -299,12 +304,10 @@ func setup() -> void:
     designer.outline = design_outline
     design_outline.item_selected.connect(designer.choose_outline)
     design_outline.item_activated.connect(designer.locate_tag)
-    code.syntax_highlighter = Highlight.new()
-    code.indent_size = 4
-    if not palette.is_empty():
-        code.syntax_highlighter.apply_palette(palette)
-    code.set_script(Acceptance)
-    code.set("estragon_accept", accept_completion)
+    read_only_code = make_code(false)
+    code = read_only_code
+    code.show()
+    locked_changed.connect(func(_previous: bool, _value: bool): update_editable())
     debounce = Timer.new()
     debounce.one_shot = true
     debounce.wait_time = 0.28
@@ -314,9 +317,6 @@ func setup() -> void:
     language.result.connect(language_result)
     language.failed.connect(target_failed)
     add_child(language)
-    code.caret_changed.connect(cursor_moved)
-    code.get_v_scroll_bar().value_changed.connect(scroll_changed)
-    code.get_h_scroll_bar().value_changed.connect(scroll_changed)
     for title in ["Problems", "Output", "Tasks"]:
         bottom_tabs.add_tab(title)
     for inset in [explorer_header, explorer_tools, hierarchy_body, outline_header, outline_body, source_header, bottom_body]:
@@ -343,9 +343,62 @@ func setup() -> void:
     preview_canvas.resized.connect(send_preview_action.bind("resize"))
     fit_workbench()
     refresh_workbench_icons()
-    code.symbol_lookup_on_click = true
-    code.symbol_lookup.connect(lookup)
-    code.symbol_validate.connect(validate_lookup)
+
+func make_code(source: bool) -> CodeEdit:
+    var control := CodeEdit.new()
+    control.hide()
+    control.theme_type_variation = &"WorkbenchCode"
+    control.size_flags_vertical = Control.SIZE_EXPAND_FILL
+    control.gutters_draw_line_numbers = true
+    control.gutters_draw_fold_gutter = source
+    control.highlight_current_line = true
+    control.indent_use_spaces = true
+    control.indent_size = 4
+    control.deselect_on_focus_loss_enabled = false
+    control.editable = source
+    control.code_completion_enabled = source
+    control.syntax_highlighter = Highlight.new()
+    if not palette.is_empty():
+        control.syntax_highlighter.apply_palette(palette)
+    if source:
+        control.set_script(Acceptance)
+        control.set("estragon_accept", accept_from.bind(control))
+        control.text_changed.connect(edited_from.bind(control))
+        control.code_completion_requested.connect(complete_from.bind(control))
+        control.symbol_lookup_on_click = true
+        control.symbol_lookup.connect(lookup)
+        control.symbol_validate.connect(validate_lookup)
+    control.caret_changed.connect(cursor_from.bind(control))
+    control.get_v_scroll_bar().value_changed.connect(scroll_from.bind(control))
+    control.get_h_scroll_bar().value_changed.connect(scroll_from.bind(control))
+    code_slot.add_child(control)
+    return control
+
+func edited_from(control: CodeEdit) -> void:
+    if control == code:
+        edited()
+
+func complete_from(control: CodeEdit) -> void:
+    if control == code and not designing:
+        complete()
+
+func accept_from(replace: bool, control: CodeEdit) -> void:
+    if control == code and not designing:
+        accept_completion(replace)
+
+func cursor_from(control: CodeEdit) -> void:
+    if control == code:
+        cursor_moved()
+
+func scroll_from(_value: float, control: CodeEdit) -> void:
+    if control == code:
+        queue_workspace_save()
+
+func forget_code(path: String) -> void:
+    var control: CodeEdit = source_editors.get(path)
+    source_editors.erase(path)
+    if control != null:
+        control.queue_free()
 
 func populate_palette(target: GridContainer, types: Array) -> void:
     for kind in types:
@@ -375,8 +428,10 @@ func designer_action(action: String) -> void:
 
 func apply_palette(colors: Dictionary) -> void:
     palette = colors
-    if code != null and code.syntax_highlighter != null:
-        code.syntax_highlighter.apply_palette(colors)
+    if read_only_code != null:
+        read_only_code.syntax_highlighter.apply_palette(colors)
+        for control in source_editors.values():
+            control.syntax_highlighter.apply_palette(colors)
         refresh_workbench_icons()
 
 func refresh_workbench_icons() -> void:
@@ -399,6 +454,9 @@ func configure(root: String, payload: String, cache: String, engine: String, rec
     save_documents_state()
     restoring = true
     code.release_focus()
+    for path in source_editors.keys():
+        forget_code(path)
+    pending_saves.clear()
     save_document_context = restore_documents
     save_layout_context = restore_layout
     documents = Documents.new(root)
@@ -464,6 +522,8 @@ func save_documents_state() -> bool:
         if not entry.is_empty():
             var position := {"row": entry.row, "column": entry.column,
                 "vertical": entry.get("vertical", 0), "horizontal": entry.get("horizontal", 0)}
+            if entry.has("text"):
+                position.digest = entry.text.sha256_text()
             if entry.has("selection"):
                 var anchor: Vector2i = entry.selection
                 position.anchor = [anchor.x, anchor.y]
@@ -491,7 +551,7 @@ func save_pending_workspace() -> void:
         printerr("Could not save local workbench state.")
 
 func restore_documents_state(saved: Dictionary, recover_drafts: bool) -> void:
-    for path in saved.tabs.slice(0, 50):
+    for path in saved.tabs.slice(0, MAX_TABS):
         if not path is String or path in tabs or not can_open(path):
             continue
         var position: Variant = saved.documents.get(path, {})
@@ -501,7 +561,7 @@ func restore_documents_state(saved: Dictionary, recover_drafts: bool) -> void:
             var entry := documents.open_file(path)
             if entry.is_empty():
                 continue
-            if not entry.dirty:
+            if not entry.dirty or (position is Dictionary and position.get("digest") == entry.text.sha256_text()):
                 entry.merge(decode_position(position), true)
             elif position is Dictionary:
                 entry.vertical = bounded_number(position.get("vertical"), 0, TreeFiles.MAX_SOURCE, 0)
@@ -808,6 +868,9 @@ func open_selected() -> void:
 func open_path(path: String) -> void:
     if documents == null or not can_open(path):
         return
+    if not path in tabs and tabs.size() >= MAX_TABS:
+        message.emit("Close a tab before opening another file. The workspace holds up to %d tabs." % MAX_TABS)
+        return
     if TreeFiles.valid(path) and documents.open_file(path).is_empty():
         message.emit("Source could not be opened.")
         return
@@ -838,6 +901,11 @@ func select_document(path: String, sync_buffer: bool = true) -> void:
     language.cancel()
     invalidate_target()
     replacing = true
+    generation += 1
+    code.start_action(TextEdit.ACTION_NONE)
+    code.cancel_code_completion()
+    code.set_code_hint("")
+    code.hide()
     active = path
     editable_source = TreeFiles.valid(path)
     source_authority = "Checking locked source tools…" if editable_source else ""
@@ -846,28 +914,19 @@ func select_document(path: String, sync_buffer: bool = true) -> void:
     var position: Dictionary = read_positions.get(path, {})
     if editable_source:
         position = documents.entries[path]
-        code.text = position.text
-    elif not path.is_empty():
-        code.text = Files.read_bytes(documents.root.path_join(path), TreeFiles.MAX_SOURCE).get_string_from_utf8()
+        code = source_editors.get(path)
+        if code == null:
+            code = make_code(true)
+            source_editors[path] = code
+            load_code(position.text, position)
+        elif code.text != Documents.editor_text(position.text):
+            load_code(position.text, position)
     else:
-        code.text = ""
-    code.deselect()
-    code.remove_secondary_carets()
-    var row := clampi(int(position.get("row", 0)), 0, code.get_line_count() - 1)
-    var column := clampi(int(position.get("column", 0)), 0, code.get_line(row).length())
-    code.set_caret_line(row, false)
-    code.set_caret_column(column, false)
-    if position.has("selection"):
-        var anchor: Vector2i = position.selection
-        anchor.x = clampi(anchor.x, 0, code.get_line_count() - 1)
-        anchor.y = clampi(anchor.y, 0, code.get_line(anchor.x).length())
-        code.select(anchor.x, anchor.y, row, column)
-    code.scroll_vertical = position.get("vertical", 0)
-    code.scroll_horizontal = position.get("horizontal", 0)
-    restore_scroll.call_deferred(path, position.get("vertical", 0), position.get("horizontal", 0))
-    code.clear_undo_history()
-    code.editable = editable_source and not locked
-    code.cancel_code_completion()
+        code = read_only_code
+        var text := "" if path.is_empty() else Files.read_bytes(documents.root.path_join(path), TreeFiles.MAX_SOURCE).get_string_from_utf8()
+        load_code(text, position)
+    code.show()
+    update_editable()
     code.set_search_text(find_input.text if find_open else "")
     replacing = false
     update_tabs()
@@ -882,10 +941,30 @@ func select_document(path: String, sync_buffer: bool = true) -> void:
     debounce.start()
     queue_workspace_save()
 
-func restore_scroll(path: String, vertical: float, horizontal: int) -> void:
+func load_code(text: String, position: Dictionary) -> void:
+    code.text = text
+    code.deselect()
+    code.remove_secondary_carets()
+    var row := clampi(int(position.get("row", 0)), 0, code.get_line_count() - 1)
+    var column := clampi(int(position.get("column", 0)), 0, code.get_line(row).length())
+    code.set_caret_line(row, false)
+    code.set_caret_column(column, false)
+    if position.has("selection"):
+        var anchor: Vector2i = position.selection
+        anchor.x = clampi(anchor.x, 0, code.get_line_count() - 1)
+        anchor.y = clampi(anchor.y, 0, code.get_line(anchor.x).length())
+        code.select(anchor.x, anchor.y, row, column)
+    code.scroll_vertical = position.get("vertical", 0)
+    code.scroll_horizontal = position.get("horizontal", 0)
+    restore_scroll.call_deferred(generation, position.get("vertical", 0), position.get("horizontal", 0))
+    code.clear_undo_history()
+
+func restore_scroll(revision: int, vertical: float, horizontal: int) -> void:
     # TextEdit settles tab selection, focus, and scrollbar ranges during its first draw.
+    if generation != revision:
+        return
     await RenderingServer.frame_post_draw
-    if path == active:
+    if generation == revision:
         code.scroll_vertical = vertical
         code.scroll_horizontal = horizontal
 
@@ -932,8 +1011,12 @@ func update_tabs() -> void:
     document_name = active.get_file() if not active.is_empty() else "No document"
     document_detail = ("Gogo source · " + active.get_base_dir()) if editable_source else ("Read-only project file" if not active.is_empty() else "")
     update_document_metadata()
-    code.editable = editable_source and not locked
+    update_editable()
     replacing = false
+
+func update_editable() -> void:
+    if code != null:
+        code.editable = editable_source and not locked
 
 func update_document_metadata() -> void:
     if active.is_empty():
@@ -965,15 +1048,15 @@ func sync_designer_caret() -> void:
     if not restoring and code.has_focus():
         caret_design()
 
-func scroll_changed(_value: float) -> void:
-    queue_workspace_save()
-
 func edited() -> void:
     if replacing or documents == null or not TreeFiles.valid(active) or not documents.entries.has(active):
+        return
+    if Documents.editor_text(documents.entries[active].text) == code.text:
         return
     var started := Time.get_ticks_usec()
     var before: bool = documents.entries[active].dirty
     documents.edit(active, code.text, code.get_caret_line(), code.get_caret_column())
+    remember_caret()
     generation += 1
     invalidate_target(false)
     var draft_ok := documents.persist(active)
@@ -987,7 +1070,7 @@ func edited() -> void:
 
 func sync_current_buffer() -> void:
     if not replacing and documents != null and TreeFiles.valid(active) and documents.entries.has(active) \
-            and documents.entries[active].text != code.text:
+            and Documents.editor_text(documents.entries[active].text) != code.text:
         edited()
 
 func flush() -> bool:
@@ -1067,11 +1150,13 @@ func close_tab_at(index: int) -> void:
         message.emit("Could not preserve the recovery draft.")
         return
     tabs.erase(path)
+    forget_code(path)
     if path == active:
         select_document(tabs[mini(index, tabs.size() - 1)] if not tabs.is_empty() else "")
     else:
         update_tabs()
         queue_workspace_save()
+    documents.release_clean_entry(path)
 
 func selected_folder() -> String:
     if tree_paths.get(tree_selection) == "folder" and tree_selection.begins_with("src"):
@@ -1116,12 +1201,14 @@ func ask(kind: String, title: String, description: String, value: String) -> voi
     if locked or transaction or documents == null:
         return
     action = kind
-    operation_path = active if kind == "recover" else tree_selection
+    operation_project = documents.root
+    operation_path = active if kind in ["recover", "reload"] else tree_selection
+    operation_digest = documents.disk_hash(operation_path) if kind in ["reload", "move", "delete"] else ""
     dialog.title = title
-    dialog.dialog_text = description if kind in ["delete", "delete_folder"] else ""
+    dialog.dialog_text = description if kind in ["delete", "delete_folder", "reload"] else ""
     message.emit(description)
-    dialog.ok_button_text = "Delete" if kind in ["delete", "delete_folder"] else "Continue"
-    path_input.visible = kind not in ["delete", "delete_folder"]
+    dialog.ok_button_text = "Delete" if kind in ["delete", "delete_folder"] else ("Reload disk" if kind == "reload" else "Continue")
+    path_input.visible = kind not in ["delete", "delete_folder", "reload"]
     path_input.text = value
     DesktopWindow.popup(dialog, Vector2i(490, 190))
     if path_input.visible:
@@ -1133,15 +1220,24 @@ func submit_path(_text: String) -> void:
     confirm_action()
 
 func confirm_action() -> void:
-    if locked or transaction or documents == null:
+    if locked or transaction or documents == null or documents.root != operation_project:
         return
+    sync_current_buffer()
+    var requested := action
+    action = ""
     var path := path_input.text.strip_edges()
     var error := ""
-    match action:
+    match requested:
         "new":
             error = documents.new_file(path, "extends Node2D\n")
         "new_folder", "move_folder", "delete_folder":
-            error = documents.change_folder(operation_path, path, action)
+            error = documents.change_folder(operation_path, path, requested)
+        "reload":
+            error = documents.reload_disk(operation_path, operation_digest)
+            if error.is_empty():
+                forget_code(operation_path)
+                if operation_path == active:
+                    select_document(active, false)
         "recover":
             var entry: Dictionary = documents.entries.get(operation_path, {})
             if entry.is_empty():
@@ -1157,23 +1253,27 @@ func confirm_action() -> void:
             if record.is_empty():
                 message.emit("Project lock changed.")
                 return
-            error = documents.mutate(operation_path, path if action == "move" else "", record.entry)
+            if operation_digest.is_empty():
+                message.emit("The selected source changed or is unavailable.")
+                return
+            error = documents.mutate(operation_path, path if requested == "move" else "", record.entry, operation_digest)
             if error.is_empty():
                 remove_path_tab(operation_path)
         _:
             return
     if error.is_empty():
-        if action in ["new_folder", "move_folder"]:
+        if requested in ["new_folder", "move_folder"]:
             tree_selection = path
             expanded[path.get_base_dir()] = true
         refresh_tree()
-        if action in ["new", "recover", "move"]:
+        if requested in ["new", "recover", "move"]:
             open_path(path)
         queue_workspace_save()
     message.emit("Source updated." if error.is_empty() else error)
 
 func remove_path_tab(path: String) -> void:
     tabs.erase(path)
+    forget_code(path)
     if active == path:
         active = ""
         select_document(tabs.back() if not tabs.is_empty() else "", false)
@@ -1184,8 +1284,12 @@ func recover_conflict() -> void:
     if has_conflict:
         ask("recover", "Save draft as a new source", "This preserves the externally changed file and saves your draft under a new path.", active.trim_suffix(".gogo") + "Recovered.gogo")
 
+func ask_reload() -> void:
+    if has_conflict:
+        ask("reload", "Reload disk version?", "Reload the disk version and discard this tab’s draft. Use Recover draft to keep it as a separate source.", "")
+
 func format_current() -> void:
-    if not locked and TreeFiles.valid(active):
+    if not locked and not transaction and not has_conflict and TreeFiles.valid(active):
         request_target("format")
 
 func analyze_local() -> void:
@@ -1419,9 +1523,7 @@ func canvas_input(event: InputEvent) -> void:
 func select_from_preview(path: String, id: String, digest: String) -> bool:
     if not designing or not design_current or path != active:
         return false
-    sync_current_buffer()
-    var entry: Dictionary = documents.open_file(path)
-    if entry.is_empty() or entry.text.sha256_text() != digest or documents.disk_hash(path) != digest:
+    if not matches_preview(path, digest):
         return false
     var model: Design = designer.design
     if model == null or model.source.text != code.text:
@@ -1432,6 +1534,13 @@ func select_from_preview(path: String, id: String, digest: String) -> bool:
         return false
     designer.select_index(index)
     return true
+
+func matches_preview(path: String, digest: String) -> bool:
+    if documents == null or path != active or digest.is_empty():
+        return false
+    sync_current_buffer()
+    var entry: Dictionary = documents.entries.get(path, {})
+    return not entry.get("dirty", true) and entry.get("disk") == digest and documents.disk_hash(path) == digest
 
 func request_design_edit(command: Dictionary) -> void:
     if locked or transaction or has_conflict or not design_current or not TreeFiles.valid(active) or code.get_caret_count() != 1:
@@ -1474,6 +1583,7 @@ func patch_design(reply: Dictionary, job: Dictionary) -> void:
         origin = model.offset(code.get_selection_origin_line(), code.get_selection_origin_column())
     var viewport := Vector2(code.scroll_horizontal, code.scroll_vertical)
     code.cancel_code_completion()
+    code.start_action(TextEdit.ACTION_NONE)
     replacing = true
     code.begin_complex_operation()
     for edit in edits:
@@ -1632,12 +1742,14 @@ func find_match(backwards: bool) -> void:
 func undo_edit() -> void:
     if editable_source and not locked and code.has_undo():
         code.undo()
+        edited()
         if not designing:
             code.grab_focus()
 
 func redo_edit() -> void:
     if editable_source and not locked and code.has_redo():
         code.redo()
+        edited()
         if not designing:
             code.grab_focus()
 
@@ -1661,7 +1773,12 @@ func lookup(symbol: String, row: int, column: int) -> void:
         request_language("definition", symbol, row, column)
 
 func request_language(kind: String, symbol: String, row: int, column: int) -> void:
-    request_target(kind, {"symbol": symbol, "row": row, "column": column})
+    request_target(kind, {"symbol": symbol, "row": row, "column": column, "selection": completion_selection()})
+
+func completion_selection() -> Array:
+    if not code.has_selection():
+        return []
+    return [code.get_selection_origin_line(), code.get_selection_origin_column()]
 
 func request_target(kind: String, options: Dictionary = {}) -> void:
     if documents == null or not editable_source:
@@ -1710,7 +1827,7 @@ func language_result(reply: Dictionary, job: Dictionary) -> void:
         else:
             message.emit("No authored definition was found for this symbol.")
         return
-    if job.row != code.get_caret_line() or job.column != code.get_caret_column():
+    if job.row != code.get_caret_line() or job.column != code.get_caret_column() or job.get("selection") != completion_selection():
         return
     proposal = job
     code.cancel_code_completion()
@@ -1721,21 +1838,73 @@ func language_result(reply: Dictionary, job: Dictionary) -> void:
     code.set_code_hint(reply.get("hint", ""))
 
 func apply_target_format(report: Dictionary) -> void:
+    if transaction or has_conflict:
+        return
     for edit in report.get("edits", []):
         var row := int(edit.line)
         if row < 0 or row >= code.get_line_count() or not code.get_line(row).begins_with(edit.old):
             return
         edit.line = row
-    if not report.get("ok", false) or not FormatEdit.apply(code, report):
+    code.start_action(TextEdit.ACTION_NONE)
+    var edits: Array = report.get("edits", [])
+    var native_limit: int = ProjectSettings.get_setting("gui/common/text_edit_undo_stack_max_size")
+    if not report.get("ok", false) or not (format_large(edits) if edits.size() * 2 >= native_limit else FormatEdit.apply(code, report)):
         message.emit("The locked formatter could not preserve the source edit.")
     else:
         edited()
         message.emit("Formatted Gogo source with the locked SDK.")
 
+func format_large(edits: Array) -> bool:
+    # set_line records removal and insertion separately. Keep very large
+    # approved formats in one native group that fits Godot's undo stack.
+    var lines := code.text.split("\n")
+    var by_row := {}
+    for change in edits:
+        var row: int = change.line
+        if by_row.has(row):
+            return false
+        by_row[row] = change
+        lines[row] = change.new + lines[row].substr(change.old.length())
+    var candidate := "\n".join(lines)
+    if candidate.to_utf8_buffer().size() > TreeFiles.MAX_SOURCE:
+        return false
+    var carets := []
+    var visited := {}
+    for index in code.get_caret_count():
+        var row := code.get_caret_line(index)
+        var point := Vector2i(row, FormatEdit._column(row, code.get_caret_column(index), by_row))
+        if visited.has(point):
+            return false
+        visited[point] = true
+        var anchor := point
+        if code.has_selection(index):
+            var origin := code.get_selection_origin_line(index)
+            anchor = Vector2i(origin, FormatEdit._column(origin, code.get_selection_origin_column(index), by_row))
+        carets.append({"point": point, "anchor": anchor})
+    var viewport := Vector2(code.scroll_horizontal, code.scroll_vertical)
+    code.cancel_code_completion()
+    code.begin_complex_operation()
+    code.remove_secondary_carets()
+    code.select_all()
+    code.insert_text_at_caret(candidate)
+    for index in carets.size():
+        var point: Vector2i = carets[index].point
+        var anchor: Vector2i = carets[index].anchor
+        var caret := 0 if index == 0 else code.add_caret(point.x, point.y)
+        code.set_caret_line(point.x, false, true, 0, caret)
+        code.set_caret_column(point.y, false, caret)
+        if anchor != point:
+            code.select(anchor.x, anchor.y, point.x, point.y, caret)
+    code.end_complex_operation()
+    code.scroll_horizontal = int(viewport.x)
+    code.scroll_vertical = viewport.y
+    return true
+
 func accept_completion(replace: bool) -> void:
     var index := code.get_code_completion_selected_index()
-    if locked or index < 0 or proposal.get("version") != code.get_version() or proposal.get("source") != active \
+    if locked or transaction or has_conflict or index < 0 or proposal.get("version") != code.get_version() or proposal.get("source") != active \
             or code.get_caret_count() != 1 or proposal.get("column") != code.get_caret_column() \
+            or proposal.get("row") != code.get_caret_line() or proposal.get("selection") != completion_selection() \
             or proposal.get("digest") != code.text.sha256_text() or not language.current(proposal):
         code.cancel_code_completion()
         return
@@ -1754,6 +1923,7 @@ func accept_completion(replace: bool) -> void:
     var plan: Dictionary = option.get("plan", {})
     var imports: String = plan.get("text", "")
     var import_row := int(plan.get("row", 0))
+    code.start_action(TextEdit.ACTION_NONE)
     code.begin_complex_operation()
     if not code.has_selection():
         code.select(row, start, row, end)

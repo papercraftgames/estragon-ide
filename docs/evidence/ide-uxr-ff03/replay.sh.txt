@@ -1,0 +1,101 @@
+#!/bin/bash
+set -euo pipefail
+work="$1"
+stage="$2"
+engine="$3"
+sdk61="$4"
+sdk62="$5"
+mode="$6"
+here="$(cd "$(dirname "$0")" && pwd)"
+export FF03_WORK="$work" FF03_MODE="$mode" LP_NUM_THREADS=3
+export XDG_DATA_HOME="$work/data" XDG_CACHE_HOME="$work/cache" XDG_CONFIG_HOME="$work/config"
+cache="$XDG_CACHE_HOME/estragon-ide"
+if [[ "$mode" == all ]]; then
+  for phase in exercise normal crash recovered; do
+    xvfb-run -a -s '-screen 0 1600x1024x24' bash "$0" "$work" "$stage" "$engine" "$sdk61" "$sdk62" "$phase"
+  done
+  bash "$0" "$work" "$stage" "$engine" "$sdk61" "$sdk62" race
+  exit
+fi
+if [[ "$mode" == exercise ]]; then
+  mkdir "$work"
+  mkdir -p "$XDG_DATA_HOME/godot/app_userdata/Estragon IDE Proof" "$cache/native/4.7.stable"
+  h61=5faea000da4c10a7f1fbdb35758ec4a2beacc92dde1a9a6652669a6f47bd3fb3
+  h62=af3b7ea9b2cf4311833a18bb29125212a0e02d8af7beff9f1d8599b5cc995353
+  hg=f85bbc6b15e22416c7d797cd60b63286dd67b9cb13498847056c18520ae55a75
+  cp "$sdk61" "$cache/$h61.zip"
+  cp "$sdk62" "$cache/$h62.zip"
+  cp "$engine" "$cache/native/4.7.stable/Godot_v4.7-stable_linux.x86_64"
+  printf '%s  %s\n' "$h61" "$cache/$h61.zip" "$h62" "$cache/$h62.zip" \
+    "$hg" "$cache/native/4.7.stable/Godot_v4.7-stable_linux.x86_64" | sha256sum -c -
+  printf '%s\n' '{"schema":1,"offline":true,"check_updates":false,"theme":"Light","desktop":{"normal":[48,48,1440,900],"display_scale":1}}' \
+    > "$XDG_DATA_HOME/godot/app_userdata/Estragon IDE Proof/preferences.json"
+elif [[ "$mode" == normal ]]; then
+  printf '\n# External normal-reopen revision\n' >> "$work/History/src/Design2D.gogo"
+elif [[ "$mode" == recovered ]]; then
+  printf '\n# External crash-reopen revision\n' >> "$work/History/src/Design3D.gogo"
+fi
+
+probe="$(mktemp --suffix=.gd)"
+trap 'rm -f "$probe"' EXIT
+if [[ "$mode" == race ]]; then
+  export XDG_DATA_HOME="$work/race-data" XDG_CONFIG_HOME="$work/race-config"
+  profile="$XDG_DATA_HOME/godot/app_userdata/Estragon IDE Proof"
+  mkdir -p "$profile"
+  printf '%s\n' '{"schema":1,"offline":true,"check_updates":false,"reopen_project":false}' > "$profile/preferences.json"
+  cp "$here/race.gd.txt" "$probe"
+  cp -a "$work/History" "$work/Contended"
+  cp -a "$work/History" "$work/FileOps"
+  printf 'extends Node2D\n' > "$work/Contended/src/Shared.gogo"
+  printf 'extends Node2D\n' > "$work/FileOps/src/Changed.gogo"
+  printf 'extends Node2D\n' > "$work/FileOps/src/Movable.gogo"
+  mkdir "$work/outside"
+  ln -s "$work/outside" "$work/FileOps/src/Unsafe"
+  FF03_ROLE=A timeout 65 "$engine" --headless --path "$stage/IDE host" --script "$probe" -- "$stage/bootstrap" > "$work/race-a.log" 2>&1 &
+  first=$!
+  FF03_ROLE=B timeout 65 "$engine" --headless --path "$stage/IDE host" --script "$probe" -- "$stage/bootstrap" > "$work/race-b.log" 2>&1 &
+  second=$!
+  for ((attempt=0; attempt<300; attempt++)); do
+    [[ -f "$work/b-before-external" ]] && break
+    sleep 0.1
+  done
+  printf 'extends Node2D\n# Independent external writer\n' > "$work/externally-written"
+  mv "$work/externally-written" "$work/FileOps/src/Changed.gogo"
+  touch "$work/external-done"
+  result=0
+  wait "$first" || result=1
+  wait "$second" || result=1
+  cat "$work/race-a.log" "$work/race-b.log"
+  (( result == 0 )) && ! grep -E '^(SCRIPT )?ERROR:|^FAIL' "$work"/race-{a,b}.log
+  exit
+fi
+
+openbox > "$work/wm-$mode.log" 2>&1 &
+cp "$here/history.gd.txt" "$probe"
+if [[ "$mode" == crash ]]; then
+  "$engine" --path "$stage/IDE host" --audio-driver Dummy --script "$probe" -- "$stage/bootstrap" > "$work/crash.log" 2>&1 &
+  pid=$!
+  for ((attempt=0; attempt<300; attempt++)); do
+    [[ -f "$work/crash-ready" ]] && break
+    kill -0 "$pid" 2>/dev/null || break
+    sleep 0.1
+  done
+  if [[ ! -f "$work/crash-ready" ]]; then
+    kill "$pid" 2>/dev/null || true
+    wait "$pid" || true
+    cat "$work/crash.log"
+    exit 1
+  fi
+  kill -KILL "$pid"
+  result=0
+  wait "$pid" || result=$?
+  cat "$work/crash.log"
+  (( result == 137 )) || exit 1
+  printf 'PASS terminated the owned IDE PID after journal publication\n'
+else
+  result=0
+  timeout 270 "$engine" --path "$stage/IDE host" --audio-driver Dummy --script "$probe" -- "$stage/bootstrap" \
+    > "$work/$mode.log" 2>&1 || result=$?
+  cat "$work/$mode.log"
+  (( result == 0 )) && ! grep -E '^(SCRIPT )?ERROR:|^FAIL' "$work/$mode.log"
+fi

@@ -1,0 +1,257 @@
+=== Baseline 331179ec (Linux) ===
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+WARNING: Could not set V-Sync mode, as changing V-Sync mode is not supported by the graphics driver.
+     at: set_use_vsync (platform/linuxbsd/x11/gl_manager_x11.cpp:372)
+OpenGL API 4.5 (Core Profile) Mesa 22.3.6 - Compatibility - Using Device: Mesa/X.org - llvmpipe (LLVM 15.0.6, 256 bits)
+
+BASELINE native_undo_before_switch=true native_undo_after_switch=false
+
+=== Pinned Linux native bootstrap ===
+Native build passed (37 validated)
+
+=== Verified dependency cache ===
+/root/ff03-proof-f/cache/estragon-ide/5faea000da4c10a7f1fbdb35758ec4a2beacc92dde1a9a6652669a6f47bd3fb3.zip: OK
+/root/ff03-proof-f/cache/estragon-ide/af3b7ea9b2cf4311833a18bb29125212a0e02d8af7beff9f1d8599b5cc995353.zip: OK
+/root/ff03-proof-f/cache/estragon-ide/native/4.7.stable/Godot_v4.7-stable_linux.x86_64: OK
+
+=== exercise ===
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+WARNING: Could not set V-Sync mode, as changing V-Sync mode is not supported by the graphics driver.
+     at: set_use_vsync (platform/linuxbsd/x11/gl_manager_x11.cpp:372)
+OpenGL API 4.5 (Core Profile) Mesa 22.3.6 - Compatibility - Using Device: Mesa/X.org - llvmpipe (LLVM 15.0.6, 256 bits)
+
+PASS Pinned native host is ready
+PASS Managed Counter opens under its exact beta.62 lock
+PIN v0.1.0-beta.62 af3b7ea9b2cf4311833a18bb29125212a0e02d8af7beff9f1d8599b5cc995353 4.7.stable.official.5b4e0cb0f f85bbc6b15e22416c7d797cd60b63286dd67b9cb13498847056c18520ae55a75
+PASS Installed the shipped src/Design2D.gogo fixture
+PASS Installed the shipped src/Design3D.gogo fixture
+PASS Wrote owned fixture src/CrLf.gogo
+PASS Wrote owned fixture src/Completion.gogo
+PASS Each tab retains its native control and selection
+PASS Undo after Save gives the prior source and marks A dirty
+PASS B undoes independently
+PASS A redo to its saved state clears the dirty indicator
+PASS Divergent edit invalidates only A redo
+PASS B redo survives the divergent A edit
+PASS B redo returns to its saved state
+PASS Viewing and saving untouched CRLF leaves its exact bytes
+PASS Edited CRLF source keeps its line ending style
+PASS Made an indentation edit in native CodeEdit
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+
+PASS Locked formatter committed native edit
+PASS Formatter patch undoes as a single document operation
+PASS Formatter patch redoes as a single operation
+PASS Stale formatter result cannot mutate a different tab
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+
+PASS Locked completion proposes a native popup option
+PASS Completion includes the actual Text import plan
+PASS Native confirmation inserts tag and import
+PASS One undo after tab switch removes completion and import
+PASS One redo restores completion and import
+PASS Wrote owned fixture src/LargeFormat.gogo
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+
+PASS Large native format fits in one undo group
+PASS Large format preserves the remapped selection
+PASS Large formatter undo restores every line and its selection
+PASS Large formatter redo restores every line
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+
+PASS 2d Designer has a verified projection
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+
+PASS 2d Designer publishes a source edit
+PASS 2d undo survives Save, tab and mode changes and invalidates old analysis
+PASS 2d redo returns to the saved source
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+
+PASS 2d Designer reprojects the redone source
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+
+PASS 2d target rejects an unsupported literal
+PASS Rejected Designer result preserves the source
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+
+PASS 3d Designer has a verified projection
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+
+PASS 3d Designer publishes a source edit
+PASS 3d undo survives Save, tab and mode changes and invalidates old analysis
+PASS 3d redo returns to the saved source
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+
+PASS 3d Designer reprojects the redone source
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+
+PASS 3d target rejects an unsupported literal
+PASS Rejected Designer result preserves the source
+PASS Native Live Run requires explicit trust
+PASS Live View connects to the project game
+PASS Changed the actual Counter caption
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+
+PASS Live View accepts the saved change in the same process
+PASS Undo after Save and tab switch becomes a new dirty Live View revision
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+
+PASS Saving native undo updates the same running game
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+
+PASS Invalid saved source is rejected with the accepted game still running
+PASS Undo restores valid authored source after the rejected revision
+PASS Restored source remains under the same native process
+PASS Owned native processes stop
+PASS Wrote owned fixture src/Bound0.gogo
+PASS Wrote owned fixture src/Bound1.gogo
+PASS Wrote owned fixture src/Bound2.gogo
+PASS Wrote owned fixture src/Bound3.gogo
+PASS Wrote owned fixture src/Bound4.gogo
+PASS Wrote owned fixture src/Bound5.gogo
+PASS Wrote owned fixture src/Bound6.gogo
+PASS Wrote owned fixture src/Bound7.gogo
+PASS Wrote owned fixture src/Bound8.gogo
+PASS Wrote owned fixture src/Bound9.gogo
+PASS Wrote owned fixture src/Bound10.gogo
+PASS Wrote owned fixture src/Bound11.gogo
+PASS Wrote owned fixture src/Bound12.gogo
+PASS Wrote owned fixture src/Bound13.gogo
+PASS Wrote owned fixture src/Bound14.gogo
+PASS Wrote owned fixture src/Bound15.gogo
+PASS Wrote owned fixture src/Bound16.gogo
+PASS Wrote owned fixture src/Bound17.gogo
+PASS Wrote owned fixture src/Bound18.gogo
+PASS Wrote owned fixture src/Bound19.gogo
+PASS Wrote owned fixture src/Bound20.gogo
+PASS Wrote owned fixture src/Bound21.gogo
+PASS Wrote owned fixture src/Bound22.gogo
+PASS Wrote owned fixture src/Bound23.gogo
+PASS Wrote owned fixture src/Bound24.gogo
+PASS Wrote owned fixture src/Bound25.gogo
+PASS Wrote owned fixture src/Bound26.gogo
+PASS Wrote owned fixture src/Bound27.gogo
+PASS Wrote owned fixture src/Bound28.gogo
+PASS Wrote owned fixture src/Bound29.gogo
+PASS Wrote owned fixture src/Bound30.gogo
+PASS Wrote owned fixture src/Bound31.gogo
+PASS Wrote owned fixture src/Bound32.gogo
+PASS Wrote owned fixture src/Bound33.gogo
+PASS Wrote owned fixture src/Bound34.gogo
+PASS Wrote owned fixture src/Bound35.gogo
+PASS Wrote owned fixture src/Bound36.gogo
+PASS Wrote owned fixture src/Bound37.gogo
+PASS Wrote owned fixture src/Bound38.gogo
+PASS Wrote owned fixture src/Bound39.gogo
+PASS Wrote owned fixture src/Bound40.gogo
+PASS Wrote owned fixture src/Bound41.gogo
+PASS Wrote owned fixture src/Bound42.gogo
+PASS Wrote owned fixture src/Bound43.gogo
+PASS Wrote owned fixture src/Bound44.gogo
+PASS 50 native source controls and one shared read-only control bound resources
+PASS Pinned Godot bounds each native undo stack to 1,024 operations
+PASS Closing tabs releases their owned controls
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+
+PASS Designer projection is ready for workspace persistence
+PASS Preserved workbench and dirty draft before ordinary quit
+PASS Normal quit fixture remains unsaved on disk
+
+=== normal ===
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+WARNING: Could not set V-Sync mode, as changing V-Sync mode is not supported by the graphics driver.
+     at: set_use_vsync (platform/linuxbsd/x11/gl_manager_x11.cpp:372)
+OpenGL API 4.5 (Core Profile) Mesa 22.3.6 - Compatibility - Using Device: Mesa/X.org - llvmpipe (LLVM 15.0.6, 256 bits)
+
+PASS Pinned native host is ready
+PASS Exact project is reopened
+PASS Normal quit restores active tab, other tabs, splitter and selected panel
+PASS Expanded source folder restores
+PASS Source selection restores
+PASS Independent code and interface sizes restore
+PASS Desktop zoom restores
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+
+PASS Saved Designer mode and projection restore
+PASS Saved Designer inspector restores
+PASS Normal restart keeps both the draft and the externally written bytes
+PASS Save refuses a detected external conflict
+PASS Captured external-conflict
+PASS Save All preflight leaves other files untouched and retains their drafts on conflict
+PASS Reload asks for confirmation
+PASS Cancel keeps both versions
+PASS Recover writes the draft to a new source and preserves the external file
+PASS Reopening the original shows its disk version
+PASS Wrote owned fixture src/Design2D.gogo
+PASS Wrote owned fixture src/Design2D.gogo
+PASS A second disk change invalidates pending reload
+PASS Confirmed reload adopts current disk as a new history boundary
+
+=== crash ===
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+WARNING: Could not set V-Sync mode, as changing V-Sync mode is not supported by the graphics driver.
+     at: set_use_vsync (platform/linuxbsd/x11/gl_manager_x11.cpp:372)
+OpenGL API 4.5 (Core Profile) Mesa 22.3.6 - Compatibility - Using Device: Mesa/X.org - llvmpipe (LLVM 15.0.6, 256 bits)
+
+PASS Pinned native host is ready
+PASS Exact project is reopened
+PASS Durable draft and workspace exist before forced termination
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+
+PASS terminated the owned IDE PID after journal publication
+
+=== recovered ===
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+WARNING: Could not set V-Sync mode, as changing V-Sync mode is not supported by the graphics driver.
+     at: set_use_vsync (platform/linuxbsd/x11/gl_manager_x11.cpp:372)
+OpenGL API 4.5 (Core Profile) Mesa 22.3.6 - Compatibility - Using Device: Mesa/X.org - llvmpipe (LLVM 15.0.6, 256 bits)
+
+PASS Pinned native host is ready
+PASS Exact project is reopened
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+
+PASS Forced termination restores tab, selection and splitter
+PASS Forced termination restores the source viewport
+PASS Forced termination recovers the draft without overwriting the external version
+PASS Only source state restores after process termination
+PASS Corrupt workspace state falls back safely without discarding the recoverable draft
+PASS Recovered crash draft and external version both survive as files
+
+=== race-a ===
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+
+PASS Published own recovery journal in profile shared by A and B
+PASS Observed B-draft
+PASS Concurrent unsaved text produced two independent journal files
+PASS Observed B-counted
+PASS A publishes its reviewed disk revision
+PASS A holds the cooperating project operation lock
+PASS Observed b-blocked
+
+=== race-b ===
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+
+PASS Published own recovery journal in profile shared by A and B
+PASS Observed A-draft
+PASS Concurrent unsaved text produced two independent journal files
+PASS Observed A-counted
+PASS Observed a-saved
+PASS B save detects the other IDE's revision
+PASS Newest disk and other session draft both survive
+PASS Observed a-holds
+PASS B cannot move a file while A owns the project operation lock
+PASS Observed a-released
+PASS Traversal and symlink destinations are refused
+PASS Observed external-done
+PASS Detected external replacement survives the pending Delete
+PASS Failed Create preserves the existing destination
+PASS Staged move works once the competing lock releases
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+PASS Explicit Delete removes the verified source
+PASS Explicit Delete keeps verified source bytes in recovery
+
+=== Windows helper cross-build ===
+/tmp/ff03-windows-proof.exe: PE32+ executable (GUI) x86-64 (stripped to external PDB), for MS Windows, 5 sections
+	512e	  592  GetExitCodeProcess
+	5160	 1029  MoveFileExW
+	516e	 1069  OpenProcess

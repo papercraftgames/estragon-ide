@@ -1,6 +1,15 @@
 # Work status
 
-**IDE-UXR-FF02 · Candidate for owner review.** Online refresh waits for
+**IDE-UXR-FF03 · Candidate for owner review.** Open Gogo tabs retain
+native undo across Save, tab and mode changes. Separate recovery
+journals preserve concurrent edits. The workspace offers explicit
+recovery and reload when it detects a newer disk version.
+[Issue #44](https://github.com/papercraftgames/estragon-ide/issues/44) ·
+[Evidence](evidence/ide-uxr-ff03/README.md) ·
+[ADR 0022](DECISIONS.md#adr-0022--per-document-native-history-and-recovery)
+
+**IDE-UXR-FF02 · Merged.** The owner merged [PR #49](https://github.com/papercraftgames/estragon-ide/pull/49)
+at `331179ec893ce36b196433fe939e9c292193cf8d`. Online refresh waits for
 exact setup and native project execution to finish. New project shows
 when it will use the local catalog. A newly reviewed lock can reopen
 with its original pins, and concurrent SDK downloads use owned stages.

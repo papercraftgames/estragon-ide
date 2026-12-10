@@ -1,0 +1,19 @@
+extends SceneTree
+func _initialize() -> void:
+    exercise.call_deferred()
+func exercise() -> void:
+    var ws = load("res://src/generated/launch.tscn").instantiate()
+    root.add_child(ws)
+    while ws.startup or ws.busy:
+        await create_timer(0.05).timeout
+    var pane = ws.editor
+    pane.open_path("src/Counter.gogo")
+    pane.code.insert_text_at_caret("# baseline native edit\n")
+    pane.edited()
+    var before: bool = pane.code.has_undo()
+    pane.open_path("src/Other.gogo")
+    pane.open_path("src/Counter.gogo")
+    var after: bool = pane.code.has_undo()
+    print("BASELINE native_undo_before_switch=", before, " native_undo_after_switch=", after)
+    ws.close_workspace()
+    quit(0 if before and not after else 1)
