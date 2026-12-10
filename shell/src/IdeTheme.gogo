@@ -1,0 +1,204 @@
+extends RefCounted
+
+const LIGHT = {
+    "paper": "#ffffff", "work": "#fafafa", "rail": "#f2f2f2", "strip": "#f7f7f7",
+    "ink": "#191919", "muted": "#656565", "quiet": "#777777", "line": "#d4d4d4",
+    "strong": "#969696", "selected": "#e5e5e5", "hover": "#ebebeb", "primary": "#191919", "on_primary": "#ffffff",
+    "danger": "#a12e2e", "success": "#376449", "keyword": "#805087", "string": "#32674f",
+    "type": "#315c86", "number": "#855a24", "comment": "#737373",
+}
+const DARK = {
+    "paper": "#191919", "work": "#1e1e1e", "rail": "#242424", "strip": "#222222",
+    "ink": "#ededed", "muted": "#b1b1b1", "quiet": "#a3a3a3", "line": "#3c3c3c",
+    "strong": "#747474", "selected": "#383838", "hover": "#303030", "primary": "#ededed", "on_primary": "#191919",
+    "danger": "#ed9c96", "success": "#a4c8af", "keyword": "#d5a8de", "string": "#a4c8af",
+    "type": "#a2c2e4", "number": "#e3c498", "comment": "#a5a5a5",
+}
+const SYNTAX = {"keyword": "keyword", "tag": "type", "property": "ink", "annotation": "keyword",
+    "string": "string", "comment": "comment", "type": "type", "function": "type", "number": "number", "expression": "number"}
+const GLYPHS = {
+    "folder": "M3 6h7l2 3h9v11H3z",
+    "code": "M9 6l-6 6 6 6M15 6l6 6-6 6",
+    "check": "M4 12l5 5L20 6",
+    "gear": "M9 3h6l1 4 4 1 2 5-3 3-1 4h-5l-3-2-4 1-3-5 2-4-1-4zM12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8",
+    "layers": "M3 9l9-5 9 5-9 5zM3 13l9 5 9-5M3 17l9 5 9-5",
+    "arrow": "M4 12h16m-7-7 7 7-7 7",
+    "back": "M20 12H4m7-7-7 7 7 7",
+    "refresh": "M21 10a9 9 0 1 0-2 8M21 4v6h-6",
+    "monitor": "M3 4h18v13H3zM12 17v4m-5 0h10",
+}
+
+static func surface(fill: Color, border: Color = Color.TRANSPARENT, x: int = 0, y: int = 0) -> StyleBoxFlat:
+    var box := StyleBoxFlat.new()
+    box.bg_color = fill
+    box.border_color = border
+    box.set_border_width_all(0 if border.a == 0.0 else 1)
+    box.content_margin_left = x
+    box.content_margin_right = x
+    box.content_margin_top = y
+    box.content_margin_bottom = y
+    return box
+
+static func font(names: PackedStringArray) -> SystemFont:
+    var result := SystemFont.new()
+    result.font_names = names
+    return result
+
+static func glyph(name: String, ink: Color) -> Texture2D:
+    var graphic := Image.new()
+    var svg := '<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24"><path d="%s" fill="none" stroke="#%s" stroke-width="1.55" stroke-linecap="square"/></svg>'
+    if graphic.load_svg_from_string(svg % [GLYPHS[name], ink.to_html(false)]) != OK:
+        return null
+    return ImageTexture.create_from_image(graphic)
+
+static func make(colors: Dictionary, ui_size: int, code_size: int) -> Theme:
+    var theme := Theme.new()
+    var families := PackedStringArray([".AppleSystemUIFont", "Segoe UI", "Helvetica Neue", "Arial", "Liberation Sans", "DejaVu Sans"])
+    theme.default_font = font(families)
+    theme.default_font_size = ui_size
+    var medium := font(families)
+    medium.font_weight = 600
+    var code := font(["Menlo", "Consolas", "Liberation Mono", "DejaVu Sans Mono"])
+    var paper := Color(colors.paper)
+    var work := Color(colors.work)
+    var rail := Color(colors.rail)
+    var ink := Color(colors.ink)
+    var muted := Color(colors.muted)
+    var line := Color(colors.line)
+    var strong := Color(colors.strong)
+    var selected := Color(colors.selected)
+    var hover := Color(colors.hover)
+    var focus := surface(Color.TRANSPARENT, ink)
+    focus.draw_center = false
+    focus.set_border_width_all(2)
+    for type in ["VBoxContainer", "HBoxContainer", "HFlowContainer", "VFlowContainer"]:
+        theme.set_constant("separation", type, 8)
+    theme.set_constant("h_separation", "HFlowContainer", 8)
+    theme.set_constant("v_separation", "HFlowContainer", 8)
+    for type in ["Label", "RichTextLabel", "Button", "MenuButton", "OptionButton", "CheckButton", "CheckBox",
+            "LineEdit", "TextEdit", "CodeEdit", "Tree", "ItemList", "PopupMenu", "TooltipLabel"]:
+        theme.set_color("font_color", type, ink)
+        theme.set_color("font_disabled_color", type, muted)
+        theme.set_color("font_hover_color", type, ink)
+        theme.set_color("font_pressed_color", type, ink)
+        theme.set_color("font_focus_color", type, ink)
+        if type != "Label":
+            theme.set_stylebox("focus", type, focus)
+    for type in ["Button", "OptionButton", "MenuButton", "CheckButton", "CheckBox"]:
+        var edge := strong if type in ["Button", "OptionButton"] else Color.TRANSPARENT
+        for role in ["normal", "hover", "pressed", "hover_pressed", "disabled"]:
+            var fill: Color = {"normal": paper, "hover": hover, "pressed": selected, "hover_pressed": selected, "disabled": rail}[role]
+            if type in ["CheckBox", "CheckButton"] and role in ["normal", "pressed", "disabled"]:
+                fill = Color.TRANSPARENT
+            theme.set_stylebox(role, type, surface(fill, edge, 10, 6))
+    theme.set_type_variation("PrimaryButton", "Button")
+    for role in ["normal", "hover", "pressed", "hover_pressed"]:
+        var fill := Color(colors.primary).lerp(paper, 0.16 if role != "normal" else 0.0)
+        theme.set_stylebox(role, "PrimaryButton", surface(fill, fill, 10, 6))
+    for role in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color", "font_hover_pressed_color"]:
+        theme.set_color(role, "PrimaryButton", Color(colors.on_primary))
+    theme.set_stylebox("focus", "PrimaryButton", surface(Color.TRANSPARENT, Color(colors.on_primary), 0, 0))
+    theme.set_type_variation("NavButton", "Button")
+    theme.set_type_variation("GhostButton", "Button")
+    theme.set_font_size("font_size", "GhostButton", ui_size - 2)
+    theme.set_constant("h_separation", "NavButton", 8)
+    theme.set_constant("h_separation", "GhostButton", 8)
+    for role in ["normal", "hover", "pressed", "hover_pressed", "disabled"]:
+        var fill: Color = {"normal": rail, "hover": hover, "pressed": selected, "hover_pressed": selected, "disabled": rail}[role]
+        var box := surface(fill, Color.TRANSPARENT, 10, 6)
+        if role in ["pressed", "hover_pressed"]:
+            box.border_color = ink
+            box.border_width_left = 2
+        theme.set_stylebox(role, "NavButton", box)
+        theme.set_stylebox(role, "GhostButton", surface(Color.TRANSPARENT if role in ["normal", "disabled"] else fill, Color.TRANSPARENT, 8, 4))
+    theme.set_stylebox("normal", "LineEdit", surface(paper, strong, 8, 7))
+    theme.set_stylebox("read_only", "LineEdit", surface(rail, line, 8, 7))
+    theme.set_color("font_placeholder_color", "LineEdit", Color(colors.quiet))
+    for type in ["LineEdit", "TextEdit", "CodeEdit"]:
+        theme.set_color("caret_color", type, ink)
+        theme.set_color("selection_color", type, selected)
+        theme.set_color("font_selected_color", type, ink)
+        theme.set_color("font_readonly_color", type, muted)
+    for type in ["CodeEdit", "TextEdit"]:
+        theme.set_font("font", type, code)
+        theme.set_font_size("font_size", type, code_size)
+        theme.set_stylebox("normal", type, surface(work, line, 8, 6))
+        theme.set_stylebox("read_only", type, surface(work, line, 8, 6))
+        theme.set_stylebox("completion", type, surface(paper, strong, 6, 4))
+        theme.set_color("completion_background_color", type, paper)
+        theme.set_color("completion_selected_color", type, selected)
+        theme.set_color("completion_existing_color", type, hover)
+        theme.set_color("current_line_color", type, rail)
+        theme.set_color("line_number_color", type, muted)
+        theme.set_color("brace_mismatch_color", type, Color(colors.danger))
+    for type in ["Tree", "ItemList"]:
+        theme.set_stylebox("panel", type, surface(rail, line, 4, 4))
+        for role in ["selected", "selected_focus", "hovered", "hovered_selected", "hovered_selected_focus", "cursor", "cursor_unfocused"]:
+            theme.set_stylebox(role, type, surface(hover if role == "hovered" else selected))
+        theme.set_color("font_selected_color", type, ink)
+        theme.set_color("font_hovered_color", type, ink)
+        theme.set_color("guide_color", type, strong)
+    for type in ["TabBar", "TabContainer"]:
+        theme.set_stylebox("tab_selected", type, surface(paper, line, 10, 6))
+        theme.set_stylebox("tab_unselected", type, surface(rail, line, 10, 6))
+        theme.set_stylebox("tab_hovered", type, surface(hover, line, 10, 6))
+        theme.set_stylebox("tab_disabled", type, surface(rail, line, 10, 6))
+        theme.set_stylebox("tab_focus", type, focus)
+        theme.set_stylebox("tabbar_background", type, surface(Color(colors.strip)))
+        for role in ["selected", "unselected", "hovered", "disabled", "outline"]:
+            theme.set_color("font_" + role + "_color", type, ink if role != "disabled" else muted)
+    theme.set_stylebox("panel", "TabContainer", surface(paper, line, 8, 8))
+    theme.set_stylebox("panel", "PanelContainer", surface(paper, line))
+    theme.set_stylebox("panel", "PopupMenu", surface(paper, strong, 6, 6))
+    theme.set_stylebox("hover", "PopupMenu", surface(hover))
+    theme.set_stylebox("separator", "PopupMenu", surface(line))
+    theme.set_stylebox("panel", "TooltipPanel", surface(paper, strong, 8, 5))
+    theme.set_stylebox("panel", "AcceptDialog", surface(paper, line, 12, 12))
+    theme.set_stylebox("embedded_border", "Window", surface(paper, strong, 8, 8))
+    theme.set_stylebox("embedded_unfocused_border", "Window", surface(rail, line, 8, 8))
+    theme.set_color("title_color", "Window", ink)
+    for type in ["HScrollBar", "VScrollBar"]:
+        theme.set_stylebox("scroll", type, surface(rail, Color.TRANSPARENT, 4, 4))
+        for role in ["grabber", "grabber_highlight", "grabber_pressed"]:
+            theme.set_stylebox(role, type, surface(strong, Color.TRANSPARENT, 4, 4))
+    for type in ["HSplitContainer", "VSplitContainer"]:
+        theme.set_stylebox("split_bar_background", type, surface(line))
+        theme.set_constant("separation", type, 8)
+    for type in ["HSeparator", "VSeparator"]:
+        var rule := surface(line)
+        rule.content_margin_top = 1 if type == "HSeparator" else 0
+        rule.content_margin_left = 1 if type == "VSeparator" else 0
+        theme.set_stylebox("separator", type, rule)
+        theme.set_constant("separation", type, 1)
+    for type in ["HScrollBar", "VScrollBar", "CheckBox", "CheckButton", "Tree", "OptionButton", "PopupMenu", "TabBar", "TabContainer", "SpinBox"]:
+        tint_icons(theme, type, ink)
+    for role in ["Paper", "Rail", "Strip"]:
+        theme.set_type_variation(role, "PanelContainer")
+        theme.set_stylebox("panel", role, surface(Color(colors[role.to_lower()])))
+    for role in ["Muted", "Quiet", "Danger", "Success"]:
+        theme.set_type_variation(role, "Label")
+        theme.set_color("font_color", role, Color(colors[role.to_lower()]))
+    for pair in [["PageTitle", 33], ["SectionTitle", 17], ["SettingTitle", 13], ["Detail", 12], ["Status", 11], ["Kicker", 11]]:
+        theme.set_type_variation(pair[0], "Label")
+        theme.set_font_size("font_size", pair[0], ui_size + int(pair[1]) - 14)
+        if pair[0] in ["Detail", "Status", "Kicker"]:
+            theme.set_color("font_color", pair[0], muted)
+        if pair[0] in ["PageTitle", "SectionTitle", "SettingTitle", "Kicker"]:
+            theme.set_font("font", pair[0], medium)
+    for name in GLYPHS:
+        theme.set_icon(name, "IdeGlyph", glyph(name, ink))
+    return theme
+
+static func tint_icons(theme: Theme, type: String, ink: Color) -> void:
+    var defaults := ThemeDB.get_default_theme()
+    for key in defaults.get_icon_list(type):
+        var original := defaults.get_icon(key, type)
+        var pixels := original.get_image() if original != null else null
+        if pixels == null or pixels.is_empty():
+            continue
+        pixels.convert(Image.FORMAT_RGBA8)
+        for y in pixels.get_height():
+            for x in pixels.get_width():
+                var pixel := pixels.get_pixel(x, y)
+                pixels.set_pixel(x, y, Color(ink, pixel.a))
+        theme.set_icon(key, type, ImageTexture.create_from_image(pixels))

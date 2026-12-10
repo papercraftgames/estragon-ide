@@ -77,7 +77,7 @@ static func popup(dialog: Window, desired: Vector2i) -> void:
         available -= Vector2i(8, 2 * dialog.get_theme_constant("title_height") + 8)
     available = available.max(Vector2i.ONE)
     if dialog is AcceptDialog:
-        # Protect the native picker and confirmation buttons when their own minimum exceeds the canvas.
+        # Keep confirmation buttons visible when the dialog minimum exceeds the canvas.
         var minimum := dialog.get_contents_minimum_size().max(Vector2.ONE)
         scale = minf(scale, minf(available.x / minimum.x, available.y / minimum.y))
     dialog.content_scale_factor = scale
@@ -225,7 +225,10 @@ func observe() -> void:
             printerr("IDE window " + report)
 
 func change_zoom(step: float) -> void:
-    zoom = 0.0 if is_zero_approx(step) else clampf((zoom if zoom > 0.0 else 1.0) + step, MinZoom, MaxZoom)
+    set_zoom(0.0 if is_zero_approx(step) else (zoom if zoom > 0.0 else 1.0) + step)
+
+func set_zoom(value: float) -> void:
+    zoom = 0.0 if is_zero_approx(value) else clampf(value, MinZoom, MaxZoom)
     observe()
     preferences_changed.emit()
 

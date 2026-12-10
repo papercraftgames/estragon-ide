@@ -16,6 +16,19 @@
 | IDE-UX-02 | [#25](https://github.com/papercraftgames/estragon-ide/issues/25) | Native focus outlines and macOS frame/draw diagnostics |
 | IDE-PROJ-01 | [#26](https://github.com/papercraftgames/estragon-ide/issues/26) | Explicit folder selection, safe creation and verified editor acquisition |
 | IDE-MAC-01 | [#28](https://github.com/papercraftgames/estragon-ide/issues/28) | Intel Retina window coverage and native Dock icon verification |
+| IDE-UXR-01 | [#32](https://github.com/papercraftgames/estragon-ide/issues/32) | Native dialog service, monochrome theme, startup and preferences |
+| IDE-UXR-02 | [#11](https://github.com/papercraftgames/estragon-ide/issues/11) | Automatic latest-compatible toolchain acquisition |
+| IDE-UXR-03 | [#33](https://github.com/papercraftgames/estragon-ide/issues/33) | Welcome, recent projects, creation and resume |
+| IDE-UXR-04 | [#34](https://github.com/papercraftgames/estragon-ide/issues/34) | Workbench and full workspace restoration |
+| IDE-UXR-05 | [#35](https://github.com/papercraftgames/estragon-ide/issues/35) | Designer and Run / Live View workspaces |
+| IDE-UXR-06 | [#36](https://github.com/papercraftgames/estragon-ide/issues/36) | Assets, project settings and export screens |
+| IDE-UXR-07 | [#37](https://github.com/papercraftgames/estragon-ide/issues/37) | Whole-product visual and release acceptance |
+
+The [approved redesign (#31)](https://github.com/papercraftgames/estragon-ide/issues/31)
+is sequential. Start each phase only after the owner accepts its predecessor
+and assigns it explicitly. Use the [immutable design snapshot](design/approved-ux/README.md)
+for visual comparison. The host imports its two original logo variants for
+runtime use. Prototype pages and captures stay in documentation.
 
 IDE-01 gates are dependency identity, source-only launch, target-context native
 validation, trusted shell controls, rendered Counter interaction, edit and

@@ -1,13 +1,15 @@
 extends SyntaxHighlighter
 
 const Lexical = preload("../../addons/estragon/editor/lexical_context.gd")
-const PALETTE = {"keyword": Color("#f093a7"), "tag": Color("#7ddbc0"), "property": Color("#d0aaff"),
-    "annotation": Color("#f093a7"), "string": Color("#b0db91"), "comment": Color("#8497ad"),
-    "type": Color("#99c9fa"), "function": Color("#99c9fa"), "number": Color("#f4c988"), "expression": Color("#f4c988")}
-const FOREGROUND = Color("#d5e3f1")
+const IdeTheme = preload("IdeTheme.gd")
 
+var palette: Dictionary = IdeTheme.LIGHT
 var lexical := Lexical.new()
 var revision := -1
+
+func apply_palette(colors: Dictionary) -> void:
+    palette = colors
+    clear_highlighting_cache()
 
 func _get_line_syntax_highlighting(row: int) -> Dictionary:
     var edit := get_text_edit()
@@ -16,8 +18,9 @@ func _get_line_syntax_highlighting(row: int) -> Dictionary:
     if edit.get_version() != revision:
         lexical.update(edit.text)
         revision = edit.get_version()
-    var colors := {0: {"color": FOREGROUND}}
+    var foreground := Color(palette.ink)
+    var colors := {0: {"color": foreground}}
     for token in lexical.line(row).tokens:
-        colors[token.start] = {"color": PALETTE.get(token.kind, FOREGROUND)}
-        colors[token.end] = {"color": FOREGROUND}
+        colors[token.start] = {"color": Color(palette[IdeTheme.SYNTAX.get(token.kind, "ink")])}
+        colors[token.end] = {"color": foreground}
     return colors

@@ -1,6 +1,6 @@
 extends Control
 
-signal add_asset(path: String)
+signal add_assets(paths: PackedStringArray)
 signal import_assets()
 signal save_settings(revised: Dictionary)
 signal acquire(kind: String, local: String)
@@ -11,6 +11,8 @@ const DesktopWindow = preload("DesktopWindow.gd")
 const Element = preload("../../addons/estragon/runtime/composition/element.gd")
 const Settings = preload("ProjectSettingsFile.gd")
 const Assets = preload("ProjectAssets.gd")
+const Picker = preload("NativePicker.gd")
+const Files = preload("ProjectFiles.gd")
 
 @bindable var blocked: bool
 @bindable var can_use_project: bool
@@ -19,6 +21,8 @@ var project: String
 var identity: Dictionary
 var inventory: Dictionary
 var observer: Timer
+var picker: Picker
+var selected_assets: PackedStringArray
 
 const Platform = preload("HostPlatform.gd")
 
@@ -29,11 +33,13 @@ func build_view() -> Element:
                 <TabContainer id="pages" size_flags_vertical={Control.SIZE_EXPAND_FILL}>
                     <ScrollContainer name="Assets" follow_focus={true}>
                         <VBoxContainer size_flags_horizontal={Control.SIZE_EXPAND_FILL} size_flags_vertical={Control.SIZE_EXPAND_FILL}>
-                            <HBoxContainer>
-                                <LineEdit id="asset_path" placeholder_text="Absolute media or resource path" size_flags_horizontal={Control.SIZE_EXPAND_FILL} />
+                            <HFlowContainer>
+                                <LineEdit id="asset_path" placeholder_text="Absolute media or resource path" size_flags_horizontal={Control.SIZE_EXPAND_FILL} text_changed={clear_selection} />
+                                <Button text="Choose…" pressed={choose_assets} disabled={self.blocked or not self.can_use_project or OS.get_name() == "macOS"} />
+                                <Button text="Reveal" pressed={reveal_assets} disabled={not self.can_use_project} />
                                 <Button text="Copy asset" pressed={copy_asset} disabled={self.blocked or not self.can_use_project or OS.get_name() == "macOS"} />
                                 <Button text="Import assets" pressed={request_import} disabled={self.blocked or not self.can_use_project} />
-                            </HBoxContainer>
+                            </HFlowContainer>
                             <ItemList id="asset_list" size_flags_vertical={Control.SIZE_EXPAND_FILL} item_activated={copy_resource_path} />
                             <Label text="Double-click an asset to copy its resource path." />
                         </VBoxContainer>
@@ -64,18 +70,21 @@ func build_view() -> Element:
                             <Label visible={not Platform.project_export()} text="Managed project export is available on Linux x86-64." />
                             <HFlowContainer>
                                 <Button text="Download editor" pressed={download_engine} disabled={self.blocked} />
+                                <Button text="Choose editor ZIP…" pressed={choose_editor_archive} disabled={self.blocked} />
                                 <Button text="Install editor ZIP" pressed={install_engine} disabled={self.blocked} />
                             </HFlowContainer>
                             <HFlowContainer>
                                 <Button visible={Platform.project_export()} text="Download templates" pressed={download_templates} disabled={self.blocked} />
+                                <Button visible={Platform.project_export()} text="Choose template TPZ…" pressed={choose_template_archive} disabled={self.blocked} />
                                 <Button visible={Platform.project_export()} text="Install template TPZ" pressed={install_templates} disabled={self.blocked} />
                             </HFlowContainer>
                             <LineEdit id="archive_path" placeholder_text="Absolute path to the official local ZIP or TPZ" />
-                            <HBoxContainer>
+                            <HFlowContainer>
                                 <LineEdit id="destination" placeholder_text="Absolute path for a new export directory" size_flags_horizontal={Control.SIZE_EXPAND_FILL} />
+                                <Button text="Choose…" pressed={choose_destination} disabled={self.blocked or not self.can_use_project or not Platform.project_export()} />
                                 <OptionButton id="profile" />
                                 <Button text="Export Linux" pressed={request_export} disabled={self.blocked or not self.can_use_project or not Platform.project_export()} />
-                            </HBoxContainer>
+                            </HFlowContainer>
                         </VBoxContainer>
                     </ScrollContainer>
                 </TabContainer>
@@ -110,6 +119,7 @@ func initialize() -> void:
 func show_tools(root: String, record: Dictionary, page: int) -> void:
     if record.is_empty() or project != root:
         asset_path.clear()
+        selected_assets.clear()
         destination.clear()
         inventory = {}
     project = root
@@ -200,7 +210,50 @@ func install_local(kind: String) -> void:
         notice = "Enter an absolute path to the official archive."
 
 func copy_asset() -> void:
-    add_asset.emit(asset_path.text.strip_edges())
+    add_assets.emit(selected_assets if not selected_assets.is_empty() else PackedStringArray([asset_path.text.strip_edges()]))
+
+func clear_selection(_text: String) -> void:
+    selected_assets.clear()
+
+func choose_assets() -> void:
+    var extensions := PackedStringArray()
+    for extension in Assets.TYPES:
+        extensions.append("*." + extension)
+    picker.choose("Choose project assets", asset_path.text if selected_assets.is_empty() else selected_assets[0],
+        DisplayServer.FILE_DIALOG_MODE_OPEN_FILES, [",".join(extensions) + ";Supported media and resources"],
+        asset_path, assets_selected, picker_notice)
+
+func assets_selected(paths: PackedStringArray) -> void:
+    selected_assets = paths
+    asset_path.text = paths[0] if paths.size() == 1 else "%d files selected" % paths.size()
+
+func choose_editor_archive() -> void:
+    choose_archive("Choose the official editor ZIP", "*.zip;ZIP archive")
+
+func choose_template_archive() -> void:
+    choose_archive("Choose the official template TPZ", "*.tpz;Godot export templates")
+
+func choose_archive(title: String, filter: String) -> void:
+    picker.choose(title, archive_path.text, DisplayServer.FILE_DIALOG_MODE_OPEN_FILE, [filter],
+        archive_path, select_path.bind(archive_path), picker_notice)
+
+func choose_destination() -> void:
+    var initial := destination.text
+    if initial.is_empty():
+        initial = project.get_base_dir().path_join(project.get_file() + "-linux")
+    picker.choose("Choose a new export directory name", initial, DisplayServer.FILE_DIALOG_MODE_SAVE_FILE, [],
+        destination, select_path.bind(destination), picker_notice)
+
+func select_path(paths: PackedStringArray, field: LineEdit) -> void:
+    field.text = Files.location(paths[0])
+
+func reveal_assets() -> void:
+    var path := project.path_join("assets")
+    if not Picker.reveal(path if DirAccess.dir_exists_absolute(path) else project):
+        picker_notice("Could not reveal the project assets in the system file manager.")
+
+func picker_notice(text: String) -> void:
+    notice = text
 
 func request_import() -> void:
     import_assets.emit()

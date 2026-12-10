@@ -43,8 +43,9 @@ alongside the creation controls.
 
 The reviewed project ZIPs are **v0.1.0-beta.61** and **v0.1.0-beta.62**.
 Both prereleases require explicit selection. The IDE host stays on beta.61. **Work offline** uses the
-last-good catalog and verified SDK cache. You can also pick a local ZIP with
-its published checksum beside it as `<archive>.zip.sha256`.
+last-good catalog and verified SDK cache. You can also pick a local ZIP and
+its published SHA-256 file, or leave the checksum beside the ZIP as
+`<archive>.zip.sha256`.
 
 Browse to select a schema 2 project and choose **Open**, or use **Recent projects**. Its lock fixes
 the toolchain. **Change toolchain** shows the old and candidate versions and
@@ -56,12 +57,24 @@ continue editing and saving Gogo while it runs. **Restart** saves edits and
 validates a fresh build before launching a new session. Beta.61 applies
 saved changes through Restart.
 
-## Desktop scale and window size
+## Preferences and native desktop controls
+
+Open **Preferences** from the header, or use **Ctrl+,** on Linux and Windows
+and **Command+,** on macOS. Appearance offers Light, Dark and System, plus
+independent interface and code font sizes. On startup, the IDE can return to
+the last managed project. Build, Run and Preview still require explicit trust.
+Preferences save automatically. **Restore defaults** leaves project files,
+recent projects, cached toolchains and recovery drafts available.
+
+File and folder selection uses the operating system's native picker. On a
+Linux desktop without a file chooser portal, enter absolute paths directly.
+Selecting a project folder fills the candidate path. Choose **Open** or
+**Create** to continue.
 
 The IDE starts with automatic interface scaling. In **View**, choose
 **Zoom in**, **Zoom out**, or **Automatic scale**. Ctrl+Plus, Ctrl+Minus
-and Ctrl+0 are the keyboard equivalents. On macOS, Command also works
-for these zoom shortcuts. Manual zoom ranges from 75% to 250% of the
+and Ctrl+0 are the keyboard equivalents. On macOS, use Command for these
+shortcuts. Manual zoom ranges from 75% to 250% of the
 automatic scale. On a small work area, scroll or use Tab to bring controls
 into view.
 
@@ -89,7 +102,9 @@ only. The project tree excludes generated scripts and dependencies.
 
 Use **Ctrl+S** to save, **Ctrl+Shift+S** to save all, **Ctrl+W** to close the
 current tab, **Ctrl+Shift+F** to format, and **Ctrl+Space** to request
-completion. Native undo and redo apply while editing the current document.
+completion. Use Command in place of Ctrl on macOS. Preferences lists the
+shortcuts for the active platform. Native undo and redo apply while editing
+the current document.
 Double-click a mapped problem to navigate to its authored position. Build,
 Run and Restart save open buffers and stop if drafts or conflicts remain
 unresolved. Each operation continues to ask for trust.

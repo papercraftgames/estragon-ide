@@ -22,6 +22,9 @@ static func has_recovery(project: String) -> bool:
 func draft_path(path: String) -> String:
     return draft_dir.path_join(path.sha256_text() + ".json")
 
+func has_draft(path: String) -> bool:
+    return FileAccess.file_exists(draft_path(path))
+
 func disk_hash(path: String) -> String:
     var absolute := root.path_join(path)
     if not Tree.valid(path) or not Files.safe_path(absolute) or not FileAccess.file_exists(absolute):

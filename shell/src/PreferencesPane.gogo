@@ -1,0 +1,321 @@
+extends Control
+
+signal changed(key: String, value: Variant)
+signal choose_location
+signal restore_defaults
+signal back
+signal manage_toolchains
+signal reveal_cache
+
+const Element = preload("../../addons/estragon/runtime/composition/element.gd")
+const State = preload("SessionState.gd")
+const Picker = preload("NativePicker.gd")
+const IdeTheme = preload("IdeTheme.gd")
+const DesktopWindow = preload("DesktopWindow.gd")
+const SECTIONS = ["General", "Appearance", "Toolchains", "Paths", "Keyboard", "Updates"]
+const ICONS = ["gear", "monitor", "layers", "folder", "code", "refresh"]
+
+var state: State
+var current := 0
+var keys: Dictionary
+var controls: Dictionary
+var version: String
+var note := "Preferences save automatically."
+var release_status: String
+
+func build_view() -> Element:
+    return <HBoxContainer id="columns" anchor_right={1.0} anchor_bottom={1.0}>
+        <PanelContainer id="rail" theme_type_variation="Rail" custom_minimum_size={Vector2(223, 0)}>
+            <ScrollContainer horizontal_scroll_mode={ScrollContainer.SCROLL_MODE_DISABLED} follow_focus={true}>
+                <MarginContainer id="nav_margins" size_flags_horizontal={Control.SIZE_EXPAND_FILL}>
+                    <VBoxContainer id="navigation" />
+                </MarginContainer>
+            </ScrollContainer>
+        </PanelContainer>
+        <VSeparator />
+        <ScrollContainer id="scroll" horizontal_scroll_mode={ScrollContainer.SCROLL_MODE_DISABLED}
+                size_flags_horizontal={Control.SIZE_EXPAND_FILL} follow_focus={true} resized={fit_content}>
+            <MarginContainer id="inset" size_flags_horizontal={Control.SIZE_EXPAND_FILL}>
+                <VBoxContainer id="body" />
+            </MarginContainer>
+        </ScrollContainer>
+    </HBoxContainer>
+
+func _ready() -> void:
+    render_complete.connect(setup, CONNECT_ONE_SHOT)
+
+func setup() -> void:
+    columns.add_theme_constant_override("separation", 0)
+    navigation.add_theme_constant_override("separation", 4)
+    for edge in ["left", "right", "top", "bottom"]:
+        nav_margins.add_theme_constant_override("margin_" + edge, 14 if edge in ["left", "right"] else 24)
+    var title := label("Preferences", "SectionTitle")
+    title.custom_minimum_size.y = 44
+    navigation.add_child(title)
+    var group := ButtonGroup.new()
+    for index in SECTIONS.size():
+        var item := button(SECTIONS[index], show_section.bind(index))
+        item.set_meta("glyph", ICONS[index])
+        item.theme_type_variation = "NavButton"
+        item.alignment = HORIZONTAL_ALIGNMENT_LEFT
+        item.toggle_mode = true
+        item.button_group = group
+        item.button_pressed = index == current
+        item.custom_minimum_size.y = 36
+        navigation.add_child(item)
+    var application := label("APPLICATION", "Kicker")
+    application.custom_minimum_size.y = 44
+    navigation.add_child(application)
+    var exit := button("Back to projects", back.emit)
+    exit.set_meta("glyph", "back")
+    exit.theme_type_variation = "NavButton"
+    exit.alignment = HORIZONTAL_ALIGNMENT_LEFT
+    navigation.add_child(exit)
+    refresh_glyphs()
+    fit_content()
+
+func fit_content() -> void:
+    if inset == null:
+        return
+    rail.custom_minimum_size.x = 136 if size.x < 700 else 223
+    var pad := maxi(20 if size.x < 700 else 48, floori((scroll.size.x - 790.0) / 2.0))
+    inset.add_theme_constant_override("margin_left", pad)
+    inset.add_theme_constant_override("margin_right", pad)
+    inset.add_theme_constant_override("margin_top", 24 if size.x < 700 else 38)
+    inset.add_theme_constant_override("margin_bottom", 24)
+
+func refresh_glyphs() -> void:
+    if navigation != null:
+        for child in navigation.get_children():
+            if child is Button and child.has_meta("glyph"):
+                child.icon = get_theme_icon(child.get_meta("glyph"), "IdeGlyph")
+
+func show_section(index: int) -> void:
+    if state == null:
+        return
+    current = index
+    navigation.get_child(current + 1).set_pressed_no_signal(true)
+    for child in body.get_children():
+        body.remove_child(child)
+        child.queue_free()
+    controls.clear()
+    scroll.scroll_vertical = 0
+    body.add_child(label(SECTIONS[current], "PageTitle"))
+    body.add_child(label("Make the IDE feel like your workspace, every time you open it." if current == 0
+        else "Application-wide preferences, separate from project settings.", "Muted"))
+    match current:
+        0:
+            heading("On startup")
+            flag("Reopen last project", "Return to the workspace instead of the welcome screen.", "reopen_project")
+            flag("Remember last project location", "Use the previous project parent directory for new projects.", "remember_location")
+            heading("Workspace restoration")
+            flag("Restore open documents", "Restore tabs, the selected file, caret and scroll position.", "restore_documents", true)
+            flag("Restore workspace layout", "Remember panel sizes and visibility.", "restore_layout", true)
+            flag("Recover unsaved drafts", "Recover the entry file’s draft on opening. Other drafts are available in the file tree.", "recover_drafts")
+            heading("Operating system")
+            row("File and folder dialogs", "Always use native OS dialogs when supported.",
+                label("Native" if Picker.available() else "Unavailable · enter paths", "Detail"))
+        1:
+            heading("Theme")
+            var themes := HFlowContainer.new()
+            var group := ButtonGroup.new()
+            for name in State.THEMES:
+                var option := theme_option(name, group)
+                option.button_pressed = state.values.theme == name
+                themes.add_child(option)
+            body.add_child(themes)
+            heading("Typography")
+            choices("Interface size", "Independent of display scaling.", "ui_size", State.SIZES)
+            choices("Code font size", "The editor uses the system monospace stack.", "code_size", State.SIZES)
+            choices("Display scale", "Follow the operating system by default.", "zoom",
+                ["Automatic", "75%", "100%", "125%", "150%", "175%", "200%", "225%", "250%"])
+        2:
+            heading("Version selection")
+            row("New project versions", "Automatic compatible selection is planned for project setup.", label("Manual", "Detail"))
+            flag("Allow prerelease versions", "Policy for automatic compatible selection.", "allow_prerelease", true)
+            flag("Download missing dependencies", "Policy for automatic toolchain setup.", "auto_download", true)
+            heading("Installed components")
+            row("Manage toolchains", "Inspect the engine and export templates.", button("Open toolchains", manage_toolchains.emit))
+        3:
+            heading("Default directories")
+            var actions := HFlowContainer.new()
+            var path := LineEdit.new()
+            path.placeholder_text = "Home directory"
+            path.custom_minimum_size.x = 140
+            path.accessibility_name = "Default project location"
+            path.text = state.values.default_location
+            path.text_submitted.connect(commit_location.bind(path))
+            path.focus_exited.connect(submit_location.bind(path))
+            controls.default_location = path
+            actions.add_child(path)
+            actions.add_child(button("Choose…", choose_location.emit))
+            row("New project location", "Used when the last location is unavailable or disabled.", actions)
+            row("Toolchain cache", "Verified SDK archives, editor and export templates.", button("Reveal cache", reveal_cache.emit))
+        4:
+            heading("Common actions")
+            for title in keys:
+                row(title, "", label(keys[title], "Detail"))
+        5:
+            heading("Release checks")
+            flag("Check for IDE updates", "Look for newer releases on startup when online.", "check_updates")
+            row("Installed version", "", label(version, "Detail"))
+            var result := label(release_status, "Detail")
+            controls.release_status = result
+            body.add_child(result)
+            row("Project SDK updates", "Project pins change with explicit approval.", label("Manual approval", "Detail"))
+    var footer := HFlowContainer.new()
+    var status := label(note, "Detail")
+    status.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    status.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+    controls.note = status
+    footer.add_child(status)
+    footer.add_child(button("Restore defaults", restore_defaults.emit))
+    body.add_child(footer)
+
+func theme_option(name: String, group: ButtonGroup) -> Button:
+    var card := button("", changed.emit.bind("theme", name))
+    card.toggle_mode = true
+    card.button_group = group
+    card.accessibility_name = name
+    card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    card.custom_minimum_size = Vector2(94, 112)
+    var preview := VBoxContainer.new()
+    preview.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+    preview.offset_left = 8
+    preview.offset_right = -8
+    preview.offset_top = 8
+    preview.offset_bottom = -8
+    preview.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    preview.add_theme_constant_override("separation", 4)
+    var colors := IdeTheme.DARK if name == "Dark" else IdeTheme.LIGHT
+    var mini := VBoxContainer.new()
+    mini.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    mini.add_theme_constant_override("separation", 0)
+    mini.add_child(swatch(colors.selected, Vector2(0, 12)))
+    var middle := HBoxContainer.new()
+    middle.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    middle.add_theme_constant_override("separation", 0)
+    middle.add_child(swatch(IdeTheme.DARK.rail if name == "System" else colors.rail, Vector2(26, 48)))
+    var editor := swatch(colors.paper, Vector2(0, 48))
+    editor.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    var lines := VBoxContainer.new()
+    lines.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+    lines.offset_left = 8
+    lines.offset_right = -8
+    lines.offset_top = 8
+    lines.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    lines.add_theme_constant_override("separation", 4)
+    for width in [28, 38, 23, 32]:
+        var line := swatch(colors.strong, Vector2(width, 2))
+        line.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+        lines.add_child(line)
+    editor.add_child(lines)
+    middle.add_child(editor)
+    mini.add_child(middle)
+    mini.add_child(swatch(colors.rail, Vector2(0, 12)))
+    preview.add_child(mini)
+    var caption := label(name, "Detail")
+    preview.add_child(caption)
+    card.add_child(preview)
+    return card
+
+func swatch(color: String, minimum: Vector2) -> ColorRect:
+    var rect := ColorRect.new()
+    rect.color = Color(color)
+    rect.custom_minimum_size = minimum
+    rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    return rect
+
+func heading(text: String) -> void:
+    var title := label(text, "SettingTitle")
+    title.custom_minimum_size.y = 37
+    title.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
+    body.add_child(title)
+    body.add_child(HSeparator.new())
+
+func row(title: String, description: String, control: Control) -> void:
+    var line := HBoxContainer.new()
+    line.custom_minimum_size.y = 56 if not description.is_empty() else 36
+    line.add_theme_constant_override("separation", 16)
+    var details := VBoxContainer.new()
+    details.add_theme_constant_override("separation", 4)
+    details.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    details.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+    details.add_child(label(title, "SettingTitle"))
+    if not description.is_empty():
+        details.add_child(label(description, "Detail"))
+    line.add_child(details)
+    if control is Label:
+        control.autowrap_mode = TextServer.AUTOWRAP_OFF
+    control.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+    line.add_child(control)
+    body.add_child(line)
+    body.add_child(HSeparator.new())
+
+func flag(title: String, description: String, key: String, planned: bool = false) -> void:
+    var toggle := CheckBox.new()
+    toggle.accessibility_name = title
+    toggle.text = "Planned" if planned else ("On" if state.values[key] else "Off")
+    toggle.button_pressed = state.values[key]
+    toggle.disabled = planned
+    toggle.toggled.connect(toggle_flag.bind(key, toggle))
+    row(title, description, toggle)
+
+func toggle_flag(active: bool, key: String, toggle: CheckBox) -> void:
+    toggle.text = "On" if active else "Off"
+    changed.emit(key, active)
+
+func choices(title: String, description: String, key: String, options: Array) -> void:
+    var select := OptionButton.new()
+    select.accessibility_name = title
+    for option in options:
+        select.add_item(str(option))
+    var value: Variant = state.values[key]
+    if key == "zoom":
+        var percent := str(roundi(float(value) * 100.0)) + "%"
+        if value != 0 and not percent in options:
+            options.append(percent)
+            select.add_item(percent)
+        value = "Automatic" if value == 0 else percent
+    select.select(options.find(value))
+    select.item_selected.connect(select_option.bind(key, options))
+    DesktopWindow.configure_menu(select.get_popup())
+    row(title, description, select)
+
+func select_option(index: int, key: String, options: Array) -> void:
+    var value: Variant = options[index]
+    if key == "zoom":
+        value = 0.0 if index == 0 else float(str(value).trim_suffix("%")) / 100.0
+    changed.emit(key, value)
+
+func commit_location(text: String, field: LineEdit) -> void:
+    if text.strip_edges() != state.values.default_location:
+        changed.emit("default_location", text)
+        field.text = state.values.default_location
+
+func submit_location(field: LineEdit) -> void:
+    commit_location(field.text, field)
+
+func show_note(text: String) -> void:
+    note = text
+    if controls.has("note"):
+        controls.note.text = text
+
+func update_status(text: String) -> void:
+    release_status = text
+    if controls.has("release_status"):
+        controls.release_status.text = text
+
+func label(text: String, role: String = "") -> Label:
+    var result := Label.new()
+    result.text = text
+    result.theme_type_variation = role
+    result.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+    return result
+
+func button(text: String, action: Callable) -> Button:
+    var result := Button.new()
+    result.text = text
+    result.tooltip_text = text
+    result.pressed.connect(action)
+    return result

@@ -54,11 +54,13 @@ func fetch_page() -> void:
     progress.emit("Fetching GitHub releases · page %d" % page)
     start("catalog", "%s?per_page=%d&page=%d" % [Catalog.API, Catalog.PAGE_SIZE, page], CATALOG_LIMIT, API_HEADERS)
 
-func acquire(release: Dictionary, local: String) -> void:
+func acquire(release: Dictionary, local: String, checksum_path: String = "") -> void:
+    if phase == "catalog":
+        cancel()
     selection = release
     digest = str(release.get("digest", ""))
     if not local.is_empty():
-        var checksum := Files.read_bytes(local + ".sha256", CHECKSUM_LIMIT)
+        var checksum := Files.read_bytes(local + ".sha256" if checksum_path.is_empty() else checksum_path, CHECKSUM_LIMIT)
         verify(Files.read_bytes(local, Archive.MAX_ZIP), Archive.checksum(checksum), "local")
         return
     var reviewed := Catalog.reviewed_digest(selection.tag)

@@ -42,7 +42,8 @@ const macBuildVersion = macCommitTimes.length ? String(macCommitTimes.length) : 
 // ZIP stores time in two-second increments. Give each reviewed build a newer stamp.
 const macArchiveTimestamp = macCommitTimes.reduce((previous, time) => Math.max(previous + 2, time - time % 2), zipEpoch);
 const inputs = git("ls-files", "-z", "--", "shell", "bootstrap", "counter", "blank", "design2d", "design3d",
-  "packaging", "tools/bootstrap.ts", "tools/package-linux.ts", "tools/dist-pins.ts", "tools/dist-files.ts",
+  "packaging", "docs/design/approved-ux/assets/estragon-black.svg", "docs/design/approved-ux/assets/estragon-white.svg",
+  "tools/bootstrap.ts", "tools/package-linux.ts", "tools/dist-pins.ts", "tools/dist-files.ts",
   "tools/inspect-dist.ts", "tools/windows-icon.ts", "tools/verify-host-pack.gd").split("\0").filter(Boolean).sort();
 const hashInputs = () => createHash("sha256").update(JSON.stringify(inputs.map(path => [
   path, createHash("sha256").update(readFileSync(join(repo, path))).digest("hex"),
@@ -125,10 +126,11 @@ try {
   const root = '[node name="Application" type="Control"]';
   if (!scene.includes(root)) throw Error("The generated host launch root changed");
   writeFileSync(launch, scene.replace(root, '[node name="Application" type="Control" unique_id=1]'));
-  if (all) {
-    const project = join(host, "project.godot");
-    writeFileSync(project, readFileSync(project, "utf8").replace("[rendering]", "[rendering]\ntextures/vram_compression/import_etc2_astc=true"));
-  }
+  const hostSettings = join(host, "project.godot");
+  let settings = readFileSync(hostSettings, "utf8");
+  if (version) settings = settings.replace("[application]", `[application]\nconfig/version="${version}"`);
+  if (all) settings = settings.replace("[rendering]", "[rendering]\ntextures/vram_compression/import_etc2_astc=true");
+  writeFileSync(hostSettings, settings);
   godot(["--import", "--recovery-mode"]);
   godot(["--script", join(build, "bootstrap/native-license.gd"), "--", commonNotices]);
   copyFileSync(join(host, "addons/estragon/LICENSE"), join(commonNotices, "Estragon-MIT.txt"));
