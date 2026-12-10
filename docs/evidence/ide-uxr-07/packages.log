@@ -1,0 +1,49 @@
+Published beta.5 checksums
+
+2184951ef6a2bdcda45ac790a396c747ce136a1a7855301532fe2540ce4c3751  Estragon-IDE-0.1.0-beta.5-linux-x86_64.tar.gz
+1b77a80cf95eeb7e5068c389a74987e2cb655f2411e49d652ca9c40f1e2bc393  Estragon-IDE-0.1.0-beta.5-windows-x86_64.zip
+09baf91abea72afa236393993eea74e15707c3d94eff2e5f118ee693283f67ac  Estragon-IDE-0.1.0-beta.5-macos-universal.zip
+
+Two local exact-tag rebuilds
+
+/tmp/uxr07-tag.log:Verified packaged IDE launch, Tree icon, SDK tooling and gl_compatibility with the default driver.
+/tmp/uxr07-tag.log:{"archive":"/tmp/uxr07-tag-packages/Estragon-IDE-0.1.0-beta.5-linux-x86_64.tar.gz","size":29589176,"sha256":"3ab0c3ab7221f01f2837877a4f49b1f9fc46d5bc063f6f7c5c2cb6e231df06da"}
+/tmp/uxr07-tag.log:Verified packaged IDE launch, Tree icon, SDK tooling and gl_compatibility with the default driver.
+/tmp/uxr07-tag.log:{"archive":"/tmp/uxr07-tag-packages/Estragon-IDE-0.1.0-beta.5-windows-x86_64.zip","size":39878606,"sha256":"781927c9fe67ef6b768dfb30366a1c0076d3412d226709476c924d4fce56a381"}
+/tmp/uxr07-tag.log:Verified packaged IDE launch, Tree icon, SDK tooling and forward_plus with the default driver.
+/tmp/uxr07-tag.log:{"archive":"/tmp/uxr07-tag-packages/Estragon-IDE-0.1.0-beta.5-macos-universal.zip","size":62364726,"sha256":"51d1e32f1ca39d2338621ae781103b1db24b7811ad91c562046d2090d248ec66"}
+/tmp/uxr07-tag-repeat.log:Verified packaged IDE launch, Tree icon, SDK tooling and gl_compatibility with the default driver.
+/tmp/uxr07-tag-repeat.log:{"archive":"/tmp/uxr07-tag-repeat/Estragon-IDE-0.1.0-beta.5-linux-x86_64.tar.gz","size":29589176,"sha256":"3ab0c3ab7221f01f2837877a4f49b1f9fc46d5bc063f6f7c5c2cb6e231df06da"}
+/tmp/uxr07-tag-repeat.log:Verified packaged IDE launch, Tree icon, SDK tooling and gl_compatibility with the default driver.
+/tmp/uxr07-tag-repeat.log:{"archive":"/tmp/uxr07-tag-repeat/Estragon-IDE-0.1.0-beta.5-windows-x86_64.zip","size":39878606,"sha256":"781927c9fe67ef6b768dfb30366a1c0076d3412d226709476c924d4fce56a381"}
+/tmp/uxr07-tag-repeat.log:Verified packaged IDE launch, Tree icon, SDK tooling and forward_plus with the default driver.
+/tmp/uxr07-tag-repeat.log:{"archive":"/tmp/uxr07-tag-repeat/Estragon-IDE-0.1.0-beta.5-macos-universal.zip","size":62364726,"sha256":"51d1e32f1ca39d2338621ae781103b1db24b7811ad91c562046d2090d248ec66"}
+
+Candidate packaging and interrupted repeat
+
+Verified packaged IDE launch, Tree icon, SDK tooling and gl_compatibility with the default driver.
+{"archive":"/tmp/uxr07-review-packages/Estragon-IDE-0.1.0-beta.6-linux-x86_64.tar.gz","size":29945963,"sha256":"80810a82e17803e3091ea9491f37d0296ed0983229215d107a6fbcd140a7011f"}
+Verified packaged IDE launch, Tree icon, SDK tooling and gl_compatibility with the default driver.
+{"archive":"/tmp/uxr07-review-packages/Estragon-IDE-0.1.0-beta.6-windows-x86_64.zip","size":40235586,"sha256":"b5510b9784fff26048cdffd5e7ad00cd58fb207b810344a1d2fd872f02753633"}
+Verified packaged IDE launch, Tree icon, SDK tooling and forward_plus with the default driver.
+{"archive":"/tmp/uxr07-review-packages/Estragon-IDE-0.1.0-beta.6-macos-universal.zip","size":62721675,"sha256":"286b6f7c40156ef754873c72021b9370f2cf22bb249ea73e88bc34ef87ac9ed0"}
+Estragon-IDE-0.1.0-beta.6-linux-x86_64.tar.gz: OK
+Estragon-IDE-0.1.0-beta.6-windows-x86_64.zip: OK
+Estragon-IDE-0.1.0-beta.6-macos-universal.zip: OK
+Verified packaged IDE launch, Tree icon, SDK tooling and gl_compatibility with the default driver.
+{"archive":"/tmp/uxr07-review-repeat/Estragon-IDE-0.1.0-beta.6-linux-x86_64.tar.gz","size":29945963,"sha256":"80810a82e17803e3091ea9491f37d0296ed0983229215d107a6fbcd140a7011f"}
+Verified packaged IDE launch, Tree icon, SDK tooling and gl_compatibility with the default driver.
+{"archive":"/tmp/uxr07-review-repeat/Estragon-IDE-0.1.0-beta.6-windows-x86_64.zip","size":40235586,"sha256":"b5510b9784fff26048cdffd5e7ad00cd58fb207b810344a1d2fd872f02753633"}
+Error: , Unknown error: Input/output error '/tmp/.estragon-package-Rahmaw'
+
+Candidate package inspection
+
+80810a82e17803e3091ea9491f37d0296ed0983229215d107a6fbcd140a7011f  Estragon-IDE-0.1.0-beta.6-linux-x86_64.tar.gz
+b5510b9784fff26048cdffd5e7ad00cd58fb207b810344a1d2fd872f02753633  Estragon-IDE-0.1.0-beta.6-windows-x86_64.zip
+286b6f7c40156ef754873c72021b9370f2cf22bb249ea73e88bc34ef87ac9ed0  Estragon-IDE-0.1.0-beta.6-macos-universal.zip
+9afee9a0d22578289517f95fbc79ff0e97d161809ef32aed725f8756c95a8611  SHA256SUMS
+53436ff304ccc753c8ae5379b09d90a27197a15f720329b513fa40abb1afe135  provenance.json
+PASS linux archive inventory contains the shipped Counter template and license notices
+PASS windows archive inventory contains the shipped Counter template and license notices
+PASS macos archive inventory contains the shipped Counter template and license notices
+PASS Portable Linux launches to the real Welcome with a fresh profile and quits cleanly

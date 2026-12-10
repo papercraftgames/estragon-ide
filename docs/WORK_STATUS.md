@@ -1,6 +1,16 @@
 # Work status
 
-**IDE-UXR-06 · Candidate for owner review.** Assets, Project Settings and
+**IDE-UXR-07 · Candidate acceptance.** The whole-product review includes
+native light and dark captures, a 200% compact workflow, measured Designer
+and source tools, and portable package inspection. Owner visual and
+manual macOS acceptance remain open.
+[Issue #37](https://github.com/papercraftgames/estragon-ide/issues/37) ·
+[Evidence](evidence/ide-uxr-07/README.md) ·
+[ADR 0026](DECISIONS.md#adr-0026--embedded-preview-demand-and-compact-layout)
+
+**IDE-UXR-06 · Merged.** The owner merged
+[PR #53](https://github.com/papercraftgames/estragon-ide/pull/53) at
+`174c582ce4bf762d693dfa5de1d0e03847a4028f`. Assets, Project Settings and
 Export are separate native workbench views. The project lock owns settings.
 The local workspace remembers asset view options and export destinations.
 [Issue #36](https://github.com/papercraftgames/estragon-ide/issues/36) ·
