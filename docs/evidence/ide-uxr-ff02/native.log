@@ -1,0 +1,168 @@
+=== Native host build and baseline ===
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+Native build passed (37 validated)
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+WARNING: Could not set V-Sync mode, as changing V-Sync mode is not supported by the graphics driver.
+     at: set_use_vsync (platform/linuxbsd/x11/gl_manager_x11.cpp:372)
+OpenGL API 4.5 (Core Profile) Mesa 22.3.6 - Compatibility - Using Device: Mesa/X.org - llvmpipe (LLVM 15.0.6, 256 bits)
+
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+
+BASELINE exact_setup_busy=true resumed=true idle=true canonical_requests=0 verified_https_at=0
+
+=== Cache pins and unchanged compiled host ===
+ff33014ab67850f9e60c14ba8ed4448f2d3c628a944938acabd5741b78e4c6c5  /tmp/ff02-e/IDE host/src/generated/Workspace.gd
+ff33014ab67850f9e60c14ba8ed4448f2d3c628a944938acabd5741b78e4c6c5  /tmp/ff02-e-old-seed/IDE host/src/generated/Workspace.gd
+/root/ff02-proof-e/cache/estragon-ide/5faea000da4c10a7f1fbdb35758ec4a2beacc92dde1a9a6652669a6f47bd3fb3.zip: OK
+/root/uxr03-proof-e/cache/estragon-ide/af3b7ea9b2cf4311833a18bb29125212a0e02d8af7beff9f1d8599b5cc995353.zip: OK
+/root/ff02-proof-e/cache/estragon-ide/native/4.7.stable/Godot_v4.7-stable_linux.x86_64: OK
+
+=== Native current ===
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+WARNING: Could not set V-Sync mode, as changing V-Sync mode is not supported by the graphics driver.
+     at: set_use_vsync (platform/linuxbsd/x11/gl_manager_x11.cpp:372)
+OpenGL API 4.5 (Core Profile) Mesa 22.3.6 - Compatibility - Using Device: Mesa/X.org - llvmpipe (LLVM 15.0.6, 256 bits)
+
+PASS Native host is ready
+PASS Unmodified distributed seed refreshes from canonical HTTPS
+CANONICAL https://api.github.com/repos/papercraftgames/estragon-ide/contents/catalog/toolchains.json?ref=main · Reviewed on GitHub · revision 2 · updated within an hour · blob 432f38cc0eb7a9bd2157c57f6b242393a5d96518 · accepted
+
+=== Native welcome ===
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+WARNING: Could not set V-Sync mode, as changing V-Sync mode is not supported by the graphics driver.
+     at: set_use_vsync (platform/linuxbsd/x11/gl_manager_x11.cpp:372)
+OpenGL API 4.5 (Core Profile) Mesa 22.3.6 - Compatibility - Using Device: Mesa/X.org - llvmpipe (LLVM 15.0.6, 256 bits)
+
+PASS Native host is ready
+PASS Clean online profile opens Welcome
+PASS Welcome accepts the real GitHub contents response
+CANONICAL https://api.github.com/repos/papercraftgames/estragon-ide/contents/catalog/toolchains.json?ref=main · Reviewed on GitHub · revision 2 · updated within an hour · blob 432f38cc0eb7a9bd2157c57f6b242393a5d96518 · accepted
+PASS Captured catalog-live
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+PASS Created and opened Newer
+PASS Created project has the exact pins and no running game
+LOCK Newer v0.1.0-beta.62 af3b7ea9b2cf4311833a18bb29125212a0e02d8af7beff9f1d8599b5cc995353 4.7.stable.official.5b4e0cb0f f85bbc6b15e22416c7d797cd60b63286dd67b9cb13498847056c18520ae55a75
+PASS Exact override selects v0.1.0-beta.61
+PASS Created and opened Older
+PASS Created project has the exact pins and no running game
+LOCK Older v0.1.0-beta.61 5faea000da4c10a7f1fbdb35758ec4a2beacc92dde1a9a6652669a6f47bd3fb3 4.7.stable.official.5b4e0cb0f f85bbc6b15e22416c7d797cd60b63286dd67b9cb13498847056c18520ae55a75
+PASS Exact open interrupts and retains one catalog refresh
+PASS Interrupted refresh resumes at idle
+CANONICAL https://api.github.com/repos/papercraftgames/estragon-ide/contents/catalog/toolchains.json?ref=main · Reviewed on GitHub · revision 2 · updated within an hour · blob 432f38cc0eb7a9bd2157c57f6b242393a5d96518 · accepted
+PASS Repeated refresh commands coalesced with the interrupted request
+PASS Cached reopen left the exact beta.62 lock unchanged
+PASS Explicit catalog cancellation clears pending work
+PASS Automatic refresh stays paused after explicit cancel
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+
+PASS Work offline cancels background refresh
+PASS Cached beta.61 opens offline
+
+=== Native resume ===
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+WARNING: Could not set V-Sync mode, as changing V-Sync mode is not supported by the graphics driver.
+     at: set_use_vsync (platform/linuxbsd/x11/gl_manager_x11.cpp:372)
+OpenGL API 4.5 (Core Profile) Mesa 22.3.6 - Compatibility - Using Device: Mesa/X.org - llvmpipe (LLVM 15.0.6, 256 bits)
+
+PASS Native host is ready
+PASS Normal auto-resume begins exact setup before catalog access
+PASS Auto-resume eventually fetches the real catalog
+CANONICAL https://api.github.com/repos/papercraftgames/estragon-ide/contents/catalog/toolchains.json?ref=main · Reviewed on GitHub · revision 2 · updated within an hour · blob 432f38cc0eb7a9bd2157c57f6b242393a5d96518 · accepted
+PASS Idle resume refresh ran once without starting the project
+PASS The resumed beta.61 lock stays byte-identical
+
+=== Native unknown ===
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+WARNING: Could not set V-Sync mode, as changing V-Sync mode is not supported by the graphics driver.
+     at: set_use_vsync (platform/linuxbsd/x11/gl_manager_x11.cpp:372)
+OpenGL API 4.5 (Core Profile) Mesa 22.3.6 - Compatibility - Using Device: Mesa/X.org - llvmpipe (LLVM 15.0.6, 256 bits)
+
+PASS Native host is ready
+PASS Offline profile with newer lock stays in Welcome
+PASS Exact newer lock is distinct from missing or corrupt
+PASS Captured unknown-lock
+PASS Going online refreshes canonical compatibility
+CANONICAL https://api.github.com/repos/papercraftgames/estragon-ide/contents/catalog/toolchains.json?ref=main · Reviewed on GitHub · revision 2 · updated within an hour · blob 432f38cc0eb7a9bd2157c57f6b242393a5d96518 · accepted
+PASS Recovery notice invites reopening the now-reviewed pair
+PASS The formerly unknown lock opens exactly
+PASS Catalog recovery preserves lock bytes and does not execute user code
+PASS A changed hash for a known release is corrupt rather than unreviewed
+
+=== Native offline ===
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+WARNING: Could not set V-Sync mode, as changing V-Sync mode is not supported by the graphics driver.
+     at: set_use_vsync (platform/linuxbsd/x11/gl_manager_x11.cpp:372)
+OpenGL API 4.5 (Core Profile) Mesa 22.3.6 - Compatibility - Using Device: Mesa/X.org - llvmpipe (LLVM 15.0.6, 256 bits)
+
+PASS Native host is ready
+PASS Authenticated previously checked catalog reopens beta.62 offline
+PASS Offline reuse made no catalog request
+PASS Offline restore preserves the exact lock
+
+=== Native run ===
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+WARNING: Could not set V-Sync mode, as changing V-Sync mode is not supported by the graphics driver.
+     at: set_use_vsync (platform/linuxbsd/x11/gl_manager_x11.cpp:372)
+OpenGL API 4.5 (Core Profile) Mesa 22.3.6 - Compatibility - Using Device: Mesa/X.org - llvmpipe (LLVM 15.0.6, 256 bits)
+
+PASS Native host is ready
+PASS Run case starts with a reviewed catalog
+CANONICAL https://api.github.com/repos/papercraftgames/estragon-ide/contents/catalog/toolchains.json?ref=main · Reviewed on GitHub · revision 2 · updated within an hour · blob 432f38cc0eb7a9bd2157c57f6b242393a5d96518 · accepted
+PASS Reviewed beta.62 project is ready for Run
+PASS Run still requires explicit trust
+PASS The beta.62 lock builds and starts its own Run process
+PASS Catalog work waits for the active exact Run process
+PASS Stopping Run releases the queued refresh
+CANONICAL https://api.github.com/repos/papercraftgames/estragon-ide/contents/catalog/toolchains.json?ref=main · Reviewed on GitHub · revision 2 · updated within an hour · blob 432f38cc0eb7a9bd2157c57f6b242393a5d96518 · accepted
+PASS Catalog scheduling preserved the Run lifecycle and project lock
+
+=== Controlled catalog fixture ===
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+WARNING: Could not set V-Sync mode, as changing V-Sync mode is not supported by the graphics driver.
+     at: set_use_vsync (platform/linuxbsd/x11/gl_manager_x11.cpp:372)
+OpenGL API 4.5 (Core Profile) Mesa 22.3.6 - Compatibility - Using Device: Mesa/X.org - llvmpipe (LLVM 15.0.6, 256 bits)
+
+PASS Native host is ready
+PASS Fixture profile first accepts canonical data
+CANONICAL https://api.github.com/repos/papercraftgames/estragon-ide/contents/catalog/toolchains.json?ref=main · Reviewed on GitHub · revision 2 · updated within an hour · blob 432f38cc0eb7a9bd2157c57f6b242393a5d96518 · accepted
+PASS A stale live recommendation requires an explicit local fallback
+FIXTURE 200 · Cached reviewed catalog · revision 2 · updated within an hour · Reviewed catalog rejected. Its format, revision or existing pins changed.
+PASS New revision with modified reviewed SHA rejected
+FIXTURE 200 · Cached reviewed catalog · revision 2 · updated within an hour · Reviewed catalog rejected. Its format, revision or existing pins changed.
+PASS Bad response preserves last-good revision
+FIXTURE 200 · Reviewed on GitHub · revision 3 · updated within an hour
+PASS Controlled non-published revision accepted by the unchanged host
+PASS Default picks stable SDK then newer semantic engine
+PASS Prerelease opt-in still orders SDK first
+PASS Exact selection fixes the chosen pin
+FIXTURE 200 · Cached reviewed catalog · revision 3 · updated within an hour · Reviewed catalog rejected. Its format, revision or existing pins changed.
+PASS Downgrade rejected and exact override preserved
+FIXTURE 503 · Cached reviewed catalog · revision 3 · updated within an hour · GitHub request failed (HTTP 503, transport 0). · One background retry scheduled.
+PASS Temporary failure schedules one retry with local fallback
+PASS A second failure ends the automatic retry
+FIXTURE 429 · Cached reviewed catalog · revision 3 · updated within an hour · GitHub denied the request or rate-limited this connection. Retry after 35 seconds. · One background retry scheduled.
+PASS Rate limit keeps a single bounded retry and truthful fallback
+PASS GitHub rate-reset header is respected
+PASS Manual refresh does not bypass rate-limit backoff
+PASS Captured local-recommendation
+PASS Captured local-recommendation-compact
+PASS Going offline cancels the rate-limit retry
+PASS Editor discovery hashes bytes before probing
+
+=== Two native profiles sharing a cold dependency cache ===
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+
+PASS Shared cache is cold
+PASS Starts real verified SDK acquisition
+PASS Acquisitions overlap before cancel
+PASS Cancel ends only the owned SDK request
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+
+PASS Shared cache is cold
+PASS Starts real verified SDK acquisition
+PASS Both profile acquisitions started
+PASS The competing profile cancelled
+PASS Other profile publishes the exact SDK after the competing cancellation
+PASS No owned verification stages remain
+PASS Verified shared winner is reused offline

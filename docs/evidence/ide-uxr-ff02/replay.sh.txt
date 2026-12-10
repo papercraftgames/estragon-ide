@@ -1,0 +1,88 @@
+#!/bin/bash
+set -euo pipefail
+root="$1"
+stage="$2"
+engine="$3"
+sdk61="$4"
+sdk62="$5"
+mode="$6"
+src="$(cd "$(dirname "$0")" && pwd)"
+if [[ "$mode" == suite ]]; then
+  mkdir "$root"
+  run() { xvfb-run -a -s '-screen 0 1600x1024x24' bash "$0" "$root" "$stage" "$engine" "$sdk61" "$sdk62" "$1"; }
+  run current
+  test ! -e "$stage-old-seed"
+  cp -a "$stage" "$stage-old-seed"
+  sha256sum "$stage/IDE host/src/generated/Workspace.gd" "$stage-old-seed/IDE host/src/generated/Workspace.gd"
+  stage="$stage-old-seed"
+  node --input-type=module - "$stage/IDE host/toolchains.json" <<'NODE'
+import { readFileSync, writeFileSync } from "node:fs";
+const file = process.argv[2];
+const seed = JSON.parse(readFileSync(file, "utf8"));
+if (seed.revision !== 2) throw new Error("Expected the reviewed revision 2 seed");
+seed.revision = 1;
+seed.sdks = seed.sdks.filter(row => row.tag !== "v0.1.0-beta.62");
+seed.pairs = seed.pairs.filter(row => row.sdk !== "v0.1.0-beta.62");
+writeFileSync(file, JSON.stringify(seed));
+NODE
+  for part in welcome resume unknown offline fixture run; do run "$part"; done
+  exit
+fi
+if [[ "$mode" == race ]]; then
+  mkdir "$root"
+  bash "$0" "$root" "$stage" "$engine" "$sdk61" "$sdk62" race-cancel &
+  cancel=$!
+  bash "$0" "$root" "$stage" "$engine" "$sdk61" "$sdk62" race-keep &
+  keep=$!
+  result=0
+  wait "$cancel" || result=1
+  wait "$keep" || result=1
+  exit "$result"
+fi
+export FF02_ROOT="$root" FF02_MODE="$mode"
+profile="$mode"
+[[ "$mode" != offline ]] || profile=welcome
+export XDG_DATA_HOME="$root/$profile/data" XDG_CONFIG_HOME="$root/$profile/config" XDG_CACHE_HOME="$root/cache"
+export LP_NUM_THREADS=3
+cache="$XDG_CACHE_HOME/estragon-ide"
+sdk61_hash=5faea000da4c10a7f1fbdb35758ec4a2beacc92dde1a9a6652669a6f47bd3fb3
+sdk62_hash=af3b7ea9b2cf4311833a18bb29125212a0e02d8af7beff9f1d8599b5cc995353
+engine_hash=f85bbc6b15e22416c7d797cd60b63286dd67b9cb13498847056c18520ae55a75
+home_data="$XDG_DATA_HOME/godot/app_userdata/Estragon IDE Proof"
+mkdir -p "$home_data"
+stage_probe="$(mktemp --suffix=.gd)"
+trap 'rm -f "$stage_probe"' EXIT
+result=0
+if [[ "$mode" == race-* ]]; then
+  export XDG_CACHE_HOME="$root/race-cache"
+  cp "$src/shared-cache.gd.txt" "$stage_probe"
+  timeout 80 "$engine" --headless --path "$stage/IDE host" --script "$stage_probe" > "$root/$mode.log" 2>&1 || result=$?
+else
+  if [[ "$mode" == welcome ]]; then
+    mkdir -p "$cache/native/4.7.stable"
+    cp "$sdk61" "$cache/$sdk61_hash.zip"
+    cp "$engine" "$cache/native/4.7.stable/Godot_v4.7-stable_linux.x86_64"
+    printf '%s  %s\n' "$sdk61_hash" "$cache/$sdk61_hash.zip" \
+      "$sdk62_hash" "$sdk62" \
+      "$engine_hash" "$cache/native/4.7.stable/Godot_v4.7-stable_linux.x86_64" | sha256sum -c -
+    # Leave beta.62 uncached so the IDE performs real network acquisition.
+  fi
+  node --input-type=module - "$home_data/preferences.json" "$mode" "$root" <<'NODE'
+import {writeFileSync} from "node:fs";
+const [, , file, mode, root] = process.argv;
+const data = {schema: 1, offline: ["offline", "unknown"].includes(mode), check_updates: false,
+  theme: "Light", desktop: {normal: [48,48,1440,900], display_scale: 1}};
+const projects = {resume: "Older", unknown: "Newer", offline: "Newer", run: "Newer"};
+if (mode in projects) {
+  data.last_project = root + "/" + projects[mode];
+  data.reopen_project = true;
+}
+writeFileSync(file, JSON.stringify(data));
+NODE
+  openbox > "$root/$mode-wm.log" 2>&1 &
+  cp "$src/catalog.gd.txt" "$stage_probe"
+  timeout 155 "$engine" --path "$stage/IDE host" --audio-driver Dummy --script "$stage_probe" -- "$stage/bootstrap" "$engine" \
+    > "$root/$mode.log" 2>&1 || result=$?
+fi
+cat "$root/$mode.log"
+(( result == 0 )) && ! grep -E '^(SCRIPT )?ERROR:|^FAIL' "$root/$mode.log"

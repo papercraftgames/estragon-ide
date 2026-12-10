@@ -1,6 +1,15 @@
 # Work status
 
-**IDE-UXR-FF01 · Candidate for owner review.** The project lock selects the
+**IDE-UXR-FF02 · Candidate for owner review.** Online refresh waits for
+exact setup and native project execution to finish. New project shows
+when it will use the local catalog. A newly reviewed lock can reopen
+with its original pins, and concurrent SDK downloads use owned stages.
+[Issue #43](https://github.com/papercraftgames/estragon-ide/issues/43) ·
+[Evidence](evidence/ide-uxr-ff02/README.md) ·
+[ADR 0021](DECISIONS.md#adr-0021--reviewed-catalog-refresh-and-exact-lock-recovery)
+
+**IDE-UXR-FF01 · Merged.** The owner merged [PR #48](https://github.com/papercraftgames/estragon-ide/pull/48)
+at `c07fc4b827cddd1a68e8da3517978f85640f0489`. The project lock selects the
 source analysis worker and Designer projection. The host applies guarded
 edit proposals through CodeEdit. Preview builds its authored ID map in
 the target process. The focused Linux replay passed for both reviewed

@@ -1,0 +1,69 @@
+extends SceneTree
+
+const Client = preload("res://src/generated/ReleaseClient.gd")
+const Catalog = preload("res://src/generated/ReleaseCatalog.gd")
+const SHA := "5faea000da4c10a7f1fbdb35758ec4a2beacc92dde1a9a6652669a6f47bd3fb3"
+const TAG := "v0.1.0-beta.61"
+var profile := OS.get_environment("FF02_ROOT")
+var mode := OS.get_environment("FF02_MODE")
+var client: Client
+var failed := false
+var received: Dictionary
+
+func _initialize() -> void:
+    exercise.call_deferred()
+
+func check(ok: bool, label: String) -> void:
+    print(("PASS " if ok else "FAIL ") + label)
+    failed = failed or not ok
+
+func marker(name: String) -> void:
+    var file := FileAccess.open(profile.path_join(name), FileAccess.WRITE)
+    if file != null:
+        file.store_string("ready")
+        file.close()
+
+func wait_for(name: String) -> bool:
+    var deadline := Time.get_ticks_msec() + 15000
+    while not FileAccess.file_exists(profile.path_join(name)) and Time.get_ticks_msec() < deadline:
+        await create_timer(0.005).timeout
+    return FileAccess.file_exists(profile.path_join(name))
+
+func exercise() -> void:
+    client = Client.new()
+    root.add_child(client)
+    client.initialize(false)
+    client.package_ready.connect(func(sdk, _data): received = sdk)
+    client.failed.connect(func(message): check(false, message))
+    var cancelled := mode == "race-cancel"
+    var peer := "race-keep" if cancelled else "race-cancel"
+    marker(mode + "-ready")
+    if not await wait_for(peer + "-ready"):
+        check(false, "Both disposable profiles reached the cold cache")
+        quit(1)
+        return
+    check(not client.cached(TAG), "Shared cache is cold")
+    client.acquire(Catalog.known_pin(TAG), "")
+    check(client.request != null and client.phase == "checksum", "Starts real verified SDK acquisition")
+    marker(mode + "-started")
+    if cancelled:
+        check(await wait_for(peer + "-started") and client.request != null, "Acquisitions overlap before cancel")
+        client.cancel()
+        check(client.phase.is_empty() and client.request == null and received.is_empty(), "Cancel ends only the owned SDK request")
+        marker(mode + "-cancelled")
+    else:
+        check(await wait_for(peer + "-started"), "Both profile acquisitions started")
+        var deadline := Time.get_ticks_msec() + 45000
+        while received.is_empty() and not failed and Time.get_ticks_msec() < deadline:
+            await create_timer(0.025).timeout
+        check(await wait_for(peer + "-cancelled"), "The competing profile cancelled")
+        check(received.get("source") == "github" and received.get("sha256") == SHA and client.cached(TAG),
+            "Other profile publishes the exact SDK after the competing cancellation")
+        var files := Array(DirAccess.get_files_at(client.cache))
+        files.append_array(Array(DirAccess.get_directories_at(client.cache)))
+        check(not files.any(func(file): return file.begins_with(".verify-")), "No owned verification stages remain")
+        received = {}
+        client.offline = true
+        client.acquire(Catalog.known_pin(TAG), "")
+        check(received.get("source") == "cache" and client.request == null, "Verified shared winner is reused offline")
+    quit(1 if failed else 0)

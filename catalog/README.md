@@ -28,8 +28,25 @@ review.
 
 Successful HTTPS responses are cached by revision and authenticated locally
 with an HMAC key in the IDE's private user-data directory. The HMAC detects
-edited cache files and is bound to the local installation. Remote authenticity
-comes from the canonical HTTPS source and repository ownership. The newest valid
-cache record or embedded seed provides offline compatibility. An HTTP, schema,
-rollback or integrity failure keeps the last good data. Downloaded artifacts
-must also match their independently reviewed digests before installation.
+edited cache files. Remote authenticity comes from the canonical HTTPS source
+and repository ownership. Each profile writes its own catalog records. Existing
+authenticated records in the old shared cache can still seed that profile.
+The newest compatible record or embedded seed provides offline compatibility.
+An HTTP, schema, rollback or integrity failure keeps the last good data.
+
+Online startup queues a check when the cached response is absent or six hours
+old. Exact setup and an active project run take priority. One pending check
+resumes on idle. An automatic check fetches the reviewed contents. A manual
+refresh can also update the upstream release inventory. Temporary failures
+allow one delayed retry. GitHub rate-limit headers delay a subsequent check.
+Explicit cancel pauses automatic work, and offline mode cancels pending checks.
+The new-project form identifies use of a local catalog when a live check is
+pending, stale, unavailable or cancelled.
+
+A structurally valid lock with an unknown identity needs a reviewed catalog
+that includes the exact pair. Refresh online or restore that profile's
+authenticated catalog, then reopen the project. A digest that conflicts with
+an existing reviewed identity remains invalid. Downloaded SDKs and executable
+files must match the reviewed digests before they are published to the shared
+cache. Concurrent acquisition uses private per-operation stages and can reuse
+a verified winner for the same identity.
