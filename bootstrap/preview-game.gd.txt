@@ -3,6 +3,7 @@ extends SceneTree
 ## launch scene. SDK records are read only to disambiguate authored GGX IDs.
 const State = preload("res://addons/estragon/runtime/composition/state.tres")
 const Component2D = preload("res://addons/estragon/runtime/node/component_2d.gd")
+const Scope = preload("res://addons/estragon/compiler/project_sources.gd")
 const NODE_BUDGET := 4096
 const ACCENT := Color("#80ddc1")
 var pipe: RefCounted
@@ -50,11 +51,40 @@ func _initialize() -> void:
 	if pipe == null or not value is Dictionary:
 		quit(2)
 		return
-	authored = value
+	var adapter := load(get_script().resource_path.get_base_dir().path_join("design-source.gd")) as Script
+	if adapter == null or not map_authored(value, adapter):
+		quit(2)
+		return
 	target = args[1]
 	pipe.send(["hello", 1, address[1]])
 	pipe.allow_preview_frames()
 	process_frame.connect(exchange)
+
+func map_authored(sources: Dictionary, adapter: Script) -> bool:
+	var scope := Scope.new()
+	scope.discover()
+	var remaining := 512
+	var budget := 4194304
+	var paths := sources.keys()
+	paths.sort()
+	for path in paths:
+		if not scope.sources.has(path):
+			return false
+		var file := FileAccess.open("res://" + str(path), FileAccess.READ)
+		if file == null or file.get_length() > 524288:
+			return false
+		if file.get_length() > budget or remaining == 0:
+			break
+		budget -= file.get_length()
+		var text := file.get_as_text()
+		if text.sha256_text() != sources[path]:
+			return false
+		var model = adapter.new(text, path)
+		var ids: Dictionary = model.preview_ids(remaining)
+		if not ids.is_empty():
+			remaining -= ids.size()
+			authored["res://" + Scope.output_for(path)] = {"path": path, "ids": ids}
+	return scope.errors.is_empty()
 
 func mount() -> void:
 	# Wait until the display server has mapped the context before requesting

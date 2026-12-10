@@ -1,42 +1,133 @@
 extends SceneTree
-## One request against a source-only mirror. The completion model reads
-## authored text and ClassDB; no application script is loaded or compiled.
+## The mirror contains only verified SDK files and bounded authored text.
 const Completion = preload("res://addons/estragon/editor/completion.gd")
 const Lexical = preload("res://addons/estragon/editor/lexical_context.gd")
 const Catalog = preload("res://addons/estragon/editor/components.gd")
 const Scope = preload("res://addons/estragon/compiler/project_sources.gd")
+const Source = preload("res://addons/estragon/compiler/source.gd")
+const Parser = preload("res://addons/estragon/compiler/parser.gd")
+const Formatter = preload("res://addons/estragon/editor/formatter.gd")
+const CAPABILITIES = ["completion", "imports", "definition", "diagnostics", "symbols", "format", "design", "design_edit"]
+const MAX_REPLY = 4194304
 
 func _initialize() -> void:
 	var args := OS.get_cmdline_user_args()
 	if args.size() != 2 or not args[0].is_absolute_path() or not args[1].is_absolute_path():
 		quit(2)
 		return
-	var request: Variant = JSON.parse_string(FileAccess.get_file_as_string(args[0]))
+	var input := FileAccess.open(args[0], FileAccess.READ)
+	var request: Variant = JSON.parse_string(input.get_as_text()) if input != null and input.get_length() <= 262144 else null
 	var scope := Scope.new()
 	scope.discover()
-	if not request is Dictionary or not scope.errors.is_empty() or not scope.sources.has(request.get("source")):
+	if not request is Dictionary or request.get("protocol") != 2 or not scope.errors.is_empty() or not scope.sources.has(request.get("source")):
 		quit(2)
 		return
 	var source := "res://" + str(request.source)
 	var text := FileAccess.get_file_as_string(source)
+	if text.to_utf8_buffer().size() > 524288 or text.sha256_text() != request.get("digest"):
+		quit(2)
+		return
+	var plugin := ConfigFile.new()
+	if plugin.load("res://addons/estragon/editor/plugin.cfg") != OK:
+		quit(2)
+		return
+	var reply := {"protocol": 2, "sdk": plugin.get_value("plugin", "version", ""),
+		"engine": Engine.get_version_info().hash.substr(0, 9), "capabilities": CAPABILITIES,
+		"request_id": request.get("request_id"), "source": request.source, "digest": text.sha256_text(),
+		"operation": request.get("operation"), "global_classes": ProjectSettings.get_global_class_list().size()}
+	match request.get("operation"):
+		"completion", "definition":
+			if not complete(request, reply, scope, source, text):
+				quit(2)
+				return
+		"format":
+			var report := Formatter.new().format_source(text, source, true, 4)
+			reply.format = {"ok": report.ok, "edits": report.edits}
+		"analyze", "design_edit":
+			analyze(request, reply, scope, text)
+		_:
+			quit(2)
+			return
+	var encoded := JSON.stringify(reply).to_utf8_buffer()
+	var file := FileAccess.open(args[1], FileAccess.WRITE)
+	if file == null or encoded.size() > MAX_REPLY:
+		quit(2)
+		return
+	file.store_buffer(encoded)
+	file.close()
+	quit()
+
+func analyze(request: Dictionary, reply: Dictionary, scope, text: String) -> void:
+	var source := Source.new(text, request.source)
+	if request.get("projection", false) or request.operation == "design_edit":
+		var adapter_path: String = get_script().resource_path.get_base_dir().path_join("design-source.gd")
+		var adapter := load(adapter_path) as Script if FileAccess.file_exists(adapter_path) else null
+		if adapter == null:
+			reply.error = "The target Designer adapter could not be loaded."
+			return
+		var design = adapter.new(text, request.source)
+		source = design.source
+		if request.operation == "design_edit":
+			var edits: Array = design.propose(request.get("command", {}), scope.sources, request.source)
+			if edits.is_empty():
+				reply.error = "The locked tools refused this Designer edit. Use a supported literal or static node."
+				return
+			edits.sort_custom(func(a: Array, b: Array): return a[0] > b[0])
+			var candidate := text
+			for edit in edits:
+				candidate = candidate.left(edit[0]) + str(edit[2]) + candidate.substr(edit[1])
+			var parsed = adapter.new(candidate, request.source)
+			if not parsed.valid or candidate.to_utf8_buffer().size() > 524288:
+				reply.error = "The locked parser rejected the proposed Designer edit."
+				return
+			reply.edits = edits
+			reply.result_digest = candidate.sha256_text()
+			reply.design = parsed.projection()
+			return
+		reply.design = design.projection()
+	else:
+		Parser.new(source).parse()
+	reply.diagnostics = []
+	for diagnostic in source.diagnostics.slice(0, 256):
+		reply.diagnostics.append({"source": request.source, "line": diagnostic.span.start.line,
+			"column": diagnostic.span.start.column, "message": diagnostic.message.left(1000)})
+	reply.symbols = symbols(text)
+
+func symbols(text: String) -> Array:
+	var result := []
+	var lexical := Lexical.new()
+	lexical.update(text)
+	for row in lexical.lines.size():
+		var line: String = lexical.lines[row]
+		if line.is_empty() or line[0] in [" ", "\t", "#"]:
+			continue
+		var tokens: Array = lexical.line(row).tokens
+		for index in range(tokens.size() - 1):
+			var token: Dictionary = tokens[index]
+			if not token.native or token.kind != "keyword" or token.text not in ["func", "var", "const", "signal", "class", "class_name", "enum", "layout"]:
+				continue
+			if token.text == "const" and tokens.slice(index + 2).any(func(next): return next.native and next.text == "preload"):
+				break
+			var name: Dictionary = tokens[index + 1]
+			if name.native and str(name.text).is_valid_identifier():
+				result.append({"name": name.text + ("()" if token.text in ["func", "signal"] else ""),
+					"row": row, "column": name.start})
+			break
+		if result.size() >= 256:
+			break
+	return result
+
+func complete(request: Dictionary, reply: Dictionary, scope, source: String, text: String) -> bool:
 	var lexical := Lexical.new()
 	lexical.update(text)
 	var row := int(request.get("row", -1))
 	var col := int(request.get("column", -1))
 	if row < 0 or row >= lexical.lines.size() or col < 0 or col > lexical.lines[row].length():
-		quit(2)
-		return
+		return false
 	var model := Completion.new()
 	for item in Catalog.ITEMS:
 		model.metadata[Catalog.path(item)] = item.script
-	var plugin := ConfigFile.new()
-	if plugin.load("res://addons/estragon/editor/plugin.cfg") != OK:
-		quit(2)
-		return
-	var reply := {"protocol": 1, "sdk": plugin.get_value("plugin", "version", ""),
-		"engine": Engine.get_version_info().hash.substr(0, 9), "capabilities": ["completion", "imports", "definition"],
-		"global_classes": ProjectSettings.get_global_class_list().size()}
-	if request.get("operation") == "definition":
+	if request.operation == "definition":
 		var symbol := str(request.get("symbol", ""))
 		var location := model.definition_location(text, source, symbol, row)
 		if location.is_empty():
@@ -53,10 +144,4 @@ func _initialize() -> void:
 			if not option.get("imports", []).is_empty():
 				option.plan = model.import_plan(text, source, option.imports, row)
 		reply.hint = model.call_hint(text, source, lexical, row, col)
-	var file := FileAccess.open(args[1], FileAccess.WRITE)
-	if file == null:
-		quit(2)
-		return
-	file.store_string(JSON.stringify(reply))
-	file.close()
-	quit()
+	return true

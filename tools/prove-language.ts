@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
 import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { isAbsolute, join } from "node:path";
@@ -24,14 +25,18 @@ function ask(name: string, authored: string, prefix: string, operation = "comple
   const request = join(fixture, name + "-request.json");
   const reply = join(fixture, name + "-reply.json");
   writeFileSync(join(fixture, "src/View.gogo"), authored);
-  writeFileSync(request, JSON.stringify({ source: "src/View.gogo", operation, symbol, row, column }));
+  const digest = createHash("sha256").update(authored).digest("hex");
+  writeFileSync(request, JSON.stringify({ protocol: 2, request_id: name, source: "src/View.gogo", digest, operation, symbol, row, column }));
   execFileSync(engine, ["--headless", "--path", fixture, "--script", join(bootstrap, "language-worker.gd"),
     "--log-file", join(fixture, name + ".log"), "--", request, reply], { env, timeout: 15000 });
   const data = JSON.parse(readFileSync(reply, "utf8"));
-  assert.equal(data.protocol, 1);
+  assert.equal(data.protocol, 2);
+  assert.equal(data.request_id, name);
+  assert.equal(data.digest, digest);
+  assert.equal(data.operation, operation);
   assert.equal(data.sdk, version);
   assert.equal(data.engine, "5b4e0cb0f");
-  assert.deepEqual(data.capabilities, ["completion", "imports", "definition"]);
+  assert.deepEqual(data.capabilities, ["completion", "imports", "definition", "diagnostics", "symbols", "format", "design", "design_edit"]);
   assert.doesNotMatch(readFileSync(join(fixture, name + ".log"), "utf8"), /(?:SCRIPT )?ERROR:/);
   return data;
 }

@@ -1,0 +1,52 @@
+extends RefCounted
+
+## Read-only target projection. Source is used here only for Unicode coordinates
+## when presenting a range or applying a verified reply through CodeEdit.
+const Coordinates = preload("../../addons/estragon/compiler/source.gd")
+const LENGTH_TYPE = -1
+const MAX_NODES = 512
+
+var source: Coordinates
+var rows: Array
+var ids: Dictionary
+var valid: bool
+var truncated: bool
+var previewable: bool
+var mode: String
+var palette: Dictionary
+
+func _init(text: String, path: String, packet: Dictionary) -> void:
+    source = Coordinates.new(text, path)
+    rows = packet.get("rows", [])
+    ids = packet.get("ids", {})
+    valid = packet.get("valid", false)
+    truncated = packet.get("truncated", false)
+    previewable = packet.get("previewable", false)
+    mode = packet.get("mode", "2d")
+    palette = packet.get("palette", {})
+    for row in rows:
+        for key in ["start", "end", "parent", "index"]:
+            row[key] = int(row[key])
+        for field in row.fields:
+            field.type = int(field.type)
+
+func point(offset: int) -> Vector2i:
+    var line := source.position(offset).line
+    return Vector2i(line - 1, offset - source.line_start(line))
+
+func offset(row: int, column: int) -> int:
+    return source.line_start(row + 1) + column
+
+func at(cursor: int) -> int:
+    for index in range(rows.size() - 1, -1, -1):
+        var row: Dictionary = rows[index]
+        if cursor >= row.start and cursor <= row.end:
+            return index
+    return -1
+
+func identity(id: String) -> int:
+    if not id.is_empty() and ids.get(id, 0) == 1:
+        for row in rows:
+            if row.get("id") == id:
+                return row.index
+    return -1

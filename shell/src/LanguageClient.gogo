@@ -8,11 +8,14 @@ const Tree = preload("SourceTree.gd")
 const Projects = preload("Projects.gd")
 const Archive = preload("SdkArchive.gd")
 const Timing = preload("Timing.gd")
+const CAPABILITIES = ["completion", "imports", "definition", "diagnostics", "symbols", "format", "design", "design_edit"]
 
 var workspace: String
 var mirror: String
 var mirror_tag: String
 var mirror_engine: String
+var mirror_lock: Dictionary
+var engine_stamp: Array
 var payload: String
 var cache: String
 var binary: String
@@ -38,6 +41,7 @@ func setup(project: String, bootstrap: String, sdk_cache: String, engine: String
 func close() -> void:
     cancel()
     staged_sources.clear()
+    mirror_lock = {}
     if not mirror.is_empty():
         Files.remove_tree(mirror)
         mirror = ""
@@ -49,10 +53,8 @@ func cancel() -> void:
         OS.kill(pid)
     pid = -1
 
-func prepare() -> bool:
-    var record := Projects.manifest(workspace)
-    if record.is_empty() or Projects.Catalog.exact(record.sdk.tag, record.engine).get("language", 0) != 1 \
-            or not Projects.verify_engine(binary, record.engine):
+func prepare(record: Dictionary) -> bool:
+    if not Projects.verify_engine(binary, record.engine):
         return false
     var verified := Projects.locked_contents(record.sdk, cache)
     if verified.has("error"):
@@ -69,17 +71,41 @@ func prepare() -> bool:
         return false
     mirror_tag = record.sdk.tag
     mirror_engine = record.engine.version
+    mirror_lock = tool_identity(record)
+    engine_stamp = binary_stamp()
     return true
+
+func tool_identity(record: Dictionary) -> Dictionary:
+    return {} if record.is_empty() else {"sdk": record.sdk, "engine": record.engine}
+
+func binary_stamp() -> Array:
+    return [binary, FileAccess.get_size(binary), FileAccess.get_modified_time(binary)] if FileAccess.file_exists(binary) else []
+
+func cache_current(record: Dictionary) -> bool:
+    var archive: String = cache.path_join(record.sdk.sha256 + ".zip")
+    return FileAccess.file_exists(archive) and Files.safe_path(archive) and FileAccess.get_size(archive) <= Archive.MAX_ZIP \
+        and FileAccess.get_sha256(archive) == record.sdk.sha256
+
+func current(job: Dictionary) -> bool:
+    var record := Projects.manifest(workspace)
+    if record.is_empty() or mirror.is_empty() or job.get("tool_identity") != tool_identity(record) \
+            or mirror_lock != tool_identity(record) or binary_stamp() != engine_stamp or not cache_current(record):
+        return false
+    var inventory := Tree.inventory(workspace)
+    return not inventory.has("error") and inventory.sources == job.get("disk_sources")
 
 func analyze(job: Dictionary, documents: Dictionary) -> void:
     started_us = Time.get_ticks_usec()
     cancel()
-    if not mirror.is_empty():
-        var locked := Projects.manifest(workspace)
-        if locked.get("sdk", {}).get("tag") != mirror_tag or locked.get("engine", {}).get("version") != mirror_engine:
-            close()
-    if mirror.is_empty() and not prepare():
-        failed.emit("Language worker unavailable for this toolchain or cache.")
+    var record := Projects.manifest(workspace)
+    if record.is_empty() or Projects.Catalog.exact(record.sdk.tag, record.engine).get("language", 0) != 1 or not cache_current(record):
+        close()
+        failed.emit("Source tools unavailable. Restore the exact locked SDK and editor.")
+        return
+    if not mirror.is_empty() and (tool_identity(record) != mirror_lock or binary_stamp() != engine_stamp):
+        close()
+    if mirror.is_empty() and not prepare(record):
+        failed.emit("Source tools could not verify the locked SDK and editor.")
         return
     var state := Tree.inventory(workspace)
     if state.has("error") or not state.sources.has(job.source):
@@ -90,12 +116,18 @@ func analyze(job: Dictionary, documents: Dictionary) -> void:
         failed.emit("Could not stage the source buffer for analysis.")
         return
     export_class_index(state.sources)
-    request = job
+    var wire := job.duplicate(true)
+    wire.protocol = 2
+    wire.request_id = Files.nonce()
+    wire.digest = staged_sources[job.source]
+    request = wire.duplicate(true)
+    request.tool_identity = tool_identity(record)
+    request.disk_sources = state.sources
     var input := mirror.path_join("request.json")
     var output := mirror.path_join("reply.json")
     if FileAccess.file_exists(output):
         DirAccess.remove_absolute(output)
-    if not Files.write_json(input, job):
+    if not Files.write_json(input, wire):
         failed.emit("Could not write the language request.")
         return
     pid = OS.create_process(binary, ["--headless", "--path", mirror, "--log-file", mirror.path_join("analysis.log"),
@@ -110,11 +142,15 @@ func stage_sources(sources: Dictionary, documents: Dictionary) -> bool:
     var started := Time.get_ticks_usec()
     var next := {}
     var written := 0
+    var size := 0
     for path in staged_sources:
         if not sources.has(path) and DirAccess.remove_absolute(mirror.path_join(path)) != OK:
             return false
     for path in sources:
         var document: Dictionary = documents.get(path, {})
+        size += document.text.to_utf8_buffer().size() if not document.is_empty() else FileAccess.get_size(workspace.path_join(path))
+        if size > Tree.MAX_BYTES:
+            return false
         var digest: String = document.text.sha256_text() if not document.is_empty() else sources[path]
         next[path] = digest
         if staged_sources.get(path, "") == digest:
@@ -170,10 +206,17 @@ func check() -> void:
     var exit := OS.get_process_exit_code(pid)
     timer.stop()
     pid = -1
-    var reply: Variant = Files.read_json(mirror.path_join("reply.json"))
-    if exit != 0 or not reply is Dictionary or reply.get("protocol") != 1 or reply.get("sdk") != mirror_tag.trim_prefix("v") \
-            or reply.get("engine") != mirror_engine.get_slice(".official.", 1) or reply.get("capabilities") != ["completion", "imports", "definition"]:
+    var reply: Variant = Files.read_json(mirror.path_join("reply.json"), 4194304)
+    if exit != 0 or not reply is Dictionary or reply.get("protocol") != 2 or reply.get("sdk") != mirror_tag.trim_prefix("v") \
+            or reply.get("engine") != mirror_engine.get_slice(".official.", 1) or reply.get("capabilities") != CAPABILITIES:
         failed.emit("The target language worker did not provide the required capabilities.")
+        return
+    if not matches_reply(reply, request) or not current(request):
+        failed.emit("Target source result discarded because the snapshot or toolchain changed.")
         return
     Timing.record("language_" + str(request.operation), started_us, reply.get("options", []).size())
     result.emit(reply, request)
+
+static func matches_reply(reply: Dictionary, job: Dictionary) -> bool:
+    return reply.get("request_id") == job.request_id and reply.get("source") == job.source \
+        and reply.get("operation") == job.operation and reply.get("digest") == job.digest

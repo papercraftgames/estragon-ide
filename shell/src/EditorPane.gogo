@@ -12,9 +12,6 @@ signal cursor_reported(value: String)
 
 const DesktopWindow = preload("DesktopWindow.gd")
 const Element = preload("../../addons/estragon/runtime/composition/element.gd")
-const Parser = preload("../../addons/estragon/compiler/parser.gd")
-const Source = preload("../../addons/estragon/compiler/source.gd")
-const Formatter = preload("../../addons/estragon/editor/formatter.gd")
 const FormatEdit = preload("../../addons/estragon/editor/format_edit.gd")
 const Acceptance = preload("../../addons/estragon/editor/completion_edit.gd")
 const Documents = preload("Documents.gd")
@@ -24,7 +21,7 @@ const TreeFiles = preload("SourceTree.gd")
 const Projects = preload("Projects.gd")
 const LanguageClient = preload("LanguageClient.gd")
 const Highlight = preload("WorkspaceHighlight.gd")
-const Design = preload("DesignSource.gd")
+const Design = preload("DesignProjection.gd")
 const DesignerPane = preload("DesignerPane.gd")
 const Timing = preload("Timing.gd")
 const IdeTheme = preload("IdeTheme.gd")
@@ -48,6 +45,13 @@ const PANE_DEFAULT = {"left": 236, "right": 268, "bottom": 176}
 @bindable var preview_status: String
 @bindable var preview_document: String
 @bindable var previewable: bool
+@bindable var source_authority: String
+@bindable var design_current: bool
+var projected: Design
+var target_symbols: Array
+var pending_inspector: Dictionary
+var palette_types: Dictionary
+var infer_designer_mode: bool
 @bindable var canvas_tool: String = "select"
 @bindable var preview_has_frame: bool
 var preview_texture: ImageTexture
@@ -202,7 +206,7 @@ func build_view() -> Element:
                             <PanelContainer theme_type_variation="Rail" size_flags_vertical={Control.SIZE_EXPAND_FILL}>
                                 <VBoxContainer>
                                     <HBoxContainer>
-                                        <Label text={self.preview_status} theme_type_variation="Detail" size_flags_horizontal={Control.SIZE_EXPAND_FILL}
+                                        <Label text={self.preview_status if self.source_authority.is_empty() else self.source_authority} theme_type_variation="Detail" size_flags_horizontal={Control.SIZE_EXPAND_FILL}
                                             text_overrun_behavior={TextServer.OVERRUN_TRIM_ELLIPSIS} />
                                         <Label text={self.preview_size} visible={self.preview_has_frame and self.active == self.preview_document} theme_type_variation="Detail" />
                                     </HBoxContainer>
@@ -229,8 +233,8 @@ func build_view() -> Element:
                         <HSeparator />
                         <MarginContainer id="bottom_body" size_flags_vertical={Control.SIZE_EXPAND_FILL}>
                             <VBoxContainer visible={self.bottom_index == 0}>
-                                <Label visible={self.problem_count == 0} text="No problems" theme_type_variation="SettingTitle" />
-                                <Label visible={self.problem_count == 0} text="Syntax and build diagnostics appear here with links to source."
+                                <Label visible={self.problem_count == 0} text={"No problems" if self.source_authority.is_empty() else "Source diagnostics"} theme_type_variation="SettingTitle" />
+                                <Label visible={self.problem_count == 0} text={"Syntax and build diagnostics appear here with links to source." if self.source_authority.is_empty() else self.source_authority}
                                     theme_type_variation="Detail" autowrap_mode={TextServer.AUTOWRAP_WORD_SMART} />
                                 <ItemList id="problems" visible={self.problem_count > 0} theme_type_variation="WorkbenchList"
                                     size_flags_vertical={Control.SIZE_EXPAND_FILL} item_activated={navigate_problem} />
@@ -267,14 +271,15 @@ func build_view() -> Element:
                                     <HSeparator />
                                     <Label text="Document" theme_type_variation="SettingTitle" />
                                     <Label text={self.document_metadata} theme_type_variation="Detail" autowrap_mode={TextServer.AUTOWRAP_WORD_SMART} />
+                                    <Label visible={not self.source_authority.is_empty()} text={self.source_authority} theme_type_variation="Detail" autowrap_mode={TextServer.AUTOWRAP_WORD_SMART} />
                                     <HSeparator />
                                     <Label text="Actions" theme_type_variation="SettingTitle" />
                                     <Button text="Format source" pressed={request_command.bind("format")} disabled={self.locked or not self.editable_source} />
                                     <Button text="Open designer" pressed={toggle_designer} disabled={not self.editable_source} />
                                     <Button text="Project settings" pressed={request_command.bind("settings")} disabled={self.locked} />
                                 </VBoxContainer>
-                                <DesignerPane id="designer" visible={self.designing} blocked={self.locked or self.transaction or self.has_conflict}
-                                    locate={open_designer_location} patch={patch_design} picked={pick_design}
+                                <DesignerPane id="designer" visible={self.designing} blocked={self.locked or self.transaction or self.has_conflict or not self.design_current}
+                                    locate={open_designer_location} edit_requested={request_design_edit} picked={pick_design}
                                     workbench_context_changed={design_context_changed} />
                             </MarginContainer>
                         </ScrollContainer>
@@ -294,8 +299,6 @@ func setup() -> void:
     designer.outline = design_outline
     design_outline.item_selected.connect(designer.choose_outline)
     design_outline.item_activated.connect(designer.locate_tag)
-    populate_palette(palette_2d, ["Label", "Button", "ColorRect", "Node2D", "Sprite2D", "TextureRect"])
-    populate_palette(palette_3d, ["Node3D", "MeshInstance3D", "Camera3D", "DirectionalLight3D", "OmniLight3D"])
     code.syntax_highlighter = Highlight.new()
     code.indent_size = 4
     if not palette.is_empty():
@@ -309,7 +312,7 @@ func setup() -> void:
     add_child(debounce)
     language = LanguageClient.new()
     language.result.connect(language_result)
-    language.failed.connect(message.emit)
+    language.failed.connect(target_failed)
     add_child(language)
     code.caret_changed.connect(cursor_moved)
     code.get_v_scroll_bar().value_changed.connect(scroll_changed)
@@ -346,7 +349,7 @@ func setup() -> void:
 
 func populate_palette(target: GridContainer, types: Array) -> void:
     for kind in types:
-        if ClassDB.class_exists(kind) and ClassDB.can_instantiate(kind):
+        if kind is String:
             var button := Button.new()
             button.text = "+ " + kind
             button.alignment = HORIZONTAL_ALIGNMENT_LEFT
@@ -358,10 +361,10 @@ func populate_palette(target: GridContainer, types: Array) -> void:
 func design_context_changed() -> void:
     for palette_panel in [palette_2d, palette_3d]:
         for button in palette_panel.get_children():
-            button.disabled = not designer.can_insert
-    palette_other.disabled = not designer.can_insert
-    move_node_up.disabled = not designer.can_move_up
-    move_node_down.disabled = not designer.can_move_down
+            button.disabled = not design_current or not designer.can_insert
+    palette_other.disabled = not design_current or not designer.can_insert
+    move_node_up.disabled = not design_current or not designer.can_move_up
+    move_node_down.disabled = not design_current or not designer.can_move_down
     queue_workspace_save()
 
 func designer_action(action: String) -> void:
@@ -389,7 +392,7 @@ func request_command(id: String) -> void:
 func configure(root: String, payload: String, cache: String, engine: String, recover_drafts: bool = true,
         restore_documents: bool = true, restore_layout: bool = true) -> void:
     if documents != null and documents.root == root:
-        language.binary = engine
+        target_tools_changed(engine)
         refresh()
         return
     flush()
@@ -400,6 +403,8 @@ func configure(root: String, payload: String, cache: String, engine: String, rec
     save_layout_context = restore_layout
     documents = Documents.new(root)
     language.setup(root, payload, cache, engine)
+    pending_inspector = {}
+    invalidate_target()
     tabs.clear()
     builds.clear()
     runtime_problems.clear()
@@ -635,7 +640,9 @@ func set_mode(value: String, target: Dictionary = {}) -> void:
             pane_intent.right = true
         if workspace_extent().x < 655:
             compact_side = "right"
-        refresh_design(-1, target if not target.is_empty() else design_context)
+        pending_inspector = target if not target.is_empty() else design_context
+        refresh_design(-1, pending_inspector)
+        debounce.start()
     fit_workbench()
     if not restoring:
         focus_workbench.call_deferred()
@@ -643,7 +650,7 @@ func set_mode(value: String, target: Dictionary = {}) -> void:
 
 func remember_designer() -> void:
     var inspected: Dictionary = designer.current()
-    if not designer.path.is_empty():
+    if not designer.path.is_empty() and not inspected.is_empty():
         design_context = {"file": designer.path, "id": inspected.get("id", ""),
             "offset": inspected.get("start", -1), "property": designer.property_name()}
 
@@ -828,9 +835,13 @@ func select_document(path: String, sync_buffer: bool = true) -> void:
     if sync_buffer:
         sync_current_buffer()
     remember_caret()
+    language.cancel()
+    invalidate_target()
     replacing = true
     active = path
     editable_source = TreeFiles.valid(path)
+    source_authority = "Checking locked source tools…" if editable_source else ""
+    infer_designer_mode = false
     syntax.clear()
     var position: Dictionary = read_positions.get(path, {})
     if editable_source:
@@ -866,7 +877,9 @@ func select_document(path: String, sync_buffer: bool = true) -> void:
         file_rows[path].select(0)
         rebuilding_tree = false
         tree_selection = path
-    analyze_local()
+    if designing:
+        refresh_design()
+    debounce.start()
     queue_workspace_save()
 
 func restore_scroll(path: String, vertical: float, horizontal: int) -> void:
@@ -962,6 +975,7 @@ func edited() -> void:
     var before: bool = documents.entries[active].dirty
     documents.edit(active, code.text, code.get_caret_line(), code.get_caret_column())
     generation += 1
+    invalidate_target(false)
     var draft_ok := documents.persist(active)
     if not draft_ok:
         message.emit("Could not write the recovery draft.")
@@ -1171,28 +1185,43 @@ func recover_conflict() -> void:
         ask("recover", "Save draft as a new source", "This preserves the externally changed file and saves your draft under a new path.", active.trim_suffix(".gogo") + "Recovered.gogo")
 
 func format_current() -> void:
-    if locked or not TreeFiles.valid(active):
-        return
-    var report := Formatter.new().format_source(code.text, "res://" + active, true, 4)
-    if not FormatEdit.apply(code, report):
-        message.emit("Formatting could not preserve the edit. Check syntax and caret positions.")
-    else:
-        edited()
-        message.emit("Formatted Gogo source.")
+    if not locked and TreeFiles.valid(active):
+        request_target("format")
 
 func analyze_local() -> void:
-    var started := Time.get_ticks_usec()
+    if not editable_source or not is_visible_in_tree():
+        return
+    if language.pid > 0 or locked:
+        debounce.start()
+        return
+    request_target("analyze", {"projection": designing})
+
+func target_tools_changed(engine: String, force: bool = false) -> void:
+    if force or language.binary != engine:
+        language.close()
+        language.binary = engine
+        invalidate_target()
+    debounce.start()
+
+func invalidate_target(clear_projection: bool = true) -> void:
+    if clear_projection:
+        projected = null
+    design_current = false
+    previewable = false
+    proposal = {}
     syntax.clear()
-    if TreeFiles.valid(active):
-        var source := Source.new(code.text, active)
-        Parser.new(source).parse()
-        for diagnostic in source.diagnostics:
-            syntax.append({"source": active, "line": diagnostic.span.start.line,
-                "column": diagnostic.span.start.column, "message": diagnostic.message})
-    show_problems()
+    target_symbols.clear()
+    source_authority = "Checking locked source tools…" if editable_source else ""
     update_symbols()
-    refresh_design()
-    Timing.record("editor_syntax", started, code.get_line_count())
+    show_problems()
+    design_context_changed()
+
+func target_failed(reason: String) -> void:
+    invalidate_target()
+    source_authority = reason
+    if designing:
+        refresh_design()
+    message.emit(reason)
 
 func pause_analysis() -> void:
     debounce.stop()
@@ -1231,29 +1260,37 @@ func focus_problems() -> void:
         problems.select(0)
 
 func toggle_designer() -> void:
-    set_mode("code" if designing else suggested_design_mode())
-
-func suggested_design_mode() -> String:
-    var source := Design.new(code.text, active)
-    for row in source.rows:
-        if str(row.get("label", "")).contains("3D"):
-            return "3d"
-    return "2d"
+    if designing:
+        set_mode("code")
+    else:
+        set_mode(projected.mode if projected != null and projected.source.text == code.text else "2d")
+        infer_designer_mode = not design_current
 
 func refresh_design(preferred: int = -1, target: Dictionary = {}) -> void:
-    if designing and documents != null:
-        designer.project_root = documents.root
-        var model := Design.new(code.text, active) if TreeFiles.valid(active) else null
-        previewable = model != null and model.has_view()
-        var cursor := model.offset(code.get_caret_line(), code.get_caret_column()) if model != null else 0
-        if model != null and target.get("file") == active:
-            preferred = model.identity(str(target.get("id", "")))
-            if preferred < 0:
-                var offset := bounded_number(target.get("offset"), 0, code.text.length(), 0)
-                preferred = model.at(offset)
-        designer.rebuild(model, active, cursor, preferred)
-        if target.get("file") == active:
-            designer.restore_property(str(target.get("property", "")))
+    if not designing or documents == null:
+        return
+    var model: Design = projected if projected != null and projected.source.text == code.text else null
+    design_current = model != null
+    previewable = model != null and model.previewable
+    var cursor := model.offset(code.get_caret_line(), code.get_caret_column()) if model != null else 0
+    if model != null and target.get("file") == active:
+        preferred = model.identity(str(target.get("id", "")))
+        if preferred < 0:
+            var offset := bounded_number(target.get("offset"), 0, code.text.length(), 0)
+            preferred = model.at(offset)
+    var types: Dictionary = model.palette if model != null else {}
+    if types != palette_types:
+        palette_types = types
+        for panel in [palette_2d, palette_3d]:
+            for child in panel.get_children():
+                panel.remove_child(child)
+                child.queue_free()
+        populate_palette(palette_2d, types.get("2d", []))
+        populate_palette(palette_3d, types.get("3d", []))
+    designer.rebuild(model, active, cursor, preferred)
+    if model != null and target.get("file") == active:
+        designer.restore_property(str(target.get("property", "")))
+        pending_inspector = {}
 
 func caret_design() -> void:
     if designing and not replacing and designer.design != null and designer.design.source.text == code.text:
@@ -1378,7 +1415,7 @@ func canvas_input(event: InputEvent) -> void:
         canvas_texture.accept_event()
 
 func select_from_preview(path: String, id: String, digest: String) -> bool:
-    if not designing or path != active:
+    if not designing or not design_current or path != active:
         return false
     sync_current_buffer()
     var entry: Dictionary = documents.open_file(path)
@@ -1394,29 +1431,41 @@ func select_from_preview(path: String, id: String, digest: String) -> bool:
     designer.select_index(index)
     return true
 
-func patch_design(edits: Array) -> void:
-    if locked or transaction or has_conflict or not TreeFiles.valid(active) or code.get_caret_count() != 1:
-        message.emit("Finish the current transaction and use one caret before editing in Designer.")
+func request_design_edit(command: Dictionary) -> void:
+    if locked or transaction or has_conflict or not design_current or not TreeFiles.valid(active) or code.get_caret_count() != 1:
+        message.emit("Designer needs the current locked analysis and a single source caret.")
+        return
+    request_target("design_edit", {"command": command})
+
+func patch_design(reply: Dictionary, job: Dictionary) -> void:
+    if not designing or locked or transaction or has_conflict or code.get_caret_count() != 1:
         return
     var model: Design = designer.design
-    if model == null or not model.valid or model.source.text != code.text:
-        message.emit("Source changed. Select the tag again after the outline refreshes.")
+    if model == null or not model.valid or model.source.text != code.text or designer.selected != int(job.command.node):
         return
-    var anchor: int = designer.current().get("start", 0)
+    var edits: Array = reply.get("edits", [])
+    if edits.is_empty() or edits.size() > 8:
+        return
+    var selection := designer.current()
+    var anchor: int = selection.get("start", 0)
     var candidate := code.text
-    edits.sort_custom(func(a: Array, b: Array): return a[0] > b[0])
+    var limit := candidate.length()
     for edit in edits:
+        if not edit is Array or edit.size() not in [3, 4] or not edit[2] is String:
+            return
+        edit[0] = int(edit[0])
+        edit[1] = int(edit[1])
+        if edit[0] < 0 or edit[1] < edit[0] or edit[1] > limit:
+            return
+        limit = edit[0]
         candidate = candidate.left(edit[0]) + str(edit[2]) + candidate.substr(edit[1])
         if edit.size() > 3:
-            anchor = edit[3]
+            anchor = int(edit[3])
         elif edit[1] <= anchor and edit[0] < anchor:
             anchor += str(edit[2]).length() - (edit[1] - edit[0])
-    var parsed := Design.new(candidate, active)
-    if not parsed.valid:
-        message.emit("Designer edit rejected by the Gogo parser.")
+    if candidate == code.text or candidate.sha256_text() != reply.get("result_digest") or not reply.get("design", {}).get("valid", false):
         return
-    if candidate == code.text:
-        return
+    var parsed := Design.new(candidate, active, reply.design)
     var caret := model.offset(code.get_caret_line(), code.get_caret_column())
     var origin := caret
     if code.has_selection():
@@ -1441,8 +1490,9 @@ func patch_design(edits: Array) -> void:
     code.scroll_vertical = viewport.y
     replacing = false
     edited()
-    var id: String = designer.current().get("id", "")
-    var index := parsed.identity(id)
+    var index := parsed.identity(selection.get("id", ""))
+    projected = parsed
+    source_authority = ""
     refresh_design(index if index >= 0 else parsed.at(anchor))
     message.emit("Designer edit added to the source buffer. Save or refresh Preview to validate the build.")
 
@@ -1456,20 +1506,7 @@ func shift_design_position(offset: int, edits: Array) -> int:
     return moved
 
 func move_preview_handle(axis: int, delta: float) -> void:
-    var model: Design = designer.design
-    var row := designer.current()
-    for field in model.native_fields(row):
-        var spec := model.property(row, field)
-        if field.name == "position" and spec.present and spec.editable:
-            var parts := Design.vector3_parts(spec.value)
-            var value := snappedf(clampf(parts[axis].to_float() + delta, -10000.0, 10000.0), 0.01)
-            var component := parts[axis].strip_edges()
-            var start: int = spec.from + spec.value.find("(") + 1
-            for prior in axis:
-                start += parts[prior].length() + 1
-            start += parts[axis].find(component)
-            patch_design([[start, start + component.length(), str(value)]])
-            return
+    request_design_edit({"kind": "translate", "node": designer.selected, "axis": axis, "delta": delta})
 
 func build_report(report: Dictionary, source_hashes: Dictionary) -> void:
     builds = report.get("source_diagnostics", [])
@@ -1523,7 +1560,7 @@ func navigate(path: String, row: int, column: int) -> void:
         code.center_viewport_to_caret()
 
 func update_symbols() -> void:
-    var rows: Array = code.syntax_highlighter.symbols(code.text, code.get_version()) if editable_source else []
+    var rows: Array = target_symbols if editable_source else []
     var selected := -1
     symbols.clear()
     for item in rows:
@@ -1622,12 +1659,48 @@ func lookup(symbol: String, row: int, column: int) -> void:
         request_language("definition", symbol, row, column)
 
 func request_language(kind: String, symbol: String, row: int, column: int) -> void:
-    language.analyze({"source": active, "generation": generation, "version": code.get_version(),
-        "row": row, "column": column, "operation": kind, "symbol": symbol}, documents.entries)
+    request_target(kind, {"symbol": symbol, "row": row, "column": column})
+
+func request_target(kind: String, options: Dictionary = {}) -> void:
+    if documents == null or not editable_source:
+        return
+    sync_current_buffer()
+    var job := {"source": active, "generation": generation, "version": code.get_version(),
+        "row": code.get_caret_line(), "column": code.get_caret_column(), "operation": kind}
+    job.merge(options, true)
+    language.analyze(job, documents.entries)
 
 func language_result(reply: Dictionary, job: Dictionary) -> void:
-    if not is_visible_in_tree() or locked or job.source != active or job.generation != generation or job.version != code.get_version():
+    if not is_visible_in_tree() or locked or job.source != active or job.generation != generation or job.version != code.get_version() or job.digest != code.text.sha256_text():
         return
+    if reply.has("error"):
+        if job.operation == "analyze":
+            target_failed(reply.error)
+        else:
+            designer.note = reply.error
+            message.emit(reply.error)
+        return
+    match job.operation:
+        "analyze":
+            source_authority = ""
+            syntax = reply.get("diagnostics", [])
+            target_symbols = reply.get("symbols", [])
+            if reply.has("design"):
+                projected = Design.new(code.text, active, reply.design)
+                if infer_designer_mode and designing:
+                    infer_designer_mode = false
+                    set_mode(projected.mode, pending_inspector)
+                else:
+                    refresh_design(-1, pending_inspector)
+            update_symbols()
+            show_problems()
+            return
+        "format":
+            apply_target_format(reply.get("format", {}))
+            return
+        "design_edit":
+            patch_design(reply, job)
+            return
     if job.operation == "definition":
         var definition: Dictionary = reply.get("location", {})
         if not definition.is_empty():
@@ -1645,10 +1718,23 @@ func language_result(reply: Dictionary, job: Dictionary) -> void:
     code.update_code_completion_options(true)
     code.set_code_hint(reply.get("hint", ""))
 
+func apply_target_format(report: Dictionary) -> void:
+    for edit in report.get("edits", []):
+        var row := int(edit.line)
+        if row < 0 or row >= code.get_line_count() or not code.get_line(row).begins_with(edit.old):
+            return
+        edit.line = row
+    if not report.get("ok", false) or not FormatEdit.apply(code, report):
+        message.emit("The locked formatter could not preserve the source edit.")
+    else:
+        edited()
+        message.emit("Formatted Gogo source with the locked SDK.")
+
 func accept_completion(replace: bool) -> void:
     var index := code.get_code_completion_selected_index()
     if locked or index < 0 or proposal.get("version") != code.get_version() or proposal.get("source") != active \
-            or code.get_caret_count() != 1 or proposal.get("column") != code.get_caret_column():
+            or code.get_caret_count() != 1 or proposal.get("column") != code.get_caret_column() \
+            or proposal.get("digest") != code.text.sha256_text() or not language.current(proposal):
         code.cancel_code_completion()
         return
     var option: Dictionary = code.get_code_completion_option(index).get("default_value", {})

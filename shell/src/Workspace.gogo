@@ -1768,7 +1768,7 @@ func setup_ready(pair: Dictionary, path: String, sdk: Dictionary, data: Dictiona
         if editor.language != null and editor.documents != null:
             var active := Projects.manifest(editor.documents.root)
             if not active.is_empty() and active.engine == pair.pin:
-                editor.language.binary = path
+                editor.target_tools_changed(path)
         save_preferences()
     refresh_readiness(true)
     match completed:
@@ -1912,7 +1912,7 @@ func sdk_row(pair: Dictionary, used: Dictionary) -> Dictionary:
         "install": not cached and offered, "path": location, "details": [
             "SDK " + pair.tag + " · official Estragon release", "SHA-256 " + pair.sdk.sha256, "Upstream commit " + pair.sdk.commit,
             "Reviewed with Godot " + Catalog.engine_display(pair.pin) + " for " + pair.editor.label,
-            "Worker protocol 1 · language " + str(pair.language) + " · Live View " + str(pair.live),
+            "Build protocol 1 · Source tools " + ("protocol 2" if pair.language == 1 else "unavailable") + " · Live View " + str(pair.live),
             location if cached else Catalog.zip_url(pair.tag)]}
 
 func engine_row(pair: Dictionary, used: Dictionary) -> Dictionary:
@@ -2273,8 +2273,7 @@ func finish_build(ok: bool, message: String) -> void:
             record = revised
             live_supported = Catalog.exact(record.sdk.tag, record.engine).get("live", 0) == 1
             if editor.language != null:
-                editor.language.close()
-                editor.language.binary = engine
+                editor.target_tools_changed(engine, true)
             live_opt_in = false
             live_status = ""
             project_label = "%s  ·  Godot %s" % [record.sdk.tag, Catalog.engine_display(record.engine)]
@@ -2367,7 +2366,7 @@ func start_run() -> void:
             finish_run("The selected source is absent from the validated revision.")
             return
         preview = Preview.new()
-        if not preview.open(root, payload, request_dir, accepted_sources):
+        if not preview.open(payload, request_dir, accepted_sources):
             finish_run("Could not prepare the Preview for the validated revision.")
             return
         role = "Preview"
@@ -2508,7 +2507,7 @@ func check_preview() -> void:
         elif preview.ready and event.size() == 2 and event[0] == "view":
             editor.save_preview_view(preview_source, event[1])
         elif preview.ready and event.size() == 4 and event[1] is String and event[2] is String \
-                and preview.mapping.get(event[1], {}).has(event[2]):
+                and preview.mapping.has(event[1]) and event[2].length() <= 128:
             if event[0] in ["pick", "selection"] and event[3] is int:
                 if event[3] == 1 and (event[0] == "selection" or editor.select_from_preview(event[1], event[2], accepted_sources[event[1]])):
                     status = "Preview selected #" + event[2] + "."
@@ -2517,7 +2516,7 @@ func check_preview() -> void:
                 elif event[0] == "pick":
                     status = "Preview is showing an older revision. Refresh before selecting changed source."
             elif event[0] == "move" and event[3] is Vector2 and event[3].is_finite() \
-                    and event[3].x in [0.0, 1.0, 2.0] and absf(event[3].y) <= 25.0 and preview.mapping[event[1]][event[2]] == true:
+                    and event[3].x in [0.0, 1.0, 2.0] and absf(event[3].y) <= 25.0:
                 if editor.select_from_preview(event[1], event[2], accepted_sources[event[1]]):
                     editor.move_preview_handle(int(event[3].x), event[3].y)
                 else:
