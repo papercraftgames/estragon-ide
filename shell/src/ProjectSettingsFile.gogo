@@ -2,7 +2,7 @@ extends RefCounted
 
 const Files = preload("ProjectFiles.gd")
 const DEFAULTS := {"width": 960, "height": 650, "renderer": "gl_compatibility", "action_key": 0}
-const KEYS := [0, KEY_SPACE, KEY_ENTER, KEY_ESCAPE]
+const KEYS := [0, KEY_SPACE, KEY_ENTER, KEY_ESCAPE, KEY_E]
 const RENDERERS := ["gl_compatibility", "mobile", "forward_plus"]
 const SCENE := "res://src/generated/launch.tscn"
 const MAX_CONFIG := 256 * 1024

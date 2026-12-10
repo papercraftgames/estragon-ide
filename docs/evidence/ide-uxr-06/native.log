@@ -1,0 +1,118 @@
+Native build passed (38 validated)
+/root/uxr06-reviewed-g/cache/estragon-ide/5faea000da4c10a7f1fbdb35758ec4a2beacc92dde1a9a6652669a6f47bd3fb3.zip: OK
+/root/uxr06-reviewed-g/cache/estragon-ide/af3b7ea9b2cf4311833a18bb29125212a0e02d8af7beff9f1d8599b5cc995353.zip: OK
+/root/uxr06-reviewed-g/cache/estragon-ide/native/4.7.stable/Godot_v4.7-stable_linux.x86_64: OK
+/pins/templates/Godot_v4.7-stable_export_templates.tpz: OK
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+WARNING: Could not set V-Sync mode, as changing V-Sync mode is not supported by the graphics driver.
+     at: set_use_vsync (platform/linuxbsd/x11/gl_manager_x11.cpp:372)
+OpenGL API 4.5 (Core Profile) Mesa 22.3.6 - Compatibility - Using Device: Mesa/X.org - llvmpipe (LLVM 15.0.6, 256 bits)
+
+PASS Pinned native host is ready
+PASS Create a real managed Counter
+PASS Place a second real Gogo source in the disposable project
+PASS Assets opens from the workbench as a full native view
+PASS New folder opens a native confirmation
+PASS New folder appears in the authored inventory
+PICK cancel
+PASS Asset chooser opens through the GTK portal
+PASS Native multi-file chooser accepted the cancellation without writing
+PASS Cancelled picker leaves the asset absent
+PICK assets
+PASS Asset chooser reopens after cancellation
+PASS GTK multi-file picker copies both real images into the selected folder
+PASS Collision leaves the existing image hash unchanged
+PASS Authored media and source appear with generated internals hidden
+PASS Copy uses canonical res path and raster preview uses actual bytes
+PASS System file manager receives the selected asset
+ThunarThumbnailer: Failed to retrieve supported types: GDBus.Error:org.freedesktop.DBus.Error.ServiceUnknown: The name org.freedesktop.thumbnails.Thumbnailer1 was not provided by any .service files
+PASS Captured assets-light at (1440, 900)
+PASS List mode and filter find the authored source
+PASS Opening a source selects its real Gogo editor tab
+PASS List mode and filter persist in the local project workspace
+PASS Captured assets-dark at (1440, 900)
+PASS Captured assets-compact at (1024, 768)
+PASS Compact Assets keeps Import reachable
+PASS Native asset import requires explicit trust
+ThunarThumbnailCache: failed to call Move(): GDBus.Error:org.freedesktop.DBus.Error.ServiceUnknown: The name org.freedesktop.thumbnails.Cache1 was not provided by any .service files
+PASS Godot imports both files using the locked project engine
+PASS Native asset sidecar and import output are present
+PASS Add an independent native setting to the disposable project
+PASS Captured project-compact at (1024, 768)
+PASS Tab traverses the settings view at compact zoom
+PASS Cancel discards draft without writing the lock
+PASS Invalid viewport leaves the lock unchanged
+PASS Apply commits real target name, entry, viewport, renderer and physical E
+PASS Captured project-light at (1440, 900)
+PASS Captured project-dark at (1440, 900)
+PASS Captured project-input-dark at (1440, 900)
+PASS Captured project-toolchain-dark at (1440, 900)
+PASS Reopen managed project with the settings and unchanged pin
+PASS Settings are read back from the real project lock
+PASS Change versions opens the existing toolchain resolver
+PASS Write invalid Gogo to exercise toolchain rollback
+PASS Changing versions requires explicit confirmation
+ThunarThumbnailCache: failed to call Move(): GDBus.Error:org.freedesktop.DBus.Error.ServiceUnknown: The name org.freedesktop.thumbnails.Cache1 was not provided by any .service files
+PASS Failed validation retains the original toolchain
+PASS Failed switch preserves the exact lock
+PASS Trusted settings generation changes the project renderer independently of the IDE host
+PASS Restore authored Counter after the failure fixture
+PASS Captured export-light at (1440, 900)
+PASS Export preflight uses the exact reviewed engine and finds a cold template cache
+PASS Cold export requires explicit trust
+PASS Offline export reports missing exact templates with no output
+PASS Offline failure leaves the destination untouched
+PASS Online export requests the reviewed template
+PASS Actual on-demand native archive transfer starts
+PASS Cancelling template acquisition returns to Export
+PASS Cancelled export leaves no destination
+PICK templates
+PASS Install the reviewed exact archive through the existing service
+PASS Export preflight reports the verified local install
+PASS Captured export-dark at (1440, 900)
+PASS Dirty source disables Export without discarding the draft
+PASS Write invalid source for the export validation case
+PASS Export validates saved source through the pinned worker
+PASS Invalid Gogo fails export without publishing
+PASS Invalid source leaves the export destination untouched
+PASS Restore source byte-for-byte after invalid export
+PASS Existing destination is rejected before trust or publication
+PICK export
+PASS Native save dialog leaves chosen destination in Export
+PASS Native save picker returns the new directory name
+PASS Start an export before cancelling its native worker
+PASS Native export starts with a staged preset and destination
+PASS Cancelling export stops the native worker
+PASS Worker cancellation removes its staged destination and preset
+PASS Begin Debug from the native Export view
+PASS Verified native export publishes Debug
+PASS Completed export copies the real path and reuses the exact cache
+PASS Begin Release from the native Export view
+PASS Verified native export publishes Release
+PASS Completed export copies the real path and reuses the exact cache
+PASS Captured export-compact at (1024, 768)
+PASS Export destination is remembered per profile in local workspace state
+PASS Both exports preserve authored source and the exact project lock
+PASS Trusted generation applies target settings while keeping unrelated native configuration
+
+(thunar:9005): thunar-WARNING **: 06:09:09.748: Name 'org.xfce.FileManager' lost on the message dbus.
+
+(thunar:9005): thunar-WARNING **: 06:09:09.748: Name 'org.freedesktop.FileManager1' lost on the message dbus.
+edaf3670eefe230dc711319e7bd4d08e546652a1c93922910d07baaf2d775fa0  /root/uxr06-reviewed-g/Debug/Application.x86_64
+09926afe275c2cb81ebf05bb9960ca39df9ec180a949d07d063b33b00b5183a2  /root/uxr06-reviewed-g/Debug/Application.pck
+PASS Debug executable reports the exact engine and accepts Increment and Reset
+3154bb4465f616e24b811dd576e9230022872cd80f8d5ab854efed2716b926d4  /root/uxr06-reviewed-g/Release/Application.x86_64
+09926afe275c2cb81ebf05bb9960ca39df9ec180a949d07d063b33b00b5183a2  /root/uxr06-reviewed-g/Release/Application.pck
+PASS Release executable reports the exact engine and accepts Increment and Reset
+
+Compact keyboard check
+
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+WARNING: Could not set V-Sync mode, as changing V-Sync mode is not supported by the graphics driver.
+     at: set_use_vsync (platform/linuxbsd/x11/gl_manager_x11.cpp:372)
+OpenGL API 4.5 (Core Profile) Mesa 22.3.6 - Compatibility - Using Device: Mesa/X.org - llvmpipe (LLVM 15.0.6, 256 bits)
+
+PASS Pinned native host is ready
+PASS Reopen exported project for the compact keyboard check
+PASS Captured export-compact-actions at (1024, 768)
+PASS Tab reaches and scrolls the compact Export action into view

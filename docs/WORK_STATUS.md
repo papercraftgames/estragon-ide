@@ -1,6 +1,15 @@
 # Work status
 
-**IDE-UXR-FF05 · Candidate for owner review.** The completed native screens
+**IDE-UXR-06 · Candidate for owner review.** Assets, Project Settings and
+Export are separate native workbench views. The project lock owns settings.
+The local workspace remembers asset view options and export destinations.
+[Issue #36](https://github.com/papercraftgames/estragon-ide/issues/36) ·
+[Evidence](evidence/ide-uxr-06/README.md) ·
+[ADR 0025](DECISIONS.md#adr-0025--native-project-tools)
+
+**IDE-UXR-FF05 · Merged.** The owner merged
+[PR #52](https://github.com/papercraftgames/estragon-ide/pull/52) at
+`c0aa28d561d118da9c8149a75e337acd30a13bf5`. The completed native screens
 share the approved monochrome roles, clearer selected and focus states,
 compact controls and fine workbench dividers. The visual gallery compares the
 immutable references with the merged baseline and the candidate.

@@ -16,6 +16,7 @@ const PROJECT_DEFAULTS = {
     "tabs": [], "active": "", "documents": {}, "expanded": ["src"], "panels": {},
     "visibility": {}, "tree_selection": "", "filter": "", "search": "", "find_open": false,
     "mode": "code", "inspector": {}, "bottom_tab": "problems", "drafts": [],
+    "asset_grid": true, "asset_filter": "", "export_destinations": {}, "export_debug": false,
 }
 
 var values: Dictionary

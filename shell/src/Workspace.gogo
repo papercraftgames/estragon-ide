@@ -95,6 +95,8 @@ var preference_focus: WeakRef
 @bindable var startup_wide: bool = true
 @bindable var startup_stage: String = "Restoring local application state…"
 @bindable var preferences_open: bool
+@bindable var project_tools_open: bool
+@bindable var project_tools_title: String = "Workspace"
 @bindable var toolchains_open: bool
 @bindable var version_label: String = "Development build"
 @bindable var catalog_refreshing: bool
@@ -198,7 +200,7 @@ func build_view() -> Element:
                 stretch_mode={TextureRect.STRETCH_KEEP_ASPECT_CENTERED} mouse_filter={Control.MOUSE_FILTER_IGNORE} />
               <Label text={"Estragon IDE" if not self.editing and self.project_screen == "welcome" and not self.preferences_open and not self.toolchains_open else "IDE"} theme_type_variation="SettingTitle" />
               <VSeparator visible={self.editing and not self.preferences_open and not self.toolchains_open} />
-              <Label text={self.project_name if self.workbench_narrow else self.project_name + "  /  Workspace"} visible={self.editing and not self.preferences_open and not self.toolchains_open}
+              <Label text={self.project_name if self.workbench_narrow else self.project_name + "  /  " + self.project_tools_title} visible={self.editing and not self.preferences_open and not self.toolchains_open}
                 size_flags_horizontal={Control.SIZE_EXPAND_FILL} text_overrun_behavior={TextServer.OVERRUN_TRIM_ELLIPSIS} />
               <Control visible={not self.editing or self.preferences_open or self.toolchains_open} size_flags_horizontal={Control.SIZE_EXPAND_FILL} />
               <Button id="header_projects" theme_type_variation="GhostButton" text={"" if self.editing and self.workbench_narrow else "Projects"}
@@ -321,7 +323,7 @@ func build_view() -> Element:
               </MarginContainer>
             </ScrollContainer>
             <VBoxContainer id="workbench" anchor_right={1.0} anchor_bottom={1.0}
-                visible={self.editing and not self.startup and not self.preferences_open and not self.toolchains_open}>
+                visible={self.editing and not self.startup and not self.preferences_open and not self.toolchains_open and not self.project_tools_open}>
               <PanelContainer theme_type_variation="Strip">
                 <MarginContainer id="workbench_inset">
                   <HFlowContainer id="workbench_toolbar">
@@ -404,6 +406,12 @@ func build_view() -> Element:
               policy_requested={toolchain_policy} locate_requested={locate_from_toolchains} archive_requested={browse_toolchain_archive}
               cache_requested={reveal_cache} cancel_requested={cancel_transfer} install_requested={install_toolchain_row}
               reveal_requested={reveal_toolchain} />
+            <ToolsPane id="project_tools" anchor_right={1.0} anchor_bottom={1.0}
+              visible={self.project_tools_open and self.editing and not self.preferences_open and not self.toolchains_open}
+              blocked={self.busy} notice={self.status} log_text={self.output} back={leave_project_tools}
+              add_assets={add_project_assets} new_folder_requested={new_project_asset_folder} source_requested={open_project_asset_source}
+              import_assets={import_project_assets} save_settings={save_project_settings} change_versions={show_switch_form}
+              export_project={request_export} export_checked={update_export_preflight} template_archive_requested={install_project_templates} cancel={cancel_project_tools} />
             <Preferences id="preferences" anchor_right={1.0} anchor_bottom={1.0} visible={self.preferences_open} changed={change_preference} choose_location={choose_default_location}
               restore_defaults={reset_preferences} back={dispatch.bind("projects")} manage_toolchains={dispatch.bind("toolchains")} reveal_cache={reveal_cache} />
           </Control>
@@ -438,9 +446,6 @@ func build_view() -> Element:
         <LineEdit id="open_path_input" placeholder_text="Absolute managed project folder" accessibility_name="Project folder" text_submitted={submit_open_path} />
       </ConfirmationDialog>
       <ConfirmationDialog id="trust_dialog" dialog_autowrap={true} confirmed={confirm_action} canceled={cancel_confirmation} />
-      <ToolsPane id="project_tools" mouse_filter={Control.MOUSE_FILTER_IGNORE} blocked={self.busy} notice={self.status} add_assets={add_project_assets}
-        import_assets={import_project_assets} save_settings={save_project_settings} acquire={acquire_native}
-        export_project={request_export} cancel={cancel_project_tools} />
     </Control>
 
 func _ready() -> void:
@@ -877,6 +882,7 @@ func apply_glyphs() -> void:
             checkmark.texture = get_theme_icon("check", "IdeGlyph")
     refresh_disclosure()
     preferences.refresh_glyphs()
+    project_tools.refresh_glyphs()
     welcome.refresh_glyphs()
 
 func system_appearance_changed() -> void:
@@ -1059,7 +1065,9 @@ func open_command() -> void:
         browse_project()
 
 func focus_editor_command() -> void:
-    if not busy and not editing:
+    if project_tools_open and not busy:
+        leave_project_tools()
+    elif not busy and not editing:
         resume_project()
 
 func new_command() -> void:
@@ -1180,7 +1188,7 @@ func setup_commands() -> void:
     register("editor", "Editor", KEY_E, "Alt+E", focus_editor_command)
     register("projects", "Projects", KEY_M, "Alt+M", manager_command)
     register("toolchains", "Toolchains", KEY_NONE, "", show_engine_tools)
-    register("tools", "Project tools", KEY_T, "Alt+T", show_project_tools)
+    register("tools", "Project assets", KEY_T, "Alt+T", show_project_tools)
     register("files", "Focus project files", KEY_1, "Alt+1", editor.focus_files)
     register("source", "Focus source editor", KEY_2, "Alt+2", editor.focus_source)
     register("problems", "Focus problems", KEY_3, "Alt+3", focus_workbench_problems)
@@ -1265,6 +1273,8 @@ func command_enabled(id: String) -> bool:
         return true
     if not editing or preferences_open or toolchains_open:
         return false
+    if project_tools_open and id not in ["assets", "settings", "export", "tools", "switch_toolchain"]:
+        return false
     if id in ["mode_2d", "mode_3d"]:
         return editor.editable_source
     if id in ["run", "build", "build_f7"]:
@@ -1315,9 +1325,13 @@ func zoom_window(step: float) -> void:
 func _input(event: InputEvent) -> void:
     if not event is InputEventKey or not event.pressed or event.echo or client == null or startup:
         return
-    if trust_dialog.visible or navigation_dialog.visible or open_dialog.visible or picker.active or project_tools.dialog.visible or editor.dialog.visible or toolchains_view.details.visible:
+    if trust_dialog.visible or navigation_dialog.visible or open_dialog.visible or picker.active or project_tools.folder_dialog.visible or editor.dialog.visible or toolchains_view.details.visible:
         return
     var focused := get_window().gui_get_focus_owner()
+    if event.keycode == KEY_ESCAPE and project_tools_open and not preferences_open and not toolchains_open and not busy:
+        leave_project_tools()
+        get_viewport().set_input_as_handled()
+        return
     if event.keycode == KEY_ESCAPE and editing and not preferences_open and not toolchains_open and editor.find_open:
         editor.close_find()
         get_viewport().set_input_as_handled()
@@ -1614,7 +1628,7 @@ func show_project(path: String, repair: bool = true) -> void:
     if editor != null and not preserve_workspace():
         status = "Could not preserve the active project’s recovery drafts."
         return
-    project_tools.hide_tools()
+    close_project_tools()
     var pair := Catalog.exact(opened.sdk.tag, opened.engine)
     live_supported = pair.get("live", 0) == 1
     live_opt_in = false
@@ -1641,8 +1655,41 @@ func editor_message(text: String) -> void:
         status = text + " Restart to apply saved changes." if running and live == null and text == "Saved Gogo sources." else text
 
 func show_project_tools(page: int = 0) -> void:
-    if not busy and not running:
-        project_tools.show_tools(project_path, Projects.manifest(project_path), page)
+    if busy or running or not editing:
+        return
+    var opened := Projects.manifest(project_path)
+    if opened.is_empty():
+        status = "Reopen the project with a valid reviewed lock."
+        return
+    editor.sync_current_buffer()
+    project_tools_open = true
+    project_tools_title = ["Assets", "Project settings", "Export"][page]
+    status = ""
+    project_tools.show_tools(project_path, opened, page)
+
+func close_project_tools() -> void:
+    project_tools_open = false
+    project_tools_title = "Workspace"
+    project_tools.hide_tools()
+
+func leave_project_tools() -> void:
+    if not busy:
+        close_project_tools()
+        editor.focus_workbench.call_deferred()
+
+func open_project_asset_source(path: String) -> void:
+    if SourceTree.valid(path) and Files.safe_path(project_path.path_join(path)) and not busy:
+        leave_project_tools()
+        select_workbench_mode("code")
+        editor.open_path(path)
+
+func new_project_asset_folder(parent: String, name: String) -> void:
+    if lock_tools().is_empty():
+        return
+    var error := Assets.create_folder(project_path, parent, name)
+    Files.remove_tree(project_path.path_join(Projects.LOCK))
+    status = "Asset folder created." if error.is_empty() else error
+    project_tools.refresh_assets()
 
 func show_engine_tools() -> void:
     if not busy and not running:
@@ -1669,13 +1716,13 @@ func lock_tools() -> Dictionary:
         return {}
     return current
 
-func add_project_assets(paths: PackedStringArray) -> void:
+func add_project_assets(paths: PackedStringArray, folder: String = "assets") -> void:
     if paths.size() > Assets.MAX_ITEMS or lock_tools().is_empty():
         return
     var copied := 0
     var first_error := ""
     for path in paths:
-        var error := Assets.copy_file(project_path, Files.location(path))
+        var error := Assets.copy_file(project_path, Files.location(path), folder)
         if error.is_empty():
             copied += 1
         elif first_error.is_empty():
@@ -1685,15 +1732,17 @@ func add_project_assets(paths: PackedStringArray) -> void:
     status = "%d of %d assets copied. " % [copied, paths.size()] + (
         "Import assets to generate native resources." if first_error.is_empty() else first_error)
 
-func save_project_settings(revised: Dictionary) -> void:
+func save_project_settings(base: Dictionary, revised: Dictionary) -> void:
     var current := lock_tools()
     if current.is_empty():
         return
     var inventory := SourceTree.inventory(project_path)
-    if revised.sdk != current.sdk or revised.engine != current.engine or not Projects.valid_name(revised.name) \
+    if base != current:
+        status = "Settings changed on disk. Reopen Project Settings before applying."
+    elif revised.sdk != current.sdk or revised.engine != current.engine or not Projects.valid_name(revised.name) \
             or not SettingsFile.valid(revised.settings) or not SourceTree.valid(revised.entry) \
             or not inventory.get("sources", {}).has(revised.entry):
-        status = "Choose a valid name, viewport size and existing managed Gogo entry."
+        status = "Choose a valid name and authored entry. Viewport width must be 240–3840 and height 180–2160."
     else:
         current.name = revised.name
         current.entry = revised.entry
@@ -1702,7 +1751,9 @@ func save_project_settings(revised: Dictionary) -> void:
             project_name = current.name
             project_label = "%s  ·  Godot %s" % [current.sdk.tag, Catalog.engine_display(current.engine)]
             project_tools.update_settings(current)
-            remember(project_path, current.name)
+            run_entry = current.entry
+            remember(project_path, current)
+            editor.refresh()
             status = "Settings saved. The next trusted operation generates project.godot."
         else:
             status = "Could not save the managed project settings."
@@ -1726,6 +1777,9 @@ func acquire_native(kind: String, local: String) -> void:
         return
     elif kind == "templates" and project_tools.project == project_path:
         acquire_export_templates(Projects.manifest(project_path), false, local, true)
+
+func install_project_templates(path: String) -> void:
+    acquire_native("templates", path)
 
 func acquire_export_templates(locked: Dictionary, debug: bool, local: String, both_profiles: bool = false) -> void:
     if catalog_refreshing:
@@ -1757,6 +1811,8 @@ func native_acquired(kind: String, path: String, message: String) -> void:
     status = message
     if toolchains_open:
         refresh_toolchains()
+    elif kind == "templates" and project_tools_open and project_tools.page == 2:
+        update_export_preflight(project_tools.profile.selected == 1)
 
 func cancel_project_tools() -> void:
     if transferring:
@@ -1771,8 +1827,33 @@ func import_project_assets() -> void:
     if project_tools.project == project_path:
         ask_trust("import assets")
 
+func update_export_preflight(debug: bool) -> void:
+    var pinned := Projects.manifest(project_path)
+    var selection := ExportTemplates.resolve(pinned, ExportTemplates.TARGET, debug)
+    var sources := SourceTree.inventory(project_path)
+    project_tools.source_status = "Save source edits and resolve conflicts before exporting." if unsaved(project_path) else (
+        str(sources.error) if sources.has("error") else "%d authored source files · validated during export" % sources.sources.size())
+    var pin: Dictionary = pinned.get("engine", {})
+    var verified: String = checked_editors.get(pin.get("sha256", ""), "")
+    var editor_verified: bool = Files.safe_path(verified) and FileAccess.file_exists(verified) and FileAccess.get_sha256(verified) == pin.get("sha256")
+    project_tools.engine_status = ("Pinned Godot %s · verified locally" if editor_verified
+        else "Pinned Godot %s · checked during export") % pin.get("version", "unavailable")
+    project_tools.can_export = not selection.has("error") and not sources.has("error") and not unsaved(project_path)
+    if selection.has("error"):
+        project_tools.template_source = selection.error
+    elif not ExportTemplates.cached(selection).is_empty():
+        project_tools.template_source = "Exact template verified in cache · " + selection.artifact.archive
+    else:
+        var cache_error := ExportTemplates.cache_error(selection)
+        project_tools.template_source = cache_error if not cache_error.is_empty() else (
+            "Exact template required · offline" if offline else "Exact template acquired on demand · " + selection.artifact.archive)
+
 func request_export(path: String, debug: bool) -> void:
     if busy or running or project_tools.project != project_path:
+        return
+    editor.sync_current_buffer()
+    if unsaved(project_path):
+        status = "Save source edits and resolve conflicts before exporting."
         return
     var pinned := Projects.manifest(project_path)
     var selection := ExportTemplates.resolve(pinned, ExportTemplates.TARGET, debug)
@@ -1842,12 +1923,13 @@ func show_manager() -> bool:
     if not preserve_workspace():
         status = "Could not persist the workspace and recovery drafts."
         return false
+    close_project_tools()
     editor.pause_analysis()
     editing = false
     return true
 
 func refresh_editor() -> void:
-    if editing and not busy and not trust_dialog.visible and not picker.active and not project_tools.dialog.visible:
+    if editing and not busy and not trust_dialog.visible and not picker.active and not project_tools.folder_dialog.visible:
         editor.refresh()
 
 func unsaved(project: String) -> bool:
@@ -2222,13 +2304,11 @@ func ask_trust(action: String) -> void:
     elif action == "import assets":
         trust_dialog.dialog_text = "Godot imports the project assets using the locked engine with your permissions."
     trust_dialog.ok_button_text = "Trust and continue"
-    if action in ["import assets", "export"]:
-        project_tools.hide_tools()
     DesktopWindow.popup(trust_dialog, Vector2i(485, 175))
 
 func cancel_confirmation() -> void:
-    if pending_action in ["import assets", "export"]:
-        project_tools.restore_tools.call_deferred()
+    if pending_action == "export":
+        status = "Export cancelled before any project work."
     pending_action = ""
 
 func confirm_action() -> void:
@@ -2242,8 +2322,6 @@ func confirm_action() -> void:
             show_run_session()
             run_state = "Preparing"
             run_detail = ""
-        if pending_action in ["import assets", "export"]:
-            project_tools.restore_tools.call_deferred()
         if pending_action == "import assets":
             play_after_build = false
             preview_after_build = false
@@ -2327,11 +2405,14 @@ func reset_operation(message: String, ok: bool = false) -> void:
     if pending_action in ["run", "restart"] and not ok:
         run_state = "Error"
         run_detail = message
+    var was_export := pending_action == "export"
     replacement = {}
     switch_state = {}
     pending_action = ""
     transfer_source = {}
     become_idle()
+    if was_export and project_tools_open:
+        update_export_preflight(export_debug)
     status = message
 
 func restore_toolchain() -> bool:
@@ -2566,6 +2647,8 @@ func complete_export(ok: bool) -> void:
         finish_build(false, "The project changed during export. No output was published.")
     else:
         var error := exporting.publish(root)
+        if error.is_empty():
+            project_tools.completed = export_path
         finish_build(error.is_empty(), "Exported Linux application to " + export_path if error.is_empty() else error)
 
 func cleanup_export() -> void:

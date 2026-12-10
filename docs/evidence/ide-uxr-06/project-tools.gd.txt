@@ -1,0 +1,376 @@
+extends SceneTree
+
+const Workspace = preload("res://src/generated/Workspace.gd")
+const Projects = preload("res://src/generated/Projects.gd")
+const State = preload("res://src/generated/SessionState.gd")
+const Files = preload("res://src/generated/ProjectFiles.gd")
+const Assets = preload("res://src/generated/ProjectAssets.gd")
+const Templates = preload("res://src/generated/ExportTemplates.gd")
+const SOURCE := "src/Counter.gogo"
+const OTHER := "src/Design2D.gogo"
+
+var work := OS.get_environment("UXR06_WORK")
+var project := work.path_join("Counter")
+var ws: Workspace
+var tools: Control
+var failed := false
+var source: String
+var downloads := 0
+
+func _initialize() -> void:
+    replay.call_deferred()
+
+func check(ok: bool, claim: String) -> bool:
+    print(("PASS " if ok else "FAIL ") + claim)
+    failed = failed or not ok
+    return ok
+
+func until(claim: String, condition: Callable, seconds := 50) -> bool:
+    var deadline := Time.get_ticks_msec() + seconds * 1000
+    while not condition.call() and Time.get_ticks_msec() < deadline:
+        await create_timer(0.06).timeout
+    return check(condition.call(), claim)
+
+func picture(name: String) -> void:
+    await create_timer(0.35).timeout
+    RenderingServer.force_draw()
+    var image := root.get_texture().get_image()
+    check(image.save_png(work.path_join(name + ".png")) == OK, "Captured %s at %s" % [name, image.get_size()])
+
+func key(code: Key) -> void:
+    var event := InputEventKey.new()
+    event.keycode = code
+    event.physical_keycode = code
+    event.pressed = true
+    Input.parse_input_event(event)
+    var release := event.duplicate() as InputEventKey
+    release.pressed = false
+    Input.parse_input_event(release)
+
+func trust(claim: String) -> bool:
+    if not check(ws.trust_dialog.visible, claim):
+        return false
+    ws.trust_dialog.hide()
+    ws.trust_dialog.confirmed.emit()
+    return true
+
+func replay() -> void:
+    ws = load("res://src/generated/launch.tscn").instantiate()
+    root.add_child(ws)
+    if await until("Pinned native host is ready", func(): return not ws.startup and not ws.busy):
+        tools = ws.project_tools
+        if OS.has_environment("UXR06_COMPACT_ONLY"):
+            if not ws.editing:
+                ws.request_open(project)
+            if await until("Reopen exported project for the compact keyboard check", func(): return ws.editing and not ws.busy):
+                ws.dispatch("export")
+                await compact_actions()
+        else:
+            ws.toolchain.progress.connect(func(value: String):
+                if value.begins_with("Downloading"):
+                    downloads += 1)
+            if await create_project():
+                await assets()
+                await settings()
+                await exports()
+    if failed:
+        printerr("FAIL final status ", ws.status, " · ", ws.output.right(1600))
+    ws.close_workspace()
+    quit(1 if failed else 0)
+
+func create_project() -> bool:
+    root.size = Vector2i(1440, 900)
+    ws.change_preference("zoom", 1.0)
+    ws.new_command()
+    ws.name_input.text = "Counter"
+    ws.parent_input.text = work
+    ws.choose_template(0)
+    for index in ws.exact_rows.size():
+        if ws.exact_rows[index].tag == "v0.1.0-beta.62":
+            ws.select_release(index + 1)
+            break
+    ws.submit_form()
+    if not await until("Create a real managed Counter", func(): return ws.editing and not ws.busy and ws.project_path == project):
+        return false
+    source = FileAccess.get_file_as_string(project.path_join(SOURCE))
+    var other := FileAccess.get_file_as_string(OS.get_cmdline_user_args()[0].path_join("design2d/src/Design2D.gogo"))
+    check(Files.write_bytes(project.path_join(OTHER), other.to_utf8_buffer()), "Place a second real Gogo source in the disposable project")
+    ws.editor.refresh()
+    return not other.is_empty()
+
+func asset_index(path: String) -> int:
+    for index in tools.asset_list.item_count:
+        if tools.asset_list.get_item_metadata(index) == path:
+            return index
+    return -1
+
+func assets() -> void:
+    ws.workbench_assets.pressed.emit()
+    if not await until("Assets opens from the workbench as a full native view",
+            func(): return tools.page == 0 and tools.is_visible_in_tree() and not ws.workbench.visible, 4):
+        return
+    tools.new_asset_folder.pressed.emit()
+    check(tools.folder_dialog.visible, "New folder opens a native confirmation")
+    tools.folder_name.text = "Art"
+    tools.folder_dialog.hide()
+    tools.folder_dialog.confirmed.emit()
+    var folder := "assets/Art"
+    if not check(DirAccess.dir_exists_absolute(project.path_join(folder)) and asset_index(folder) >= 0, "New folder appears in the authored inventory"):
+        return
+    tools.select_index(asset_index(folder))
+    var path := folder.path_join("A-swatch.png")
+    print("PICK cancel")
+    tools.asset_pick.pressed.emit()
+    if not check(ws.picker.active, "Asset chooser opens through the GTK portal"):
+        return
+    if not await until("Native multi-file chooser accepted the cancellation without writing", func(): return not ws.picker.active):
+        return
+    check(not FileAccess.file_exists(project.path_join(path)), "Cancelled picker leaves the asset absent")
+    print("PICK assets")
+    tools.asset_pick.pressed.emit()
+    if not check(ws.picker.active, "Asset chooser reopens after cancellation"):
+        return
+    var second := project.path_join(folder.path_join("B-swatch.png"))
+    if not await until("GTK multi-file picker copies both real images into the selected folder",
+            func(): return not ws.picker.active and FileAccess.file_exists(project.path_join(path)) and FileAccess.file_exists(second), 45):
+        return
+    var digest := FileAccess.get_sha256(project.path_join(path))
+    tools.assets_selected(PackedStringArray([work.path_join("collision/A-swatch.png")]))
+    check(ws.status.contains("already exists") and FileAccess.get_sha256(project.path_join(path)) == digest, "Collision leaves the existing image hash unchanged")
+    check(asset_index(path) >= 0 and asset_index(SOURCE) >= 0 and asset_index("src/generated/Counter.gd") < 0,
+        "Authored media and source appear with generated internals hidden")
+    tools.select_index(asset_index(path))
+    tools.copy_resource_path()
+    check(DisplayServer.clipboard_get() == "res://" + path and Assets.thumbnail(project, path) != null, "Copy uses canonical res path and raster preview uses actual bytes")
+    tools.reveal_selected()
+    check(not tools.notice.contains("could not reveal"), "System file manager receives the selected asset")
+    await picture("assets-light")
+    tools.set_asset_mode(false)
+    tools.asset_filter.text = "Design2D"
+    tools.filter_assets(tools.asset_filter.text)
+    check(tools.asset_list.item_count == 1 and asset_index(OTHER) == 0, "List mode and filter find the authored source")
+    tools.activate_index(0)
+    check(not ws.project_tools_open and ws.editor.active == OTHER, "Opening a source selects its real Gogo editor tab")
+    ws.dispatch("assets")
+    check(tools.asset_filter.text == "Design2D" and not tools.grid_mode.button_pressed and not State.project_state(project).asset_grid,
+        "List mode and filter persist in the local project workspace")
+    tools.asset_filter.text = ""
+    tools.filter_assets("")
+    tools.set_asset_mode(true)
+    tools.select_index(asset_index(path))
+    ws.change_preference("theme", "Dark")
+    await picture("assets-dark")
+    ws.change_preference("theme", "Light")
+    root.size = Vector2i(1024, 768)
+    ws.change_preference("zoom", 1.25)
+    await picture("assets-compact")
+    check(tools.asset_pick.size.x > 90 and tools.asset_pick.get_global_rect().end.x <= tools.size.x,
+        "Compact Assets keeps Import reachable")
+    tools.import_assets.emit()
+    if trust("Native asset import requires explicit trust"):
+        await until("Godot imports both files using the locked project engine", func():
+            return not ws.busy and ws.status.contains("asset import finished"))
+        check(Assets.scan(project).assets[path].state == "Imported", "Native asset sidecar and import output are present")
+
+func settings() -> void:
+    var lockfile := project.path_join(Projects.MANIFEST)
+    var original := FileAccess.get_sha256(lockfile)
+    var config := project.path_join("project.godot")
+    var raw_config := FileAccess.get_file_as_string(config)
+    check(Files.write_bytes(config, (raw_config + "\n[physics]\n\ncommon/physics_ticks_per_second=42\n").to_utf8_buffer()),
+        "Add an independent native setting to the disposable project")
+    ws.leave_project_tools()
+    ws.workbench_settings.pressed.emit()
+    await picture("project-compact")
+    key(KEY_TAB)
+    await process_frame
+    check(root.gui_get_focus_owner() != null and tools.is_ancestor_of(root.gui_get_focus_owner()),
+        "Tab traverses the settings view at compact zoom")
+    ws.change_preference("zoom", 1.0)
+    root.size = Vector2i(1440, 900)
+    tools.name_input.text = "Discard Draft"
+    tools.settings_changed("")
+    ws.leave_project_tools()
+    ws.dispatch("settings")
+    check(FileAccess.get_sha256(lockfile) == original and tools.name_input.text == "Counter", "Cancel discards draft without writing the lock")
+    tools.width_input.text = "12"
+    tools.settings_changed("")
+    tools.apply_settings()
+    check(FileAccess.get_sha256(lockfile) == original and ws.status.contains("240"), "Invalid viewport leaves the lock unchanged")
+    tools.name_input.text = "Reviewed Counter"
+    tools.entry_input.select(tools.entry_paths.find(OTHER))
+    tools.width_input.text = "900"
+    tools.height_input.text = "650"
+    tools.renderer_input.select(1)
+    tools.key_input.select(4)
+    tools.settings_changed("")
+    tools.apply_settings()
+    var changed := Projects.manifest(project)
+    check(changed.name == "Reviewed Counter" and changed.entry == OTHER and int(changed.settings.width) == 900
+        and changed.settings.renderer == "mobile" and int(changed.settings.action_key) == KEY_E, "Apply commits real target name, entry, viewport, renderer and physical E")
+    await picture("project-light")
+    ws.change_preference("theme", "Dark")
+    await picture("project-dark")
+    tools.settings_section(2)
+    await picture("project-input-dark")
+    tools.settings_section(1)
+    await picture("project-toolchain-dark")
+    ws.change_preference("theme", "Light")
+    ws.leave_project_tools()
+    ws.manager_command()
+    ws.request_open(project)
+    if not await until("Reopen managed project with the settings and unchanged pin", func(): return ws.editing and not ws.busy):
+        return
+    ws.dispatch("settings")
+    check(tools.name_input.text == changed.name and tools.entry_input.text == OTHER and tools.key_input.selected == 4,
+        "Settings are read back from the real project lock")
+    tools.settings_section(1)
+    tools.change_versions.emit()
+    check(ws.form_switch and not ws.editing, "Change versions opens the existing toolchain resolver")
+    for index in ws.exact_rows.size():
+        if ws.exact_rows[index].tag == "v0.1.0-beta.61":
+            ws.select_release(index + 1)
+            break
+    check(Files.write_bytes(project.path_join(SOURCE), "invalid authored source".to_utf8_buffer()), "Write invalid Gogo to exercise toolchain rollback")
+    ws.change_toolchain()
+    if trust("Changing versions requires explicit confirmation"):
+        await until("Failed validation retains the original toolchain", func():
+            return ws.editing and not ws.busy and ws.status.contains("Previous toolchain retained"), 100)
+        check(Projects.manifest(project) == changed, "Failed switch preserves the exact lock")
+        var native := ConfigFile.new()
+        check(native.load(config) == OK and native.get_value("rendering", "renderer/rendering_method") == "mobile"
+            and ProjectSettings.get_setting("rendering/renderer/rendering_method") == "gl_compatibility",
+            "Trusted settings generation changes the project renderer independently of the IDE host")
+    check(Files.write_bytes(project.path_join(SOURCE), source.to_utf8_buffer()), "Restore authored Counter after the failure fixture")
+    ws.editor.refresh()
+    ws.dispatch("settings")
+    tools.entry_input.select(tools.entry_paths.find(SOURCE))
+    tools.renderer_input.select(0)
+    tools.settings_changed("")
+    tools.apply_settings()
+    ws.leave_project_tools()
+
+func exports() -> void:
+    ws.workbench_export.pressed.emit()
+    await picture("export-light")
+    var debug := work.path_join("Debug")
+    var release := work.path_join("Release")
+    var pinned := Projects.manifest(project)
+    var selection := Templates.resolve(pinned, Templates.TARGET, true)
+    if not check(not selection.has("error") and not DirAccess.dir_exists_absolute(selection.folder),
+            "Export preflight uses the exact reviewed engine and finds a cold template cache"):
+        return
+    tools.profile.select(1)
+    tools.profile_changed(1)
+    tools.destination.text = debug
+    tools.destination_changed(debug)
+    tools.request_export()
+    if trust("Cold export requires explicit trust"):
+        await until("Offline export reports missing exact templates with no output", func(): return not ws.busy and ws.status.contains("Offline"))
+        check(not DirAccess.dir_exists_absolute(debug), "Offline failure leaves the destination untouched")
+    ws.offline = false
+    ws.client.offline = false
+    tools.request_export()
+    if trust("Online export requests the reviewed template"):
+        if await until("Actual on-demand native archive transfer starts", func(): return ws.toolchain.request != null and downloads > 0, 10):
+            tools.cancel.emit()
+            await until("Cancelling template acquisition returns to Export", func(): return not ws.busy)
+        check(not DirAccess.dir_exists_absolute(debug), "Cancelled export leaves no destination")
+    ws.offline = true
+    ws.client.offline = true
+    tools.toggle_advanced()
+    print("PICK templates")
+    tools.template_picker.pressed.emit()
+    if not await until("Install the reviewed exact archive through the existing service",
+            func(): return not ws.picker.active and not ws.busy and not Templates.cached(selection).is_empty(), 120):
+        return
+    check(tools.template_source.contains("verified in cache"), "Export preflight reports the verified local install")
+    tools.toggle_advanced()
+    ws.change_preference("theme", "Dark")
+    await picture("export-dark")
+    ws.change_preference("theme", "Light")
+    ws.leave_project_tools()
+    ws.editor.open_path(SOURCE)
+    ws.editor.code.insert_text_at_caret("draft ")
+    ws.editor.sync_current_buffer()
+    ws.dispatch("export")
+    check(not tools.can_export and tools.source_status.contains("Save source edits"), "Dirty source disables Export without discarding the draft")
+    ws.leave_project_tools()
+    ws.editor.undo_edit()
+    ws.editor.sync_current_buffer()
+    ws.dispatch("export")
+    check(Files.write_bytes(project.path_join(SOURCE), "invalid authored source".to_utf8_buffer()), "Write invalid source for the export validation case")
+    tools.request_export()
+    if trust("Export validates saved source through the pinned worker"):
+        await until("Invalid Gogo fails export without publishing", func(): return not ws.busy)
+        check(not DirAccess.dir_exists_absolute(debug), "Invalid source leaves the export destination untouched")
+    check(Files.write_bytes(project.path_join(SOURCE), source.to_utf8_buffer()), "Restore source byte-for-byte after invalid export")
+    ws.editor.refresh()
+    DirAccess.make_dir_absolute(debug)
+    tools.request_export()
+    check(not ws.trust_dialog.visible and ws.status.contains("already exists"), "Existing destination is rejected before trust or publication")
+    DirAccess.remove_absolute(debug)
+    print("PICK export")
+    tools.choose_destination()
+    await until("Native save dialog leaves chosen destination in Export", func(): return not ws.picker.active)
+    check(tools.destination.text == debug, "Native save picker returns the new directory name")
+    tools.destination.text = debug
+    tools.destination_changed(debug)
+    tools.request_export()
+    if trust("Start an export before cancelling its native worker"):
+        if await until("Native export starts with a staged preset and destination", func(): return ws.busy and ws.phase == "Export" and ws.exporting != null):
+            tools.cancel.emit()
+            await until("Cancelling export stops the native worker", func(): return not ws.busy)
+        check(not DirAccess.dir_exists_absolute(debug) and not FileAccess.file_exists(project.path_join("export_presets.cfg")),
+            "Worker cancellation removes its staged destination and preset")
+    if not await export_build(debug, true):
+        return
+    tools.profile.select(0)
+    tools.profile_changed(0)
+    tools.destination.text = release
+    tools.destination_changed(release)
+    if not await export_build(release, false):
+        return
+    root.size = Vector2i(1024, 768)
+    ws.change_preference("zoom", 1.25)
+    await picture("export-compact")
+    await compact_actions()
+    check(State.project_state(project).export_destinations.Release == release, "Export destination is remembered per profile in local workspace state")
+    check(FileAccess.get_file_as_string(project.path_join(SOURCE)) == source and Projects.manifest(project) == pinned,
+        "Both exports preserve authored source and the exact project lock")
+    var settings := ConfigFile.new()
+    check(settings.load(project.path_join("project.godot")) == OK
+        and settings.get_value("application", "config/name") == "Reviewed Counter"
+        and settings.get_value("display", "window/size/viewport_width") == 900
+        and settings.get_value("rendering", "renderer/rendering_method") == "gl_compatibility"
+        and settings.get_value("input", "ide_action").events[0].physical_keycode == KEY_E
+        and settings.get_value("physics", "common/physics_ticks_per_second") == 42,
+        "Trusted generation applies target settings while keeping unrelated native configuration")
+
+func compact_actions() -> void:
+    root.size = Vector2i(1024, 768)
+    ws.change_preference("zoom", 1.25)
+    await create_timer(0.35).timeout
+    tools.destination.grab_focus()
+    for step in 14:
+        if root.gui_get_focus_owner() == tools.export_button:
+            break
+        key(KEY_TAB)
+        await process_frame
+    await picture("export-compact-actions")
+    check(root.gui_get_focus_owner() == tools.export_button and
+        tools.tools_scroll.get_global_rect().encloses(tools.export_button.get_global_rect()),
+        "Tab reaches and scrolls the compact Export action into view")
+
+func export_build(path: String, debug: bool) -> bool:
+    var previous_downloads := downloads
+    tools.request_export()
+    if not trust("Begin " + ("Debug" if debug else "Release") + " from the native Export view"):
+        return false
+    if not await until("Verified native export publishes " + path.get_file(), func(): return not ws.busy and tools.completed == path, 125):
+        return false
+    tools.copy_export()
+    check(DisplayServer.clipboard_get() == path and FileAccess.file_exists(path.path_join("Application.x86_64"))
+        and FileAccess.file_exists(path.path_join("Application.pck")) and downloads == previous_downloads,
+        "Completed export copies the real path and reuses the exact cache")
+    return true

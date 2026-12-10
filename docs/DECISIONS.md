@@ -708,7 +708,7 @@ release builds retain their own dependency pins and workflow.
 
 ## ADR 0024 · Native visual fidelity
 
-**Proposed for IDE-UXR-FF05 owner review.** Use the approved monochrome
+**Accepted through the owner merge of [PR #52](https://github.com/papercraftgames/estragon-ide/pull/52).** Use the approved monochrome
 tokens in the shared Godot theme. Use high-contrast mode selection,
 separate keyboard focus, compact surface variants and one-pixel workbench
 rules with a larger native grab target. Keep the native controls and
@@ -721,3 +721,27 @@ the states used for evidence. Embedded Designer frames and the owned
 native Run window preserve the project's renderer and appearance.
 [Issue #46](https://github.com/papercraftgames/estragon-ide/issues/46) ·
 [Native gallery](evidence/ide-uxr-ff05/README.md)
+
+## ADR 0025 · Native project tools
+
+**Proposed for IDE-UXR-06 owner review.** Route directly from the workbench
+to native Assets, Project Settings and Export controls and keep the editor
+in memory. Assets use the managed source and media inventories, native
+file selection, serialized folder creation and copies that protect existing
+files. Grid thumbnails decode supported raster images from project files.
+Other file types use neutral glyphs. macOS native file copying stays
+disabled until owner platform verification.
+
+Project Settings commit the managed fields in one atomic lock revision
+after checking the original lock and authored entry. The next trusted
+operation materializes settings in `project.godot` through the existing
+generator and preserves other settings. Change versions uses the existing
+confirmed validation and rollback path.
+
+Export resolves the exact locked Linux editor and profile template, then
+uses native import, build, pack verification and staged publication. The
+local workspace keeps profile destinations and asset view options.
+Existing output directories are protected. Project export and portable
+IDE packaging use their existing independent paths.
+[Issue #36](https://github.com/papercraftgames/estragon-ide/issues/36) ·
+[Evidence](evidence/ide-uxr-06/README.md)

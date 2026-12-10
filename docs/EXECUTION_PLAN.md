@@ -25,8 +25,8 @@
 | IDE-UXR-FF02 | [#43](https://github.com/papercraftgames/estragon-ide/issues/43) | Owner merged [#49](https://github.com/papercraftgames/estragon-ide/pull/49). [Evidence](evidence/ide-uxr-ff02/README.md) |
 | IDE-UXR-FF03 | [#44](https://github.com/papercraftgames/estragon-ide/issues/44) | Owner merged [#50](https://github.com/papercraftgames/estragon-ide/pull/50). [Evidence](evidence/ide-uxr-ff03/README.md) |
 | IDE-UXR-FF04 | [#45](https://github.com/papercraftgames/estragon-ide/issues/45) | Owner merged [#51](https://github.com/papercraftgames/estragon-ide/pull/51). [Evidence](evidence/ide-uxr-ff04/README.md) |
-| IDE-UXR-FF05 | [#46](https://github.com/papercraftgames/estragon-ide/issues/46) | Native visual corrections and owner review of the [before and after gallery](evidence/ide-uxr-ff05/README.md) |
-| IDE-UXR-06 | [#36](https://github.com/papercraftgames/estragon-ide/issues/36) | Assets, project settings and export screens |
+| IDE-UXR-FF05 | [#46](https://github.com/papercraftgames/estragon-ide/issues/46) | Owner merged [#52](https://github.com/papercraftgames/estragon-ide/pull/52). [Evidence](evidence/ide-uxr-ff05/README.md) |
+| IDE-UXR-06 | [#36](https://github.com/papercraftgames/estragon-ide/issues/36) | Native Assets, Project Settings and Export. [Evidence](evidence/ide-uxr-06/README.md) |
 | IDE-UXR-07 | [#37](https://github.com/papercraftgames/estragon-ide/issues/37) | Whole-product visual and release acceptance |
 
 The [approved redesign (#31)](https://github.com/papercraftgames/estragon-ide/issues/31)
