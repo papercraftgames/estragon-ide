@@ -1,6 +1,16 @@
 # Work status
 
-**IDE-UXR-FF04 · Candidate for owner review.** Project export resolves the
+**IDE-UXR-FF05 · Candidate for owner review.** The completed native screens
+share the approved monochrome roles, clearer selected and focus states,
+compact controls and fine workbench dividers. The visual gallery compares the
+immutable references with the merged baseline and the candidate.
+[Issue #46](https://github.com/papercraftgames/estragon-ide/issues/46) ·
+[Evidence](evidence/ide-uxr-ff05/README.md) ·
+[ADR 0024](DECISIONS.md#adr-0024--native-visual-fidelity)
+
+**IDE-UXR-FF04 · Merged.** The owner merged
+[PR #51](https://github.com/papercraftgames/estragon-ide/pull/51) at
+`d1f61a5fda5daa4a917ab92c4c82035f4d556ed5`. Project export resolves the
 locked editor and reviewed Linux Debug or Release template. Verified
 templates are acquired on demand and cached by editor and archive digest.
 [Issue #45](https://github.com/papercraftgames/estragon-ide/issues/45) ·

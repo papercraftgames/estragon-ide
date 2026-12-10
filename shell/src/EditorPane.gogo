@@ -27,7 +27,7 @@ const Timing = preload("Timing.gd")
 const IdeTheme = preload("IdeTheme.gd")
 const BOTTOM_TABS = ["problems", "output", "tasks"]
 const PANE_MIN = {"left": 144, "right": 158, "bottom": 83}
-const PANE_DEFAULT = {"left": 236, "right": 268, "bottom": 176}
+const PANE_DEFAULT = {"left": 236, "right": 268, "bottom": 156}
 const MAX_TABS = 50
 
 @bindable var active: String = ""
@@ -68,7 +68,8 @@ var preview_buttons: int
 @bindable var document_state: String
 @bindable var document_name: String = "No document"
 @bindable var document_detail: String
-@bindable var document_metadata: String
+@bindable var document_language: String
+@bindable var document_indentation: String
 @bindable var cursor_status: String
 @bindable var find_open: bool
 var pane_intent := {"left": true, "right": true, "bottom": true}
@@ -132,14 +133,14 @@ func build_view() -> Element:
                             <LineEdit id="file_filter" placeholder_text="Find a file…" accessibility_name="Filter project files" text_changed={filter_files} />
                         </VBoxContainer>
                     </MarginContainer>
-                    <Tree id="files" visible={not self.designing} hide_root={true} allow_rmb_select={true} size_flags_vertical={Control.SIZE_EXPAND_FILL}
+                    <Tree id="files" theme_type_variation="WorkbenchTree" visible={not self.designing} hide_root={true} allow_rmb_select={true} size_flags_vertical={Control.SIZE_EXPAND_FILL}
                         item_activated={open_selected} item_selected={tree_selected} item_collapsed={tree_collapsed} item_mouse_selected={tree_mouse} />
                     <Label visible={not self.designing} text="Generated files hidden" theme_type_variation="Detail" horizontal_alignment={HORIZONTAL_ALIGNMENT_CENTER} />
                     <ScrollContainer visible={self.designing} horizontal_scroll_mode={ScrollContainer.SCROLL_MODE_DISABLED} follow_focus={true} size_flags_vertical={Control.SIZE_EXPAND_FILL}>
                         <MarginContainer id="hierarchy_body" size_flags_horizontal={Control.SIZE_EXPAND_FILL}>
                             <VBoxContainer>
                                 <Label text={self.document_name} theme_type_variation="SettingTitle" text_overrun_behavior={TextServer.OVERRUN_TRIM_ELLIPSIS} />
-                                <Tree id="design_outline" hide_root={true} custom_minimum_size={Vector2(0, 180)} />
+                                <Tree id="design_outline" theme_type_variation="WorkbenchTree" hide_root={true} custom_minimum_size={Vector2(0, 160)} />
                                 <HSeparator />
                                 <Label text="Insert a child" theme_type_variation="SettingTitle" />
                                 <GridContainer id="palette_2d" columns={2} visible={self.mode == "2d"} />
@@ -162,7 +163,7 @@ func build_view() -> Element:
                     <VBoxContainer id="source_panel" size_flags_vertical={Control.SIZE_EXPAND_FILL} custom_minimum_size={Vector2(210, 50)}>
                         <PanelContainer theme_type_variation="Strip">
                             <HBoxContainer>
-                                <TabBar id="tab_bar" size_flags_horizontal={Control.SIZE_EXPAND_FILL} tab_changed={select_tab}
+                                <TabBar id="tab_bar" theme_type_variation="DocumentTabs" size_flags_horizontal={Control.SIZE_EXPAND_FILL} tab_changed={select_tab}
                                     drag_to_rearrange_enabled={true} tab_close_display_policy={TabBar.CLOSE_BUTTON_SHOW_ACTIVE_ONLY}
                                     tab_close_pressed={close_tab_at} active_tab_rearranged={reorder_tab} />
                                 <Button visible={self.designing} text="Code" pressed={open_designer_source} />
@@ -198,14 +199,17 @@ func build_view() -> Element:
                         <VBoxContainer visible={self.designing} size_flags_vertical={Control.SIZE_EXPAND_FILL}>
                             <PanelContainer theme_type_variation="Strip">
                                 <HFlowContainer>
-                                    <Button text="Select" tooltip_text="Select authored nodes in Preview" disabled={not self.preview_ready} pressed={set_canvas_tool.bind("select")} />
-                                    <Button text={"Orbit" if self.mode == "3d" else "Pan"} disabled={not self.preview_ready} pressed={set_canvas_tool.bind("navigate")} />
-                                    <Button text="Fit" tooltip_text="Reset the Preview view" disabled={not self.preview_ready} pressed={send_preview_action.bind("fit")} />
-                                    <Button text="−" accessibility_name="Zoom out preview" disabled={not self.preview_ready} pressed={send_preview_action.bind("zoom_out")} />
-                                    <Button text="+" accessibility_name="Zoom in preview" disabled={not self.preview_ready} pressed={send_preview_action.bind("zoom_in")} />
-                                    <Button text={self.preview_label} disabled={self.locked or self.preview_blocked or not self.previewable or self.has_conflict} pressed={request_preview} />
-                                    <Button text="Interact" tooltip_text="Send input to the running preview" disabled={not self.preview_ready} pressed={set_canvas_tool.bind("project_input")} />
-                                    <Button text="Close" tooltip_text="Close the owned Preview process" disabled={not self.preview_open} pressed={send_preview_action.bind("close")} />
+                                    <Button id="canvas_select" text="Select" theme_type_variation="CompactButton" toggle_mode={true} button_pressed={self.canvas_tool == "select"}
+                                        tooltip_text="Select authored nodes in Preview" disabled={not self.preview_ready} pressed={set_canvas_tool.bind("select")} />
+                                    <Button id="canvas_navigate" text={"Orbit" if self.mode == "3d" else "Pan"} theme_type_variation="CompactButton" toggle_mode={true}
+                                        button_pressed={self.canvas_tool == "navigate"} disabled={not self.preview_ready} pressed={set_canvas_tool.bind("navigate")} />
+                                    <Button text="Fit" theme_type_variation="CompactButton" tooltip_text="Reset the Preview view" disabled={not self.preview_ready} pressed={send_preview_action.bind("fit")} />
+                                    <Button text="−" theme_type_variation="CompactButton" accessibility_name="Zoom out preview" disabled={not self.preview_ready} pressed={send_preview_action.bind("zoom_out")} />
+                                    <Button text="+" theme_type_variation="CompactButton" accessibility_name="Zoom in preview" disabled={not self.preview_ready} pressed={send_preview_action.bind("zoom_in")} />
+                                    <Button text={self.preview_label} theme_type_variation="CompactButton" disabled={self.locked or self.preview_blocked or not self.previewable or self.has_conflict} pressed={request_preview} />
+                                    <Button id="canvas_interact" text="Interact" theme_type_variation="CompactButton" toggle_mode={true} button_pressed={self.canvas_tool == "project_input"}
+                                        tooltip_text="Send input to the running preview" disabled={not self.preview_ready} pressed={set_canvas_tool.bind("project_input")} />
+                                    <Button text="Close" theme_type_variation="GhostButton" tooltip_text="Close the owned Preview process" disabled={not self.preview_open} pressed={send_preview_action.bind("close")} />
                                 </HFlowContainer>
                             </PanelContainer>
                             <PanelContainer theme_type_variation="Rail" size_flags_vertical={Control.SIZE_EXPAND_FILL}>
@@ -231,7 +235,7 @@ func build_view() -> Element:
                     <VBoxContainer id="bottom_panel" visible={self.bottom_visible} custom_minimum_size={Vector2(0, 83)}>
                         <PanelContainer theme_type_variation="Strip">
                             <HBoxContainer>
-                                <TabBar id="bottom_tabs" size_flags_horizontal={Control.SIZE_EXPAND_FILL} tab_changed={select_bottom} />
+                                <TabBar id="bottom_tabs" theme_type_variation="PanelTabs" size_flags_horizontal={Control.SIZE_EXPAND_FILL} tab_changed={select_bottom} />
                                 <Button text="×" theme_type_variation="GhostButton" tooltip_text="Hide bottom panel" pressed={toggle_pane.bind("bottom")} />
                             </HBoxContainer>
                         </PanelContainer>
@@ -276,7 +280,16 @@ func build_view() -> Element:
                                         item_activated={navigate_symbol} item_selected={select_symbol} />
                                     <HSeparator />
                                     <Label text="Document" theme_type_variation="SettingTitle" />
-                                    <Label text={self.document_metadata} theme_type_variation="Detail" autowrap_mode={TextServer.AUTOWRAP_WORD_SMART} />
+                                    <GridContainer columns={2} visible={not self.active.is_empty()}>
+                                        <Label text="Language" theme_type_variation="Detail" />
+                                        <Label text={self.document_language} theme_type_variation="Detail" size_flags_horizontal={Control.SIZE_EXPAND_FILL} horizontal_alignment={HORIZONTAL_ALIGNMENT_RIGHT} />
+                                        <Label text="Encoding" theme_type_variation="Detail" />
+                                        <Label text="UTF-8" theme_type_variation="Detail" horizontal_alignment={HORIZONTAL_ALIGNMENT_RIGHT} />
+                                        <Label text="Indentation" theme_type_variation="Detail" visible={self.editable_source} />
+                                        <Label text={self.document_indentation} theme_type_variation="Detail" visible={self.editable_source} horizontal_alignment={HORIZONTAL_ALIGNMENT_RIGHT} />
+                                        <Label text="State" theme_type_variation="Detail" />
+                                        <Label text={self.document_state} theme_type_variation="Detail" horizontal_alignment={HORIZONTAL_ALIGNMENT_RIGHT} />
+                                    </GridContainer>
                                     <HSeparator />
                                     <Label text="Actions" theme_type_variation="SettingTitle" />
                                     <Button text="Format source" pressed={request_command.bind("format")} disabled={self.locked or not self.editable_source} />
@@ -302,6 +315,9 @@ func _ready() -> void:
 
 func setup() -> void:
     designer.outline = design_outline
+    var tools := ButtonGroup.new()
+    for button in [canvas_select, canvas_navigate, canvas_interact]:
+        button.button_group = tools
     design_outline.item_selected.connect(designer.choose_outline)
     design_outline.item_activated.connect(designer.locate_tag)
     read_only_code = make_code(false)
@@ -1010,22 +1026,14 @@ func update_tabs() -> void:
     label = "Open a Gogo source" if active.is_empty() else active.replace("/", "  ›  ")
     document_name = active.get_file() if not active.is_empty() else "No document"
     document_detail = ("Gogo source · " + active.get_base_dir()) if editable_source else ("Read-only project file" if not active.is_empty() else "")
-    update_document_metadata()
+    document_language = "Gogo" if editable_source else active.get_extension().to_upper()
+    document_indentation = ("%d spaces" % code.indent_size if code.indent_use_spaces else "Tabs") if editable_source else ""
     update_editable()
     replacing = false
 
 func update_editable() -> void:
     if code != null:
         code.editable = editable_source and not locked
-
-func update_document_metadata() -> void:
-    if active.is_empty():
-        document_metadata = "Open a project file to see document details."
-    else:
-        var indentation := "%d spaces" % code.indent_size if code.indent_use_spaces else "Tabs"
-        document_metadata = "Language     %s\nEncoding      UTF-8\n%sState             %s" % [
-            "Gogo" if editable_source else active.get_extension().to_upper(),
-            "Indentation  " + indentation + "\n" if editable_source else "", document_state]
 
 func update_cursor_status() -> void:
     if active.is_empty():

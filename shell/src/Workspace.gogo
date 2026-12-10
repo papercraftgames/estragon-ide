@@ -93,6 +93,7 @@ var preference_focus: WeakRef
 @bindable var brand: Texture2D = BrandLight
 @bindable var startup: bool = true
 @bindable var startup_wide: bool = true
+@bindable var startup_stage: String = "Restoring local application state…"
 @bindable var preferences_open: bool
 @bindable var toolchains_open: bool
 @bindable var version_label: String = "Development build"
@@ -249,17 +250,16 @@ func build_view() -> Element:
                               <Label text={self.create_target} theme_type_variation="Detail" autowrap_mode={TextServer.AUTOWRAP_WORD_SMART} />
                               <Label visible={not self.form_error.is_empty()} text={self.form_error} theme_type_variation="Danger" autowrap_mode={TextServer.AUTOWRAP_WORD_SMART} />
                               <Label text="Template" theme_type_variation="SettingTitle" />
-                              <HBoxContainer>
-                                <Button id="blank_card" text={"Blank 2D" + "\nAn empty 2D application."} toggle_mode={true} alignment={HORIZONTAL_ALIGNMENT_LEFT}
-                                  icon_alignment={HORIZONTAL_ALIGNMENT_LEFT} vertical_icon_alignment={VERTICAL_ALIGNMENT_TOP}
-                                  size_flags_horizontal={Control.SIZE_EXPAND_FILL} custom_minimum_size={Vector2(0, 86)} disabled={self.busy} pressed={choose_template.bind(1)} />
-                                <Button id="counter_card" text={"Counter" + "\nA small working Gogo example."} toggle_mode={true} alignment={HORIZONTAL_ALIGNMENT_LEFT}
-                                  icon_alignment={HORIZONTAL_ALIGNMENT_LEFT} vertical_icon_alignment={VERTICAL_ALIGNMENT_TOP}
-                                  size_flags_horizontal={Control.SIZE_EXPAND_FILL} custom_minimum_size={Vector2(0, 86)} disabled={self.busy} pressed={choose_template.bind(0)} />
-                              </HBoxContainer>
+                              <HFlowContainer>
+                                <Button id="blank_card" theme_type_variation="TemplateButton" toggle_mode={true} accessibility_name="Blank 2D"
+                                  size_flags_horizontal={Control.SIZE_EXPAND_FILL} custom_minimum_size={Vector2(145, 98)} disabled={self.busy} pressed={choose_template.bind(1)} />
+                                <Button id="counter_card" theme_type_variation="TemplateButton" toggle_mode={true} accessibility_name="Counter"
+                                  size_flags_horizontal={Control.SIZE_EXPAND_FILL} custom_minimum_size={Vector2(145, 98)} disabled={self.busy} pressed={choose_template.bind(0)} />
+                              </HFlowContainer>
                             </VBoxContainer>
                             <HSeparator />
-                            <CheckButton id="advanced_toggle" text="Advanced configuration" button_pressed={self.advanced_open} toggled={toggle_advanced} />
+                            <Button id="advanced_toggle" text="Advanced configuration" theme_type_variation="GhostButton" toggle_mode={true}
+                              alignment={HORIZONTAL_ALIGNMENT_LEFT} button_pressed={self.advanced_open} toggled={toggle_advanced} />
                             <VBoxContainer visible={self.advanced_open or self.form_switch}>
                               <Label text="Exact SDK and Godot pair" theme_type_variation="SettingTitle" />
                               <OptionButton id="release_list" item_selected={select_release} size_flags_horizontal={Control.SIZE_EXPAND_FILL} disabled={self.busy} />
@@ -331,23 +331,24 @@ func build_view() -> Element:
                       <MenuButton id="editor_view" text="View" focus_mode={Control.FOCUS_ALL} />
                       <MenuButton id="editor_project" text="Project" focus_mode={Control.FOCUS_ALL} />
                     </HBoxContainer>
+                    <VSeparator visible={not self.compact_project_flow} custom_minimum_size={Vector2(1, 24)} size_flags_vertical={Control.SIZE_SHRINK_CENTER} />
                     <HBoxContainer id="workbench_modes">
-                      <Button id="mode_code" text="Code" toggle_mode={true} button_pressed={self.workbench_mode == "code"}
+                      <Button id="mode_code" text="Code" theme_type_variation="ModeButton" toggle_mode={true} button_pressed={self.workbench_mode == "code"}
                         tooltip_text="Code workspace" pressed={dispatch.bind("mode_code")} />
-                      <Button id="mode_2d" text="2D" toggle_mode={true} button_pressed={self.workbench_mode == "2d"}
+                      <Button id="mode_2d" text="2D" theme_type_variation="ModeButton" toggle_mode={true} button_pressed={self.workbench_mode == "2d"}
                         tooltip_text="2D source Designer" pressed={dispatch.bind("mode_2d")} />
-                      <Button id="mode_3d" text="3D" toggle_mode={true} button_pressed={self.workbench_mode == "3d"}
+                      <Button id="mode_3d" text="3D" theme_type_variation="ModeButton" toggle_mode={true} button_pressed={self.workbench_mode == "3d"}
                         tooltip_text="3D source Designer" pressed={dispatch.bind("mode_3d")} />
                     </HBoxContainer>
                     <Control visible={not self.compact_project_flow} size_flags_horizontal={Control.SIZE_EXPAND_FILL} />
                     <HBoxContainer id="workbench_run">
-                      <Button id="workbench_build" text="Build" tooltip_text="Validate the project in its locked toolchain"
+                      <Button id="workbench_build" text="Build" theme_type_variation="CompactButton" tooltip_text="Validate the project in its locked toolchain"
                         disabled={self.busy or self.running} pressed={dispatch.bind("build")} />
                       <Button id="workbench_run_button" text={"Restart" if self.running else "Run"} theme_type_variation="PrimaryButton"
                         tooltip_text="Run or restart the project · F5" disabled={self.busy or self.live_publishing or self.previewing} pressed={dispatch.bind("run")} />
                       <Button id="workbench_stop" theme_type_variation="GhostButton" tooltip_text="Stop the owned process · Shift+F5"
                         accessibility_name="Stop" disabled={not self.running and (not self.busy or self.transferring)} pressed={dispatch.bind("stop")} />
-                      <CheckButton text="Live View" button_pressed={self.live_opt_in} toggled={choose_live}
+                      <CheckBox text="Live View" theme_type_variation="CompactToggle" button_pressed={self.live_opt_in} toggled={choose_live}
                         tooltip_text="Use SDK-owned Live View on the next trusted Run" disabled={not self.live_supported or self.busy or self.running} />
                     </HBoxContainer>
                     <HBoxContainer id="workbench_tools">
@@ -390,9 +391,9 @@ func build_view() -> Element:
                 <VSeparator visible={self.startup_wide} />
                 <VBoxContainer id="startup_details" custom_minimum_size={Vector2(232, 0)}>
                   <Label text="STARTING ESTRAGON IDE" theme_type_variation="Kicker" />
-                  <Label text="Preparing your workspace." theme_type_variation="PageTitle" autowrap_mode={TextServer.AUTOWRAP_WORD_SMART} />
-                  <HSeparator />
-                  <Label text="Restoring local application state…" theme_type_variation="Detail" />
+                  <Label text="Preparing your workspace." theme_type_variation="StartupTitle" autowrap_mode={TextServer.AUTOWRAP_WORD_SMART} />
+                  <ProgressBar theme_type_variation="StartupProgress" indeterminate={self.startup} show_percentage={false} custom_minimum_size={Vector2(0, 3)} />
+                  <Label text={self.startup_stage} theme_type_variation="Detail" autowrap_mode={TextServer.AUTOWRAP_WORD_SMART} />
                   <Button id="startup_continue" text="Continue to welcome" pressed={continue_to_welcome} size_flags_horizontal={Control.SIZE_SHRINK_BEGIN} />
                 </VBoxContainer>
               </HFlowContainer>
@@ -419,9 +420,10 @@ func build_view() -> Element:
           <PanelContainer theme_type_variation="Strip" custom_minimum_size={Vector2(0, 32)}>
             <MarginContainer id="status_inset">
               <HBoxContainer>
-                <Label text={"Starting" if self.startup else ("Ready" if self.preferences_open else self.status)}
+                <Label text={"Starting" if self.startup else self.status}
                   tooltip_text={self.status} theme_type_variation="Status" size_flags_horizontal={Control.SIZE_EXPAND_FILL}
                   text_overrun_behavior={TextServer.OVERRUN_TRIM_ELLIPSIS} />
+                <VSeparator visible={self.editing and not self.preferences_open and not self.toolchains_open} custom_minimum_size={Vector2(1, 13)} size_flags_vertical={Control.SIZE_SHRINK_CENTER} />
                 <Label visible={self.editing and not self.preferences_open and not self.toolchains_open} text={self.project_label} theme_type_variation="Status" />
                 <Label visible={self.editing and not self.preferences_open and not self.toolchains_open and not self.compact_project_flow}
                   text={self.workbench_cursor} theme_type_variation="Status" />
@@ -485,6 +487,9 @@ func fit_shell() -> void:
     var width := get_viewport_rect().size.x
     workbench_narrow = width < 680
     compact_project_flow = width < 920 or get_viewport_rect().size.y < 700
+    if header_inset != null:
+        for edge in ["left", "right"]:
+            header_inset.add_theme_constant_override("margin_" + edge, 12 if workbench_narrow else 24)
     if startup_details != null:
         startup_wide = width >= 900
         startup_layout.custom_minimum_size.x = 840 if startup_wide else minf(width - 32, 392.0)
@@ -507,13 +512,15 @@ func fit_shell() -> void:
 func setup_manager() -> void:
     shell_layout.add_theme_constant_override("separation", 0)
     for edge in ["left", "right"]:
-        header_inset.add_theme_constant_override("margin_" + edge, 16)
         status_inset.add_theme_constant_override("margin_" + edge, 16)
         workspace_inset.add_theme_constant_override("margin_" + edge, 12)
     for edge in ["top", "bottom"]:
         workspace_inset.add_theme_constant_override("margin_" + edge, 8)
         header_inset.add_theme_constant_override("margin_" + edge, 5)
-    startup_layout.add_theme_constant_override("h_separation", 24)
+    startup_layout.add_theme_constant_override("h_separation", 32)
+    startup_layout.add_theme_constant_override("v_separation", 30)
+    startup_details.add_theme_constant_override("separation", 12)
+    startup_brand.add_theme_constant_override("separation", 12)
     workbench.add_theme_constant_override("separation", 0)
     workbench_toolbar.add_theme_constant_override("h_separation", 8)
     workbench_toolbar.add_theme_constant_override("v_separation", 2)
@@ -525,7 +532,6 @@ func setup_manager() -> void:
     for choice in [mode_code, mode_2d, mode_3d]:
         choice.button_group = modes
     header.alignment = FlowContainer.ALIGNMENT_BEGIN
-    apply_glyphs()
     project_form.add_theme_constant_override("separation", 16)
     creation_fields.add_theme_constant_override("separation", 10)
     form_columns.add_theme_constant_override("h_separation", 44)
@@ -533,6 +539,10 @@ func setup_manager() -> void:
     template_group = ButtonGroup.new()
     blank_card.button_group = template_group
     counter_card.button_group = template_group
+    setup_template_card(blank_card, "Blank 2D", "An empty 2D application.", "grid")
+    setup_template_card(counter_card, "Counter", "A small working Gogo example.", "code")
+    workbench_modes.add_theme_constant_override("separation", 1)
+    apply_glyphs()
     project_tools.picker = picker
     preferences.state = session
     preferences.version = version_label
@@ -579,6 +589,7 @@ func setup_manager() -> void:
     update_recents()
     supplied_engine = args[1] if args.size() == 2 else ""
     var preferred: String = session.values.get("engine_path", "")
+    startup_stage = "Checking the reviewed Godot editor…"
     startup_engine = Thread.new()
     if startup_engine.start(discover_editor.bind(supplied_engine, preferred)) != OK:
         startup_engine = null
@@ -856,10 +867,15 @@ func apply_glyphs() -> void:
         pair[0].icon = get_theme_icon(pair[1], "IdeGlyph")
     for pair in [[mode_code, "code"], [mode_2d, "grid"], [mode_3d, "cube"], [workbench_build, "layers"],
             [workbench_stop, "stop"], [workbench_assets, "folder"], [workbench_settings, "gear"], [workbench_export, "export"]]:
-        pair[0].icon = get_theme_icon(pair[1], "IdeGlyph")
+        pair[0].icon = get_theme_icon(pair[1], "ModeGlyph" if pair[0] in [mode_code, mode_2d, mode_3d] else "IdeGlyph")
     workbench_run_button.icon = IdeTheme.glyph("play", get_theme_color("font_color", "PrimaryButton"))
-    blank_card.icon = get_theme_icon("grid", "IdeGlyph")
-    counter_card.icon = get_theme_icon("code", "IdeGlyph")
+    for card in [blank_card, counter_card]:
+        if card.has_meta("picture"):
+            var picture: TextureRect = card.get_meta("picture")
+            picture.texture = get_theme_icon(card.get_meta("glyph"), "IdeGlyph")
+            var checkmark: TextureRect = card.get_meta("checkmark")
+            checkmark.texture = get_theme_icon("check", "IdeGlyph")
+    refresh_disclosure()
     preferences.refresh_glyphs()
     welcome.refresh_glyphs()
 
@@ -1013,7 +1029,7 @@ func update_result(result: int, code: int, _headers: PackedStringArray, bytes: P
     preferences.update_status(update_note)
 
 func focus_welcome() -> void:
-    welcome.start_new.grab_focus()
+    (welcome.resume_button if can_resume else welcome.start_new).grab_focus()
 
 func manager_command() -> void:
     if busy:
@@ -1107,6 +1123,7 @@ func setup_cancel_or_edit() -> void:
 
 func toggle_advanced(visible: bool) -> void:
     advanced_open = visible
+    refresh_disclosure()
 
 func toggle_form_prerelease(enabled: bool) -> void:
     form_prerelease = enabled
@@ -1149,6 +1166,8 @@ func cancel_navigation() -> void:
 
 func setup_commands() -> void:
     var mod := "⌘" if OS.get_name() == "macOS" else "Ctrl+"
+    welcome.new_hint = mod + "N"
+    welcome.open_hint = mod + "O"
     register("preferences", "Preferences", KEY_COMMA, mod + ",", toggle_preferences)
     register("new", "New project", KEY_N, mod + "N", new_command)
     register("switch_toolchain", "Change toolchain…", KEY_NONE, "", show_switch_form)
@@ -1505,10 +1524,51 @@ func select_path(paths: PackedStringArray, field: LineEdit) -> void:
 func picker_unavailable(text: String) -> void:
     status = text
 
+func setup_template_card(card: Button, title: String, description: String, glyph: String) -> void:
+    var content := VBoxContainer.new()
+    content.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    card.add_child(content)
+    content.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+    content.offset_left = 12
+    content.offset_right = -12
+    content.offset_top = 10
+    content.offset_bottom = -8
+    content.add_theme_constant_override("separation", 3)
+    var icons := HBoxContainer.new()
+    icons.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    content.add_child(icons)
+    var picture := TextureRect.new()
+    picture.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    picture.texture = get_theme_icon(glyph, "IdeGlyph")
+    icons.add_child(picture)
+    var spacer := Control.new()
+    spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    icons.add_child(spacer)
+    var checkmark := TextureRect.new()
+    checkmark.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    checkmark.texture = get_theme_icon("check", "IdeGlyph")
+    icons.add_child(checkmark)
+    card.set_meta("picture", picture)
+    card.set_meta("glyph", glyph)
+    card.set_meta("checkmark", checkmark)
+    for item in [[title, "SettingTitle"], [description, "Detail"]]:
+        var label := Label.new()
+        label.text = item[0]
+        label.theme_type_variation = item[1]
+        label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+        label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+        content.add_child(label)
+
+func refresh_disclosure() -> void:
+    advanced_toggle.icon = get_theme_icon("chevron_down" if advanced_open else "chevron_right", "IdeGlyph")
+
 func choose_template(index: int) -> void:
     template_index = 0 if index == 0 else 1
-    blank_card.set_pressed_no_signal(template_index == 1)
-    counter_card.set_pressed_no_signal(template_index == 0)
+    for card in [blank_card, counter_card]:
+        var active: bool = (card == blank_card) == (template_index == 1)
+        card.set_pressed_no_signal(active)
+        card.get_meta("checkmark").visible = active
 
 func creation_folder_changed(_enabled: bool) -> void:
     refresh_create_target()

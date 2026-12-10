@@ -101,7 +101,7 @@ func show_section(index: int) -> void:
         child.queue_free()
     controls.clear()
     scroll.scroll_vertical = 0
-    body.add_child(label(SECTIONS[current], "PageTitle"))
+    body.add_child(label(SECTIONS[current], "SettingsTitle"))
     body.add_child(label("Make the IDE feel like your workspace, every time you open it." if current == 0
         else "Application-wide preferences, separate from project settings.", "Muted"))
     match current:
@@ -175,6 +175,7 @@ func show_section(index: int) -> void:
 
 func theme_option(name: String, group: ButtonGroup) -> Button:
     var card := button("", changed.emit.bind("theme", name))
+    card.theme_type_variation = "TemplateButton"
     card.toggle_mode = true
     card.button_group = group
     card.accessibility_name = name
@@ -255,6 +256,7 @@ func row(title: String, description: String, control: Control) -> void:
 
 func flag(title: String, description: String, key: String, planned: bool = false) -> void:
     var toggle := CheckBox.new()
+    toggle.theme_type_variation = "CompactToggle"
     toggle.accessibility_name = title
     toggle.text = "Planned" if planned else ("On" if state.values[key] else "Off")
     toggle.button_pressed = state.values[key]

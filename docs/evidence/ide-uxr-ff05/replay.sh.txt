@@ -1,0 +1,37 @@
+#!/bin/bash
+set -euo pipefail
+export FF05_WORK="$1"
+stage="$2"
+engine="$3"
+dependency_cache="$4"
+here="$(cd "$(dirname "$0")" && pwd)"
+export XDG_DATA_HOME="$FF05_WORK/data" XDG_CACHE_HOME="$FF05_WORK/cache" XDG_CONFIG_HOME="$FF05_WORK/config"
+export LP_NUM_THREADS=3 LIBGL_ALWAYS_SOFTWARE=1
+store="$XDG_CACHE_HOME/estragon-ide"
+profile="$XDG_DATA_HOME/godot/app_userdata/Estragon IDE Proof"
+mkdir "$FF05_WORK"
+mkdir -p "$profile" "$store/native/4.7.stable"
+for pin in 5faea000da4c10a7f1fbdb35758ec4a2beacc92dde1a9a6652669a6f47bd3fb3 af3b7ea9b2cf4311833a18bb29125212a0e02d8af7beff9f1d8599b5cc995353; do
+  cp "$dependency_cache/$pin.zip" "$store/$pin.zip"
+  printf '%s  %s\n' "$pin" "$store/$pin.zip" | sha256sum -c -
+done
+editor=f85bbc6b15e22416c7d797cd60b63286dd67b9cb13498847056c18520ae55a75
+cp "$engine" "$store/native/4.7.stable/Godot_v4.7-stable_linux.x86_64"
+printf '%s  %s\n' "$editor" "$store/native/4.7.stable/Godot_v4.7-stable_linux.x86_64" | sha256sum -c -
+printf '%s\n' '{"schema":1,"offline":true,"check_updates":false,"theme":"Light","desktop":{"normal":[48,48,1440,900],"display_scale":1}}' > "$profile/preferences.json"
+# Give the real startup discovery worker unreviewed local binaries to reject.
+# Sparse inputs keep the startup frame observable without delaying the UI.
+for candidate in 1 2 3; do
+  mkdir -p "$FF05_WORK/discovery/$candidate"
+  truncate -s 256M "$FF05_WORK/discovery/$candidate/godot"
+  PATH="$FF05_WORK/discovery/$candidate:$PATH"
+done
+export PATH
+openbox > "$FF05_WORK/wm.log" 2>&1 &
+probe="$(mktemp --suffix=.gd)"
+trap 'rm -f "$probe"' EXIT
+cp "$here/gallery.gd.txt" "$probe"
+result=0
+timeout 320 "$engine" --path "$stage/IDE host" --audio-driver Dummy --script "$probe" -- "$stage/bootstrap" > "$FF05_WORK/native.log" 2>&1 || result=$?
+cat "$FF05_WORK/native.log"
+(( result == 0 )) && ! grep -E '^(SCRIPT )?ERROR:|^FAIL' "$FF05_WORK/native.log"

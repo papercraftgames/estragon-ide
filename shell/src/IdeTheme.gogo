@@ -34,6 +34,8 @@ const GLYPHS = {
     "back": "M20 12H4m7-7-7 7 7 7",
     "refresh": "M21 10a9 9 0 1 0-2 8M21 4v6h-6",
     "monitor": "M3 4h18v13H3zM12 17v4m-5 0h10",
+    "chevron_right": "M9 6l6 6-6 6",
+    "chevron_down": "M6 9l6 6 6-6",
 }
 
 static func surface(fill: Color, border: Color = Color.TRANSPARENT, x: int = 0, y: int = 0) -> StyleBoxFlat:
@@ -58,6 +60,16 @@ static func glyph(name: String, ink: Color) -> Texture2D:
     if graphic.load_svg_from_string(svg % [GLYPHS[name], ink.to_html(false)]) != OK:
         return null
     return ImageTexture.create_from_image(graphic)
+
+static func check_icon(colors: Dictionary, checked: bool, enabled: bool) -> Texture2D:
+    var edge := Color(colors.primary) if checked else Color(colors.strong)
+    var fill := edge.to_html(false) if checked else Color(colors.paper).to_html(false)
+    var mark := '<path d="M4 8l2.5 2.5L12 5" fill="none" stroke="#%s" stroke-width="1.5"/>' % Color(colors.on_primary).to_html(false) if checked else ""
+    var svg := '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16"><g opacity="%s"><path d="M1.5 1.5h13v13h-13z" fill="#%s" stroke="#%s"/>%s</g></svg>'
+    var image := Image.new()
+    if image.load_svg_from_string(svg % ["1" if enabled else "0.45", fill, edge.to_html(false), mark]) != OK:
+        return null
+    return ImageTexture.create_from_image(image)
 
 static func make(colors: Dictionary, ui_size: int, code_size: int) -> Theme:
     var theme := Theme.new()
@@ -108,6 +120,10 @@ static func make(colors: Dictionary, ui_size: int, code_size: int) -> Theme:
     theme.set_stylebox("focus", "PrimaryButton", surface(Color.TRANSPARENT, Color(colors.on_primary), 0, 0))
     theme.set_type_variation("NavButton", "Button")
     theme.set_type_variation("GhostButton", "Button")
+    theme.set_type_variation("ModeButton", "Button")
+    theme.set_type_variation("TemplateButton", "Button")
+    theme.set_type_variation("CompactButton", "Button")
+    theme.set_type_variation("CompactToggle", "CheckBox")
     theme.set_font_size("font_size", "GhostButton", ui_size - 2)
     theme.set_constant("h_separation", "NavButton", 8)
     theme.set_constant("h_separation", "GhostButton", 8)
@@ -119,6 +135,23 @@ static func make(colors: Dictionary, ui_size: int, code_size: int) -> Theme:
             box.border_width_left = 2
         theme.set_stylebox(role, "NavButton", box)
         theme.set_stylebox(role, "GhostButton", surface(Color.TRANSPARENT if role in ["normal", "disabled"] else fill, Color.TRANSPARENT, 8, 4))
+        var active: bool = role in ["pressed", "hover_pressed"]
+        var mode_fill := Color(colors.primary) if active else (Color.TRANSPARENT if role == "normal" else fill)
+        theme.set_stylebox(role, "ModeButton", surface(mode_fill, line if not active else mode_fill, 8, 4))
+        var card := surface(paper if role == "normal" else fill, ink if active else line, 10, 8)
+        card.set_border_width_all(2 if active else 1)
+        theme.set_stylebox(role, "TemplateButton", card)
+        theme.set_stylebox(role, "CompactButton", surface(Color.TRANSPARENT if role == "normal" else fill, strong, 8, 4))
+        theme.set_stylebox(role, "CompactToggle", surface(Color.TRANSPARENT if role in ["normal", "pressed", "disabled"] else hover, Color.TRANSPARENT, 4, 4))
+    for role in ["normal", "focus", "hover", "pressed", "hover_pressed", "disabled"]:
+        var color := Color(colors.on_primary) if role in ["pressed", "hover_pressed"] else muted if role == "disabled" else ink
+        theme.set_color("icon_" + role + "_color", "ModeButton", color)
+        theme.set_color("font_" + role + "_color" if role != "normal" else "font_color", "ModeButton", color)
+    var mode_focus := focus.duplicate() as StyleBoxFlat
+    mode_focus.set_expand_margin_all(2)
+    theme.set_stylebox("focus", "ModeButton", mode_focus)
+    for type in ["ModeButton", "CompactButton", "CompactToggle", "MenuButton"]:
+        theme.set_font_size("font_size", type, ui_size - 1)
     theme.set_stylebox("normal", "LineEdit", surface(paper, strong, 8, 9))
     theme.set_stylebox("read_only", "LineEdit", surface(rail, line, 8, 9))
     theme.set_color("font_placeholder_color", "LineEdit", Color(colors.quiet))
@@ -159,13 +192,46 @@ static func make(colors: Dictionary, ui_size: int, code_size: int) -> Theme:
     theme.set_type_variation("WorkbenchCode", "CodeEdit")
     theme.set_stylebox("normal", "WorkbenchCode", surface(paper, Color.TRANSPARENT, 8, 5))
     theme.set_stylebox("read_only", "WorkbenchCode", surface(paper, Color.TRANSPARENT, 8, 5))
+    var editor_focus := surface(Color.TRANSPARENT)
+    editor_focus.border_color = strong
+    editor_focus.border_width_left = 2
+    theme.set_stylebox("focus", "WorkbenchCode", editor_focus)
+    theme.set_type_variation("WorkbenchTree", "Tree")
+    theme.set_stylebox("panel", "WorkbenchTree", surface(Color.TRANSPARENT, Color.TRANSPARENT, 4, 4))
+    theme.set_constant("draw_guides", "WorkbenchTree", 0)
+    theme.set_constant("v_separation", "WorkbenchTree", 5)
+    theme.set_type_variation("DocumentTabs", "TabBar")
+    theme.set_type_variation("PanelTabs", "TabBar")
+    for type in ["DocumentTabs", "PanelTabs"]:
+        theme.set_font_size("font_size", type, ui_size - 2)
+        for role in ["tab_selected", "tab_unselected", "tab_hovered", "tab_disabled"]:
+            var current: bool = role == "tab_selected"
+            var fill := paper if current else (hover if role == "tab_hovered" else Color(colors.strip))
+            var tab := surface(fill, Color.TRANSPARENT, 12, 5)
+            if type == "DocumentTabs":
+                tab.border_color = line
+                tab.border_width_right = 1
+            elif current:
+                tab.border_color = ink
+                tab.border_width_bottom = 1
+            theme.set_stylebox(role, type, tab)
     theme.set_type_variation("WorkbenchList", "ItemList")
     theme.set_stylebox("panel", "WorkbenchList", surface(Color.TRANSPARENT))
     theme.set_color("guide_color", "WorkbenchList", Color.TRANSPARENT)
     theme.set_type_variation("WorkbenchSplit", "HSplitContainer")
     theme.set_type_variation("WorkbenchVSplit", "VSplitContainer")
+    var empty_grabber := ImageTexture.create_from_image(Image.create_empty(1, 1, false, Image.FORMAT_RGBA8))
     for type in ["WorkbenchSplit", "WorkbenchVSplit"]:
-        theme.set_constant("separation", type, 4)
+        theme.set_constant("separation", type, 1)
+        theme.set_constant("minimum_grab_thickness", type, 10)
+        theme.set_icon("grabber", type, empty_grabber)
+        theme.set_icon("h_grabber", type, empty_grabber)
+        theme.set_icon("v_grabber", type, empty_grabber)
+        var split_rule := StyleBoxLine.new()
+        split_rule.color = line
+        split_rule.thickness = 1
+        split_rule.vertical = type == "WorkbenchSplit"
+        theme.set_stylebox("split_bar_background", type, split_rule)
     theme.set_stylebox("panel", "PanelContainer", surface(paper, line))
     theme.set_stylebox("panel", "PopupMenu", surface(paper, strong, 6, 6))
     theme.set_stylebox("hover", "PopupMenu", surface(hover))
@@ -173,6 +239,9 @@ static func make(colors: Dictionary, ui_size: int, code_size: int) -> Theme:
     theme.set_stylebox("panel", "TooltipPanel", surface(paper, strong, 8, 5))
     theme.set_stylebox("background", "ProgressBar", surface(rail, line, 0, 4))
     theme.set_stylebox("fill", "ProgressBar", surface(ink, Color.TRANSPARENT, 0, 4))
+    theme.set_type_variation("StartupProgress", "ProgressBar")
+    theme.set_stylebox("background", "StartupProgress", surface(line))
+    theme.set_stylebox("fill", "StartupProgress", surface(ink))
     theme.set_stylebox("panel", "AcceptDialog", surface(paper, line, 12, 12))
     theme.set_stylebox("embedded_border", "Window", surface(paper, strong, 8, 8))
     theme.set_stylebox("embedded_unfocused_border", "Window", surface(rail, line, 8, 8))
@@ -192,21 +261,39 @@ static func make(colors: Dictionary, ui_size: int, code_size: int) -> Theme:
         theme.set_constant("separation", type, 1)
     for type in ["HScrollBar", "VScrollBar", "CheckBox", "CheckButton", "Tree", "OptionButton", "PopupMenu", "TabBar", "TabContainer", "SpinBox"]:
         tint_icons(theme, type, ink)
+    theme.set_icon("checked", "CheckBox", check_icon(colors, true, true))
+    theme.set_icon("unchecked", "CheckBox", check_icon(colors, false, true))
+    theme.set_icon("checked_disabled", "CheckBox", check_icon(colors, true, false))
+    theme.set_icon("unchecked_disabled", "CheckBox", check_icon(colors, false, false))
     for role in ["Paper", "Rail", "Strip"]:
         theme.set_type_variation(role, "PanelContainer")
         theme.set_stylebox("panel", role, surface(Color(colors[role.to_lower()])))
+    theme.set_type_variation("SessionCard", "PanelContainer")
+    theme.set_stylebox("panel", "SessionCard", surface(paper, line, 16, 14))
+    for role in ["KeyOutline", "PrimaryKeyOutline", "RecentIcon"]:
+        theme.set_type_variation(role, "PanelContainer")
+        var fill := rail if role == "RecentIcon" else Color.TRANSPARENT
+        var edge := Color(colors.on_primary) if role == "PrimaryKeyOutline" else line
+        theme.set_stylebox("panel", role, surface(fill, edge, 5, 2))
     for role in ["Muted", "Quiet", "Danger", "Success"]:
         theme.set_type_variation(role, "Label")
         theme.set_color("font_color", role, Color(colors[role.to_lower()]))
-    for pair in [["WelcomeTitle", 46], ["WelcomeSection", 24], ["PageTitle", 33], ["SectionTitle", 17], ["SettingTitle", 13], ["Detail", 12], ["Status", 11], ["Kicker", 11]]:
+    for pair in [["WelcomeTitle", 50], ["WelcomeSection", 25], ["PageTitle", 38], ["StartupTitle", 34], ["SettingsTitle", 33], ["SectionTitle", 17], ["SettingTitle", 13], ["Detail", 12], ["Status", 11], ["Kicker", 11]]:
         theme.set_type_variation(pair[0], "Label")
         theme.set_font_size("font_size", pair[0], ui_size + int(pair[1]) - 14)
         if pair[0] in ["Detail", "Status", "Kicker"]:
             theme.set_color("font_color", pair[0], muted)
-        if pair[0] in ["WelcomeTitle", "WelcomeSection", "PageTitle", "SectionTitle", "SettingTitle", "Kicker"]:
+        if pair[0] in ["WelcomeTitle", "WelcomeSection", "PageTitle", "StartupTitle", "SettingsTitle", "SectionTitle", "SettingTitle", "Kicker"]:
             theme.set_font("font", pair[0], medium)
+    for role in ["KeyHint", "PrimaryKeyHint"]:
+        theme.set_type_variation(role, "Label")
+        theme.set_font("font", role, code)
+        theme.set_font_size("font_size", role, ui_size - 3)
+        theme.set_color("font_color", role, Color(colors.on_primary) if role == "PrimaryKeyHint" else muted)
     for name in GLYPHS:
         theme.set_icon(name, "IdeGlyph", glyph(name, ink))
+    for name in ["code", "grid", "cube"]:
+        theme.set_icon(name, "ModeGlyph", glyph(name, Color.WHITE))
     return theme
 
 static func tint_icons(theme: Theme, type: String, ink: Color) -> void:

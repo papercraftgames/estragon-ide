@@ -40,12 +40,12 @@ func build_view() -> Element:
                 <HSeparator />
                 <Label text={self.cache_path} theme_type_variation="Detail" autowrap_mode={TextServer.AUTOWRAP_WORD_SMART} />
                 <Button text="Toolchain details" disabled={self.active} pressed={toolchains_requested.emit} />
-                <CheckButton text="Setup log" toggled={toggle_log} />
+                <Button id="log_toggle" text="Setup log" theme_type_variation="GhostButton" toggle_mode={true}
+                    alignment={HORIZONTAL_ALIGNMENT_LEFT} toggled={toggle_log} />
                 <TextEdit id="log_view" visible={false} editable={false} custom_minimum_size={Vector2(0, 138)} wrap_mode={TextEdit.LINE_WRAPPING_BOUNDARY} />
             </VBoxContainer>
         </HFlowContainer>
         <HSeparator />
-        <Label text={self.problem} visible={not self.problem.is_empty()} theme_type_variation="Detail" autowrap_mode={TextServer.AUTOWRAP_WORD_SMART} />
         <HFlowContainer visible={not self.pinned_actions} alignment={FlowContainer.ALIGNMENT_END}>
             <Button text={"Cancel setup" if self.active else "Back to project"} pressed={cancel_or_edit} />
             <Button text="Retry" visible={not self.active} theme_type_variation="PrimaryButton" pressed={retry_requested.emit} />
@@ -67,7 +67,14 @@ func initialize() -> void:
     for title in TITLES:
         steps.add_child(HSeparator.new())
         var line := HBoxContainer.new()
-        line.custom_minimum_size.y = 75
+        line.custom_minimum_size.y = 68
+        line.add_theme_constant_override("separation", 12)
+        var sequence := Label.new()
+        sequence.text = "%02d" % (rows.size() + 1)
+        sequence.theme_type_variation = "Detail"
+        sequence.custom_minimum_size.x = 28
+        sequence.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+        line.add_child(sequence)
         var block := VBoxContainer.new()
         block.size_flags_horizontal = Control.SIZE_EXPAND_FILL
         block.size_flags_vertical = Control.SIZE_SHRINK_CENTER
@@ -85,11 +92,14 @@ func initialize() -> void:
         block.add_child(bar)
         line.add_child(block)
         var state := Label.new()
+        state.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
         state.size_flags_vertical = Control.SIZE_SHRINK_CENTER
         state.theme_type_variation = "Detail"
         line.add_child(state)
         steps.add_child(line)
         rows.append({"state": state, "detail": detail, "bar": bar})
+    theme_changed.connect(refresh_log_icon)
+    refresh_log_icon()
 
 func _get_minimum_size() -> Vector2:
     return Vector2(0, page.get_combined_minimum_size().y) if page != null else Vector2.ZERO
@@ -100,6 +110,8 @@ func fit_page() -> void:
 
 func begin(request: Dictionary, template: String, resolution: String, cache: String) -> void:
     history.clear()
+    log_toggle.set_pressed_no_signal(false)
+    toggle_log(false)
     current = 0
     project_name = request.name
     template_name = template
@@ -114,7 +126,8 @@ func begin(request: Dictionary, template: String, resolution: String, cache: Str
 func set_step(index: int, state: String, detail: String) -> void:
     current = index
     var row: Dictionary = rows[index]
-    row.state.text = state
+    var verified := state in ["Complete", "Cached", "Installed", "Verified"]
+    row.state.text = "✓  " + state if verified else state
     row.state.theme_type_variation = "Success" if state in ["Complete", "Cached", "Installed", "Verified"] else "Detail"
     row.detail.text = detail
     row.bar.visible = false
@@ -141,3 +154,8 @@ func cancel_or_edit() -> void:
 
 func toggle_log(show_log: bool) -> void:
     log_view.visible = show_log
+    refresh_log_icon()
+
+func refresh_log_icon() -> void:
+    if log_toggle != null:
+        log_toggle.icon = get_theme_icon("chevron_down" if log_toggle.button_pressed else "chevron_right", "IdeGlyph")

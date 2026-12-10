@@ -1,0 +1,195 @@
+Native build passed (38 validated)
+
+Merged native baseline
+
+/root/ff05-before-d/cache/estragon-ide/5faea000da4c10a7f1fbdb35758ec4a2beacc92dde1a9a6652669a6f47bd3fb3.zip: OK
+/root/ff05-before-d/cache/estragon-ide/af3b7ea9b2cf4311833a18bb29125212a0e02d8af7beff9f1d8599b5cc995353.zip: OK
+/root/ff05-before-d/cache/estragon-ide/native/4.7.stable/Godot_v4.7-stable_linux.x86_64: OK
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+WARNING: Could not set V-Sync mode, as changing V-Sync mode is not supported by the graphics driver.
+     at: set_use_vsync (platform/linuxbsd/x11/gl_manager_x11.cpp:372)
+OpenGL API 4.5 (Core Profile) Mesa 22.3.6 - Compatibility - Using Device: Mesa/X.org - llvmpipe (LLVM 15.0.6, 256 bits)
+
+PASS startup-light · 1440×900
+PASS Native host restored local readiness
+PASS Startup capture came from actual initialization
+PASS welcome-empty · 1440×900
+PASS Ctrl+N opens the real New Project form
+PASS new-light · 1440×900
+PASS Isolated the disposable editor to exercise a cold offline setup
+PASS Setup is displaying real exact-dependency work
+PASS Cold offline setup finishes with a real failure
+PASS setup-offline · 1440×900
+PASS setup-light · 1440×900
+PASS Cold setup starts the official editor transfer
+PASS setup-transfer · 1440×900
+PASS Cancelled setup leaves its destination uncommitted
+PASS Restored the verified disposable editor
+PASS Native create opens the managed Counter
+PASS Setup frame was captured while native acquisition was active
+PASS Source opens with a reviewed lock and no owned execution
+PASS Copied src/Design2D.gogo
+PASS Copied src/Design3D.gogo
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+
+PASS Native Outline contains the real Counter symbols
+PASS editor-light · 1440×900
+PASS editor-dark · 1440×900
+PASS preferences-dark · 1440×900
+PASS Tab reaches the next native Preferences control
+PASS preferences-light · 1440×900
+PASS appearance-light · 1440×900
+PASS Interface and code sizes change independently
+PASS toolchains-light · 1440×900
+PASS Available tab shows the real catalog inventory
+PASS welcome-light · 1440×900
+PASS welcome-dark · 1440×900
+PASS welcome-compact · 1024×768
+PASS new-compact · 1024×768
+PASS Compact zoomed Create action is visible within the logical viewport
+PASS Native reopen activates the managed Counter
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+
+PASS editor-compact · 1024×768
+PASS Compact workbench keeps the native Run action in the viewport
+PASS preferences-compact · 1024×768
+PASS Native source edit updates the current tab
+PASS Native undo restores saved source and preserves the exact lock
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+
+PASS 2d reconciles the pinned Designer analysis
+PASS 2d Preview requires explicit trust
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+
+PASS 2d preview receives native frames
+PASS Native hierarchy resolves caption
+PASS Renderer acknowledges the selected caption
+PASS designer-light · 1440×900
+PASS designer-dark · 1440×900
+PASS Native preview reports a changed view after zoom
+PASS Closing Preview clears its texture and process
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+
+PASS 3d reconciles the pinned Designer analysis
+PASS 3d Preview requires explicit trust
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+
+PASS 3d preview receives native frames
+PASS Native hierarchy resolves cube
+PASS Renderer acknowledges the selected cube
+PASS scene-light · 1440×900
+PASS Native preview reports a changed view after zoom
+PASS scene-compact · 1024×768
+PASS Zoomed compact Designer retains the native canvas
+PASS Closing Preview clears its texture and process
+PASS Run requires explicit trust
+PASS Real Counter opens with its SDK Live View session
+PASS run-light · 1440×900
+PASS run-compact · 1024×768
+PASS Counter has its own native window and process
+PASS Captured the interactive Counter window
+PASS The real Counter responds to native input
+PASS Return to editor keeps the owned game running
+PASS Stop releases the owned Run and Live View processes
+
+Native candidate
+
+/root/ff05-final-d/cache/estragon-ide/5faea000da4c10a7f1fbdb35758ec4a2beacc92dde1a9a6652669a6f47bd3fb3.zip: OK
+/root/ff05-final-d/cache/estragon-ide/af3b7ea9b2cf4311833a18bb29125212a0e02d8af7beff9f1d8599b5cc995353.zip: OK
+/root/ff05-final-d/cache/estragon-ide/native/4.7.stable/Godot_v4.7-stable_linux.x86_64: OK
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+WARNING: Could not set V-Sync mode, as changing V-Sync mode is not supported by the graphics driver.
+     at: set_use_vsync (platform/linuxbsd/x11/gl_manager_x11.cpp:372)
+OpenGL API 4.5 (Core Profile) Mesa 22.3.6 - Compatibility - Using Device: Mesa/X.org - llvmpipe (LLVM 15.0.6, 256 bits)
+
+PASS startup-light · 1440×900
+PASS Native host restored local readiness
+PASS Startup capture came from actual initialization
+PASS welcome-empty · 1440×900
+PASS Ctrl+N opens the real New Project form
+PASS new-light · 1440×900
+PASS Isolated the disposable editor to exercise a cold offline setup
+PASS Setup is displaying real exact-dependency work
+PASS Cold offline setup finishes with a real failure
+PASS setup-offline · 1440×900
+PASS setup-light · 1440×900
+PASS Cold setup starts the official editor transfer
+PASS setup-transfer · 1440×900
+PASS Cancelled setup leaves its destination uncommitted
+PASS Restored the verified disposable editor
+PASS Native create opens the managed Counter
+PASS Setup frame was captured while native acquisition was active
+PASS Source opens with a reviewed lock and no owned execution
+PASS Copied src/Design2D.gogo
+PASS Copied src/Design3D.gogo
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+
+PASS Native Outline contains the real Counter symbols
+PASS editor-light · 1440×900
+PASS Native Explorer splitter remains draggable
+PASS editor-dark · 1440×900
+PASS Native Designer mode has a hover state alongside selected Code
+PASS editor-hover-dark · 1440×900
+PASS preferences-dark · 1440×900
+PASS Tab reaches the next native Preferences control
+PASS preferences-light · 1440×900
+PASS appearance-light · 1440×900
+PASS Interface and code sizes change independently
+PASS toolchains-light · 1440×900
+PASS Available tab shows the real catalog inventory
+PASS welcome-light · 1440×900
+PASS welcome-dark · 1440×900
+PASS welcome-compact · 1024×768
+PASS new-compact · 1024×768
+PASS Compact zoomed Create action is visible within the logical viewport
+PASS Native reopen activates the managed Counter
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+
+PASS editor-compact · 1024×768
+PASS Compact workbench keeps the native Run action in the viewport
+PASS preferences-compact · 1024×768
+PASS Native source edit updates the current tab
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+PASS editor-dirty · 1024×768
+PASS Wrote a separate disk revision in the disposable project
+PASS Native source labels expose the actual recovery conflict
+
+PASS editor-recovery · 1024×768
+PASS Restored the disposable disk fixture without modifying the draft
+PASS Native undo restores saved source and preserves the exact lock
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+
+PASS 2d reconciles the pinned Designer analysis
+PASS 2d Preview requires explicit trust
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+
+PASS 2d preview receives native frames
+PASS Native hierarchy resolves caption
+PASS Renderer acknowledges the selected caption
+PASS designer-light · 1440×900
+PASS designer-dark · 1440×900
+PASS Native preview reports a changed view after zoom
+PASS Closing Preview clears its texture and process
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+
+PASS 3d reconciles the pinned Designer analysis
+PASS 3d Preview requires explicit trust
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+
+PASS 3d preview receives native frames
+PASS Native hierarchy resolves cube
+PASS Renderer acknowledges the selected cube
+PASS scene-light · 1440×900
+PASS Native preview reports a changed view after zoom
+PASS scene-compact · 1024×768
+PASS Zoomed compact Designer retains the native canvas
+PASS Closing Preview clears its texture and process
+PASS Run requires explicit trust
+PASS Real Counter opens with its SDK Live View session
+PASS run-light · 1440×900
+PASS run-compact · 1024×768
+PASS Counter has its own native window and process
+PASS Captured the interactive Counter window
+PASS The real Counter responds to native input
+PASS Return to editor keeps the owned game running
+PASS Stop releases the owned Run and Live View processes

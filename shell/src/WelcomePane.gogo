@@ -15,6 +15,8 @@ const IdeTheme = preload("IdeTheme.gd")
 @bindable var can_resume: bool
 @bindable var readiness: String
 @bindable var notice: String
+@bindable var new_hint: String
+@bindable var open_hint: String
 
 var projects: Array
 var query: String
@@ -22,26 +24,41 @@ var query: String
 func build_view() -> Element:
     return <MarginContainer id="inset" anchor_right={1.0} anchor_bottom={1.0}>
         <VBoxContainer id="page">
-            <Control size_flags_vertical={Control.SIZE_EXPAND_FILL} />
             <HFlowContainer id="columns">
                 <VBoxContainer id="intro">
                     <TextureRect texture={self.logo} custom_minimum_size={Vector2(300, 116)} expand_mode={TextureRect.EXPAND_IGNORE_SIZE}
-                        stretch_mode={TextureRect.STRETCH_KEEP_ASPECT_CENTERED} mouse_filter={Control.MOUSE_FILTER_IGNORE} />
-                    <Label text="INTEGRATED DEVELOPMENT ENVIRONMENT" theme_type_variation="Kicker" />
+                        id="intro_logo" stretch_mode={TextureRect.STRETCH_KEEP_ASPECT_CENTERED} mouse_filter={Control.MOUSE_FILTER_IGNORE}
+                        size_flags_horizontal={Control.SIZE_SHRINK_BEGIN} />
+                    <HBoxContainer>
+                        <HSeparator custom_minimum_size={Vector2(36, 1)} size_flags_vertical={Control.SIZE_SHRINK_CENTER} />
+                        <Label text="INTEGRATED DEVELOPMENT ENVIRONMENT" theme_type_variation="Kicker" />
+                    </HBoxContainer>
                     <VBoxContainer>
                         <Label text="Back to work." theme_type_variation="WelcomeTitle" />
                         <Label text="Create a project, or pick up where you left off." theme_type_variation="Muted" autowrap_mode={TextServer.AUTOWRAP_WORD_SMART} />
                     </VBoxContainer>
-                    <VBoxContainer>
+                    <VBoxContainer id="actions" size_flags_horizontal={Control.SIZE_SHRINK_BEGIN}>
                         <Button id="start_new" text="New project" alignment={HORIZONTAL_ALIGNMENT_LEFT} theme_type_variation="PrimaryButton"
-                            custom_minimum_size={Vector2(0, 48)} disabled={self.blocked} pressed={new_requested.emit} />
+                            custom_minimum_size={Vector2(0, 48)} disabled={self.blocked} pressed={new_requested.emit}>
+                            <PanelContainer theme_type_variation="PrimaryKeyOutline" anchor_left={1.0} anchor_right={1.0}
+                                anchor_top={0.5} anchor_bottom={0.5} offset_top={-10.0} offset_right={-12.0} offset_bottom={10.0}
+                                grow_horizontal={Control.GROW_DIRECTION_BEGIN} mouse_filter={Control.MOUSE_FILTER_IGNORE}>
+                                <Label text={self.new_hint} theme_type_variation="PrimaryKeyHint" />
+                            </PanelContainer>
+                        </Button>
                         <Button id="open_button" text="Open project…" alignment={HORIZONTAL_ALIGNMENT_LEFT}
-                            custom_minimum_size={Vector2(0, 48)} disabled={self.blocked} pressed={open_requested.emit} />
+                            custom_minimum_size={Vector2(0, 48)} disabled={self.blocked} pressed={open_requested.emit}>
+                            <PanelContainer theme_type_variation="KeyOutline" anchor_left={1.0} anchor_right={1.0}
+                                anchor_top={0.5} anchor_bottom={0.5} offset_top={-10.0} offset_right={-12.0} offset_bottom={10.0}
+                                grow_horizontal={Control.GROW_DIRECTION_BEGIN} mouse_filter={Control.MOUSE_FILTER_IGNORE}>
+                                <Label text={self.open_hint} theme_type_variation="KeyHint" />
+                            </PanelContainer>
+                        </Button>
                         <Button id="resume_button" text="Resume last project" alignment={HORIZONTAL_ALIGNMENT_LEFT} theme_type_variation="GhostButton"
                             custom_minimum_size={Vector2(0, 44)} disabled={self.blocked or not self.can_resume} pressed={resume_requested.emit} />
                     </VBoxContainer>
                 </VBoxContainer>
-                <VBoxContainer id="recent_panel" size_flags_horizontal={Control.SIZE_EXPAND_FILL} size_flags_vertical={Control.SIZE_SHRINK_CENTER}>
+                <VBoxContainer id="recent_panel" size_flags_horizontal={Control.SIZE_EXPAND_FILL} size_flags_vertical={Control.SIZE_SHRINK_BEGIN}>
                     <HSeparator id="stack_rule" />
                     <HBoxContainer id="recent_columns">
                         <VSeparator id="column_rule" />
@@ -89,10 +106,12 @@ func fit_page() -> void:
     var pad := maxi(18, floori((size.x - 1096.0) / 2.0))
     inset.add_theme_constant_override("margin_left", pad)
     inset.add_theme_constant_override("margin_right", pad)
-    inset.add_theme_constant_override("margin_top", 24)
-    inset.add_theme_constant_override("margin_bottom", 42)
-    intro.custom_minimum_size.x = 340 if wide else 300
-    recent_panel.custom_minimum_size.x = 480 if wide else maxf(300.0, size.x - 2 * pad)
+    inset.add_theme_constant_override("margin_top", 66 if wide else 30)
+    inset.add_theme_constant_override("margin_bottom", 40 if wide else 22)
+    intro.custom_minimum_size.x = 400 if wide else minf(310.0, size.x - 2 * pad)
+    intro_logo.custom_minimum_size = Vector2(335, 116) if wide else Vector2(252, 88)
+    actions.custom_minimum_size.x = minf(340.0, size.x - 2 * pad)
+    recent_panel.custom_minimum_size.x = 440 if wide else maxf(0.0, size.x - 2 * pad)
     column_rule.visible = wide
     stack_rule.visible = not wide
     recent_columns.add_theme_constant_override("separation", 44 if wide else 0)
@@ -159,12 +178,18 @@ func add_project(item: Dictionary) -> void:
     line.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
     line.offset_left = 9
     line.offset_right = -8
+    var tile := PanelContainer.new()
+    tile.theme_type_variation = "RecentIcon"
+    tile.custom_minimum_size = Vector2(38, 38)
+    tile.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+    tile.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    line.add_child(tile)
     var icon := TextureRect.new()
     icon.texture = get_theme_icon("folder", "IdeGlyph")
     icon.custom_minimum_size.x = 28
     icon.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
     icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
-    line.add_child(icon)
+    tile.add_child(icon)
     var identity := VBoxContainer.new()
     identity.mouse_filter = Control.MOUSE_FILTER_IGNORE
     identity.size_flags_horizontal = Control.SIZE_EXPAND_FILL
