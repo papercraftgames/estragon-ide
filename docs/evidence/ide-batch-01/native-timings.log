@@ -1,0 +1,35 @@
+Baseline and candidate — same native Linux replay and exact pins
+
+Baseline completed and omitted trials
+PASS Pinned host ready
+PASS Pinned Counter opens
+COMPLETION trial=0 files=1 automatic=false key_to_frame_ms=7338.92 input_to_frame_ms=6607.41 accept_ms=1060.47 accepted=true
+COMPLETION trial=1 files=1 automatic=false key_to_frame_ms=7603.63 input_to_frame_ms=6665.17 accept_ms=1078.48 accepted=true
+COMPLETION trial=2 files=1 automatic=false key_to_frame_ms=7550.64 input_to_frame_ms=6727.75 accept_ms=1018.53 accepted=true
+COMPLETION OMITTED trial=3 typed=true
+COMPLETION OMITTED trial=4 typed=true
+COMPLETION OMITTED trial=5 typed=true
+
+Candidate completed trials
+PASS Pinned host ready
+PASS Pinned Counter opens
+COMPLETION trial=0 files=1 automatic=true key_to_frame_ms=4788.34 input_to_frame_ms=3988.15 accept_ms=906.75 accepted=true
+COMPLETION trial=1 files=1 automatic=true key_to_frame_ms=1686.05 input_to_frame_ms=870.62 accept_ms=905.94 accepted=true
+COMPLETION trial=2 files=1 automatic=true key_to_frame_ms=1756.98 input_to_frame_ms=869.75 accept_ms=1040.63 accepted=true
+COMPLETION trial=3 files=31 automatic=false key_to_frame_ms=7641.46 input_to_frame_ms=6801.60 accept_ms=923.34 accepted=true
+COMPLETION trial=4 files=31 automatic=true key_to_frame_ms=1651.15 input_to_frame_ms=863.05 accept_ms=889.26 accepted=true
+COMPLETION trial=5 files=31 automatic=true key_to_frame_ms=1732.52 input_to_frame_ms=891.88 accept_ms=871.85 accepted=true
+
+Baseline warm offline auto-resume
+PASS Auto-resume restores the native editor
+STARTUP process_to_editor_ms=9400.50 scene_to_editor_ms=6910.12 editor_to_input_ms=953.75 attempts=1 initial_locked=false initial_busy=false restored_tabs=7
+PASS Keyboard input reaches the restored document
+PASS Source resume does not launch the project
+PASS Background exact-tool setup finishes
+
+Candidate warm offline auto-resume
+PASS Auto-resume restores the native editor
+STARTUP process_to_editor_ms=10951.75 scene_to_editor_ms=8431.21 editor_to_input_ms=891.77 attempts=1 initial_locked=false initial_busy=false restored_tabs=7
+PASS Keyboard input reaches the restored document
+PASS Source resume does not launch the project
+PASS Background exact-tool setup finishes

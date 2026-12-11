@@ -1,0 +1,67 @@
+extends "native-workspaces.gd"
+
+const CHOOSER = "Choose default project location"
+
+func exercise() -> void:
+    ws.toggle_preferences()
+    ws.preferences.show_section(3)
+    await settle()
+    var field: LineEdit = ws.preferences.controls.default_location
+    var choose: Button = field.get_parent().get_child(1)
+    var expected := ""
+    for trial in 5:
+        var name := "FirstProjects" if trial == 1 else "SecondProjects"
+        var target := "" if trial % 2 == 0 else OS.get_environment("BATCH_CHOOSER_DIR").path_join(name)
+        var id := await open_chooser(choose)
+        if id.is_empty():
+            return
+        await keyboard(["windowactivate", "--sync", id])
+        if target.is_empty():
+            await keyboard(["key", "Escape"])
+        else:
+            var shot := profile.path_join("native-picker-%d.png" % trial)
+            OS.execute("import", ["-window", id, shot])
+            var rows := []
+            OS.execute("tesseract", [shot, "stdout", "--psm", "11", "tsv"], rows)
+            var point := Vector2i(-1, -1)
+            for row in str(rows[0]).split("\n"):
+                var columns := row.split("\t")
+                if columns.size() == 12 and columns[11].to_lower().contains(name.to_lower()):
+                    point = Vector2i(int(columns[6]) + int(columns[8]) / 2, int(columns[7]) + int(columns[9]) / 2)
+                    break
+            if not check(point.x >= 0, "GTK shows bookmark for " + name):
+                await keyboard(["key", "Escape"])
+                return
+            await keyboard(["mousemove", "--window", id, str(point.x), str(point.y), "click", "1"])
+            var window_image := Image.load_from_file(shot)
+            await keyboard(["mousemove", "--window", id, str(window_image.get_width() - 46), str(window_image.get_height() - 22), "click", "1"])
+            expected = target
+        if not await until("Native picker releases request %d" % trial, func(): return not ws.picker.active, 4):
+            await keyboard(["key", "Escape"])
+            return
+        var saved: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(ws.session.path))
+        check(ws.session.values.default_location == expected and field.text == expected and saved.get("default_location", "") == expected,
+            "Native picker request %d applies or preserves the durable path" % trial)
+    ws.change_preference("remember_location", false)
+    check(ws.project_parent() == expected, "New-project parent uses the chosen path")
+    await capture("default-location")
+
+func open_chooser(choose: Button) -> String:
+    var pixel := choose.get_screen_transform() * (choose.size * 0.5)
+    if root.gui_embed_subwindows:
+        pixel = Vector2(root.position) + root.get_final_transform() * pixel
+    await keyboard(["mousemove", str(int(pixel.x)), str(int(pixel.y)), "click", "1"])
+    var deadline := Time.get_ticks_msec() + 5000
+    while Time.get_ticks_msec() < deadline:
+        var rows := []
+        if OS.execute("xdotool", ["search", "--onlyvisible", "--name", "^" + CHOOSER + "$"], rows) == 0:
+            return str(rows[0]).strip_edges().get_slice("\n", 0)
+        await create_timer(0.15).timeout
+    check(false, "The GTK portal opens the chooser window")
+    return ""
+
+func keyboard(arguments: PackedStringArray) -> void:
+    var pid := OS.create_process("/usr/bin/xdotool", arguments)
+    while pid > 0 and OS.is_process_running(pid):
+        await process_frame
+    await create_timer(0.25).timeout

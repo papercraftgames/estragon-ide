@@ -1,0 +1,95 @@
+extends "native-workspaces.gd"
+
+var input_us: int
+
+func exercise() -> void:
+    ws.new_command()
+    ws.name_input.text = "Design and Run"
+    ws.parent_input.text = profile
+    ws.choose_template(0)
+    ws.create_project()
+    if not await until("Pinned Counter opens", func(): return ws.editing and not ws.busy):
+        return
+    root.size = Vector2i(1440, 900)
+    ws.change_preference("zoom", 1.0)
+    for trial in 6:
+        if trial == 3:
+            make_source_set()
+        await completion_trial(trial)
+    if pane.code.has_undo():
+        await keyboard(["key", "ctrl+z"])
+
+func make_source_set() -> void:
+    for index in 30:
+        var destination := project.path_join("src/Probe%d.gogo" % index)
+        var source := "extends RefCounted\n"
+        for method in 30:
+            source += "\nfunc action_%d(value: int) -> int:\n    return value + %d\n" % [method, index]
+        var file := FileAccess.open(destination, FileAccess.WRITE)
+        file.store_string(source)
+        file.close()
+        if index < 6:
+            pane.open_path("src/Probe%d.gogo" % index)
+    pane.refresh()
+    pane.open_path(COUNTER)
+
+func completion_trial(trial: int) -> void:
+    pane.open_path(COUNTER)
+    var code: CodeEdit = pane.code
+    var row := 0
+    for line in code.get_line_count():
+        if code.get_line(line).contains("<Rect "):
+            row = line
+            break
+    var column := code.get_line(row).find("<Rect ") + 6
+    var original := code.get_line(row)
+    code.set_line(row, original.replace("height={5.0}", ""))
+    code.set_caret_line(row, false)
+    code.set_caret_column(column, false)
+    code.grab_focus()
+    await settle()
+    input_us = 0
+    var input_seen := func():
+        if input_us == 0 and code.get_line(row).contains("<Rect hei"):
+            input_us = Time.get_ticks_usec()
+    code.text_changed.connect(input_seen)
+    var started := Time.get_ticks_usec()
+    await keyboard(["type", "--delay", "15", "hei"])
+    var visible_options := await await_height(code)
+    var automatic := visible_options
+    if not visible_options:
+        await keyboard(["key", "ctrl+space"])
+        visible_options = await await_height(code)
+    if visible_options:
+        RenderingServer.force_draw()
+        var shown := Time.get_ticks_usec()
+        var path := profile.path_join("completion-%d.png" % trial)
+        root.get_texture().get_image().save_png(path)
+        var accept := Time.get_ticks_usec()
+        await keyboard(["key", "Return"])
+        var deadline := Time.get_ticks_msec() + 2200
+        while not code.get_line(row).contains("<Rect height") and Time.get_ticks_msec() < deadline:
+            await process_frame
+        RenderingServer.force_draw()
+        print("COMPLETION trial=%d files=%d automatic=%s key_to_frame_ms=%.2f input_to_frame_ms=%.2f accept_ms=%.2f accepted=%s" % [
+            trial, 1 if trial < 3 else 31, automatic, (shown - started) / 1000.0,
+            (shown - input_us) / 1000.0 if input_us > 0 else -1.0, (Time.get_ticks_usec() - accept) / 1000.0,
+            code.get_line(row).contains("<Rect height")])
+    else:
+        print("COMPLETION OMITTED trial=%d typed=%s" % [trial, code.get_line(row).contains("<Rect hei")])
+    code.text_changed.disconnect(input_seen)
+    code.set_line(row, original)
+
+func await_height(code: CodeEdit) -> bool:
+    var deadline := Time.get_ticks_msec() + 4300
+    while Time.get_ticks_msec() < deadline:
+        for item in code.get_code_completion_options():
+            if str(item.get("display_text", "")).begins_with("height"):
+                return true
+        await process_frame
+    return false
+
+func keyboard(arguments: PackedStringArray) -> void:
+    var pid := OS.create_process("/usr/bin/xdotool", arguments)
+    while pid > 0 and OS.is_process_running(pid):
+        await process_frame

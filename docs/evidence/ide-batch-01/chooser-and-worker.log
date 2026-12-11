@@ -1,0 +1,20 @@
+X11 / GTK portal version 3
+PASS Pinned host ready
+PASS Native picker releases request 0
+PASS Native picker request 0 applies or preserves the durable path
+PASS GTK shows bookmark for FirstProjects
+PASS Native picker releases request 1
+PASS Native picker request 1 applies or preserves the durable path
+PASS Native picker releases request 2
+PASS Native picker request 2 applies or preserves the durable path
+PASS GTK shows bookmark for SecondProjects
+PASS Native picker releases request 3
+PASS Native picker request 3 applies or preserves the durable path
+PASS Native picker releases request 4
+PASS Native picker request 4 applies or preserves the durable path
+PASS New-project parent uses the chosen path
+PASS Captured default-location
+
+Exact beta.61 and beta.62 worker receipts
+PASS target SDK tag, alias imports, native property and signal, Gogo expression and Unicode definition
+PASS target SDK tag, alias imports, native property and signal, Gogo expression and Unicode definition

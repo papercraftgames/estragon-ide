@@ -1,0 +1,8 @@
+PASS Pinned host ready
+PASS Pinned Counter opens
+PASS Capture changes the effective completion label
+PASS Completion binding persists in the profile
+PASS Previous completion chord is inactive
+PASS Rebound native shortcut requests authoritative completion
+PASS Remove leaves completion menu available with no key
+PASS Individual Reset restores physical Ctrl+Space
