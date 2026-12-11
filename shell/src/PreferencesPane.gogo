@@ -2,14 +2,15 @@ extends Control
 
 signal changed(key: String, value: Variant)
 signal choose_location
-signal restore_defaults
+signal restore_defaults(section: int)
+signal binding_changed(id: String, chord: int)
 signal back
 signal manage_toolchains
 signal reveal_cache
 
 const Element = preload("../../addons/estragon/runtime/composition/element.gd")
 const State = preload("SessionState.gd")
-const Picker = preload("NativePicker.gd")
+const Keys = preload("CommandKeys.gd")
 const IdeTheme = preload("IdeTheme.gd")
 const DesktopWindow = preload("DesktopWindow.gd")
 const SECTIONS = ["General", "Appearance", "Toolchains", "Paths", "Keyboard", "Updates"]
@@ -17,7 +18,12 @@ const ICONS = ["gear", "monitor", "layers", "folder", "code", "refresh"]
 
 var state: State
 var current := 0
-var keys: Dictionary
+var keys: Array
+var key_rows: Dictionary
+var capture: String
+var binding_note: Label
+var back_button: Button
+var section_revision: int
 var controls: Dictionary
 var version: String
 var note := "Preferences save automatically."
@@ -64,14 +70,11 @@ func setup() -> void:
         item.button_pressed = index == current
         item.custom_minimum_size.y = 36
         navigation.add_child(item)
-    var application := label("APPLICATION", "Kicker")
-    application.custom_minimum_size.y = 44
-    navigation.add_child(application)
-    var exit := button("Back to projects", back.emit)
-    exit.set_meta("glyph", "back")
-    exit.theme_type_variation = "NavButton"
-    exit.alignment = HORIZONTAL_ALIGNMENT_LEFT
-    navigation.add_child(exit)
+    back_button = button("Back to projects", back.emit)
+    back_button.set_meta("glyph", "back")
+    back_button.theme_type_variation = "GhostButton"
+    back_button.alignment = HORIZONTAL_ALIGNMENT_LEFT
+    navigation.add_child(back_button)
     refresh_glyphs()
     fit_content()
 
@@ -89,11 +92,14 @@ func refresh_glyphs() -> void:
     if navigation != null:
         for child in navigation.get_children():
             if child is Button and child.has_meta("glyph"):
-                child.icon = get_theme_icon(child.get_meta("glyph"), "IdeGlyph")
+                child.icon = get_theme_icon(child.get_meta("glyph"), "ActionGlyph")
 
 func show_section(index: int) -> void:
     if state == null:
         return
+    capture = ""
+    section_revision += 1
+    key_rows.clear()
     current = index
     navigation.get_child(current + 1).set_pressed_no_signal(true)
     for child in body.get_children():
@@ -113,20 +119,18 @@ func show_section(index: int) -> void:
             flag("Restore open documents", "Restore Gogo tabs, the active file and its caret position.", "restore_documents")
             flag("Restore workspace layout", "Restore panes, filters, selected tools, and workbench mode.", "restore_layout")
             flag("Recover unsaved drafts", "Recover the entry file’s draft on opening. Other drafts are available in the file tree.", "recover_drafts")
-            heading("Operating system")
-            row("File and folder dialogs", "Always use native OS dialogs when supported.",
-                label("Native" if Picker.available() else "Unavailable · enter paths", "Detail"))
         1:
             heading("Theme")
             var themes := HFlowContainer.new()
             var group := ButtonGroup.new()
             for name in State.THEMES:
                 var option := theme_option(name, group)
+                controls["theme_" + name] = option
                 option.button_pressed = state.values.theme == name
                 themes.add_child(option)
             body.add_child(themes)
             heading("Typography")
-            choices("Interface size", "Independent of display scaling.", "ui_size", State.SIZES)
+            choices("Interface size", "Independent of display scaling.", "ui_size", [12, 14, 18])
             choices("Code font size", "The editor uses the system monospace stack.", "code_size", State.SIZES)
             choices("Display scale", "Follow the operating system by default.", "zoom",
                 ["Automatic", "75%", "100%", "125%", "150%", "175%", "200%", "225%", "250%"])
@@ -141,7 +145,7 @@ func show_section(index: int) -> void:
             heading("Default directories")
             var actions := HFlowContainer.new()
             var path := LineEdit.new()
-            path.placeholder_text = "Home directory"
+            path.placeholder_text = "System default"
             path.custom_minimum_size.x = 140
             path.accessibility_name = "Default project location"
             path.text = state.values.default_location
@@ -153,9 +157,7 @@ func show_section(index: int) -> void:
             row("New project location", "Used when the last location is unavailable or disabled.", actions)
             row("Toolchain cache", "Verified SDK archives, editor and export templates.", button("Manage cache", reveal_cache.emit))
         4:
-            heading("Common actions")
-            for title in keys:
-                row(title, "", label(keys[title], "Detail"))
+            show_keyboard()
         5:
             heading("Release checks")
             flag("Check for IDE updates", "Look for newer releases on startup when online.", "check_updates")
@@ -170,7 +172,7 @@ func show_section(index: int) -> void:
     status.size_flags_vertical = Control.SIZE_SHRINK_CENTER
     controls.note = status
     footer.add_child(status)
-    footer.add_child(button("Restore defaults", restore_defaults.emit))
+    footer.add_child(button("Restore " + SECTIONS[index] + " defaults", restore_defaults.emit.bind(index)))
     body.add_child(footer)
 
 func theme_option(name: String, group: ButtonGroup) -> Button:
@@ -262,6 +264,7 @@ func flag(title: String, description: String, key: String, planned: bool = false
     toggle.button_pressed = state.values[key]
     toggle.disabled = planned
     toggle.toggled.connect(toggle_flag.bind(key, toggle))
+    controls[key] = toggle
     row(title, description, toggle)
 
 func toggle_flag(active: bool, key: String, toggle: CheckBox) -> void:
@@ -271,8 +274,12 @@ func toggle_flag(active: bool, key: String, toggle: CheckBox) -> void:
 func choices(title: String, description: String, key: String, options: Array) -> void:
     var select := OptionButton.new()
     select.accessibility_name = title
+    options = options.duplicate()
+    if key == "ui_size" and not state.values[key] in options:
+        options.append(state.values[key])
     for option in options:
-        select.add_item(str(option))
+        var presets := {12: "Compact", 14: "Normal", 18: "Large"}
+        select.add_item(presets.get(option, str(option)) if key == "ui_size" else str(option))
     var value: Variant = state.values[key]
     if key == "zoom":
         var percent := str(roundi(float(value) * 100.0)) + "%"
@@ -281,9 +288,94 @@ func choices(title: String, description: String, key: String, options: Array) ->
             select.add_item(percent)
         value = "Automatic" if value == 0 else percent
     select.select(options.find(value))
+    controls[key] = select
+    select.set_meta("values", options)
     select.item_selected.connect(select_option.bind(key, options))
     DesktopWindow.configure_menu(select.get_popup())
     row(title, description, select)
+
+func keep_scroll(position: int) -> void:
+    var revision := section_revision
+    await get_tree().process_frame
+    if revision == section_revision and is_visible_in_tree():
+        scroll.scroll_vertical = position
+
+func refresh_values() -> void:
+    for key in controls:
+        var control: Control = controls[key]
+        if key.begins_with("theme_"):
+            control.set_pressed_no_signal(state.values.theme == key.trim_prefix("theme_"))
+        elif control is CheckBox and state.values.has(key):
+            control.set_pressed_no_signal(state.values[key])
+            control.text = "On" if state.values[key] else "Off"
+        elif control is OptionButton:
+            var value: Variant = state.values[key]
+            if key == "zoom":
+                value = "Automatic" if value == 0.0 else str(roundi(value * 100)) + "%"
+            control.select(control.get_meta("values").find(value))
+        elif key == "default_location":
+            control.text = state.values.default_location
+
+func show_keyboard() -> void:
+    var search := LineEdit.new()
+    search.placeholder_text = "Search shortcuts"
+    search.accessibility_name = "Search shortcuts"
+    search.text_changed.connect(filter_bindings)
+    body.add_child(search)
+    binding_note = label("Choose Edit to record one shortcut. Escape cancels. Some system shortcuts may be unavailable.", "Detail")
+    body.add_child(binding_note)
+    for group in ["Navigation", "Editing", "Build and run"]:
+        heading(group)
+        for binding in keys:
+            if binding.group != group:
+                continue
+            var bar := HFlowContainer.new()
+            var effective := label("", "Detail")
+            var start := body.get_child_count()
+            bar.add_child(effective)
+            if not binding.locked:
+                bar.add_child(button("Edit", start_capture.bind(binding.id)))
+                bar.add_child(button("Remove", binding_changed.emit.bind(binding.id, KEY_NONE)))
+                bar.add_child(button("Reset", binding_changed.emit.bind(binding.id, binding.default)))
+            row(binding.label, "Fixed shortcut" if binding.locked else "", bar)
+            key_rows[binding.id] = {"hint": effective, "row": body.get_child(start), "rule": body.get_child(start + 1)}
+    refresh_bindings()
+
+func filter_bindings(query: String) -> void:
+    for binding in keys:
+        var match_text: String = binding.label + " " + binding.hint + " " + binding.default_hint
+        var visible_row := match_text.to_lower().contains(query.strip_edges().to_lower())
+        var widgets: Dictionary = key_rows[binding.id]
+        widgets.row.visible = visible_row
+        widgets.rule.visible = visible_row
+
+func refresh_bindings() -> void:
+    for binding in keys:
+        if not key_rows.has(binding.id):
+            continue
+        var summary: String = binding.hint if not binding.hint.is_empty() else "Unassigned"
+        if binding.effective != binding.default:
+            summary += " · Default: " + (binding.default_hint if not binding.default_hint.is_empty() else "Unassigned")
+        key_rows[binding.id].hint.text = summary
+
+func start_capture(id: String) -> void:
+    capture = id
+    binding_note.text = "Press the new shortcut. Escape cancels."
+
+func capture_key(event: InputEventKey) -> bool:
+    if capture.is_empty():
+        return false
+    var chord := Keys.chord(event)
+    if chord == KEY_NONE:
+        return true
+    var id := capture
+    capture = ""
+    binding_note.text = "Choose Edit to record one shortcut. Escape cancels."
+    if event.keycode == KEY_ESCAPE:
+        show_note("Shortcut change cancelled.")
+    else:
+        binding_changed.emit(id, chord)
+    return true
 
 func select_option(index: int, key: String, options: Array) -> void:
     var value: Variant = options[index]

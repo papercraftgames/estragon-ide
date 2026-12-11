@@ -101,6 +101,7 @@ static func make(colors: Dictionary, ui_size: int, code_size: int) -> Theme:
         theme.set_color("font_disabled_color", type, muted)
         theme.set_color("font_hover_color", type, ink)
         theme.set_color("font_pressed_color", type, ink)
+        theme.set_color("font_hover_pressed_color", type, ink)
         theme.set_color("font_focus_color", type, ink)
         if type != "Label":
             theme.set_stylebox("focus", type, focus)
@@ -111,13 +112,19 @@ static func make(colors: Dictionary, ui_size: int, code_size: int) -> Theme:
             if type in ["CheckBox", "CheckButton"] and role in ["normal", "pressed", "disabled"]:
                 fill = Color.TRANSPARENT
             theme.set_stylebox(role, type, surface(fill, edge, 10, 8 if type in ["Button", "OptionButton"] else 6))
+    for role in ["normal", "focus", "hover", "pressed", "hover_pressed", "disabled"]:
+        theme.set_color("icon_" + role + "_color", "Button", muted if role == "disabled" else ink)
     theme.set_type_variation("PrimaryButton", "Button")
     for role in ["normal", "hover", "pressed", "hover_pressed"]:
         var fill := Color(colors.primary).lerp(paper, 0.16 if role != "normal" else 0.0)
         theme.set_stylebox(role, "PrimaryButton", surface(fill, fill, 10, 8))
     for role in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color", "font_hover_pressed_color"]:
         theme.set_color(role, "PrimaryButton", Color(colors.on_primary))
-    theme.set_stylebox("focus", "PrimaryButton", surface(Color.TRANSPARENT, Color(colors.on_primary), 0, 0))
+    for role in ["normal", "focus", "hover", "pressed", "hover_pressed", "disabled"]:
+        theme.set_color("icon_" + role + "_color", "PrimaryButton", muted if role == "disabled" else Color(colors.on_primary))
+    var primary_focus := focus.duplicate() as StyleBoxFlat
+    primary_focus.set_expand_margin_all(3)
+    theme.set_stylebox("focus", "PrimaryButton", primary_focus)
     theme.set_type_variation("NavButton", "Button")
     theme.set_type_variation("GhostButton", "Button")
     theme.set_type_variation("ModeButton", "Button")
@@ -220,13 +227,17 @@ static func make(colors: Dictionary, ui_size: int, code_size: int) -> Theme:
     theme.set_color("guide_color", "WorkbenchList", Color.TRANSPARENT)
     theme.set_type_variation("WorkbenchSplit", "HSplitContainer")
     theme.set_type_variation("WorkbenchVSplit", "VSplitContainer")
-    var empty_grabber := ImageTexture.create_from_image(Image.create_empty(1, 1, false, Image.FORMAT_RGBA8))
+    var grip := Image.create_empty(4, 20, false, Image.FORMAT_RGBA8)
+    var horizontal_grip := Image.create_empty(20, 4, false, Image.FORMAT_RGBA8)
+    for offset in [2, 8, 14]:
+        grip.fill_rect(Rect2i(1, offset, 2, 4), ink)
+        horizontal_grip.fill_rect(Rect2i(offset, 1, 4, 2), ink)
     for type in ["WorkbenchSplit", "WorkbenchVSplit"]:
         theme.set_constant("separation", type, 1)
-        theme.set_constant("minimum_grab_thickness", type, 10)
-        theme.set_icon("grabber", type, empty_grabber)
-        theme.set_icon("h_grabber", type, empty_grabber)
-        theme.set_icon("v_grabber", type, empty_grabber)
+        theme.set_constant("minimum_grab_thickness", type, 12)
+        theme.set_constant("autohide", type, 1)
+        theme.set_icon("h_grabber", type, ImageTexture.create_from_image(grip))
+        theme.set_icon("v_grabber", type, ImageTexture.create_from_image(horizontal_grip))
         var split_rule := StyleBoxLine.new()
         split_rule.color = line
         split_rule.thickness = 1
@@ -235,6 +246,10 @@ static func make(colors: Dictionary, ui_size: int, code_size: int) -> Theme:
     theme.set_stylebox("panel", "PanelContainer", surface(paper, line))
     theme.set_stylebox("panel", "PopupMenu", surface(paper, strong, 6, 6))
     theme.set_stylebox("hover", "PopupMenu", surface(hover))
+    theme.set_constant("v_separation", "PopupMenu", 10)
+    theme.set_constant("h_separation", "PopupMenu", 12)
+    theme.set_color("font_accelerator_color", "PopupMenu", muted)
+    theme.set_color("font_separator_color", "PopupMenu", muted)
     theme.set_stylebox("separator", "PopupMenu", surface(line))
     theme.set_stylebox("panel", "TooltipPanel", surface(paper, strong, 8, 5))
     theme.set_stylebox("background", "ProgressBar", surface(rail, line, 0, 4))
@@ -243,8 +258,13 @@ static func make(colors: Dictionary, ui_size: int, code_size: int) -> Theme:
     theme.set_stylebox("background", "StartupProgress", surface(line))
     theme.set_stylebox("fill", "StartupProgress", surface(ink))
     theme.set_stylebox("panel", "AcceptDialog", surface(paper, line, 12, 12))
-    theme.set_stylebox("embedded_border", "Window", surface(paper, strong, 8, 8))
-    theme.set_stylebox("embedded_unfocused_border", "Window", surface(rail, line, 8, 8))
+    var title_height := ui_size + 14
+    theme.set_constant("title_height", "Window", title_height)
+    for state in ["embedded_border", "embedded_unfocused_border"]:
+        var active: bool = state == "embedded_border"
+        var chrome := surface(paper if active else rail, strong if active else line, 8, 8)
+        chrome.set_expand_margin(SIDE_TOP, title_height)
+        theme.set_stylebox(state, "Window", chrome)
     theme.set_color("title_color", "Window", ink)
     for type in ["HScrollBar", "VScrollBar"]:
         theme.set_stylebox("scroll", type, surface(rail, Color.TRANSPARENT, 4, 4))
@@ -292,8 +312,7 @@ static func make(colors: Dictionary, ui_size: int, code_size: int) -> Theme:
         theme.set_color("font_color", role, Color(colors.on_primary) if role == "PrimaryKeyHint" else muted)
     for name in GLYPHS:
         theme.set_icon(name, "IdeGlyph", glyph(name, ink))
-    for name in ["code", "grid", "cube"]:
-        theme.set_icon(name, "ModeGlyph", glyph(name, Color.WHITE))
+        theme.set_icon(name, "ActionGlyph", glyph(name, Color.WHITE))
     return theme
 
 static func tint_icons(theme: Theme, type: String, ink: Color) -> void:

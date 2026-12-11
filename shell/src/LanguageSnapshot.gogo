@@ -1,0 +1,176 @@
+extends RefCounted
+
+const Files = preload("ProjectFiles.gd")
+const Tree = preload("SourceTree.gd")
+const Projects = preload("Projects.gd")
+const Archive = preload("SdkArchive.gd")
+
+var workspace: String
+var mirror: String
+var mirror_tag: String
+var mirror_engine: String
+var mirror_lock: Dictionary
+var engine_stamp: Array
+var payload: String
+var cache: String
+var binary: String
+var staged_sources: Dictionary
+var class_index_key: Array
+var class_index_output: PackedByteArray
+var files_written: int
+
+func _init(project: String, bootstrap: String, sdk_cache: String, engine: String) -> void:
+    workspace = project
+    payload = bootstrap
+    cache = sdk_cache
+    binary = engine
+
+func remove() -> void:
+    if not mirror.is_empty():
+        Files.remove_tree(mirror)
+        mirror = ""
+    staged_sources.clear()
+    class_index_key.clear()
+    class_index_output.clear()
+    mirror_lock = {}
+
+func prepare(record: Dictionary) -> bool:
+    var verified := Projects.locked_contents(record.sdk, cache)
+    if verified.has("error"):
+        return false
+    var location := ProjectSettings.globalize_path("user://analysis").path_join(Files.nonce())
+    if DirAccess.make_dir_recursive_absolute(location) != OK:
+        return false
+    mirror = location
+    if not Files.private_directory(mirror) or not Archive.extract(verified.data, mirror.path_join(Projects.LAYOUT)) \
+            or not Archive.audit(mirror.path_join(Projects.LAYOUT), verified.hashes) \
+            or not Files.write_bytes(mirror.path_join("project.godot"), "config_version=5\n[application]\nconfig/name=\"Estragon Source Analysis\"\n".to_utf8_buffer()) \
+            or DirAccess.copy_absolute(payload.path_join("gogo.config.json"), mirror.path_join("gogo.config.json")) != OK:
+        remove()
+        return false
+    mirror_tag = record.sdk.tag
+    mirror_engine = record.engine.version
+    mirror_lock = tool_identity(record)
+    engine_stamp = binary_stamp()
+    return true
+
+func tool_identity(record: Dictionary) -> Dictionary:
+    return {} if record.is_empty() else {"sdk": record.sdk, "engine": record.engine}
+
+func binary_stamp() -> Array:
+    return [binary, FileAccess.get_size(binary), FileAccess.get_modified_time(binary)] if FileAccess.file_exists(binary) else []
+
+func cache_current(record: Dictionary) -> bool:
+    var archive: String = cache.path_join(record.sdk.sha256 + ".zip")
+    return FileAccess.file_exists(archive) and Files.safe_path(archive) and FileAccess.get_size(archive) <= Archive.MAX_ZIP \
+        and FileAccess.get_sha256(archive) == record.sdk.sha256
+
+func collect(job: Dictionary, documents: Dictionary, worker_running: bool) -> Dictionary:
+    var started := Time.get_ticks_usec()
+    var record := Projects.manifest(workspace)
+    if record.is_empty() or Projects.Catalog.exact(record.sdk.tag, record.engine).get("language", 0) != 1 or not cache_current(record):
+        return {"error": "Source tools unavailable. Restore the exact locked SDK and editor."}
+    var stamp := binary_stamp()
+    if worker_running and (tool_identity(record) != mirror_lock or stamp != engine_stamp):
+        return {"restart": true}
+    if not worker_running and not Projects.verify_engine(binary, record.engine):
+        return {"error": "Source tools could not verify the locked editor."}
+    if not worker_running and not mirror.is_empty() and tool_identity(record) != mirror_lock:
+        remove()
+    if mirror.is_empty() and not prepare(record):
+        return {"error": "Source tools could not stage the verified SDK."}
+    engine_stamp = stamp
+    var collected := Time.get_ticks_usec()
+    var state := Tree.inventory(workspace)
+    if state.has("error") or not state.sources.has(job.source):
+        return {"error": "Language request refused because the source inventory changed."}
+    if not stage_sources(state.sources, documents):
+        return {"error": "Could not stage the source buffer for analysis."}
+    var previous_index := class_index_output
+    export_class_index(state.sources, record.sdk.files)
+    if worker_running and class_index_output != previous_index:
+        return {"restart": true}
+    var wire := job.duplicate()
+    wire.protocol = 2
+    wire.request_id = Files.nonce()
+    wire.digest = staged_sources[job.source]
+    var dependencies := staged_sources.duplicate()
+    dependencies.erase(job.source)
+    wire.dependency_revision = JSON.stringify(dependencies).sha256_text()
+    return {"wire": wire, "tool_identity": tool_identity(record), "sources": state.sources, "bytes": state.bytes,
+        "staged": files_written, "verified_us": collected - started}
+
+func current(job: Dictionary) -> bool:
+    var record := Projects.manifest(workspace)
+    if record.is_empty() or mirror.is_empty() or job.get("tool_identity") != tool_identity(record) \
+            or mirror_lock != tool_identity(record) or binary_stamp() != engine_stamp or not cache_current(record):
+        return false
+    var inventory := Tree.inventory(workspace)
+    return not inventory.has("error") and inventory.sources == job.get("disk_sources")
+
+func stage_sources(sources: Dictionary, documents: Dictionary) -> bool:
+    var next := {}
+    var written := 0
+    var size := 0
+    for path in staged_sources:
+        if not sources.has(path) and DirAccess.remove_absolute(mirror.path_join(path)) != OK:
+            return false
+    for path in sources:
+        var document: Dictionary = documents.get(path, {})
+        size += document.text.to_utf8_buffer().size() if not document.is_empty() else FileAccess.get_size(workspace.path_join(path))
+        if size > Tree.MAX_BYTES:
+            return false
+        var digest: String = document.text.sha256_text() if not document.is_empty() else sources[path]
+        next[path] = digest
+        if staged_sources.get(path, "") == digest:
+            continue
+        var bytes: PackedByteArray = document.text.to_utf8_buffer() if not document.is_empty() else Files.read_bytes(workspace.path_join(path), Tree.MAX_SOURCE)
+        var destination := mirror.path_join(path)
+        if bytes.size() > Tree.MAX_SOURCE or Files.sha(bytes) != digest \
+                or DirAccess.make_dir_recursive_absolute(destination.get_base_dir()) != OK \
+                or not Files.write_bytes(destination, bytes):
+            return false
+        written += 1
+    staged_sources = next
+    files_written = written
+    return true
+
+func export_class_index(sources: Dictionary, trusted_addon: Dictionary) -> void:
+    var output := mirror.path_join(".godot/global_script_class_cache.cfg")
+    var input := workspace.path_join(".godot/global_script_class_cache.cfg")
+    var bytes := Files.read_bytes(input, 1048576)
+    var names := sources.keys()
+    names.sort()
+    var key := [bytes, names]
+    if not class_index_output.is_empty() and class_index_key == key \
+            and Files.read_bytes(output, 1048576) == class_index_output:
+        return
+    class_index_key.clear()
+    class_index_output.clear()
+    if FileAccess.file_exists(output):
+        DirAccess.remove_absolute(output)
+    var previous := ConfigFile.new()
+    if bytes.is_empty() or previous.parse(bytes.get_string_from_utf8()) != OK:
+        return
+    var allowed := {}
+    for path in sources:
+        allowed["res://" + Tree.generated_path(path)] = true
+    var list: Variant = previous.get_value("", "list", [])
+    if not list is Array:
+        return
+    var registered := []
+    for item in list:
+        if not item is Dictionary or not item.get("path") is String:
+            continue
+        var path: String = item.path
+        if (path.begins_with("res://addons/estragon/") and trusted_addon.has(path.trim_prefix("res://addons/estragon/"))) or allowed.has(path):
+            var class_id := str(item.get("class", ""))
+            if class_id.is_valid_identifier():
+                registered.append({"class": StringName(class_id), "base": StringName(str(item.get("base", ""))),
+                    "path": path, "language": &"GDScript", "icon": "", "is_abstract": false, "is_tool": false})
+    var cache_file := ConfigFile.new()
+    cache_file.set_value("", "list", registered)
+    var safe_bytes := cache_file.encode_to_text().to_utf8_buffer()
+    if DirAccess.make_dir_recursive_absolute(output.get_base_dir()) == OK and Files.write_atomic(output, safe_bytes):
+        class_index_key = key
+        class_index_output = safe_bytes

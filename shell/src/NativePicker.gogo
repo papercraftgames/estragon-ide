@@ -1,14 +1,20 @@
 extends Node
 
 const Files = preload("ProjectFiles.gd")
+const Timing = preload("Timing.gd")
 
 var active: bool
+var sequence: int
+var request: Dictionary
 
 static func available() -> bool:
     return DisplayServer.has_feature(DisplayServer.FEATURE_NATIVE_DIALOG_FILE)
 
 func choose(title: String, initial: String, mode: int, filters: PackedStringArray, owner: Control, selected: Callable, unavailable: Callable) -> void:
     if active:
+        unavailable.call("A system file chooser is already open.")
+        return
+    if not is_instance_valid(owner) or not owner.is_visible_in_tree():
         return
     var path := Files.location(initial.strip_edges())
     var directory := path if mode != DisplayServer.FILE_DIALOG_MODE_SAVE_FILE and DirAccess.dir_exists_absolute(path) else path.get_base_dir()
@@ -26,25 +32,60 @@ func choose(title: String, initial: String, mode: int, filters: PackedStringArra
     var parent := window
     while parent.is_embedded():
         parent = parent.get_parent().get_window()
+    sequence += 1
+    var started := Time.get_ticks_usec()
+    var exited := parent_exiting.bind(sequence)
+    parent.tree_exiting.connect(exited, CONNECT_ONE_SHOT)
+    request = {"id": sequence, "owner": weakref(owner), "window": weakref(window), "parent": weakref(parent), "exited": exited,
+        "focus": weakref(focus) if focus != null else weakref(owner), "selected": selected,
+        "unavailable": unavailable, "started": started}
     active = true
+    Timing.record("picker_open", started, mode)
     var error := ERR_UNAVAILABLE
     if available():
         error = DisplayServer.file_dialog_show(title, directory, filename, false, mode, filters,
-            finish.bind(weakref(window), weakref(focus) if focus != null else weakref(owner), selected), parent.get_window_id())
+            receive.bind(sequence), parent.get_window_id())
+    Timing.record("picker_invocation", started, error)
     if error != OK:
-        active = false
-        unavailable.call("Native file dialogs are unavailable. Enter an absolute path, or enable your desktop’s file chooser portal.")
+        if not request.is_empty():
+            clear_request()
+        unavailable.call("Could not open the system file chooser. Enter an absolute path or check the desktop file chooser service.")
 
-func finish(accepted: bool, paths: PackedStringArray, _filter: int, window_ref: WeakRef, focus_ref: WeakRef, selected: Callable) -> void:
+func receive(accepted: Variant, paths: Variant, _filter: Variant, id: int) -> void:
+    # Cocoa invokes the callback while ending its native sheet.
+    finish.call_deferred(accepted, paths, id)
+
+func parent_exiting(id: int) -> void:
+    if active and request.id == id:
+        request = {}
+        active = false
+
+func clear_request() -> void:
+    var parent: Window = request.parent.get_ref() if not request.is_empty() else null
+    if parent != null and parent.tree_exiting.is_connected(request.exited):
+        parent.tree_exiting.disconnect(request.exited)
+    request = {}
     active = false
-    var window := window_ref.get_ref() as Window
-    if window == null or not window.visible:
+
+func finish(accepted: Variant, paths: Variant, id: int) -> void:
+    if not active or request.id != id:
         return
-    if accepted and not paths.is_empty() and selected.is_valid():
-        selected.call(paths)
-    var focus := focus_ref.get_ref() as Control
+    var completed := request
+    clear_request()
+    Timing.record("picker_terminal", completed.started, 1 if accepted == true else 0)
+    var owner: Control = completed.owner.get_ref()
+    var window: Window = completed.window.get_ref()
+    if owner == null or not owner.is_visible_in_tree() or window == null or not window.visible:
+        return
+    if accepted == true:
+        if paths is PackedStringArray and not paths.is_empty() and not paths.has("") and completed.selected.is_valid():
+            completed.selected.call(paths)
+        elif completed.unavailable.is_valid():
+            completed.unavailable.call("The system chooser returned no usable path. Choose again or enter an absolute path.")
+    var focus: Control = completed.focus.get_ref()
     if focus != null and focus.is_visible_in_tree():
         focus.grab_focus.call_deferred()
+        Timing.record("picker_focus_queued", completed.started)
 
 static func reveal(path: String) -> bool:
     if not Files.safe_path(path) or not (DirAccess.dir_exists_absolute(path) or FileAccess.file_exists(path)):

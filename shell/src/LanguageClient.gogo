@@ -2,31 +2,31 @@ extends Node
 
 signal result(reply: Dictionary, request: Dictionary)
 signal failed(message: String)
+signal completion_checked(option: Dictionary, request: Dictionary, replace: bool)
 
 const Files = preload("ProjectFiles.gd")
-const Tree = preload("SourceTree.gd")
-const Projects = preload("Projects.gd")
-const Archive = preload("SdkArchive.gd")
+const Snapshot = preload("LanguageSnapshot.gd")
 const Timing = preload("Timing.gd")
 const CAPABILITIES = ["completion", "imports", "definition", "diagnostics", "symbols", "format", "design", "design_edit"]
 
 var workspace: String
-var mirror: String
-var mirror_tag: String
-var mirror_engine: String
-var mirror_lock: Dictionary
-var engine_stamp: Array
 var payload: String
 var cache: String
 var binary: String
-var pid: int = -1
+var pid := -1
 var timer: Timer
 var request: Dictionary
 var deadline: int
-var staged_sources: Dictionary
-var class_index_key: Array
-var class_index_output: PackedByteArray
+var idle_deadline: int
+var serial: int
+var revision: int
+var snapshot: Snapshot
+var thread: Thread
+var queued: Dictionary
+var active: Dictionary
+var phase := ""
 var started_us: int
+var submitted: Dictionary
 
 func setup(project: String, bootstrap: String, sdk_cache: String, engine: String) -> void:
     close()
@@ -36,199 +36,207 @@ func setup(project: String, bootstrap: String, sdk_cache: String, engine: String
     binary = engine
     if timer == null:
         timer = Timer.new()
-        timer.wait_time = 0.06
+        timer.wait_time = 0.016
         timer.timeout.connect(check)
         add_child(timer)
 
-func close() -> void:
-    cancel()
-    staged_sources.clear()
-    class_index_key.clear()
-    class_index_output.clear()
-    mirror_lock = {}
-    if not mirror.is_empty():
-        Files.remove_tree(mirror)
-        mirror = ""
+func busy() -> bool:
+    return not phase.is_empty() or not queued.is_empty()
 
-func cancel() -> void:
-    if timer != null:
-        timer.stop()
+func stop_worker() -> void:
     if pid > 0 and OS.is_process_running(pid):
         OS.kill(pid)
     pid = -1
 
-func prepare(record: Dictionary) -> bool:
-    if not Projects.verify_engine(binary, record.engine):
-        return false
-    var verified := Projects.locked_contents(record.sdk, cache)
-    if verified.has("error"):
-        return false
-    var location := ProjectSettings.globalize_path("user://analysis").path_join(Files.nonce())
-    if DirAccess.make_dir_recursive_absolute(location) != OK:
-        return false
-    mirror = location
-    if not Files.private_directory(mirror) or not Archive.extract(verified.data, mirror.path_join(Projects.LAYOUT)) \
-            or not Archive.audit(mirror.path_join(Projects.LAYOUT), verified.hashes) \
-            or not Files.write_bytes(mirror.path_join("project.godot"), "config_version=5\n[application]\nconfig/name=\"Estragon Source Analysis\"\n".to_utf8_buffer()) \
-            or DirAccess.copy_absolute(payload.path_join("gogo.config.json"), mirror.path_join("gogo.config.json")) != OK:
-        close()
-        return false
-    mirror_tag = record.sdk.tag
-    mirror_engine = record.engine.version
-    mirror_lock = tool_identity(record)
-    engine_stamp = binary_stamp()
-    return true
+func close() -> void:
+    cancel()
+    stop_worker()
+    revision += 1
+    if thread == null:
+        discard_snapshot()
 
-func tool_identity(record: Dictionary) -> Dictionary:
-    return {} if record.is_empty() else {"sdk": record.sdk, "engine": record.engine}
+func _exit_tree() -> void:
+    close()
+    if thread != null:
+        thread.wait_to_finish()
+        thread = null
+        discard_snapshot()
 
-func binary_stamp() -> Array:
-    return [binary, FileAccess.get_size(binary), FileAccess.get_modified_time(binary)] if FileAccess.file_exists(binary) else []
+func discard_snapshot() -> void:
+    if snapshot != null:
+        snapshot.remove()
+        snapshot = null
 
-func cache_current(record: Dictionary) -> bool:
-    var archive: String = cache.path_join(record.sdk.sha256 + ".zip")
-    return FileAccess.file_exists(archive) and Files.safe_path(archive) and FileAccess.get_size(archive) <= Archive.MAX_ZIP \
-        and FileAccess.get_sha256(archive) == record.sdk.sha256
-
-func current(job: Dictionary) -> bool:
-    var record := Projects.manifest(workspace)
-    if record.is_empty() or mirror.is_empty() or job.get("tool_identity") != tool_identity(record) \
-            or mirror_lock != tool_identity(record) or binary_stamp() != engine_stamp or not cache_current(record):
-        return false
-    var inventory := Tree.inventory(workspace)
-    return not inventory.has("error") and inventory.sources == job.get("disk_sources")
+func cancel() -> void:
+    serial += 1
+    queued = {}
+    submitted = {}
 
 func analyze(job: Dictionary, documents: Dictionary) -> void:
-    started_us = Time.get_ticks_usec()
-    cancel()
-    var record := Projects.manifest(workspace)
-    if record.is_empty() or Projects.Catalog.exact(record.sdk.tag, record.engine).get("language", 0) != 1 or not cache_current(record):
-        close()
-        failed.emit("Source tools unavailable. Restore the exact locked SDK and editor.")
+    if job.operation == "completion" and busy() and job == submitted:
         return
-    if not mirror.is_empty() and (tool_identity(record) != mirror_lock or binary_stamp() != engine_stamp):
-        close()
-    if mirror.is_empty() and not prepare(record):
-        failed.emit("Source tools could not verify the locked SDK and editor.")
+    if job.operation == "analyze" and busy():
         return
-    var state := Tree.inventory(workspace)
-    if state.has("error") or not state.sources.has(job.source):
-        failed.emit("Language request refused because the source inventory changed.")
+    serial += 1
+    submitted = job.duplicate(true) if job.operation == "completion" else {}
+    var buffers := {}
+    for path in documents:
+        var entry: Dictionary = documents[path]
+        if entry.dirty or path == job.source:
+            buffers[path] = {"text": entry.text}
+    queued = {"job": job, "buffers": buffers, "serial": serial, "revision": revision, "started": Time.get_ticks_usec()}
+    start_queued()
+
+func verify_completion(option: Dictionary, proposal: Dictionary, replace: bool) -> void:
+    serial += 1
+    queued = {"job": proposal, "option": option, "replace": replace, "serial": serial,
+        "revision": revision, "started": Time.get_ticks_usec()}
+    start_queued()
+
+func start_queued() -> void:
+    if not phase.is_empty() or queued.is_empty():
         return
-    if not stage_sources(state.sources, documents):
-        close()
-        failed.emit("Could not stage the source buffer for analysis.")
+    active = queued
+    queued = {}
+    started_us = active.started
+    if snapshot == null:
+        snapshot = Snapshot.new(workspace, payload, cache, binary)
+    if active.has("option"):
+        launch_thread("accept", snapshot.current.bind(active.job))
+    else:
+        if pid > 0 and not OS.is_process_running(pid):
+            stop_worker()
+        launch_thread("prepare", snapshot.collect.bind(active.job, active.buffers, pid > 0))
+
+func launch_thread(state: String, operation: Callable) -> void:
+    phase = state
+    thread = Thread.new()
+    if thread.start(operation) != OK:
+        thread = null
+        reject("Could not start source tool preparation.")
+    else:
+        timer.start(0.016)
+
+func check() -> void:
+    if thread != null:
+        if thread.is_alive():
+            return
+        var returned: Variant = thread.wait_to_finish()
+        thread = null
+        thread_finished(returned)
+    elif phase == "reply":
+        poll_reply()
+    elif pid > 0 and Time.get_ticks_msec() >= idle_deadline:
+        stop_worker()
+    if phase.is_empty():
+        start_queued()
+    if not busy():
+        if pid <= 0:
+            timer.stop()
+        else:
+            timer.start(maxf(0.016, (idle_deadline - Time.get_ticks_msec()) / 1000.0))
+
+func thread_finished(returned: Variant) -> void:
+    if active.revision != revision:
+        phase = ""
+        discard_snapshot()
         return
-    export_class_index(state.sources, record.sdk.files)
-    var wire := job.duplicate(true)
-    wire.protocol = 2
-    wire.request_id = Files.nonce()
-    wire.digest = staged_sources[job.source]
-    request = wire.duplicate(true)
-    request.tool_identity = tool_identity(record)
-    request.disk_sources = state.sources
-    var input := mirror.path_join("request.json")
-    var output := mirror.path_join("reply.json")
+    if active.serial != serial:
+        if phase == "prepare" and returned is Dictionary and (returned.has("error") or returned.has("restart")):
+            stop_worker()
+            if returned.has("error"):
+                discard_snapshot()
+        phase = ""
+        return
+    match phase:
+        "prepare":
+            send_request(returned)
+        "verify":
+            phase = ""
+            if returned.has("reply"):
+                var reply: Dictionary = returned.reply
+                Timing.record("language_" + str(request.operation), started_us, reply.get("options", []).size())
+                result.emit(reply, request)
+            else:
+                if returned.get("stop", false):
+                    stop_worker()
+                reject(returned.error)
+        "accept":
+            phase = ""
+            submitted = {}
+            if returned == true:
+                completion_checked.emit(active.option, active.job, active.replace)
+            else:
+                failed.emit("Completion discarded because the source snapshot or toolchain changed.")
+
+func send_request(prepared: Dictionary) -> void:
+    if prepared.has("restart"):
+        stop_worker()
+        launch_thread("prepare", snapshot.collect.bind(active.job, active.buffers, false))
+        return
+    if prepared.has("error"):
+        stop_worker()
+        discard_snapshot()
+        reject(prepared.error)
+        return
+    Timing.record("language_verify_tools", Time.get_ticks_usec() - int(prepared.verified_us))
+    Timing.record("language_inventory_bytes", started_us, prepared.bytes)
+    Timing.record("language_stage", started_us, prepared.staged)
+    var wire: Dictionary = prepared.wire
+    request = wire.duplicate()
+    request.tool_identity = prepared.tool_identity
+    request.disk_sources = prepared.sources
+    var input := snapshot.mirror.path_join("request.json")
+    var output := snapshot.mirror.path_join("reply.json")
     if FileAccess.file_exists(output):
         DirAccess.remove_absolute(output)
     if not Files.write_json(input, wire):
-        failed.emit("Could not write the language request.")
+        stop_worker()
+        reject("Could not write the language request.")
         return
-    pid = OS.create_process(binary, ["--headless", "--path", mirror, "--log-file", mirror.path_join("analysis.log"),
-        "--script", payload.path_join("language-worker.gd"), "--", input, output])
     if pid <= 0:
-        failed.emit("Could not start the language worker.")
+        pid = OS.create_process(binary, ["--headless", "--path", snapshot.mirror, "--log-file", snapshot.mirror.path_join("analysis.log"),
+            "--script", payload.path_join("language-worker.gd"), "--", input, output, "serve-v1"])
+        Timing.record("language_process_start", started_us, 1)
+    if pid <= 0:
+        reject("Could not start the language worker.")
         return
+    phase = "reply"
     deadline = Time.get_ticks_msec() + 10000
-    timer.start()
+    timer.start(0.016)
 
-func stage_sources(sources: Dictionary, documents: Dictionary) -> bool:
-    var started := Time.get_ticks_usec()
-    var next := {}
-    var written := 0
-    var size := 0
-    for path in staged_sources:
-        if not sources.has(path) and DirAccess.remove_absolute(mirror.path_join(path)) != OK:
-            return false
-    for path in sources:
-        var document: Dictionary = documents.get(path, {})
-        size += document.text.to_utf8_buffer().size() if not document.is_empty() else FileAccess.get_size(workspace.path_join(path))
-        if size > Tree.MAX_BYTES:
-            return false
-        var digest: String = document.text.sha256_text() if not document.is_empty() else sources[path]
-        next[path] = digest
-        if staged_sources.get(path, "") == digest:
-            continue
-        var bytes: PackedByteArray = document.text.to_utf8_buffer() if not document.is_empty() else Files.read_bytes(workspace.path_join(path), Tree.MAX_SOURCE)
-        var destination := mirror.path_join(path)
-        if bytes.size() > Tree.MAX_SOURCE or Files.sha(bytes) != digest \
-                or DirAccess.make_dir_recursive_absolute(destination.get_base_dir()) != OK \
-                or not Files.write_bytes(destination, bytes):
-            return false
-        written += 1
-    staged_sources = next
-    Timing.record("language_stage", started, written)
-    return true
+func poll_reply() -> void:
+    if active.revision != revision:
+        phase = ""
+        discard_snapshot()
+        return
+    var output := snapshot.mirror.path_join("reply.json")
+    if not FileAccess.file_exists(output):
+        if not OS.is_process_running(pid) or Time.get_ticks_msec() >= deadline:
+            stop_worker()
+            reject("The locked language worker stopped without returning a reply.")
+        return
+    idle_deadline = Time.get_ticks_msec() + 30000
+    if active.serial != serial:
+        phase = ""
+        return
+    launch_thread("verify", read_reply.bind(snapshot, request, output))
 
-func export_class_index(sources: Dictionary, trusted_addon: Dictionary) -> void:
-    var output := mirror.path_join(".godot/global_script_class_cache.cfg")
-    var input := workspace.path_join(".godot/global_script_class_cache.cfg")
-    var bytes := Files.read_bytes(input, 1048576)
-    var names := sources.keys()
-    names.sort()
-    var key := [bytes, names]
-    if not class_index_output.is_empty() and class_index_key == key \
-            and Files.read_bytes(output, 1048576) == class_index_output:
-        return
-    class_index_key.clear()
-    class_index_output.clear()
-    if FileAccess.file_exists(output):
-        DirAccess.remove_absolute(output)
-    var previous := ConfigFile.new()
-    if bytes.is_empty() or previous.parse(bytes.get_string_from_utf8()) != OK:
-        return
-    var allowed := {}
-    for path in sources:
-        allowed["res://" + Tree.generated_path(path)] = true
-    var list: Variant = previous.get_value("", "list", [])
-    if not list is Array:
-        return
-    var registered := []
-    for item in list:
-        if not item is Dictionary or not item.get("path") is String:
-            continue
-        var path: String = item.path
-        if (path.begins_with("res://addons/estragon/") and trusted_addon.has(path.trim_prefix("res://addons/estragon/"))) or allowed.has(path):
-            var class_id := str(item.get("class", ""))
-            if class_id.is_valid_identifier():
-                registered.append({"class": StringName(class_id), "base": StringName(str(item.get("base", ""))),
-                    "path": path, "language": &"GDScript", "icon": "", "is_abstract": false, "is_tool": false})
-    var cache_file := ConfigFile.new()
-    cache_file.set_value("", "list", registered)
-    var safe_bytes := cache_file.encode_to_text().to_utf8_buffer()
-    if DirAccess.make_dir_recursive_absolute(output.get_base_dir()) == OK and Files.write_atomic(output, safe_bytes):
-        class_index_key = key
-        class_index_output = safe_bytes
+func read_reply(tools: Snapshot, job: Dictionary, output: String) -> Dictionary:
+    var reply: Variant = Files.read_json(output, 4194304)
+    if not reply is Dictionary or reply.get("protocol") != 2 or reply.get("sdk") != tools.mirror_tag.trim_prefix("v") \
+            or reply.get("engine") != tools.mirror_engine.get_slice(".official.", 1) or reply.get("capabilities") != CAPABILITIES \
+            or not matches_reply(reply, job):
+        return {"error": "The target language worker did not return the required result.", "stop": true}
+    if not tools.current(job):
+        return {"error": "Target source result discarded because the snapshot or toolchain changed."}
+    return {"reply": reply}
 
-func check() -> void:
-    if OS.is_process_running(pid):
-        if Time.get_ticks_msec() >= deadline:
-            cancel()
-            failed.emit("The language worker timed out.")
-        return
-    var exit := OS.get_process_exit_code(pid)
-    timer.stop()
-    pid = -1
-    var reply: Variant = Files.read_json(mirror.path_join("reply.json"), 4194304)
-    if exit != 0 or not reply is Dictionary or reply.get("protocol") != 2 or reply.get("sdk") != mirror_tag.trim_prefix("v") \
-            or reply.get("engine") != mirror_engine.get_slice(".official.", 1) or reply.get("capabilities") != CAPABILITIES:
-        failed.emit("The target language worker did not provide the required capabilities.")
-        return
-    if not matches_reply(reply, request) or not current(request):
-        failed.emit("Target source result discarded because the snapshot or toolchain changed.")
-        return
-    Timing.record("language_" + str(request.operation), started_us, reply.get("options", []).size())
-    result.emit(reply, request)
+func reject(message: String) -> void:
+    phase = ""
+    if active.get("serial") == serial:
+        submitted = {}
+        failed.emit(message)
 
 static func matches_reply(reply: Dictionary, job: Dictionary) -> bool:
     return reply.get("request_id") == job.request_id and reply.get("source") == job.source \

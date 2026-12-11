@@ -29,7 +29,7 @@ func setup(releases: Client, installers: Native) -> void:
     native.progress.connect(engine_progress)
     native.advance.connect(download_progress.bind("engine"))
 
-func start(pair: Dictionary, paths: Dictionary, downloads: bool, skip_sdk: bool = false, sdk_only: bool = false) -> void:
+func start(pair: Dictionary, paths: Dictionary, downloads: bool, skip_sdk: bool = false, sdk_only: bool = false, reopening: bool = false) -> void:
     if not state.is_empty() or not native.job.is_empty():
         failed.emit("A toolchain operation is already active.")
         return
@@ -50,11 +50,13 @@ func start(pair: Dictionary, paths: Dictionary, downloads: bool, skip_sdk: bool 
     stage.emit("engine", "Checking", "Checking for the exact reviewed Godot editor.")
     progress.emit("Checking for the exact reviewed Godot editor…")
     discovery = Thread.new()
-    if discovery.start(find_editor.bind(reviewed.pin, paths.get("editor", ""), paths.get("preferred", ""))) != OK:
+    var sha := Catalog.reviewed_digest(reviewed.tag)
+    var cached := client.cache.path_join(sha + ".zip") if reopening and not sha.is_empty() and paths.get("zip", "").is_empty() else ""
+    if discovery.start(find_editor.bind(reviewed.pin, paths.get("editor", ""), paths.get("preferred", ""), cached, sha)) != OK:
         discovery = null
         reject("Could not start editor discovery.")
 
-func find_editor(pin: Dictionary, explicit: String, preferred: String) -> void:
+func find_editor(pin: Dictionary, explicit: String, preferred: String, cached: String, sha: String) -> void:
     var candidate := ""
     var failure := ""
     if not explicit.is_empty():
@@ -63,14 +65,17 @@ func find_editor(pin: Dictionary, explicit: String, preferred: String) -> void:
         failure = inspected.get("error", "")
     else:
         candidate = Projects.discover_engine(Native.editor_path(pin), preferred, pin)
-    editor_found.call_deferred(candidate, failure)
+    var cache_verified := not cached.is_empty() and Client.Files.safe_path(cached) and FileAccess.file_exists(cached) \
+        and FileAccess.get_size(cached) <= Client.Archive.MAX_ZIP and FileAccess.get_sha256(cached) == sha
+    editor_found.call_deferred(candidate, failure, cache_verified)
 
-func editor_found(path: String, failure: String) -> void:
+func editor_found(path: String, failure: String, cache_verified: bool) -> void:
     if discovery != null:
         discovery.wait_to_finish()
         discovery = null
     if state != "discover":
         return
+    task.skip_sdk = task.skip_sdk or cache_verified
     if cancelled:
         reject("Toolchain setup cancelled.")
     elif not failure.is_empty():

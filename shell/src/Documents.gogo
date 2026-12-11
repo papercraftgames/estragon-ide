@@ -99,7 +99,8 @@ func read_source(path: String, digest: String) -> Dictionary:
     if Files.sha(bytes) != digest or text.to_utf8_buffer() != bytes:
         return {}
     var visible := editor_text(text)
-    return {"text": visible, "baseline": visible.sha256_text(), "crlf": text == visible.replace("\n", "\r\n") and text != visible}
+    var content_digest := visible.sha256_text()
+    return {"text": visible, "baseline": content_digest, "content_digest": content_digest, "crlf": text == visible.replace("\n", "\r\n") and text != visible}
 
 func open_file(path: String) -> Dictionary:
     if entries.has(path):
@@ -131,6 +132,7 @@ func open_file(path: String) -> Dictionary:
             entry.selection = Vector2i(draft_position(draft.anchor[0]), draft_position(draft.anchor[1]))
         entry.vertical = draft_position(draft.get("vertical"))
         entry.horizontal = draft_position(draft.get("horizontal"))
+    entry.content_digest = entry.text.sha256_text()
     entries[path] = entry
     return entry
 
@@ -166,7 +168,8 @@ func edit(path: String, text: String, row: int, column: int) -> void:
     entry.text = text
     entry.row = row
     entry.column = column
-    entry.dirty = entry.get("orphan", false) or text.sha256_text() != entry.baseline
+    entry.content_digest = text.sha256_text()
+    entry.dirty = entry.get("orphan", false) or entry.content_digest != entry.baseline
 
 func persist(path: String) -> bool:
     var entry: Dictionary = entries[path]
@@ -324,7 +327,7 @@ func publish_saves(staged: Dictionary) -> String:
         if not Files.safe_path(target) or Files.rename(item.temporary, target) != OK:
             return "Could not publish " + path + ". Unwritten edits are still drafts."
         entry.disk = item.digest
-        entry.baseline = entry.text.sha256_text()
+        entry.baseline = entry.content_digest
         entry.dirty = false
         entry.conflict = false
         if not clear_recovery(entry):

@@ -10,27 +10,53 @@ const Formatter = preload("res://addons/estragon/editor/formatter.gd")
 const CAPABILITIES = ["completion", "imports", "definition", "diagnostics", "symbols", "format", "design", "design_edit"]
 const MAX_REPLY = 4194304
 
+var completion_model: RefCounted
+var completion_context: Array
+
 func _initialize() -> void:
 	var args := OS.get_cmdline_user_args()
+	if args.size() == 3 and args[2] == "serve-v1":
+		serve.call_deferred(args)
+		return
 	if args.size() != 2 or not args[0].is_absolute_path() or not args[1].is_absolute_path():
 		quit(2)
 		return
-	var input := FileAccess.open(args[0], FileAccess.READ)
+	quit(0 if handle(args[0], args[1], false) else 2)
+
+func serve(args: PackedStringArray) -> void:
+	if not args[0].is_absolute_path() or not args[1].is_absolute_path():
+		quit(2)
+		return
+	OS.low_processor_usage_mode = true
+	OS.low_processor_usage_mode_sleep_usec = 10000
+	var deadline := Time.get_ticks_msec() + 32000
+	while Time.get_ticks_msec() < deadline:
+		if FileAccess.file_exists(args[0]):
+			if not handle(args[0], args[1], true):
+				quit(2)
+				return
+			deadline = Time.get_ticks_msec() + 32000
+		await create_timer(0.012).timeout
+	quit()
+
+func handle(input_path: String, output_path: String, serving: bool) -> bool:
+	var input := FileAccess.open(input_path, FileAccess.READ)
 	var request: Variant = JSON.parse_string(input.get_as_text()) if input != null and input.get_length() <= 262144 else null
+	if input != null:
+		input.close()
+	if serving:
+		DirAccess.remove_absolute(input_path)
 	var scope := Scope.new()
 	scope.discover()
 	if not request is Dictionary or request.get("protocol") != 2 or not scope.errors.is_empty() or not scope.sources.has(request.get("source")):
-		quit(2)
-		return
+		return false
 	var source := "res://" + str(request.source)
 	var text := FileAccess.get_file_as_string(source)
 	if text.to_utf8_buffer().size() > 524288 or text.sha256_text() != request.get("digest"):
-		quit(2)
-		return
+		return false
 	var plugin := ConfigFile.new()
 	if plugin.load("res://addons/estragon/editor/plugin.cfg") != OK:
-		quit(2)
-		return
+		return false
 	var reply := {"protocol": 2, "sdk": plugin.get_value("plugin", "version", ""),
 		"engine": Engine.get_version_info().hash.substr(0, 9), "capabilities": CAPABILITIES,
 		"request_id": request.get("request_id"), "source": request.source, "digest": text.sha256_text(),
@@ -38,24 +64,22 @@ func _initialize() -> void:
 	match request.get("operation"):
 		"completion", "definition":
 			if not complete(request, reply, scope, source, text):
-				quit(2)
-				return
+				return false
 		"format":
 			var report := Formatter.new().format_source(text, source, true, 4)
 			reply.format = {"ok": report.ok, "edits": report.edits}
 		"analyze", "design_edit":
 			analyze(request, reply, scope, text)
 		_:
-			quit(2)
-			return
+			return false
 	var encoded := JSON.stringify(reply).to_utf8_buffer()
-	var file := FileAccess.open(args[1], FileAccess.WRITE)
+	var temporary := output_path + ".tmp"
+	var file := FileAccess.open(temporary, FileAccess.WRITE)
 	if file == null or encoded.size() > MAX_REPLY:
-		quit(2)
-		return
+		return false
 	file.store_buffer(encoded)
 	file.close()
-	quit()
+	return DirAccess.rename_absolute(temporary, output_path) == OK
 
 func analyze(request: Dictionary, reply: Dictionary, scope, text: String) -> void:
 	var source := Source.new(text, request.source)
@@ -124,14 +148,19 @@ func complete(request: Dictionary, reply: Dictionary, scope, source: String, tex
 	var col := int(request.get("column", -1))
 	if row < 0 or row >= lexical.lines.size() or col < 0 or col > lexical.lines[row].length():
 		return false
-	var model := Completion.new()
-	for item in Catalog.ITEMS:
-		model.metadata[Catalog.path(item)] = item.script
+	var context := [source, request.get("dependency_revision", request.get("request_id"))]
+	if completion_model == null or completion_context != context:
+		completion_model = Completion.new()
+		completion_context = context
+		for item in Catalog.ITEMS:
+			completion_model.metadata[Catalog.path(item)] = item.script
+	var model := completion_model
+	model.sources = {source: text}
 	if request.operation == "definition":
 		var symbol := str(request.get("symbol", ""))
-		var location := model.definition_location(text, source, symbol, row)
+		var location: Dictionary = model.definition_location(text, source, symbol, row)
 		if location.is_empty():
-			var path := model.definition(text, source, symbol)
+			var path: String = model.definition(text, source, symbol)
 			for authored in scope.sources:
 				if path in ["res://" + authored, "res://" + Scope.output_for(authored)]:
 					location = {"source": "res://" + authored, "row": 0, "column": 0}
