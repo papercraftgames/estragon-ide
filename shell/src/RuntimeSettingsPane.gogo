@@ -1,0 +1,106 @@
+extends VBoxContainer
+
+signal changed
+const Element = preload("../../addons/estragon/runtime/composition/element.gd")
+const Settings = preload("ProjectSettingsFile.gd")
+const DesktopWindow = preload("DesktopWindow.gd")
+
+var controls: Dictionary
+var draft: Dictionary
+var loading: bool
+
+func build_view() -> Element:
+    return <VBoxContainer id="fields" />
+
+func _ready() -> void:
+    render_complete.connect(initialize, CONNECT_ONE_SHOT)
+
+func initialize() -> void:
+    fields.add_theme_constant_override("separation", 10)
+    var group := ""
+    for field in Settings.RUNTIME:
+        if group != field.group:
+            group = field.group
+            var title := Label.new()
+            title.text = group
+            title.theme_type_variation = "SectionTitle"
+            fields.add_child(title)
+        var row := HFlowContainer.new()
+        var label := Label.new()
+        label.text = field.title
+        label.theme_type_variation = "SettingTitle"
+        label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+        row.add_child(label)
+        var control: Control
+        if field.has("choices"):
+            var choices := OptionButton.new()
+            DesktopWindow.configure_menu(choices.get_popup())
+            choices.add_item("Current native value")
+            for value in field.choices:
+                choices.add_item(field.choices[value])
+            choices.item_selected.connect(set_choice.bind(field))
+            control = choices
+        elif field.default is bool:
+            var toggle := OptionButton.new()
+            DesktopWindow.configure_menu(toggle.get_popup())
+            toggle.add_item("Current native value")
+            toggle.add_item("On")
+            toggle.add_item("Off")
+            toggle.item_selected.connect(set_toggle.bind(field))
+            control = toggle
+        elif field.get("color", false):
+            var color := LineEdit.new()
+            color.placeholder_text = "RRGGBBAA"
+            color.max_length = 8
+            color.text_changed.connect(set_value.bind(field.key))
+            control = color
+        else:
+            var number := LineEdit.new()
+            number.placeholder_text = "Native value"
+            number.max_length = 5
+            number.text_changed.connect(set_number.bind(field.key))
+            control = number
+        control.accessibility_name = field.title
+        control.custom_minimum_size.x = 156
+        controls[field.key] = control
+        row.add_child(control)
+        fields.add_child(row)
+
+func load_settings(config: Dictionary, values: Dictionary) -> void:
+    draft = values.duplicate()
+    loading = true
+    for field in Settings.RUNTIME:
+        var control: Control = controls.get(field.key)
+        if control == null:
+            continue
+        var effective: Variant = values.get(field.key, Settings.runtime_value(field, config))
+        if field.has("choices"):
+            var key: Variant = int(effective) if Settings.integer(effective) else effective
+            control.select(1 + field.choices.keys().find(key))
+        elif field.default is bool:
+            control.select(0 if effective == null else (1 if effective else 2))
+        elif control is LineEdit:
+            control.text = "" if effective == null else str(int(effective) if Settings.integer(effective) else effective)
+    loading = false
+
+func set_choice(index: int, field: Dictionary) -> void:
+    if index > 0:
+        set_value(field.choices.keys()[index - 1], field.key)
+    elif not loading:
+        draft.erase(field.key)
+        changed.emit()
+
+func set_toggle(index: int, field: Dictionary) -> void:
+    if index > 0:
+        set_value(index == 1, field.key)
+    elif not loading:
+        draft.erase(field.key)
+        changed.emit()
+
+func set_number(value: String, key: String) -> void:
+    set_value(value.to_int() if value.is_valid_int() else value, key)
+
+func set_value(value: Variant, key: String) -> void:
+    if not loading:
+        draft[key] = value
+        changed.emit()

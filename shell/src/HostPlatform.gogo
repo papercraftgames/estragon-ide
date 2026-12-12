@@ -31,7 +31,7 @@ static func pin(platform: String = "") -> Dictionary:
     return {} if entry.is_empty() else {"version": VERSION, "sha256": entry.sha256, "platform": target}
 
 static func project_export() -> bool:
-    return key() == "linux.x86_64"
+    return key() in ["linux.x86_64", "macos.universal"]
 
 static func portable_root() -> String:
     var folder := OS.get_executable_path().get_base_dir()

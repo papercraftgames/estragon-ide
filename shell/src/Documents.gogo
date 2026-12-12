@@ -289,6 +289,8 @@ func search_snapshot(path: String) -> Dictionary:
     return {"text": visible, "digest": visible.sha256_text(), "disk": Files.sha(bytes)}
 
 func validate_text_edit(path: String, entry: Dictionary, after: String) -> String:
+    if Projects.library_path(root, path):
+        return "Installed library sources are read-only."
     var absolute := root.path_join(path)
     var disk := Files.read_bytes(absolute, Tree.MAX_SOURCE)
     var original := disk.get_string_from_utf8()
@@ -464,6 +466,9 @@ func save_locked(paths: Array) -> String:
     var staged := {}
     var failure := ""
     for path in paths:
+        if Projects.library_path(root, path):
+            failure = "Installed library sources are read-only."
+            break
         var entry: Dictionary = entries[path]
         if disk_conflict(path, entry):
             persist(path)
@@ -524,6 +529,8 @@ func release() -> void:
     DirAccess.remove_absolute(root.path_join(Projects.LOCK))
 
 func new_file(path: String, text: String) -> String:
+    if Projects.library_path(root, path):
+        return "The library source path is reserved for dependency management."
     if not Tree.valid(path) or not Files.safe_path(root.path_join(path)):
         return "Choose a Gogo path under src, such as src/ui/Panel.gogo."
     var target := root.path_join(path)
@@ -561,10 +568,12 @@ func change_folder(path: String, destination: String, operation: String) -> Stri
     return error
 
 func valid_folder(path: String) -> bool:
-    return path.begins_with("src/") and Tree.valid(path.path_join("Placeholder.gogo")) \
+    return path.begins_with("src/") and not Projects.library_path(root, path) and Tree.valid(path.path_join("Placeholder.gogo")) \
         and Files.safe_path(root.path_join(path))
 
 func mutate(path: String, destination: String, entry_path: String, expected: String = "") -> String:
+    if Projects.library_path(root, path) or Projects.library_path(root, destination):
+        return "Installed library sources are read-only."
     if not Tree.valid(path) or not destination.is_empty() and not Tree.valid(destination):
         return "Choose a valid authored Gogo path."
     if path == entry_path:

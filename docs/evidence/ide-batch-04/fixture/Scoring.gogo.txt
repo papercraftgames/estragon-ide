@@ -1,0 +1,4 @@
+extends RefCounted
+
+static func bonus(value: int) -> int:
+    return value + 7

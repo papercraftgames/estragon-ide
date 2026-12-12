@@ -1,0 +1,169 @@
+extends RefCounted
+
+const Files = preload("ProjectFiles.gd")
+const Archive = preload("SdkArchive.gd")
+const ROOT := "src/estragon_library"
+const LIMIT := 32
+
+static func owns(path: String) -> bool:
+    return path == ROOT or path.begins_with(ROOT + "/")
+
+static func allowed(path: String) -> bool:
+    return path in ["library.json", "LICENSE"] or RegEx.create_from_string("^src/[A-Za-z_][A-Za-z0-9_]{0,63}\\.gogo$").search(path) != null
+
+static func digest(value: Variant) -> bool:
+    return value is String and RegEx.create_from_string("^[0-9a-f]{64}$").search(value) != null
+
+static func metadata_valid(data: Variant) -> bool:
+    return data is Dictionary and data.size() == 6 and data.get("schema") == 1 \
+        and data.get("id") is String and RegEx.create_from_string("^[a-z][a-z0-9-]{0,39}$").search(data.id) != null \
+        and data.get("version") is String and RegEx.create_from_string("^[0-9]+\\.[0-9]+\\.[0-9]+$").search(data.version) != null \
+        and data.get("sdk") is String and data.get("godot") is String and data.get("license") == "MIT"
+
+static func lock_valid(lock: Variant) -> bool:
+    if not lock is Dictionary or lock.size() != 4 or lock.get("schema") != 1 or not digest(lock.get("sha256")) \
+            or not metadata_valid(lock.get("package")) or not lock.get("files") is Dictionary \
+            or not lock.files.has("LICENSE") or lock.files.size() < 2 or lock.files.size() > LIMIT + 1:
+        return false
+    for name in lock.files:
+        if not name is String or name == "library.json" or not allowed(name) or not digest(lock.files[name]):
+            return false
+    return true
+
+static func inspect(bytes: PackedByteArray, sha: String, record: Dictionary) -> Dictionary:
+    var index := Archive.inspect(bytes, sha, "", allowed)
+    if index.has("error"):
+        return index
+    var entries: Dictionary = index.payloads
+    if entries.size() < 3 or entries.size() > LIMIT + 2 or entries["library.json"].size() > 4096 or entries["LICENSE"].size() > 16384:
+        return {"error": "The library must contain a manifest, MIT license and 1–32 Gogo files."}
+    var metadata: Variant = JSON.parse_string(entries["library.json"].get_string_from_utf8())
+    if not metadata_valid(metadata) or metadata.sdk != record.sdk.tag or metadata.godot != record.engine.version:
+        return {"error": "The library manifest does not match the exact project SDK and Godot release."}
+    metadata.schema = int(metadata.schema)
+    var license: PackedByteArray = entries["LICENSE"]
+    if license.is_empty() or license.get_string_from_utf8().to_utf8_buffer() != license or not license.get_string_from_utf8().contains("MIT License"):
+        return {"error": "A complete UTF-8 MIT license must be included."}
+    entries.erase("library.json")
+    var hashes := {}
+    for path in entries:
+        var data: PackedByteArray = entries[path]
+        if data.is_empty() or data.size() > 524288 or data.get_string_from_utf8().to_utf8_buffer() != data:
+            return {"error": "The library contains an empty, oversized or non-UTF-8 file."}
+        hashes[path] = Files.sha(data)
+    return {"lock": {"schema": 1, "sha256": sha, "package": metadata, "files": hashes}, "data": entries}
+
+static func archive_path(cache: String, hash: String) -> String:
+    return cache.path_join("runtime-library-" + hash + ".zip")
+
+static func restore_data(cache: String, record: Dictionary) -> Dictionary:
+    var lock: Dictionary = record.get("runtime_library", {})
+    if lock.is_empty():
+        return {"data": {}}
+    var result := inspect(Files.read_bytes(archive_path(cache, lock.sha256), Archive.MAX_ZIP), lock.sha256, record)
+    var expected := lock.duplicate(true)
+    expected.schema = int(expected.schema)
+    expected.package.schema = int(expected.package.schema)
+    if result.has("error") or result.lock != expected:
+        return {"error": "The exact runtime library is missing, corrupted or incompatible. Restore its original ZIP in Project Settings."}
+    return result
+
+static func audit(root: String, lock: Dictionary) -> bool:
+    var folder := root.path_join(ROOT)
+    if not Files.safe_path(folder):
+        return false
+    if lock.is_empty():
+        return not DirAccess.dir_exists_absolute(folder) and not FileAccess.file_exists(folder)
+    var directory := DirAccess.open(folder)
+    if directory == null:
+        return false
+    directory.include_hidden = true
+    var expected := []
+    for member in lock.files:
+        if member != "LICENSE":
+            expected.append(member.get_file())
+    var actual := Array(directory.get_files())
+    actual.sort()
+    expected.sort()
+    if actual != expected:
+        return false
+    for child in directory.get_directories():
+        if child != "generated" or directory.is_link(child):
+            return false
+        var generated := DirAccess.open(folder.path_join(child))
+        if generated == null:
+            return false
+        generated.include_hidden = true
+        if not generated.get_directories().is_empty():
+            return false
+        var files := []
+        for source in expected:
+            for suffix in [".gd", ".gd.uid", ".gd.map.json", ".gd.uid.tmp"]:
+                files.append(source.trim_suffix(".gogo") + suffix)
+        for artifact in generated.get_files():
+            if generated.is_link(artifact) or artifact not in files:
+                return false
+    for member in expected:
+        var path := folder.path_join(member)
+        if not Files.safe_path(path) or FileAccess.get_sha256(path) != lock.files["src/" + member]:
+            return false
+    return true
+
+static func stage_sources(folder: String, data: Dictionary) -> bool:
+    if DirAccess.make_dir_absolute(folder) != OK or not Files.private_directory(folder):
+        return false
+    for member in data:
+        if member != "LICENSE" and not Files.write_bytes(folder.path_join(member.get_file()), data[member]):
+            return false
+    return true
+
+static func restore(root: String, record: Dictionary, cache: String, stage: String) -> String:
+    var lock: Dictionary = record.get("runtime_library", {})
+    if lock.is_empty():
+        return ""
+    var target := root.path_join(ROOT)
+    if audit(root, lock):
+        return ""
+    if lock.is_empty() or not Files.safe_path(target) or FileAccess.file_exists(target) or DirAccess.dir_exists_absolute(target):
+        return "The runtime library path conflicts with local files or the installed library was modified."
+    var decoded := restore_data(cache, record)
+    if decoded.has("error"):
+        return decoded.error
+    if not stage_sources(stage, decoded.data) or Files.rename(stage, target, false) != OK:
+        return "Could not restore the runtime library without replacing local files."
+    return ""
+
+# Caller owns the same project lock used to publish settings and generated files.
+static func change(root: String, record: Dictionary, cache: String, manifest: String, scratch: String, archive: String, sha: String) -> Dictionary:
+    var previous: Dictionary = record.get("runtime_library", {})
+    var target := root.path_join(ROOT)
+    var installed := DirAccess.dir_exists_absolute(target)
+    if not Files.safe_path(target) or (installed and not audit(root, previous)) or FileAccess.file_exists(target):
+        return {"error": "Local files conflict with the installed library. Resolve them before changing the library."}
+    var next := record.duplicate(true)
+    var staged := scratch.path_join("library-new")
+    if archive.is_empty():
+        next.erase("runtime_library")
+    else:
+        var bytes := Files.read_bytes(archive, Archive.MAX_ZIP)
+        var verified := inspect(bytes, sha, record)
+        if verified.has("error"):
+            return verified
+        var cached := archive_path(cache, sha)
+        var cache_matches := Files.safe_path(cached) and FileAccess.file_exists(cached) \
+            and FileAccess.get_size(cached) == bytes.size() and FileAccess.get_sha256(cached) == sha
+        if not cache_matches and not Files.write_atomic(cached, bytes):
+            return {"error": "Could not cache the verified library archive."}
+        if not stage_sources(staged, verified.data):
+            return {"error": "Could not stage the verified library sources."}
+        next.runtime_library = verified.lock
+    var old := scratch.path_join("library-previous")
+    if installed and Files.rename(target, old, false) != OK:
+        return {"error": "Could not hold the previous library for rollback."}
+    var published := archive.is_empty() or Files.rename(staged, target, false) == OK
+    if published and Files.write_json(root.path_join(manifest), next):
+        return {"record": next}
+    var recovered := not published or archive.is_empty() or Files.rename(target, staged, false) == OK
+    if installed and (not recovered or Files.rename(old, target, false) != OK):
+        return {"error": "Library publication failed. Previous files are held in " + scratch, "keep_stage": true}
+    return {"error": "Could not publish the library. The previous lock and files were retained."}

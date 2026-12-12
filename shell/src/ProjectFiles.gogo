@@ -97,8 +97,8 @@ static func publish_new_file(source: String, target: String) -> bool:
     if OS.get_name() == "Linux":
         # -T also refuses a directory swapped into the destination name.
         return OS.execute("/usr/bin/ln", ["-T", "--", source, target], []) == 0
-    # Windows uses the portable publication helper. macOS rechecks the name
-    # immediately before its native rename under the cooperating project lock.
+    if OS.get_name() == "macOS":
+        return OS.execute("/bin/link", [source, target], []) == 0
     return rename(source, target, false) == OK
 
 static func nonce() -> String:

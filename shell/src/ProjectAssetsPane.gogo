@@ -1,0 +1,289 @@
+extends Control
+
+signal add_assets(paths: PackedStringArray, folder: String)
+signal new_folder_requested(parent: String, name: String)
+signal import_assets()
+signal cancel_operation()
+
+const Element = preload("../../addons/estragon/runtime/composition/element.gd")
+const Assets = preload("ProjectAssets.gd")
+const Picker = preload("NativePicker.gd")
+const State = preload("SessionState.gd")
+const DesktopWindow = preload("DesktopWindow.gd")
+const THUMBNAIL_LIMIT := 72
+
+@bindable var blocked: bool
+@bindable var wide: bool
+@bindable var selected: String
+@bindable var asset_notice: String
+@bindable var asset_details: String
+@bindable var asset_name: String
+
+var project: String
+var picker: Picker
+var inventory: Dictionary
+var thumbnails: Dictionary
+var tile_glyphs: Dictionary
+var asset_folder := "assets"
+var loading: bool
+var observer: Timer
+var preference_writer: Timer
+
+func build_view() -> Element:
+    return <Control anchor_right={1.0} anchor_bottom={1.0}>
+        <ScrollContainer anchor_right={1.0} anchor_bottom={1.0} horizontal_scroll_mode={ScrollContainer.SCROLL_MODE_DISABLED} follow_focus={true}>
+            <HFlowContainer id="asset_columns" size_flags_horizontal={Control.SIZE_EXPAND_FILL}>
+                <VBoxContainer id="asset_main" size_flags_horizontal={Control.SIZE_EXPAND_FILL}>
+                    <HFlowContainer>
+                        <Button id="asset_pick" text="Import assets…" theme_type_variation="PrimaryButton" disabled={self.blocked} pressed={choose_assets} />
+                        <Button id="new_asset_folder" text="New folder" disabled={self.blocked} pressed={open_folder_dialog} />
+                    </HFlowContainer>
+                    <HFlowContainer>
+                        <LineEdit id="asset_filter" placeholder_text="Filter assets…" accessibility_name="Filter assets" size_flags_horizontal={Control.SIZE_EXPAND_FILL} text_changed={filter_assets} />
+                        <Button id="grid_mode" text="Grid" theme_type_variation="ModeButton" toggle_mode={true} pressed={set_asset_mode.bind(true)} />
+                        <Button id="list_mode" text="List" theme_type_variation="ModeButton" toggle_mode={true} pressed={set_asset_mode.bind(false)} />
+                    </HFlowContainer>
+                    <ItemList id="asset_list" size_flags_horizontal={Control.SIZE_EXPAND_FILL} custom_minimum_size={Vector2(0, 132)} item_selected={select_index} />
+                    <Label text={self.asset_notice} theme_type_variation="Detail" autowrap_mode={TextServer.AUTOWRAP_WORD_SMART} />
+                    <HFlowContainer>
+                        <Button text="Refresh files" disabled={self.blocked} pressed={refresh_assets} />
+                        <Button text="Import copied resources" disabled={self.blocked} pressed={import_assets.emit} />
+                        <Button visible={self.blocked} text="Cancel operation" pressed={cancel_operation.emit} />
+                    </HFlowContainer>
+                    <HFlowContainer id="manual_assets" visible={false}>
+                        <Button text="Choose files in IDE…" disabled={self.blocked} pressed={choose_local_files} />
+                        <LineEdit id="asset_path" placeholder_text="Absolute asset path" accessibility_name="Absolute asset path" size_flags_horizontal={Control.SIZE_EXPAND_FILL} />
+                        <Button text="Copy file" disabled={self.blocked} pressed={copy_asset} />
+                    </HFlowContainer>
+                </VBoxContainer>
+                <VSeparator visible={self.wide} />
+                <VBoxContainer id="asset_summary">
+                    <Label text="Details" theme_type_variation="SectionTitle" />
+                    <HSeparator />
+                    <Label text={self.asset_name} theme_type_variation="SettingTitle" autowrap_mode={TextServer.AUTOWRAP_WORD_SMART} />
+                    <Label text={self.asset_details} theme_type_variation="Detail" autowrap_mode={TextServer.AUTOWRAP_WORD_SMART} />
+                    <Button text="Copy resource path" disabled={self.selected.is_empty()} pressed={copy_resource_path} />
+                    <Button text="Reveal in system file manager" disabled={self.selected.is_empty()} pressed={reveal_selected} />
+                </VBoxContainer>
+            </HFlowContainer>
+        </ScrollContainer>
+        <ConfirmationDialog id="folder_dialog" title="New asset folder" ok_button_text="Create" confirmed={create_folder}>
+            <VBoxContainer>
+                <Label text="Folder name" theme_type_variation="SettingTitle" />
+                <LineEdit id="folder_name" accessibility_name="Asset folder name" />
+            </VBoxContainer>
+        </ConfirmationDialog>
+        <FileDialog id="local_files" title="Import project assets" access={FileDialog.ACCESS_FILESYSTEM}
+            file_mode={FileDialog.FILE_MODE_OPEN_FILES} use_native_dialog={false} files_selected={assets_selected} />
+    </Control>
+
+func _ready() -> void:
+    render_complete.connect(initialize, CONNECT_ONE_SHOT)
+
+func initialize() -> void:
+    observer = Timer.new()
+    observer.wait_time = 2.0
+    observer.timeout.connect(refresh_assets)
+    add_child(observer)
+    preference_writer = Timer.new()
+    preference_writer.one_shot = true
+    preference_writer.wait_time = 0.28
+    preference_writer.timeout.connect(remember)
+    add_child(preference_writer)
+    local_files.filters = asset_filters()
+    visibility_changed.connect(update_visibility)
+    resized.connect(fit_page)
+    fit_page()
+    refresh_glyphs()
+    update_visibility()
+
+func open_project(root: String) -> void:
+    if root == project:
+        return
+    if not project.is_empty() and not preference_writer.is_stopped():
+        remember()
+    project = root
+    inventory.clear()
+    thumbnails.clear()
+    selected = ""
+    asset_folder = "assets"
+    var saved := State.project_state(root)
+    loading = true
+    asset_filter.text = saved.asset_filter
+    grid_mode.set_pressed_no_signal(saved.asset_grid)
+    list_mode.set_pressed_no_signal(not saved.asset_grid)
+    loading = false
+    update_visibility()
+
+func fit_page() -> void:
+    wide = size.x >= 640
+    asset_main.custom_minimum_size.x = 360 if wide else 0
+    asset_summary.custom_minimum_size.x = 235 if wide else 0
+    asset_summary.size_flags_horizontal = Control.SIZE_FILL if wide else Control.SIZE_EXPAND_FILL
+
+func refresh_glyphs() -> void:
+    if grid_mode == null:
+        return
+    tile_glyphs.clear()
+    grid_mode.icon = get_theme_icon("grid", "ActionGlyph")
+    list_mode.icon = get_theme_icon("file", "ActionGlyph")
+    asset_pick.icon = get_theme_icon("plus", "ActionGlyph")
+    new_asset_folder.icon = get_theme_icon("folder", "ActionGlyph")
+    show_assets()
+
+func update_visibility() -> void:
+    if is_visible_in_tree() and not project.is_empty():
+        refresh_assets()
+        observer.start()
+    else:
+        observer.stop()
+
+func remember() -> void:
+    preference_writer.stop()
+    var saved := State.project_state(project)
+    saved.merge({"asset_grid": grid_mode.button_pressed, "asset_filter": asset_filter.text.left(180)}, true)
+    if not State.save_project_state(project, saved):
+        picker_notice("Could not remember the local asset view.")
+
+func picker_notice(text: String) -> void:
+    asset_notice = text
+
+func refresh_assets() -> void:
+    if not is_visible_in_tree() or project.is_empty():
+        return
+    var next := Assets.scan(project)
+    var entries: Dictionary = next.assets
+    if DirAccess.dir_exists_absolute(project.path_join("assets")):
+        entries["assets"] = {"kind": "Folder", "state": ""}
+    var folders: Array = next.get("folders", [])
+    for path in folders:
+        entries[path] = {"kind": "Folder", "state": ""}
+    if asset_folder != "assets" and asset_folder not in folders:
+        asset_folder = "assets"
+    if next != inventory:
+        inventory = next
+        thumbnails.clear()
+        show_assets()
+
+func filter_assets(_value: String) -> void:
+    if not loading:
+        preference_writer.start()
+        show_assets()
+
+func set_asset_mode(grid: bool) -> void:
+    grid_mode.set_pressed_no_signal(grid)
+    list_mode.set_pressed_no_signal(not grid)
+    remember()
+    show_assets()
+
+func show_assets() -> void:
+    var entries: Dictionary = inventory.get("assets", {})
+    var paths := entries.keys()
+    paths.sort()
+    asset_list.clear()
+    var grid := grid_mode.button_pressed
+    asset_list.max_columns = 0 if grid else 1
+    asset_list.fixed_column_width = 148 if grid else 0
+    asset_list.fixed_icon_size = Vector2i(90, 58) if grid else Vector2i(18, 18)
+    asset_list.icon_mode = ItemList.ICON_MODE_TOP if grid else ItemList.ICON_MODE_LEFT
+    asset_list.max_text_lines = 2 if grid else 1
+    var query := asset_filter.text.strip_edges().to_lower()
+    for path in paths:
+        var info: Dictionary = entries[path]
+        if not query.is_empty() and not (str(path) + " " + info.kind).to_lower().contains(query):
+            continue
+        var icon := asset_icon(path, info.kind, grid)
+        var index := asset_list.add_item(path.get_file() if grid else path + "   ·   " + info.kind, icon)
+        asset_list.set_item_metadata(index, path)
+        asset_list.set_item_tooltip(index, path)
+        if path == selected:
+            asset_list.select(index)
+    if asset_list.get_selected_items().is_empty():
+        selected = ""
+    update_asset_details()
+    asset_notice = inventory.get("error", "No matching project assets." if asset_list.item_count == 0 else (
+        "Showing a limited inventory." if inventory.get("limited", false) else "Import destination · res://" + asset_folder + "/"))
+
+func asset_icon(path: String, kind: String, grid: bool) -> Texture2D:
+    if grid and kind == "Image":
+        if not thumbnails.has(path) and thumbnails.size() < THUMBNAIL_LIMIT:
+            thumbnails[path] = Assets.thumbnail(project, path)
+        var texture: Texture2D = thumbnails.get(path)
+        if texture != null:
+            return texture
+    var glyph: String = {"Folder": "folder", "Image": "monitor", "Model": "cube"}.get(kind, "file")
+    var icon := get_theme_icon(glyph, "IdeGlyph")
+    if not grid:
+        return icon
+    if not tile_glyphs.has(glyph):
+        var mark := icon.get_image()
+        mark.resize(27, 27, Image.INTERPOLATE_CUBIC)
+        var tile := Image.create_empty(90, 58, false, Image.FORMAT_RGBA8)
+        tile.blit_rect(mark, Rect2i(Vector2i.ZERO, mark.get_size()), Vector2i(31, 15))
+        tile_glyphs[glyph] = ImageTexture.create_from_image(tile)
+    return tile_glyphs[glyph]
+
+func select_index(index: int) -> void:
+    asset_list.select(index)
+    selected = asset_list.get_item_metadata(index)
+    if selected == "assets" or selected.begins_with("assets/"):
+        asset_folder = selected if inventory.assets[selected].kind == "Folder" else selected.get_base_dir()
+        asset_notice = "Import destination · res://" + asset_folder + "/"
+    update_asset_details()
+
+func update_asset_details() -> void:
+    asset_name = "No asset selected" if selected.is_empty() else selected.get_file()
+    asset_details = ""
+    if not selected.is_empty():
+        var info: Dictionary = inventory.assets[selected]
+        asset_details = "Type · %s\nLocation · res://%s" % [info.kind, selected.get_base_dir()]
+        if not info.state.is_empty():
+            asset_details += "\n" + info.state
+
+func copy_resource_path() -> void:
+    if not selected.is_empty():
+        DisplayServer.clipboard_set("res://" + selected)
+        picker_notice("Copied res://" + selected)
+
+func reveal_selected() -> void:
+    if not selected.is_empty() and not Picker.reveal(project.path_join(selected)):
+        picker_notice("The system file manager could not reveal that asset.")
+
+func open_folder_dialog() -> void:
+    folder_name.clear()
+    folder_dialog.dialog_text = "Create a folder in res://" + asset_folder + "/"
+    DesktopWindow.popup(folder_dialog, Vector2i(405, 0))
+    folder_name.grab_focus.call_deferred()
+
+func create_folder() -> void:
+    new_folder_requested.emit(asset_folder, folder_name.text.strip_edges())
+
+func choose_assets() -> void:
+    if blocked:
+        return
+    picker.choose("Import project assets", project.path_join(asset_folder),
+        DisplayServer.FILE_DIALOG_MODE_OPEN_FILES, asset_filters(),
+        asset_pick, assets_selected, asset_picker_unavailable)
+
+func asset_filters() -> PackedStringArray:
+    var extensions := PackedStringArray()
+    for extension in Assets.TYPES:
+        extensions.append("*." + extension)
+    return [",".join(extensions) + ";Supported media and resources"]
+
+func choose_local_files() -> void:
+    local_files.current_dir = project.path_join(asset_folder)
+    DesktopWindow.popup(local_files, Vector2i(690, 470))
+
+func assets_selected(paths: PackedStringArray) -> void:
+    if is_visible_in_tree() and not blocked:
+        add_assets.emit(paths, asset_folder)
+
+func asset_picker_unavailable(message: String) -> void:
+    manual_assets.visible = true
+    asset_path.grab_focus()
+    picker_notice(message)
+
+func copy_asset() -> void:
+    if not asset_path.text.strip_edges().is_empty():
+        assets_selected(PackedStringArray([asset_path.text.strip_edges()]))

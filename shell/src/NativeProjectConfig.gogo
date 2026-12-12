@@ -1,0 +1,134 @@
+extends RefCounted
+
+# A text index only. It never evaluates Godot Variant or Object expressions.
+const Files = preload("ProjectFiles.gd")
+const MAX_BYTES := 256 * 1024
+const SECTION := "^\\[([A-Za-z0-9_./-]+)\\]\\s*(?:;.*)?$"
+const ASSIGNMENT := "^([A-Za-z0-9_./ -]+|\"[^\"]+\")\\s*="
+
+static func read(root: String) -> Dictionary:
+    var file := root.path_join("project.godot")
+    var bytes := Files.read_bytes(file, MAX_BYTES)
+    var text := bytes.get_string_from_utf8()
+    if bytes.is_empty() or text.to_utf8_buffer() != bytes:
+        return {"error": "Project configuration is unreadable, too large or has invalid UTF-8."}
+    var result := index(text)
+    if not result.has("error"):
+        result.sha = Files.sha(bytes)
+    return result
+
+static func index(text: String) -> Dictionary:
+    var sections := {"": {"after": 0, "rows": {}}}
+    var section := ""
+    var stack := ""
+    var quoted := false
+    var entry := {}
+    var offset := 0
+    var section_pattern := RegEx.create_from_string(SECTION)
+    var assignment_pattern := RegEx.create_from_string(ASSIGNMENT)
+    for line in text.split("\n"):
+        var cleaned := line.strip_edges()
+        if not quoted and stack.is_empty():
+            if cleaned.begins_with(";") or cleaned.is_empty():
+                offset += line.length() + 1
+                continue
+            var header := section_pattern.search(cleaned)
+            if header != null:
+                section = header.get_string(1)
+                if sections.has(section):
+                    return {"error": "Project configuration contains a repeated section."}
+                sections[section] = {"after": mini(text.length(), offset + line.length() + 1), "rows": {}}
+                offset += line.length() + 1
+                continue
+            var assignment := assignment_pattern.search(cleaned)
+            if assignment == null:
+                return {"error": "Project configuration contains a record the IDE cannot safely index."}
+            var name := assignment.get_string(1).strip_edges().trim_prefix("\"").trim_suffix("\"")
+            var rows: Dictionary = sections[section].rows
+            if rows.has(name):
+                return {"error": "Project configuration contains a repeated setting."}
+            var leading := line.length() - line.strip_edges(true, false).length()
+            entry = {"from": offset, "value_start": offset + leading + assignment.get_end()}
+            rows[name] = entry
+        var from: int = maxi(0, entry.value_start - offset)
+        var end := line.length()
+        var i := from
+        while i < line.length():
+            var character := line[i]
+            if quoted:
+                if character == "\\":
+                    i += 1
+                elif character == "\"":
+                    quoted = false
+            elif character == "\"":
+                quoted = true
+            elif character == ";":
+                end = i
+                break
+            elif character in ["[", "{", "("]:
+                stack += character
+                if stack.length() > 32:
+                    return {"error": "Project configuration is nested too deeply."}
+            elif character in ["]", "}", ")"]:
+                if stack.is_empty() or stack[-1] != {"]": "[", "}": "{", ")": "("}[character]:
+                    return {"error": "Project configuration has unbalanced values."}
+                stack = stack.left(-1)
+            i += 1
+        if not quoted and stack.is_empty():
+            entry.value_end = offset + end
+            entry.to = mini(text.length(), offset + line.length() + 1)
+        offset += line.length() + 1
+    if quoted or not stack.is_empty():
+        return {"error": "Project configuration contains an incomplete value."}
+    return {"text": text, "sections": sections}
+
+static func value(config: Dictionary, section: String, key: String) -> String:
+    var row: Dictionary = config.sections.get(section, {}).get("rows", {}).get(key, {})
+    return "" if row.is_empty() else config.text.substr(row.value_start, row.value_end - row.value_start).strip_edges()
+
+static func patch(config: Dictionary, updates: Dictionary) -> String:
+    var text: String = config.text
+    var eol := "\r\n" if text.contains("\r\n") else "\n"
+    var edits := []
+    var append := ""
+    for section in updates:
+        var present: Dictionary = config.sections.get(section, {})
+        var added := ""
+        for key in updates[section]:
+            var next: Variant = updates[section][key]
+            var row: Dictionary = present.get("rows", {}).get(key, {})
+            if not row.is_empty():
+                if next == null:
+                    edits.append({"from": row.from, "to": row.to, "text": ""})
+                elif value(config, section, key) != next:
+                    edits.append({"from": row.value_start, "to": row.value_end, "text": next})
+            elif next != null:
+                added += key + "=" + str(next) + eol
+        if added.is_empty():
+            continue
+        if present.is_empty():
+            append += eol + "[" + section + "]" + eol + added
+        else:
+            var after: int = present.after
+            if after > 0 and text[after - 1] != "\n":
+                added = eol + added
+            edits.append({"from": after, "to": after, "text": added})
+    edits.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a.from > b.from or (a.from == b.from and a.to > b.to))
+    for edit in edits:
+        text = text.left(edit.from) + edit.text + text.substr(edit.to)
+    return text + append
+
+static func publish(root: String, config: Dictionary, text: String) -> String:
+    var bytes := text.to_utf8_buffer()
+    if bytes.size() > MAX_BYTES or index(text).has("error"):
+        return "The proposed project configuration cannot be indexed safely."
+    var path := root.path_join("project.godot")
+    if not Files.safe_path(path) or FileAccess.get_sha256(path) != config.sha:
+        return "Project configuration changed externally. Reopen settings and try again."
+    if bytes == config.text.to_utf8_buffer():
+        return ""
+    var temporary := root.path_join(".estragon-ide-lock/project-settings.new")
+    if not Files.write_bytes(temporary, bytes) or not Files.safe_path(path) \
+            or FileAccess.get_sha256(path) != config.sha or Files.rename(temporary, path) != OK:
+        return "The configuration changed or could not be published."
+    return ""

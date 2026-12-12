@@ -2,6 +2,7 @@ extends RefCounted
 
 const Files = preload("ProjectFiles.gd")
 const Sources = preload("SourceTree.gd")
+const Projects = preload("Projects.gd")
 const LIMIT = 262144
 const IGNORE = "/.godot/\n/.estragon-ide-lock/\n/addons/estragon/\n/project.godot\n/gogo.config.json\n/export_presets.cfg\n/src/**/generated/\n*.import\n*.uid\n"
 
@@ -121,6 +122,8 @@ func status() -> Dictionary:
 func managed(path: String) -> bool:
     if path.is_empty() or path != path.simplify_path() or path.is_absolute_path() or not Files.safe_path(root.path_join(path)):
         return false
+    if Projects.library_path(root, path):
+        return false
     if path in [".gitignore", "estragon.ide.json"] or Sources.valid(path):
         return true
     if not path.begins_with("assets/") or path.ends_with(".uid") or path.ends_with(".import"):
@@ -159,7 +162,10 @@ func create_ignore() -> Dictionary:
         return {"error": failure}
     var target := root.path_join(".gitignore")
     var stage := root.path_join(".git").path_join("estragon-ignore-" + Files.nonce())
-    if not Files.write_bytes(stage, IGNORE.to_utf8_buffer()):
+    var patterns := IGNORE
+    if Projects.manifest(root).has("runtime_library"):
+        patterns += "/" + Projects.Library.ROOT + "/\n"
+    if not Files.write_bytes(stage, patterns.to_utf8_buffer()):
         return {"error": "Could not stage the ignore file."}
     var written := Files.publish_new_file(stage, target)
     DirAccess.remove_absolute(stage)

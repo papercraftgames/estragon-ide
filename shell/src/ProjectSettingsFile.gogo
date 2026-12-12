@@ -1,56 +1,110 @@
 extends RefCounted
 
-const Files = preload("ProjectFiles.gd")
+const Config = preload("NativeProjectConfig.gd")
+const Actions = preload("ProjectInputMap.gd")
 const DEFAULTS := {"width": 960, "height": 650, "renderer": "gl_compatibility", "action_key": 0}
 const KEYS := [0, KEY_SPACE, KEY_ENTER, KEY_ESCAPE, KEY_E]
 const RENDERERS := ["gl_compatibility", "mobile", "forward_plus"]
 const SCENE := "res://src/generated/launch.tscn"
-const MAX_CONFIG := 256 * 1024
+const RUNTIME := [
+    {"group": "Window and content scale", "section": "display", "key": "window/size/window_width_override", "title": "Initial window width", "default": 0, "min": 0, "max": 7680},
+    {"group": "Window and content scale", "section": "display", "key": "window/size/window_height_override", "title": "Initial window height", "default": 0, "min": 0, "max": 4320},
+    {"group": "Window and content scale", "section": "display", "key": "window/size/mode", "title": "Window mode", "default": 0, "choices": {0: "Windowed", 2: "Maximized", 3: "Fullscreen"}},
+    {"group": "Window and content scale", "section": "display", "key": "window/size/resizable", "title": "Resizable", "default": true},
+    {"group": "Window and content scale", "section": "display", "key": "window/stretch/mode", "title": "Stretch mode", "default": "disabled", "choices": {"disabled": "Disabled", "canvas_items": "Canvas items", "viewport": "Viewport"}},
+    {"group": "Window and content scale", "section": "display", "key": "window/stretch/aspect", "title": "Stretch aspect", "default": "keep", "choices": {"ignore": "Ignore", "keep": "Keep", "keep_width": "Keep width", "keep_height": "Keep height", "expand": "Expand"}},
+    {"group": "Rendering and runtime", "section": "display", "key": "window/vsync/vsync_mode", "title": "VSync", "default": 1, "choices": {0: "Disabled", 1: "Enabled", 2: "Adaptive", 3: "Mailbox"}},
+    {"group": "Rendering and runtime", "section": "application", "key": "run/max_fps", "title": "FPS cap", "default": 0, "min": 0, "max": 1000},
+    {"group": "Rendering and runtime", "section": "rendering", "key": "environment/defaults/default_clear_color", "title": "Clear color", "default": "4d4d4dff", "color": true},
+    {"group": "Rendering and runtime", "section": "physics", "key": "common/physics_ticks_per_second", "title": "Physics ticks per second", "default": 60, "min": 1, "max": 1000},
+]
+
+static func integer(value: Variant) -> bool:
+    return typeof(value) in [TYPE_INT, TYPE_FLOAT] and is_finite(value) and float(value) == floorf(value)
 
 static func valid(fields: Variant) -> bool:
-    if not fields is Dictionary or fields.size() != DEFAULTS.size():
+    if not fields is Dictionary or fields.size() != (6 if fields.has("runtime") else 4):
         return false
     for name in ["width", "height", "action_key"]:
-        var value: Variant = fields.get(name)
-        if typeof(value) not in [TYPE_INT, TYPE_FLOAT] or not is_finite(value) or float(value) != floorf(value):
+        if not integer(fields.get(name)):
             return false
-    return fields.width >= 240 and fields.width <= 3840 and fields.height >= 180 and fields.height <= 2160 \
-        and int(fields.action_key) in KEYS and fields.get("renderer") in RENDERERS
+    if fields.width < 240 or fields.width > 3840 or fields.height < 180 or fields.height > 2160 \
+            or int(fields.action_key) not in KEYS or fields.get("renderer") not in RENDERERS:
+        return false
+    if not fields.has("runtime"):
+        return true
+    if fields.get("version") != 1 or not fields.runtime is Dictionary or fields.runtime.size() > RUNTIME.size():
+        return false
+    var keys := {}
+    for field in RUNTIME:
+        keys[field.key] = field
+    for key in fields.runtime:
+        if not keys.has(key) or not runtime_valid(keys[key], fields.runtime[key]):
+            return false
+    return true
 
-# Only called by the explicitly trusted worker path. Browsing reads the lock
-# and raw source without loading native project config Variants.
-static func generate(root: String, record: Dictionary) -> String:
-    var path := root.path_join("project.godot")
-    var bytes := Files.read_bytes(path, MAX_CONFIG)
-    if bytes.is_empty():
-        return "The project configuration is unreadable or too large."
-    var config := ConfigFile.new()
-    if config.parse(bytes.get_string_from_utf8()) != OK or config.get_value("", "config_version", 0) != 5 \
-            or config.get_value("application", "run/main_scene", "") != SCENE \
-            or config.has_section("editor_plugins") or config.has_section("autoload"):
+static func runtime_valid(field: Dictionary, value: Variant) -> bool:
+    if field.has("choices"):
+        return (value is String or integer(value)) and field.choices.has(int(value) if integer(value) else value)
+    if field.get("color", false):
+        return value is String and RegEx.create_from_string("^[0-9a-fA-F]{8}$").search(value) != null
+    if field.default is bool:
+        return value is bool
+    return integer(value) and value >= field.min and value <= field.max
+
+static func runtime_value(field: Dictionary, config: Dictionary) -> Variant:
+    if config.has("error"):
+        return null
+    var raw := Config.value(config, field.section, field.key)
+    if raw.is_empty():
+        return field.default
+    if field.get("color", false):
+        var match_color := RegEx.create_from_string("^Color\\(([0-9.]+),\\s*([0-9.]+),\\s*([0-9.]+),\\s*([0-9.]+)\\)$").search(raw)
+        if match_color == null:
+            return null
+        var numbers := []
+        for i in range(1, 5):
+            var component := match_color.get_string(i)
+            if not component.is_valid_float() or component.to_float() > 1:
+                return null
+            numbers.append(component.to_float())
+        return Color(numbers[0], numbers[1], numbers[2], numbers[3]).to_html()
+    var parsed: Variant = JSON.parse_string(raw)
+    return parsed if runtime_valid(field, parsed) else null
+
+static func generate(root: String, record: Dictionary, restore_input: bool = false) -> String:
+    var config := Config.read(root)
+    if config.has("error"):
+        return config.error
+    if Config.value(config, "", "config_version") != "5" or Config.value(config, "application", "run/main_scene") != JSON.stringify(SCENE) \
+            or config.sections.has("editor_plugins") or config.sections.has("autoload"):
         return "The project configuration changed its managed launch or enabled unsupported plugins or autoloads."
-    # Older manifests preserve their current display/input settings until the
-    # user makes an explicit Settings edit.
-    if record.has("settings"):
-        var edited: Dictionary = record.settings
-        config.set_value("application", "config/name", record.name)
-        config.set_value("display", "window/size/viewport_width", int(edited.width))
-        config.set_value("display", "window/size/viewport_height", int(edited.height))
-        config.set_value("rendering", "renderer/rendering_method", edited.renderer)
-        if int(edited.action_key) != 0:
-            var key := InputEventKey.new()
-            key.device = -1
-            key.physical_keycode = int(edited.action_key)
-            config.set_value("input", "ide_action", {"deadzone": 0.5, "events": [key]})
-        elif config.has_section_key("input", "ide_action"):
-            config.erase_section_key("input", "ide_action")
-    else:
-        return ""
-    var next := config.encode_to_text().to_utf8_buffer()
-    if next == bytes:
-        return ""
-    var temporary := root.path_join(".estragon-ide-lock/project-settings.new")
-    if not Files.write_bytes(temporary, next) or not Files.safe_path(path) \
-            or FileAccess.get_sha256(path) != Files.sha(bytes) or Files.rename(temporary, path) != OK:
-        return "The configuration changed or could not be published."
-    return ""
+    var edited: Dictionary = record.get("settings", DEFAULTS)
+    var updates := {
+        "application": {"config/name": JSON.stringify(record.name)},
+        "display": {"window/size/viewport_width": str(int(edited.width)), "window/size/viewport_height": str(int(edited.height))},
+        "rendering": {"renderer/rendering_method": JSON.stringify(edited.renderer)},
+    }
+    var runtime: Dictionary = edited.get("runtime", {})
+    for field in RUNTIME:
+        if runtime.has(field.key):
+            var value: Variant = runtime[field.key]
+            var encoded := var_to_str(Color.html(value)) if field.get("color", false) else JSON.stringify(value)
+            if integer(value):
+                encoded = str(int(value))
+            if not updates.has(field.section):
+                updates[field.section] = {}
+            updates[field.section][field.key] = encoded
+    if not record.has("settings"):
+        updates.clear()
+    if restore_input and record.has("input_map"):
+        var restored := {}
+        for name in record.input_map.actions:
+            var action := Actions.parse(record.input_map.actions[name])
+            if action.is_empty():
+                return "A stored input action could not be safely restored: " + name
+            restored[name] = Actions.action_text(action)
+        updates.input = restored
+    elif not record.has("input_map") and int(edited.action_key) != 0 and not config.sections.has("input"):
+        updates.input = {"ide_action": Actions.action_text(Actions.actions(config, int(edited.action_key)).ide_action)}
+    return Config.publish(root, config, Config.patch(config, updates))

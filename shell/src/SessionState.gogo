@@ -28,7 +28,7 @@ const PROJECT_DEFAULTS = {
     "visibility": {}, "tree_selection": "", "filter": "", "search": "", "find_open": false,
     "mode": "code", "inspector": {}, "bottom_tab": "problems", "drafts": [],
     "back_locations": [], "forward_locations": [], "recent_locations": [], "last_edit": {}, "breakpoints": {},
-    "asset_grid": true, "asset_filter": "", "export_destinations": {}, "export_debug": false,
+    "asset_grid": true, "asset_filter": "", "export_destinations": {}, "export_debug": false, "desktop_presets": {},
 }
 
 var values: Dictionary

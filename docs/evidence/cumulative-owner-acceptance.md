@@ -86,3 +86,44 @@ and the [whole-product acceptance #37](https://github.com/papercraftgames/estrag
   native monitors and script capture. Confirm ordinary Run and Live View
   retain their normal behavior.
   [Batch 3 evidence](ide-batch-03/README.md)
+
+## Batch 4 and whole-product reconciliation
+
+The [Batch 4 native matrix](ide-batch-04/README.md) records the current
+implementation, evidence and remaining hardware/host coverage. Final
+release and owner platform acceptance remain in [#37](https://github.com/papercraftgames/estragon-ide/issues/37).
+
+1. Open the same Gogo fixture in Code, 2D and 3D. From each, open
+   Preferences and Manage toolchains, then test visible Back, Escape,
+   native dropdown dismissal, retained caret/drafts and project settings
+   return. Verify candidate cancellation, rollback, exact pins and
+   unrelated projects after changing a global default.
+2. Apply runtime and input changes, reopen the project, and run it. Check
+   actual window modes, resizing, stretch, renderer, frame limit and
+   physics changes. Capture a physical key, a mouse button and a
+   controller button and signed axis. Check device IDs, deadzone and
+   separation from IDE shortcuts.
+3. Use the Assets tab in the three workbenches. Resize its splitter and
+   compare Light, Dark and System with the reference at regular and
+   narrow widths. Import two actual external files through the OS picker,
+   check cancellation and try the IDE filesystem chooser when needed.
+   Check selection, copies, import state and path use in Gogo. The earlier
+   folder-picker result-delivery gap remains tracked in #74.
+4. Install the example reviewed library. Verify authored completion on
+   its API, runtime use and source-only restore from the exact local ZIP
+   with networking disabled. Recreate the selected export presets and
+   run the shipped Linux and Windows output on those target systems.
+   On macOS, verify the arm64 slice on Apple silicon and check the
+   re-opened ZIP in its intended local test environment.
+5. The previous startup/worker-cold completion and Build timing gaps,
+   general member rename (#72 / Estragon #296), and general ID-less
+   committed provenance (#62 / Estragon #297) remain separately
+   documented. Compare the packaged surfaces and interactions against
+   the reference before deciding release readiness.
+
+The Batch 4 fixture exercised the actual source-only configuration,
+library restore and desktop artifacts. Earlier batch ledgers retain
+the focused search/refactoring, Git, debugger/profiler, Preview and
+external-draft recovery results. The integrated replay and individual
+ledgers do not establish final owner visual, device or release
+acceptance for #37.

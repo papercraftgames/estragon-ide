@@ -1,0 +1,89 @@
+extends SceneTree
+var app
+var failures := 0
+func _initialize() -> void:
+	run.call_deferred()
+func wait_for(predicate: Callable, seconds := 30.0) -> bool:
+	var deadline := Time.get_ticks_msec() + int(seconds * 1000.0)
+	while Time.get_ticks_msec() < deadline:
+		if predicate.call():
+			return true
+		await process_frame
+	return false
+func check(label: String, passed: bool) -> bool:
+	print("PASS " if passed else "FAIL ", label, " · ", app.status)
+	if not passed:
+		failures += 1
+	return passed
+func screenshot(profile: String, label: String) -> void:
+	await process_frame
+	await process_frame
+	RenderingServer.force_draw()
+	root.get_texture().get_image().save_png(profile.path_join(label + ".png"))
+func run() -> void:
+	var profile := OS.get_environment("ESTRAGON_BATCH4_PROFILE")
+	app = load("res://src/generated/launch.tscn").instantiate()
+	root.add_child(app)
+	if not await wait_for(func(): return app.client != null and not app.startup, 75):
+		quit(2)
+		return
+	app.client.cache = profile.path_join("cache")
+	var project := profile.path_join("Arcade Preview")
+	if not app.editing:
+		app.enter_project(project)
+	if not check("reopened the integrated fixture", await wait_for(func(): return app.editing and not app.busy, 15.0)):
+		quit(2)
+		return
+	await create_timer(2.0).timeout
+	await wait_for(func(): return not app.busy, 30)
+	print("EXPORT_READY ", app.status, " project=", app.project_path)
+	app.change_preference("theme", "Light")
+	var foreign := project.path_join("export_presets.cfg")
+	var owner := ConfigFile.new()
+	owner.set_value("preset.0", "name", "Owner preset")
+	owner.set_value("preset.0", "platform", "Linux")
+	owner.set_value("preset.0", "export_filter", "all_resources")
+	owner.set_value("preset.0", "include_filter", "")
+	owner.set_value("preset.0", "exclude_filter", "")
+	owner.set_value("preset.0.options", "binary_format/architecture", "x86_64")
+	owner.save(foreign)
+	var preserved := FileAccess.get_file_as_string(foreign)
+	app.show_project_tools(2)
+	check("open Project export", await wait_for(func(): return app.project_tools_open and app.project_tools.page == 2, 10))
+	var view = app.project_tools.export_view
+	var Presets = load("res://src/generated/ExportPresets.gd")
+	var rows := []
+	for debug in [true, false]:
+		for target in ["linux.x86_64", "windows.x86_64", "macos.universal"]:
+			var preset: Dictionary = Presets.new_preset(project, "Arcade Preview", target, debug, 1)
+			preset.icon = "assets/badge.png"
+			preset.identifier = "games.papercraft.arcadepreview"
+			preset.version = "1.2.3"
+			preset.build = "4"
+			rows.append(preset)
+	view.rows = rows
+	view.rebuild_presets(2)
+	view.request_preflight()
+	view.remember()
+	await screenshot(profile, "desktop-presets-light")
+	print("PREFLIGHT ", view.preflight)
+	print("SUBMIT ", app.busy, " ", app.project_tools.project, " ", app.project_path)
+	view.submit()
+	if await wait_for(func(): return app.trust_dialog.visible or not app.busy and app.pending_action.is_empty(), 5):
+		if app.trust_dialog.visible:
+			app.trust_dialog.hide()
+			app.confirm_action()
+	check("one native build exports all six selected desktop targets", await wait_for(func(): return not app.busy and app.pending_action.is_empty(), 260) and app.status.contains("Exported 6 of 6"))
+	for preset in rows:
+		check(preset.name + " output and library license", FileAccess.file_exists(preset.destination.path_join(Presets.file(preset))) and FileAccess.file_exists(preset.destination.path_join("licenses/Runtime-library-MIT.txt")))
+		check(preset.name + " actual asset notice", FileAccess.file_exists(preset.destination.path_join("licenses/assets/arcade.ttf.license")))
+	check("valid user-owned preset preserved byte-for-byte", FileAccess.get_file_as_string(foreign) == preserved)
+	print("EXPORT_RESULTS ", view.results)
+	print("LAST_OUTPUT ", app.output.right(3700))
+	await screenshot(profile, "exports-complete-light")
+	app.change_preference("theme", "Dark")
+	await screenshot(profile, "exports-complete-dark")
+	print("BATCH4_EXPORT_PROOF failures=", failures)
+	app.close_workspace()
+	if failures:
+		quit(1)

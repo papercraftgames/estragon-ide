@@ -5,30 +5,66 @@ const Files = preload("ProjectFiles.gd")
 const Platform = preload("HostPlatform.gd")
 const TARGET = Catalog.LINUX_EXPORT
 const VERSION_FILE = "templates/version.txt"
+const WINDOWS = "windows.x86_64"
+const MACOS = "macos.universal"
+const DESKTOP_ARCHIVE := "9714459dc071907c0f3d5f17d608faf69e7cda21331fc5d39c4503ffa4e99eec"
+const DESKTOP_MEMBERS := {
+    "windows_debug": {"name": "windows_debug_x86_64.exe", "bytes": 103055872,
+        "sha256": "6b580a72cca9c31922ff4f7f1519a42debdd856e6852eec39ae46ce0e709231d"},
+    "windows_release": {"name": "windows_release_x86_64.exe", "bytes": 109160448,
+        "sha256": "c42eb5d17f683eb8bcd52c19a9f36ebf811b1788623878d5276a7d9ffc09f95c"},
+    "macos": {"name": "macos.zip", "bytes": 123345600,
+        "sha256": "b9b036261c18dac2c6ade52ffb592e3842cb9b76d8c8d0f55bc7b99ac4dfeae0"},
+}
 
 static func resolve(locked: Dictionary, target: String, debug: bool) -> Dictionary:
-    if not Platform.project_export() or target != TARGET:
-        return {"error": "Managed project export supports Linux x86-64 on a Linux x86-64 host."}
+    var host := Platform.key()
+    if host not in [TARGET, MACOS] or target not in [TARGET, WINDOWS, MACOS] or (target == MACOS and host != MACOS):
+        return {"error": "This export target is unavailable on " + Platform.label() + "."}
     var sdk: Dictionary = locked.get("sdk", {})
     var engine: Dictionary = locked.get("engine", {})
     var pair := Catalog.exact(sdk.get("tag", ""), engine)
     if pair.is_empty() or pair.pin.platform != Platform.key() or sdk.get("sha256") != pair.sdk.sha256:
         return {"error": "Export requires the project's exact reviewed toolchain. Refresh Toolchains or check the project lock."}
-    var artifact: Dictionary = Catalog.current().get("exports", {}).get(pair.pin.version, {})
+    var artifact: Dictionary = Catalog.current().get("exports", {}).get(pair.pin.version, {}).duplicate(true)
     if artifact.is_empty():
         return {"error": "Godot " + pair.pin.version + " has no reviewed Linux x86-64 templates. Refresh Toolchains and retry."}
-    var folder := OS.get_cache_dir().path_join("estragon-ide/export-templates").path_join(pair.pin.sha256).path_join(artifact.archive_sha)
+    var profile := "debug" if debug else "release"
+    var member_key := profile
+    var cache_key: String = artifact.archive_sha
+    if artifact.archive_sha == DESKTOP_ARCHIVE and pair.pin.version == Platform.VERSION:
+        artifact.profiles.merge(DESKTOP_MEMBERS)
+        member_key = "windows_" + profile if target == WINDOWS else ("macos" if target == MACOS else profile)
+        cache_key += "-desktop"
+    elif target != TARGET or host != TARGET:
+        return {"error": "This pinned Godot release has no reviewed templates for the requested export."}
+    var folder := OS.get_cache_dir().path_join("estragon-ide/export-templates").path_join(pair.pin.sha256).path_join(cache_key)
     return {"artifact": artifact, "engine": pair.pin, "folder": folder,
-        "member": artifact.profiles.debug if debug else artifact.profiles.release}
+        "member": artifact.profiles[member_key], "target": target}
 
 static func verified(folder: String, member: Dictionary) -> bool:
     var path := folder.path_join(member.name)
     return Files.safe_path(path) and FileAccess.file_exists(path) and FileAccess.get_size(path) == member.bytes \
-        and (FileAccess.get_unix_permissions(path) & FileAccess.UNIX_EXECUTE_OWNER) != 0 \
+        and (not member.name.begins_with("linux_") or (FileAccess.get_unix_permissions(path) & FileAccess.UNIX_EXECUTE_OWNER) != 0) \
         and FileAccess.get_sha256(path) == member.sha256
 
 static func cached(resolution: Dictionary) -> String:
-    return resolution.folder.path_join(resolution.member.name) if verified(resolution.folder, resolution.member) else ""
+    if verified(resolution.folder, resolution.member):
+        return resolution.folder.path_join(resolution.member.name)
+    if resolution.target == TARGET and Platform.key() == TARGET and resolution.folder.ends_with("-desktop"):
+        var earlier: String = resolution.folder.trim_suffix("-desktop")
+        if verified(earlier, resolution.member):
+            return earlier.path_join(resolution.member.name)
+    return ""
+
+static func cache_candidate(resolution: Dictionary) -> bool:
+    var location: String = resolution.folder.path_join(resolution.member.name)
+    if Files.safe_path(location) and FileAccess.file_exists(location) and FileAccess.get_size(location) == resolution.member.bytes:
+        return true
+    if resolution.target == TARGET and Platform.key() == TARGET and resolution.folder.ends_with("-desktop"):
+        var previous: String = resolution.folder.trim_suffix("-desktop").path_join(resolution.member.name)
+        return Files.safe_path(previous) and FileAccess.file_exists(previous) and FileAccess.get_size(previous) == resolution.member.bytes
+    return false
 
 static func installed(resolution: Dictionary) -> bool:
     for member in resolution.artifact.profiles.values():
@@ -64,7 +100,7 @@ static func stage_archive(path: String, stage: String, artifact: Dictionary) -> 
         var bytes := zip.read_file("templates/" + member.name)
         var output := extracted.path_join(member.name)
         if bytes.size() != member.bytes or Files.sha(bytes) != member.sha256 \
-                or not Files.write_bytes(output, bytes) or not Platform.executable(output):
+                or not Files.write_bytes(output, bytes) or (member.name.begins_with("linux_") and not Platform.executable(output)):
             return "Could not verify and prepare " + member.name + "."
     zip.close()
     return ""

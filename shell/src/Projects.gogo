@@ -5,6 +5,7 @@ const Tree = preload("SourceTree.gd")
 const Archive = preload("SdkArchive.gd")
 const Catalog = preload("ReleaseCatalog.gd")
 const SettingsFile = preload("ProjectSettingsFile.gd")
+const Library = preload("RuntimeLibrary.gd")
 const Platform = preload("HostPlatform.gd")
 const MANIFEST = "estragon.ide.json"
 const ENGINE_VERSION = Platform.VERSION
@@ -89,6 +90,9 @@ static func manifest(location: String) -> Dictionary:
         return {}
     return record
 
+static func library_path(root: String, path: String) -> bool:
+    return Library.owns(path) and manifest(root).has("runtime_library")
+
 static func unreviewed_lock(location: String) -> Dictionary:
     var record := lock_shape(location)
     if record.is_empty():
@@ -110,6 +114,11 @@ static func lock_shape(location: String) -> Dictionary:
             or not record.get("engine") is Dictionary or not record.get("sdk") is Dictionary:
         return {}
     if record.has("settings") and not SettingsFile.valid(record.settings):
+        return {}
+    if record.has("input_map") and not SettingsFile.Actions.valid_portable(record.input_map):
+        return {}
+    if record.has("runtime_library") and (not Library.lock_valid(record.runtime_library) or Library.owns(record.entry) \
+            or record.runtime_library.package.sdk != record.sdk.get("tag") or record.runtime_library.package.godot != record.engine.get("version")):
         return {}
     if record.has("project_id") and not Catalog.matches(record.project_id, "^[a-f0-9]{24}$"):
         return {}
@@ -187,7 +196,8 @@ static func prepare(root: String, record: Dictionary, payload: String, cache: St
                 or FileAccess.get_sha256(target) != PREVIOUS_PROJECT_CONFIG \
                 or Files.rename(stage, target) != OK:
             return "Could not update the previous generated project configuration."
-    return SettingsFile.generate(root, record)
+    var library := Library.restore(root, record, cache, root.path_join(LOCK).path_join("library-restore"))
+    return SettingsFile.generate(root, record, missing.has("project.godot")) if library.is_empty() else library
 
 static func locked_contents(sdk: Dictionary, cache: String) -> Dictionary:
     var zip := cache.path_join(sdk.sha256 + ".zip")

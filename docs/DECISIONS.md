@@ -874,3 +874,25 @@ execution revision. Use the native debugger's pause, step, stack and
 read-only variable protocol. Expose target monitor and script capture by
 explicit action. Keep the ordinary Run and Live View path separate.
 [Batch 3 evidence](evidence/ide-batch-03/README.md)
+
+## ADR 0030 · Managed project configuration and desktop export
+
+**Proposed in Batch 4.** Reuse project toolchain validation, keep the
+application catalog and defaults separate, and return secondary surfaces
+to their recorded origin. Index config text without loading user
+Variants in the host. Store curated overrides and known applied Input
+Map records for source-only regeneration. Preserve native records the
+IDE does not manage. Require dedicated architecture approval for
+autoloads and global services.
+
+The approved runtime package boundary is one local, checksum-locked
+Gogo archive with a reviewed license and exact SDK/engine compatibility.
+Keep the installed sources read-only, use the same source compiler and
+detached language snapshot, and execute only through the owned target
+after approval. Preserve addon conflict detection.
+
+Stage desktop exports outside the project preset file, in a private
+runtime mirror. Reuse one build receipt for the selected presets, verify
+the exact template and resulting native resources, then publish each
+successful artifact independently. Persist local nonsecret presets and
+keep distribution signing separately gated. [Batch 4 evidence](evidence/ide-batch-04/README.md)

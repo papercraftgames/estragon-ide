@@ -1,5 +1,5 @@
 extends SceneTree
-## CLI glue for checking a freshly packed Linux export in an empty context.
+## CLI glue for checking a freshly packed application in an empty context.
 
 const Notices = preload("native-license.gd")
 
@@ -41,6 +41,18 @@ func _initialize() -> void:
 		push_error("Could not write the project engine's export notices.")
 		quit(1)
 		return
-	var summary := "Verified Linux pack contains native entry, %d compiled scripts, %d project assets and SDK runtime. SDK tools excluded."
-	print(summary % [request.scripts.size(), request.assets.size()])
+	var actual_assets := []
+	for path in request.get("known_assets", request.assets):
+		if ResourceLoader.exists("res://" + str(path)):
+			actual_assets.append(path)
+	var receipt := FileAccess.open(args[2].path_join("resources.json"), FileAccess.WRITE)
+	if receipt == null:
+		push_error("Could not write the exported resource inventory.")
+		quit(1)
+		return
+	receipt.store_string(JSON.stringify({"schema": 1, "entry": "src/generated/launch.tscn",
+		"scripts": request.scripts, "assets": actual_assets}, "\t") + "\n")
+	receipt.close()
+	var summary := "Verified native pack contains the entry, %d compiled scripts, %d project assets and SDK runtime. SDK tools excluded."
+	print(summary % [request.scripts.size(), actual_assets.size()])
 	quit(0)
