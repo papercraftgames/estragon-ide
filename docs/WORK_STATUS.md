@@ -335,3 +335,11 @@ transform and editor layout reports in one branch. The
 [evidence ledger](evidence/ide-qa-02/README.md) records pins, native checks
 and discretionary platform follow-ups. Owner review controls merge and
 issue disposition.
+
+## Released beta.67 SDK
+
+[#108](https://github.com/papercraftgames/estragon-ide/issues/108) adopts
+observable native component IDs through the standalone release and reviewed
+catalog. The [evidence ledger](evidence/ide-sdk-108/README.md) tracks the
+host, new project and explicit toolchain change, locked completion, and
+native Run replay. Owner review controls merge and publication.

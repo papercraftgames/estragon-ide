@@ -87,3 +87,8 @@ Revision 7 adds beta.66 with the same protocol capabilities. New projects
 use the reviewed recommendation. Existing locks can adopt beta.66 through
 the validated Change versions flow. The locked beta.66 worker provides
 inferred receiver completion and the GGX native material correction.
+
+Revision 8 adds the released beta.67 archive with the existing worker
+protocols. The reviewed recommendation includes observable component IDs
+for new projects. Existing project locks select their exact pair until an
+explicit, validated change.

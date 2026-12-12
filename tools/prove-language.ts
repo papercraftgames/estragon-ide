@@ -8,7 +8,7 @@ import { isAbsolute, join } from "node:path";
 const [engine, bootstrap, fixture, archive, version = sdkName.slice("estragon-".length, -".zip".length)] = process.argv.slice(2);
 assert([engine, bootstrap, fixture].every(path => path && isAbsolute(path)),
   "Usage: prove-language.ts ABSOLUTE_ENGINE ABSOLUTE_BOOTSTRAP NEW_FIXTURE [TARGET_ZIP SDK_VERSION]");
-assert(!archive || (isAbsolute(archive) && ["0.1.0-beta.61", "0.1.0-beta.62", "0.1.0-beta.63", "0.1.0-beta.64", "0.1.0-beta.65", "0.1.0-beta.66"].includes(version)));
+assert(!archive || (isAbsolute(archive) && ["0.1.0-beta.61", "0.1.0-beta.62", "0.1.0-beta.63", "0.1.0-beta.64", "0.1.0-beta.65", "0.1.0-beta.66", "0.1.0-beta.67"].includes(version)));
 mkdirSync(fixture);
 mkdirSync(join(fixture, "src"));
 writeFileSync(join(fixture, "project.godot"), "config_version=5\n[application]\nconfig/name=\"Language proof\"\n");
@@ -54,12 +54,14 @@ assert(members.options.some(option => option.insert === "autowrap_mode"));
 
 const signals = ask("signal", "extends Control\n" + element +
   "func build_view() -> Element:\n    return <Button pres\n", " pres");
-assert(signals.options.some(option => option.insert === "pressed"));
+const pressed = signals.options.find(option => option.insert === "pressed");
+assert(pressed);
 
 const expressions = ask("expression", "extends Node2D\nvar rendered_value: int\nfunc update() -> void:\n    self.rendered_\n", "self.rendered_");
-assert(expressions.options.some(option => option.insert === "rendered_value"));
+const member = expressions.options.find(option => option.insert === "rendered_value");
+assert(member);
 
-if (version === "0.1.0-beta.66") {
+if (["0.1.0-beta.66", "0.1.0-beta.67"].includes(version)) {
   for (const [receiver, declaration] of [
     ["inferred", "var material := StandardMaterial3D.new()"],
     ["explicit", "var material: StandardMaterial3D = StandardMaterial3D.new()"],
@@ -71,6 +73,16 @@ if (version === "0.1.0-beta.66") {
     const prefixed = ask(receiver + "-prefixed", authored + "rough", "material.rough").options;
     assert(prefixed.some(option => option.insert === "roughness"));
   }
+}
+
+if (version === "0.1.0-beta.67") {
+  const view = "extends Node3D\n" + element +
+    'func build_view() -> Element:\n    return <MeshInstance3D id="cube" />\n';
+  const ids = ask("observable-id", view + "func inspect() -> void:\n    self.cu\n", "self.cu").options;
+  assert(ids.some(option => option.insert === "cube" && option.kind === member.kind));
+  assert(ids.some(option => option.insert === "cube_changed" && option.kind === pressed.kind));
+  const nativeMembers = ask("observable-id-type", view + "func inspect() -> void:\n    self.cube.me\n", "self.cube.me").options;
+  assert(nativeMembers.some(option => option.insert === "mesh"));
 }
 
 const source = "extends Control\n" + element +

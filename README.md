@@ -14,7 +14,7 @@ tracks the remaining IDE work.
 
 Use a Linux x86-64 desktop, Node 24 with Corepack/Yarn for contributor setup,
 and `unzip`. Obtain the
-[beta.66 ZIP and matching checksum](https://github.com/papercraftgames/Estragon/releases/tag/v0.1.0-beta.66)
+[beta.67 ZIP and matching checksum](https://github.com/papercraftgames/Estragon/releases/tag/v0.1.0-beta.67)
 and extract the editor binary from the
 [official Godot 4.7 Linux x86-64 archive](https://github.com/godotengine/godot-builds/releases/tag/4.7-stable).
 Supply the executable and archives explicitly. Bootstrap verifies the published
@@ -23,8 +23,8 @@ checksum and the exact upstream engine pin.
 ```sh
 corepack yarn@1.22.22 node --experimental-strip-types tools/bootstrap.ts \
   /absolute/Godot_v4.7-stable_linux.x86_64 \
-  /absolute/estragon-0.1.0-beta.66.zip \
-  /absolute/estragon-0.1.0-beta.66.zip.sha256 \
+  /absolute/estragon-0.1.0-beta.67.zip \
+  /absolute/estragon-0.1.0-beta.67.zip.sha256 \
   /absolute/new-proof-directory
 ```
 
@@ -39,9 +39,11 @@ Create uses the recommended reviewed SDK and Godot pair. The resolver prefers
 the newest compatible stable SDK and falls back to the newest eligible beta
 when no stable SDK is available. For the same SDK, it prefers the newest
 compatible Godot version. Choose an exact pair in the project form to override
-the recommendation. The current beta.66 recommendation includes inferred native member
-completion and GGX material validation fixes. Existing projects adopt these
-through an explicit project toolchain change.
+the recommendation. Beta.67 adds observable GGX component IDs. A render
+expression such as `target={self.cube}` can follow the native node after
+mount. The consumer must accept null while the node is absent. Existing
+projects adopt beta.67 through an explicit project toolchain change.
+[Observable component IDs](https://github.com/papercraftgames/Estragon/blob/v0.1.0-beta.67/docs/COMPONENT_IDS.md)
 
 The IDE verifies a located editor and downloads missing reviewed artifacts
 when automatic downloads are enabled. **Toolchains** lists the recommendation,
@@ -100,8 +102,10 @@ With beta.62 or later, enable **Live View** in the editor, then choose
 **Run**. With beta.64 or later, the same opt-in also supports Preview of the project
 entry. Live View starts off and resets when you open a project. A compatible
 Gogo edit updates the running game after Save. The status shows the SDK’s
-result. Changes to the retained contract require Restart. Invalid source and
-save conflicts leave the last accepted running view in place.
+result. Changes to the retained contract, including component ID
+declarations and their change signals, require a validated Build and
+Restart. Invalid source and save conflicts leave the last accepted
+running view in place.
 
 ## Debug and monitor a project
 
@@ -308,8 +312,8 @@ bootstrap, plus the official matching template TPZ.
 ```sh
 corepack yarn@1.22.22 node --experimental-strip-types tools/package-linux.ts \
   /absolute/Godot_v4.7-stable_linux.x86_64 \
-  /absolute/estragon-0.1.0-beta.66.zip \
-  /absolute/estragon-0.1.0-beta.66.zip.sha256 \
+  /absolute/estragon-0.1.0-beta.67.zip \
+  /absolute/estragon-0.1.0-beta.67.zip.sha256 \
   /absolute/Godot_v4.7-stable_export_templates.tpz \
   /absolute/new-package-output
 ```
