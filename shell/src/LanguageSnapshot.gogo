@@ -21,7 +21,7 @@ var class_index_key: Array
 var class_index_output: PackedByteArray
 var files_written: int
 var library_sources: Dictionary
-var application_config: String
+var staged_application: Dictionary
 
 func _init(project: String, bootstrap: String, sdk_cache: String, engine: String) -> void:
     workspace = project
@@ -38,7 +38,7 @@ func remove() -> void:
     class_index_output.clear()
     mirror_lock = {}
     library_sources.clear()
-    application_config = ""
+    staged_application.clear()
 
 func prepare(record: Dictionary, application: Dictionary = {}) -> bool:
     var verified := Projects.locked_contents(record.sdk, cache)
@@ -70,7 +70,7 @@ func prepare(record: Dictionary, application: Dictionary = {}) -> bool:
     mirror_engine = record.engine.version
     mirror_lock = tool_identity(record)
     engine_stamp = binary_stamp()
-    application_config = application.get("project_config_sha256", "")
+    staged_application = application.duplicate(true)
     return true
 
 func tool_identity(record: Dictionary) -> Dictionary:
@@ -105,7 +105,7 @@ func collect(job: Dictionary, documents: Dictionary, worker_running: bool) -> Di
     var application := {}
     if job.operation == "prepare_rename" and Projects.Catalog.exact(record.sdk.tag, record.engine).get("application_rename") == 1:
         application = Application.capture(workspace, record, state, FileAccess.get_sha256(payload.path_join("gogo.config.json")))
-        if not application.has("reason") and application_config != application.project_config_sha256 and not mirror.is_empty():
+        if not application.has("reason") and application != staged_application and not mirror.is_empty():
             if worker_running:
                 return {"restart": true}
             remove()
