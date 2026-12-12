@@ -17,7 +17,7 @@ if (process.platform !== "linux" || process.arch !== "x64" ||
   throw new Error("Expected the exact upstream-pinned Linux x86_64 editor binary");
 }
 if (readFileSync(checksum, "utf8").trim().split(/\s+/)[0] !== sdkHash || sha256(archive) !== sdkHash) {
-  throw new Error("The published beta.61 ZIP and checksum must both match the pin");
+  throw new Error("The published beta.63 ZIP and checksum must both match the pin");
 }
 
 const repo = fileURLToPath(new URL("../", import.meta.url));

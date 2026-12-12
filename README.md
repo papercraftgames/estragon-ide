@@ -14,7 +14,7 @@ tracks the remaining IDE work.
 
 Use a Linux x86-64 desktop, Node 24 with Corepack/Yarn for contributor setup,
 and `unzip`. Obtain the
-[beta.61 ZIP and matching checksum](https://github.com/papercraftgames/Estragon/releases/tag/v0.1.0-beta.61)
+[beta.63 ZIP and matching checksum](https://github.com/papercraftgames/Estragon/releases/tag/v0.1.0-beta.63)
 and extract the editor binary from the
 [official Godot 4.7 Linux x86-64 archive](https://github.com/godotengine/godot-builds/releases/tag/4.7-stable).
 Supply the executable and archives explicitly. Bootstrap verifies the published
@@ -23,8 +23,8 @@ checksum and the exact upstream engine pin.
 ```sh
 corepack yarn@1.22.22 node --experimental-strip-types tools/bootstrap.ts \
   /absolute/Godot_v4.7-stable_linux.x86_64 \
-  /absolute/estragon-0.1.0-beta.61.zip \
-  /absolute/estragon-0.1.0-beta.61.zip.sha256 \
+  /absolute/estragon-0.1.0-beta.63.zip \
+  /absolute/estragon-0.1.0-beta.63.zip.sha256 \
   /absolute/new-proof-directory
 ```
 
@@ -88,7 +88,7 @@ window controls.
 
 ## Live View
 
-For a beta.62 project, enable **Live View** in the editor, then choose
+For a beta.62 or beta.63 project, enable **Live View** in the editor, then choose
 **Run** and confirm trust. Live View is off by default and resets when you
 open a project. The choice applies to the next Run or Restart. A compatible
 Gogo edit updates the running game after Save. The status shows the SDK’s
@@ -163,8 +163,13 @@ Use **Quick Open** (Cmd/Ctrl+P) to find Gogo files by name or path. **Go to
 Line** (Cmd/Ctrl+L) accepts a one-based line or `line:column`. The Navigate
 menu also includes document and project declarations, Back and Forward,
 and the last edit location. Declarations use the locked source tools.
-Semantic references and rename require SDK support tracked in
-[Estragon #291](https://github.com/papercraftgames/Estragon/issues/291).
+On a beta.63 project, use **Edit → Find Usages** or **Edit → Rename
+Symbol**. Find Usages identifies verified results and flags incomplete
+reference sets. Rename previews supported local and parameter changes
+before applying them as unsaved drafts. The SDK refuses member and handler
+rename in open projects because other callers or serialized resources may
+reference those names. Older project locks retain completion and definition.
+Use **Project → Change toolchain** to adopt a reviewed SDK explicitly.
 
 **New Gogo file** offers native 2D and 3D components and a code-only
 RefCounted model. Choose a path under `src/`. The Designer's **Insert
@@ -263,8 +268,8 @@ bootstrap, plus the official matching template TPZ.
 ```sh
 corepack yarn@1.22.22 node --experimental-strip-types tools/package-linux.ts \
   /absolute/Godot_v4.7-stable_linux.x86_64 \
-  /absolute/estragon-0.1.0-beta.61.zip \
-  /absolute/estragon-0.1.0-beta.61.zip.sha256 \
+  /absolute/estragon-0.1.0-beta.63.zip \
+  /absolute/estragon-0.1.0-beta.63.zip.sha256 \
   /absolute/Godot_v4.7-stable_export_templates.tpz \
   /absolute/new-package-output
 ```

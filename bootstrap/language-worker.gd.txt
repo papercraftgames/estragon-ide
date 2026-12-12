@@ -12,6 +12,8 @@ const MAX_REPLY = 4194304
 
 var completion_model: RefCounted
 var completion_context: Array
+var source_queries: RefCounted
+var source_query_snapshot: String
 
 func _initialize() -> void:
 	var args := OS.get_cmdline_user_args()
@@ -68,6 +70,9 @@ func handle(input_path: String, output_path: String, serving: bool) -> bool:
 		"format":
 			var report := Formatter.new().format_source(text, source, true, 4)
 			reply.format = {"ok": report.ok, "edits": report.edits}
+		"references", "prepare_rename":
+			if not source_query(request, reply, scope):
+				return false
 		"project_symbols":
 			project_symbols(reply, scope)
 		"analyze", "design_edit":
@@ -208,4 +213,56 @@ func complete(request: Dictionary, reply: Dictionary, scope, source: String, tex
 			if not option.get("imports", []).is_empty():
 				option.plan = model.import_plan(text, source, option.imports, row)
 		reply.hint = model.call_hint(text, source, lexical, row, col)
+	return true
+
+func source_query(request: Dictionary, reply: Dictionary, scope) -> bool:
+	var path := "res://addons/estragon/compiler/source_queries.gd"
+	if not FileAccess.file_exists(path):
+		reply.semantic = {"status": "capability_unavailable"}
+		return true
+	if source_queries == null:
+		var sdk: Script = load(path)
+		if sdk == null or sdk.get_script_constant_map().get("CAPABILITY_VERSION") != 1:
+			reply.semantic = {"status": "capability_unavailable"}
+			return true
+		var capabilities: Dictionary = sdk.capabilities()
+		if capabilities != {"version": 1, "coordinates": "utf32", "operations": ["references", "prepare_rename"]}:
+			reply.semantic = {"status": "capability_unavailable"}
+			return true
+		source_queries = sdk.new()
+	var snapshot: String = request.get("semantic_snapshot", "")
+	var staged: Dictionary = request.get("semantic_revisions", {})
+	if snapshot.is_empty() or staged.size() != scope.sources.size() or staged.size() > 512:
+		return false
+	if snapshot != source_query_snapshot:
+		var documents := {}
+		var bytes := 0
+		for authored in scope.sources:
+			var file := FileAccess.open("res://" + authored, FileAccess.READ)
+			if file == null or file.get_length() > 524288:
+				return false
+			bytes += file.get_length()
+			if bytes > 33554432:
+				return false
+			var raw := file.get_as_text()
+			if raw.sha256_text() != staged.get(authored):
+				return false
+			# Match CodeEdit's LF-normalized snapshot. The IDE retains the
+			# separate byte revision for validation and CRLF publication.
+			var text := raw.replace("\r", "")
+			documents["res://" + authored] = {"text": text, "revision": text.sha256_text()}
+		var indexed: Dictionary = source_queries.update(snapshot, documents, "res://", false)
+		if indexed.get("status") != "ok":
+			reply.semantic = indexed
+			return true
+		source_query_snapshot = snapshot
+	var source: String = "res://" + request.source
+	var row := int(request.get("row", -1))
+	var column := int(request.get("column", -1))
+	if request.operation == "references":
+		reply.semantic = source_queries.references(snapshot, source, row, column)
+	else:
+		reply.semantic = source_queries.prepare_rename(snapshot, source, row, column, str(request.get("replacement", "")))
+	if JSON.stringify(reply.semantic).length() > 900000:
+		reply.semantic = {"status": "result_limit", "version": 1, "snapshot": snapshot, "coordinates": "utf32", "project": reply.semantic.get("project", "")}
 	return true

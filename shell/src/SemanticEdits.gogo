@@ -1,0 +1,70 @@
+extends RefCounted
+
+const Tree = preload("SourceTree.gd")
+const Matches = preload("TextMatches.gd")
+
+static func point(value: Variant) -> bool:
+    return value is Dictionary and coordinate(value.get("line")) and coordinate(value.get("column")) and coordinate(value.get("offset"))
+
+static func coordinate(value: Variant) -> bool:
+    return (value is int or value is float) and value >= 0 and value <= Tree.MAX_SOURCE and value == int(value)
+
+static func location(value: Variant, expected: String) -> Dictionary:
+    if not value is Dictionary or not value.get("path") is String or not value.path.begins_with("res://") \
+            or not value.get("revision") is String or not value.get("range") is Dictionary or expected.is_empty():
+        return {}
+    var path: String = value.path.trim_prefix("res://")
+    var start: Variant = value.range.get("start")
+    var end: Variant = value.range.get("end")
+    if not Tree.valid(path) or not point(start) or not point(end) or int(end.offset) - int(start.offset) != expected.length():
+        return {}
+    return {"path": path, "revision": value.revision, "row": int(start.line), "column": int(start.column),
+        "offset": int(start.offset), "end_row": int(end.line), "end_column": int(end.column), "expected": expected}
+
+static func matches(text: String, starts: PackedInt32Array, location: Dictionary) -> bool:
+    var offset: int = location.offset
+    var end: int = offset + location.expected.length()
+    return end <= text.length() and text.substr(offset, end - offset) == location.expected \
+        and Matches.point(starts, offset) == Vector2i(location.column, location.row) \
+        and Matches.point(starts, end) == Vector2i(location.end_column, location.end_row)
+
+static func prepare(store: RefCounted, proposed: Array, disks: Dictionary, replacement: String) -> Dictionary:
+    if proposed.is_empty() or proposed.size() > 4096:
+        return {}
+    var files := {}
+    var rows := []
+    for edit in proposed:
+        if not edit is Dictionary or edit.get("replacement") != replacement or not edit.get("expected") is String:
+            return {}
+        var hit := location(edit, edit.expected)
+        if hit.is_empty() or not disks.has(hit.path):
+            return {}
+        if not files.has(hit.path):
+            var document: Dictionary = store.search_snapshot(hit.path)
+            if document.get("digest") != hit.revision or document.get("disk") != disks[hit.path]:
+                return {}
+            files[hit.path] = {"source": document, "hits": [], "starts": Matches.line_starts(document.text)}
+        var file: Dictionary = files[hit.path]
+        if hit.revision != file.source.digest or not matches(file.source.text, file.starts, hit):
+            return {}
+        file.hits.append(hit)
+        hit.replacement = replacement
+        hit.disk = disks[hit.path]
+        rows.append(hit)
+    if files.size() > 32:
+        return {}
+    var edits := {}
+    for path in files:
+        var file: Dictionary = files[path]
+        file.hits.sort_custom(func(a: Dictionary, b: Dictionary): return a.offset < b.offset)
+        var offsets := PackedInt32Array()
+        var end := 0
+        for hit in file.hits:
+            if hit.offset < end or hit.expected != file.hits[0].expected:
+                return {}
+            offsets.append(hit.offset)
+            end = hit.offset + hit.expected.length()
+        var original: String = file.source.text
+        var updated := Matches.replace(original, offsets, file.hits[0].expected.length(), replacement)
+        edits[path] = {"before": original, "after": updated, "digest": file.source.digest, "disk": file.source.disk}
+    return {"edits": edits, "rows": rows}

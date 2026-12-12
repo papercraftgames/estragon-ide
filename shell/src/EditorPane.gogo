@@ -15,6 +15,8 @@ const DesktopWindow = preload("DesktopWindow.gd")
 const Element = preload("../../addons/estragon/runtime/composition/element.gd")
 const NavigationPicker = preload("NavigationPicker.gd")
 const GitPane = preload("GitPane.gd")
+const RefactorPane = preload("RefactorPane.gd")
+const SemanticEdits = preload("SemanticEdits.gd")
 const ProjectFind = preload("ProjectFind.gd")
 const DocumentFind = preload("DocumentFind.gd")
 const TextMatches = preload("TextMatches.gd")
@@ -36,9 +38,9 @@ const SourcePresentation = preload("SourcePresentation.gd")
 const SourceHeader = preload("SourceHeader.gd")
 const SourceOutline = preload("SourceOutline.gd")
 const ProblemsPane = preload("ProblemsPane.gd")
-const BOTTOM_TABS = ["problems", "output", "tasks", "search", "git"]
-const PANE_MIN = {"left": 144, "right": 158, "bottom": 83, "search": 130, "git": 130}
-const PANE_DEFAULT = {"left": 236, "right": 268, "bottom": 156, "search": 275, "git": 275}
+const BOTTOM_TABS = ["problems", "output", "tasks", "search", "git", "refactor"]
+const PANE_MIN = {"left": 144, "right": 158, "bottom": 83, "search": 130, "git": 130, "refactor": 130}
+const PANE_DEFAULT = {"left": 236, "right": 268, "bottom": 156, "search": 275, "git": 275, "refactor": 275}
 const MAX_TABS = 50
 
 @bindable var active: String = ""
@@ -269,6 +271,9 @@ func build_view() -> Element:
                         <MarginContainer id="bottom_body" size_flags_vertical={Control.SIZE_EXPAND_FILL}>
                             <GitPane id="git_pane" visible={self.bottom_index == 4} writable={not self.locked and not self.transaction}
                                 open_requested={open_path} />
+                            <RefactorPane id="refactor" visible={self.bottom_index == 5} writable={not self.locked and not self.transaction}
+                                preview_requested={preview_rename} navigate_requested={open_semantic_hit}
+                                apply_requested={apply_rename} revert_requested={revert_search_edits} />
                             <ProjectFind id="project_find" visible={self.bottom_index == 3}
                                 refresh_requested={refresh} navigate_requested={open_search_hit}
                                 apply_requested={apply_search_edits} revert_requested={revert_search_edits} />
@@ -326,6 +331,8 @@ func setup() -> void:
         await problem_pane.render_complete
     if source_outline.entries == null:
         await source_outline.render_complete
+    if refactor.results == null:
+        await refactor.render_complete
     if git_pane.changes == null:
         await git_pane.render_complete
     if navigation_picker.search == null:
@@ -365,7 +372,7 @@ func setup() -> void:
     language.completion_checked.connect(apply_completion)
     language.failed.connect(target_failed)
     add_child(language)
-    for title in ["Problems", "Output", "Tasks", "Search", "Git"]:
+    for title in ["Problems", "Output", "Tasks", "Search", "Git", "Refactor"]:
         bottom_tabs.add_tab(title)
     for inset in [explorer_header, explorer_tools, hierarchy_body, outline_header, outline_body, source_header, bottom_body]:
         inset.add_theme_constant_override("margin_left", 10)
@@ -530,6 +537,8 @@ func configure(root: String, payload: String, cache: String, engine: String, rec
     project_find.configure(documents)
     git_pane.configure(root)
     workspace_revert.clear()
+    refactor.reset()
+    refactor.can_revert = false
     back_locations.clear()
     forward_locations.clear()
     recent_locations.clear()
@@ -1097,8 +1106,10 @@ func select_document(path: String, sync_buffer: bool = true) -> void:
     if sync_buffer:
         sync_current_buffer()
     remember_caret()
-    if path != active and not restoring and not navigating:
-        record_jump()
+    if path != active:
+        refactor.stale(false)
+        if not restoring and not navigating:
+            record_jump()
     language.cancel()
     invalidate_target()
     replacing = true
@@ -1301,9 +1312,6 @@ func editing_command(operation: String) -> void:
     edited()
     code.grab_focus()
 
-func refactoring_unavailable() -> void:
-    message.emit("This SDK does not provide verified Gogo references or rename ranges. See Estragon issue #291.")
-
 func parameter_info() -> void:
     request_language("signature", "", code.get_caret_line(), code.get_caret_column())
 
@@ -1353,6 +1361,7 @@ func edited() -> void:
     queue_workspace_save()
     document_find.refresh(false)
     project_find.invalidate()
+    refactor.stale()
     Timing.record("editor_edit", started, code.get_line_count())
 
 func sync_current_buffer() -> void:
@@ -1376,6 +1385,8 @@ func refresh() -> void:
         return
     sync_current_buffer()
     var changed := documents.refresh()
+    if not changed.is_empty():
+        refactor.stale()
     if active in changed:
         select_document(active, false)
     else:
@@ -1656,6 +1667,8 @@ func invalidate_target(clear_projection: bool = true) -> void:
     design_context_changed()
 
 func target_failed(reason: String) -> void:
+    if refactor.pending:
+        refactor.fail(reason)
     if designer.child_dialog.visible:
         designer.show_components([], "Component discovery unavailable")
     if navigation_picker.visible and navigation_picker.pending:
@@ -2279,6 +2292,115 @@ func open_project_find(with_replace: bool = false) -> void:
     reveal_bottom(3)
     project_find.show_search(with_replace)
 
+func open_refactor(operation: String) -> void:
+    if documents == null or not editable_source or locked or transaction:
+        return
+    sync_current_buffer()
+    reveal_bottom(5)
+    var row := code.get_caret_line()
+    var column := code.get_caret_column()
+    if code.has_selection() and code.get_selection_from_line() == code.get_selection_to_line():
+        row = code.get_selection_from_line()
+        column = code.get_selection_from_column()
+    var origin := {"source": active, "generation": generation, "version": code.get_version(), "row": row, "column": column}
+    refactor.begin(operation, origin)
+    if operation == "references":
+        request_semantic(operation, "")
+
+func preview_rename(value: String) -> void:
+    refactor.checking()
+    request_semantic("prepare_rename", value)
+
+func semantic_origin_current(origin: Dictionary) -> bool:
+    return not origin.is_empty() and origin.source == active and origin.generation == generation and origin.version == code.get_version()
+
+func semantic_buffers() -> Dictionary:
+    var buffers := {}
+    for path in documents.entries:
+        if documents.entries[path].dirty:
+            buffers[path] = {"text": documents.entries[path].text, "digest": documents.entries[path].content_digest}
+    for path in documents.recovery_paths():
+        var source := documents.search_snapshot(path)
+        if not source.is_empty() and not buffers.has(path):
+            buffers[path] = {"text": source.text, "digest": source.digest}
+    return buffers
+
+func overlay_fingerprints(buffers: Dictionary) -> Dictionary:
+    var revisions := {}
+    for path in buffers:
+        revisions[path] = buffers[path].digest
+    return revisions
+
+func request_semantic(operation: String, value: String) -> void:
+    sync_current_buffer()
+    if locked or transaction or not semantic_origin_current(refactor.anchor):
+        refactor.fail("The symbol position changed. Query it again from Code.")
+        return
+    var buffers := semantic_buffers()
+    var job: Dictionary = refactor.anchor.duplicate()
+    job.operation = operation
+    job.replacement = value
+    job.overlay_revisions = overlay_fingerprints(buffers)
+    job.refactor_ticket = refactor.ticket
+    buffers[active] = documents.entries[active]
+    language.analyze(job, buffers)
+
+func show_semantic_result(result: Dictionary, job: Dictionary) -> void:
+    if refactor.ticket != job.refactor_ticket or not refactor.pending:
+        return
+    if result.get("status") == "capability_unavailable":
+        refactor.fail(RefactorPane.describe(result))
+        return
+    if result.get("version") != 1 or result.get("coordinates") != "utf32" or result.get("snapshot") != job.get("semantic_snapshot") \
+            or overlay_fingerprints(semantic_buffers()) != job.overlay_revisions:
+        refactor.fail("The authored snapshot changed or could not be verified. Query the symbol again.")
+        return
+    if job.operation == "references":
+        refactor.show_query(result, job.disk_sources)
+        return
+    if result.get("status") != "ok":
+        refactor.fail(RefactorPane.describe(result))
+        return
+    var edits: Array = result.get("edits", [])
+    if edits.is_empty():
+        refactor.fail("The identifier is unchanged.")
+        return
+    var prepared := SemanticEdits.prepare(documents, edits, job.disk_sources, job.replacement)
+    if prepared.is_empty():
+        refactor.fail("The rename ranges changed or exceed the workspace edit limits.")
+        return
+    prepared.guard = {"sources": job.disk_sources, "tool_identity": job.tool_identity}
+    prepared.overlay_revisions = job.overlay_revisions
+    refactor.show_preview(prepared, str(result.get("symbol", {}).get("name", "symbol")))
+
+func apply_rename() -> void:
+    sync_current_buffer()
+    if not refactor.can_apply:
+        return
+    var prepared: Dictionary = refactor.preview
+    if not semantic_origin_current(refactor.anchor) or overlay_fingerprints(semantic_buffers()) != prepared.overlay_revisions:
+        refactor.stale()
+        return
+    if apply_workspace_buffers(prepared.edits, prepared.guard):
+        remember_workspace_revert(prepared.edits)
+        refactor.fail("Rename applied to %d unsaved Gogo files." % prepared.edits.size())
+        refactor.results.clear()
+    else:
+        refactor.stale()
+
+func open_semantic_hit(hit: Dictionary) -> void:
+    sync_current_buffer()
+    var source := documents.search_snapshot(hit.path)
+    if source.get("digest") != hit.revision or source.get("disk") != hit.disk \
+            or not SemanticEdits.matches(source.text, TextMatches.line_starts(source.text), hit):
+        refactor.fail("This location changed. Query the symbol again.")
+        refactor.results.clear()
+        return
+    if documents.entries.has(hit.path) and not documents.entries[hit.path].dirty and documents.entries[hit.path].disk != hit.disk:
+        refresh()
+        return
+    navigate(hit.path, hit.row, hit.column)
+
 func open_search_hit(hit: Dictionary) -> void:
     sync_current_buffer()
     var current := documents.search_snapshot(hit.path)
@@ -2294,26 +2416,31 @@ func open_search_hit(hit: Dictionary) -> void:
 func apply_search_edits(edits: Dictionary) -> void:
     if not apply_workspace_buffers(edits):
         return
+    remember_workspace_revert(edits)
+    message.emit("Replacement applied to %d unsaved Gogo files." % edits.size())
+
+func remember_workspace_revert(edits: Dictionary) -> void:
     workspace_revert.clear()
     for path in edits:
         var edit: Dictionary = edits[path]
         workspace_revert[path] = {"before": edit.after, "after": edit.before, "digest": edit.after.sha256_text(), "disk": edit.disk}
     project_find.can_revert = true
-    message.emit("Replacement applied to %d unsaved Gogo files." % edits.size())
+    refactor.can_revert = true
 
 func revert_search_edits() -> void:
     if not workspace_revert.is_empty() and apply_workspace_buffers(workspace_revert):
         workspace_revert.clear()
         project_find.can_revert = false
-        message.emit("Reverted the last workspace replacement.")
+        refactor.can_revert = false
+        message.emit("Reverted the last workspace edit.")
 
-func apply_workspace_buffers(edits: Dictionary) -> bool:
+func apply_workspace_buffers(edits: Dictionary, guard: Dictionary = {}) -> bool:
     if documents == null or locked or transaction:
         message.emit("Wait for the active project operation before editing.")
         return false
     sync_current_buffer()
     remember_caret()
-    var error := documents.apply_workspace_edit(edits)
+    var error := documents.apply_workspace_edit(edits, guard)
     if not error.is_empty():
         message.emit(error)
         return false
@@ -2423,6 +2550,9 @@ func language_result(reply: Dictionary, job: Dictionary) -> void:
             message.emit(reply.error)
         return
     match job.operation:
+        "references", "prepare_rename":
+            show_semantic_result(reply.get("semantic", {}), job)
+            return
         "analyze":
             presentation.authority = ""
             syntax = reply.get("diagnostics", [])

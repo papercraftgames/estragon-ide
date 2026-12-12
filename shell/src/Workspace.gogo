@@ -1292,7 +1292,8 @@ func setup_commands() -> void:
     register("dedent_lines", "Dedent Lines", KEY_NONE, 0, editor.editing_command.bind("dedent"))
     register("fold_line", "Fold or Unfold at Caret", KEY_NONE, 0, editor.editing_command.bind("fold"))
     register("parameter_info", "Parameter Info", KEY_NONE, 0, editor.parameter_info)
-    register("refactoring_availability", "Refactoring Availability", KEY_NONE, 0, editor.refactoring_unavailable)
+    register("find_usages", "Find Usages", KEY_NONE, 0, editor.open_refactor.bind("references"))
+    register("rename_symbol", "Rename Symbol…", KEY_NONE, 0, editor.open_refactor.bind("prepare_rename"))
     register("quick_open", "Quick Open", KEY_P, PRIMARY, editor.open_navigator.bind("file"))
     register("go_line", "Go to Line", KEY_L, PRIMARY, editor.open_navigator.bind("line"))
     register("document_symbols", "Document Symbols", KEY_O, PRIMARY | KEY_MASK_SHIFT, editor.open_navigator.bind("document"))
@@ -1337,7 +1338,7 @@ func setup_commands() -> void:
     populate_commands(resize, ["grow_left", "shrink_left", "grow_right", "shrink_right", "grow_bottom", "shrink_bottom"])
     editor_view.get_popup().add_submenu_node_item("Resize panels", resize)
     populate_commands(editor_file.get_popup(), ["new", "open", "", "new_file", "new_folder", "rename_file", "delete_file", "", "save", "save_all", "close_tab", "next_tab", "previous_tab"])
-    populate_commands(editor_edit.get_popup(), ["undo", "redo", "", "find", "replace", "project_find", "project_replace", "", "complete", "parameter_info", "format", "refactoring_availability", "", "preferences"])
+    populate_commands(editor_edit.get_popup(), ["undo", "redo", "", "find", "replace", "project_find", "project_replace", "", "complete", "parameter_info", "format", "", "find_usages", "rename_symbol", "", "preferences"])
     var lines := PopupMenu.new()
     lines.name = "EditLines"
     editor_edit.get_popup().add_child(lines)
@@ -1388,13 +1389,13 @@ func menu_command(index: int, menu: PopupMenu) -> void:
 
 func binding_listed(id: String) -> bool:
     return commands[id].default != KEY_NONE or id in ["editor_only", "new_file", "new_folder", "refresh_files",
-        "settings", "export", "switch_toolchain", "toolchains"]
+        "settings", "export", "switch_toolchain", "toolchains", "find_usages", "rename_symbol"]
 
 func binding_locked(id: String) -> bool:
     return id in ["undo", "redo", "file_actions", "zoom_in", "zoom_out", "zoom_auto"]
 
 func keymap_group(id: String) -> String:
-    if id in ["save", "save_all", "close_tab", "complete", "format", "undo", "redo", "find"]:
+    if id in ["save", "save_all", "close_tab", "complete", "format", "undo", "redo", "find", "find_usages", "rename_symbol"]:
         return "Editing"
     if id in ["run", "stop", "build", "build_f7"]:
         return "Build and run"
@@ -1520,7 +1521,7 @@ func command_enabled(id: String) -> bool:
     if id in ["document_symbols", "project_symbols"]:
         return editor.editable_source and not run_session_open and not editor.locked
     if id in ["comment", "duplicate_line", "move_lines_up", "move_lines_down", "delete_lines",
-            "indent_lines", "dedent_lines", "fold_line", "parameter_info", "refactoring_availability"]:
+            "indent_lines", "dedent_lines", "fold_line", "parameter_info", "find_usages", "rename_symbol"]:
         return editor.mode == "code" and editor.editable_source and not editor.locked and not editor.transaction
     if id in ["next_tab", "previous_tab"]:
         return editor.tabs.size() > 1 and not run_session_open

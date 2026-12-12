@@ -304,16 +304,16 @@ func validate_text_edit(path: String, entry: Dictionary, after: String) -> Strin
 static func authored_bytes(entry: Dictionary, value: String) -> PackedByteArray:
     return (value.replace("\n", "\r\n") if entry.crlf else value).to_utf8_buffer()
 
-func apply_workspace_edit(edits: Dictionary) -> String:
+func apply_workspace_edit(edits: Dictionary, guard: Dictionary = {}) -> String:
     if edits.is_empty() or edits.size() > 32:
         return "A workspace edit must affect 1 to 32 Gogo files."
     if not acquire():
         return "The project is busy. Refresh the preview and try again."
-    var error := publish_workspace_drafts(edits)
+    var error := publish_workspace_drafts(edits, guard)
     release()
     return error
 
-func publish_workspace_drafts(edits: Dictionary) -> String:
+func publish_workspace_drafts(edits: Dictionary, guard: Dictionary) -> String:
     var candidates := {}
     var total := 0
     for path in edits:
@@ -365,6 +365,11 @@ func publish_workspace_drafts(edits: Dictionary) -> String:
             if disk_hash(path) != candidates[path].disk:
                 failure = "Disk changed before publication at " + path + ". Buffers were kept."
                 break
+    if failure.is_empty() and not guard.is_empty():
+        var inventory := Tree.inventory(root)
+        var record := Projects.manifest(root)
+        if inventory.get("sources") != guard.sources or record.get("sdk") != guard.tool_identity.sdk or record.get("engine") != guard.tool_identity.engine:
+            failure = "The project source or toolchain changed. Preview the rename again."
     if failure.is_empty() and Files.rename(staging, published, false) != OK:
         failure = "Could not publish workspace recovery drafts. Buffers were kept."
     if not failure.is_empty():

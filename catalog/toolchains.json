@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "revision": 3,
+  "revision": 4,
   "sdks": [
     {
       "tag": "v0.1.0-beta.61",
@@ -11,6 +11,11 @@
       "tag": "v0.1.0-beta.62",
       "sha256": "af3b7ea9b2cf4311833a18bb29125212a0e02d8af7beff9f1d8599b5cc995353",
       "commit": "a3279f9bd2d8578939830414bacdae31e9eeca56"
+    },
+    {
+      "tag": "v0.1.0-beta.63",
+      "sha256": "3a950676949e0e5050657ba801393eff0ced1d628fa382dba389f8a96765ce22",
+      "commit": "5011045b3bd197407b20f333604a9d3c6ffd356b"
     }
   ],
   "engines": [
@@ -115,6 +120,36 @@
       "language": 1,
       "live": 1,
       "verification": "archive"
+    },
+    {
+      "sdk": "v0.1.0-beta.63",
+      "host": "linux.x86_64",
+      "engine": "4.7.stable.official.5b4e0cb0f",
+      "worker": 1,
+      "language": 1,
+      "live": 1,
+      "verification": "native",
+      "source_queries": 1
+    },
+    {
+      "sdk": "v0.1.0-beta.63",
+      "host": "windows.x86_64",
+      "engine": "4.7.stable.official.5b4e0cb0f",
+      "worker": 1,
+      "language": 1,
+      "live": 1,
+      "verification": "archive",
+      "source_queries": 1
+    },
+    {
+      "sdk": "v0.1.0-beta.63",
+      "host": "macos.universal",
+      "engine": "4.7.stable.official.5b4e0cb0f",
+      "worker": 1,
+      "language": 1,
+      "live": 1,
+      "verification": "archive",
+      "source_queries": 1
     }
   ]
 }

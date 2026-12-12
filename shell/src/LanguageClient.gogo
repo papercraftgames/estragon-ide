@@ -82,7 +82,7 @@ func analyze(job: Dictionary, documents: Dictionary) -> void:
     var buffers := {}
     for path in documents:
         var entry: Dictionary = documents[path]
-        if entry.dirty or path == job.source:
+        if entry.get("dirty", false) or path == job.source or job.operation in ["references", "prepare_rename"]:
             buffers[path] = {"text": entry.text}
     queued = {"job": job, "buffers": buffers, "serial": serial, "revision": revision, "started": Time.get_ticks_usec()}
     start_queued()
@@ -188,6 +188,8 @@ func send_request(prepared: Dictionary) -> void:
     request = wire.duplicate()
     request.tool_identity = prepared.tool_identity
     request.disk_sources = prepared.sources
+    if active.job.has("overlay_revisions"):
+        request.overlay_revisions = active.job.overlay_revisions
     var input := snapshot.mirror.path_join("request.json")
     var output := snapshot.mirror.path_join("reply.json")
     if FileAccess.file_exists(output):
@@ -234,6 +236,10 @@ func read_reply(tools: Snapshot, job: Dictionary, output: String) -> Dictionary:
             or reply.get("engine") != tools.mirror_engine.get_slice(".official.", 1) or reply.get("capabilities") != CAPABILITIES \
             or not matches_reply(reply, job):
         return {"error": "The target language worker did not return the required result.", "stop": true}
+    if job.operation in ["references", "prepare_rename"]:
+        var semantic: Variant = reply.get("semantic")
+        if not semantic is Dictionary or (semantic.get("status") != "capability_unavailable" and semantic.get("project") != tools.mirror):
+            return {"error": "The semantic result does not identify the active SDK mirror.", "stop": true}
     if not tools.current(job):
         return {"error": "Target source result discarded because the snapshot or toolchain changed."}
     return {"reply": reply}
