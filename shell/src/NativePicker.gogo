@@ -74,6 +74,7 @@ func open_filesystem(id: int) -> void:
     dialog.title = request.title + " · IDE file chooser"
     dialog.filters = request.filters
     request.filesystem = dialog
+    dialog.tree_exiting.connect(filesystem_exiting.bind(id), CONNECT_ONE_SHOT)
     dialog.file_selected.connect(filesystem_path.bind(id))
     dialog.dir_selected.connect(filesystem_path.bind(id))
     dialog.files_selected.connect(filesystem_paths.bind(id))
@@ -83,6 +84,11 @@ func open_filesystem(id: int) -> void:
         dialog.current_dir = request.directory
     dialog.current_file = request.filename
     DesktopWindow.popup(dialog, Vector2i(690, 470))
+
+func filesystem_exiting(id: int) -> void:
+    if active and request.id == id:
+        request.erase("filesystem")
+        clear_request()
 
 func filesystem_path(path: String, id: int) -> void:
     filesystem_paths(PackedStringArray([path]), id)

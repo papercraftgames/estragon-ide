@@ -288,7 +288,8 @@ func build_view() -> Element:
                                             autowrap_mode={TextServer.AUTOWRAP_WORD_SMART} />
                                         <Button text="Go to source error" theme_type_variation="GhostButton" pressed={navigate_designer_syntax} />
                                     </VBoxContainer>
-                                    <PanelContainer id="preview_canvas" size_flags_vertical={Control.SIZE_EXPAND_FILL}>
+                                    <PanelContainer id="preview_canvas" size_flags_vertical={Control.SIZE_EXPAND_FILL}
+                                        custom_minimum_size={Vector2(0, 72) if self.preview_has_frame else Vector2.ZERO}>
                                         <TextureRect id="canvas_texture" visible={self.preview_has_frame and self.active == self.preview_document} expand_mode={TextureRect.EXPAND_IGNORE_SIZE}
                                             stretch_mode={TextureRect.STRETCH_KEEP_CENTERED} size_flags_vertical={Control.SIZE_EXPAND_FILL}
                                             focus_mode={Control.FOCUS_ALL} accessibility_name="Interactive native Preview canvas" gui_input={canvas_input} resized={fit_preview_texture} />
