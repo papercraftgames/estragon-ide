@@ -1,0 +1,176 @@
+extends RefCounted
+
+const Config = preload("NativeProjectConfig.gd")
+const EVENT := "^Object\\((InputEventKey|InputEventMouseButton|InputEventJoypadButton|InputEventJoypadMotion),([\\s\\S]*)\\)$"
+const MEMBER := '\\G\\s*\"([a-z_]+)\":\\s*(true|false|null|\"\"|Vector2\\(-?[0-9.]+,\\s*-?[0-9.]+\\)|-?[0-9]+(?:\\.[0-9]+)?)(?:\\s*,|\\s*$)'
+const MAP := '^\\{\\s*\"deadzone\"\\s*:\\s*([0-9]+(?:\\.[0-9]+)?),\\s*\"events\"\\s*:\\s*\\[([\\s\\S]*)\\]\\s*\\}$'
+const FIELDS := {
+    "InputEventKey": ["keycode", "physical_keycode", "key_label", "unicode", "location", "pressed", "echo"],
+    "InputEventMouseButton": ["button_index", "pressed", "double_click", "canceled", "factor", "button_mask", "position", "global_position"],
+    "InputEventJoypadButton": ["button_index", "pressed", "pressure"],
+    "InputEventJoypadMotion": ["axis", "axis_value"],
+}
+const MODIFIERS := ["shift_pressed", "ctrl_pressed", "alt_pressed", "meta_pressed"]
+
+static func valid_name(name: String) -> bool:
+    return RegEx.create_from_string("^[A-Za-z_][A-Za-z0-9_.-]{0,63}$").search(name) != null
+
+static func actions(config: Dictionary, legacy_key: int = 0) -> Dictionary:
+    var result := {}
+    var rows: Dictionary = config.sections.get("input", {}).get("rows", {})
+    for name in rows:
+        result[name] = parse(Config.value(config, "input", name)) if valid_name(name) else {}
+    if not config.sections.has("input") and legacy_key != 0:
+        result.ide_action = {"deadzone": 0.5, "events": [{"class": "InputEventKey", "device": -1, "physical_keycode": legacy_key}]}
+    return result
+
+static func portable(config: Dictionary) -> Dictionary:
+    var result := {}
+    var current := actions(config)
+    for name in current:
+        if not current[name].is_empty():
+            result[name] = action_text(current[name])
+    return {"schema": 1, "actions": result}
+
+static func valid_portable(value: Variant) -> bool:
+    if not value is Dictionary or value.get("schema") != 1 or not value.get("actions") is Dictionary or value.actions.size() > 512:
+        return false
+    var size := 0
+    for name in value.actions:
+        if not name is String or not valid_name(name) or not value.actions[name] is String:
+            return false
+        size += name.length() + value.actions[name].length()
+        if size > Config.MAX_BYTES - 4096:
+            return false
+    return true
+
+static func parse(raw: String) -> Dictionary:
+    var header := RegEx.create_from_string(MAP).search(raw)
+    if header == null:
+        return {}
+    var deadzone := header.get_string(1).to_float()
+    if deadzone < 0 or deadzone > 1:
+        return {}
+    var events := []
+    var content := header.get_string(2).strip_edges()
+    if not content.is_empty():
+        var pattern := RegEx.create_from_string("Object\\((?:[^()]|\\([^()]*\\))*\\)")
+        var cursor := 0
+        for found in pattern.search_all(content):
+            if content.substr(cursor, found.get_start() - cursor).strip_edges() != ("" if events.is_empty() else ",") or events.size() >= 32:
+                return {}
+            var event := parse_event(found.get_string())
+            if event.is_empty():
+                return {}
+            events.append(event)
+            cursor = found.get_end()
+        if events.is_empty() or not content.substr(cursor).strip_edges().is_empty():
+            return {}
+    return {"deadzone": deadzone, "events": events}
+
+static func parse_event(raw: String) -> Dictionary:
+    var object := RegEx.create_from_string(EVENT).search(raw)
+    if object == null:
+        return {}
+    var type := object.get_string(1)
+    var event := {"class": type}
+    var match_member := RegEx.create_from_string(MEMBER)
+    var body := object.get_string(2)
+    var cursor := 0
+    while cursor < body.length():
+        var item := match_member.search(body, cursor)
+        if item == null:
+            return {}
+        cursor = item.get_end()
+        var name := item.get_string(1)
+        if event.has(name) or (name not in FIELDS[type] and name not in MODIFIERS and name not in ["device", "resource_local_to_scene", "resource_name", "script", "command_or_control_autoremap", "window_id"]):
+            return {}
+        var literal := item.get_string(2)
+        if name == "script":
+            if literal != "null":
+                return {}
+            event[name] = null
+        elif name == "resource_name":
+            if literal != "\"\"":
+                return {}
+            event[name] = ""
+        elif name in ["position", "global_position"]:
+            if not literal.begins_with("Vector2("):
+                return {}
+            var coordinates := literal.trim_prefix("Vector2(").trim_suffix(")").split(",")
+            if not coordinates[0].is_valid_float() or not coordinates[1].strip_edges().is_valid_float():
+                return {}
+            event[name] = Vector2(coordinates[0].to_float(), coordinates[1].to_float())
+        elif literal in ["true", "false"]:
+            event[name] = literal == "true"
+        elif literal.is_valid_float():
+            event[name] = literal.to_int() if literal.is_valid_int() else literal.to_float()
+        else:
+            return {}
+    return event if valid_event(event) else {}
+
+static func valid_event(event: Dictionary) -> bool:
+    var device: Variant = event.get("device", -1)
+    if not device is int or device < -1 or device > 15:
+        return false
+    match event.get("class"):
+        "InputEventKey":
+            var key: Variant = event.get("keycode", 0)
+            var physical: Variant = event.get("physical_keycode", 0)
+            return key is int and physical is int and maxi(key, physical) > 0 and maxi(key, physical) <= KEY_UNKNOWN
+        "InputEventMouseButton":
+            return event.get("button_index") is int and event.button_index in range(1, 10)
+        "InputEventJoypadButton":
+            return event.get("button_index") is int and event.button_index in range(JOY_BUTTON_MAX)
+        "InputEventJoypadMotion":
+            var value: Variant = event.get("axis_value")
+            return event.get("axis") is int and event.axis in range(JOY_AXIS_MAX) \
+                and typeof(value) in [TYPE_INT, TYPE_FLOAT] and absf(value) == 1.0
+    return false
+
+static func action_text(action: Dictionary) -> String:
+    var members := PackedStringArray()
+    for event in action.events:
+        var fields := PackedStringArray()
+        for key in event:
+            if key != "class":
+                fields.append(JSON.stringify(key) + ":" + var_to_str(event[key]))
+        members.append("Object(" + event["class"] + ", " + ", ".join(fields) + ")")
+    return '{\n"deadzone": ' + var_to_str(float(action.deadzone)) + ',\n"events": [' + ",\n".join(members) + ']\n}'
+
+static func capture(event: InputEvent, physical: bool, device: int) -> Dictionary:
+    var binding := {"class": event.get_class(), "device": device}
+    if event is InputEventKey and event.pressed and not event.echo:
+        binding["physical_keycode" if physical else "keycode"] = event.physical_keycode if physical else event.keycode
+    elif event is InputEventMouseButton and event.pressed:
+        binding.button_index = event.button_index
+    elif event is InputEventJoypadButton and event.pressed:
+        binding.button_index = event.button_index
+    elif event is InputEventJoypadMotion and absf(event.axis_value) > 0.7:
+        binding.axis = event.axis
+        binding.axis_value = -1.0 if event.axis_value < 0 else 1.0
+    else:
+        return {}
+    if event is InputEventWithModifiers:
+        for key in MODIFIERS:
+            if event.get(key):
+                binding[key] = true
+    return binding if valid_event(binding) else {}
+
+static func label(binding: Dictionary) -> String:
+    var suffix := " · Device %d" % binding.device if binding.get("device", -1) >= 0 else ""
+    match binding["class"]:
+        "InputEventKey":
+            var key: int = binding.get("physical_keycode", 0)
+            var prefix := ""
+            for modifier in MODIFIERS:
+                if binding.get(modifier, false):
+                    prefix += modifier.get_slice("_", 0).capitalize() + "+"
+            return prefix + OS.get_keycode_string(key if key != 0 else binding.keycode) + (" · Physical" if key != 0 else " · Logical") + suffix
+        "InputEventMouseButton":
+            return "Mouse button " + str(binding.button_index) + suffix
+        "InputEventJoypadButton":
+            return "Gamepad button " + str(binding.button_index) + suffix
+        "InputEventJoypadMotion":
+            return "Gamepad axis %d %s" % [binding.axis, "+" if binding.axis_value > 0 else "−"] + suffix
+    return ""

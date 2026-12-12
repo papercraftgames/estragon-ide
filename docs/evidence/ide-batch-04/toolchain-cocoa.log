@@ -1,0 +1,8 @@
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+Vulkan 1.2.334 - Forward+ - Using Device #0: AMD - AMD Radeon Pro 5300M
+
+PASS reviewed beta.62 candidate selectable ·
+PASS cancel retains current lock and originating Toolchain section ·
+PASS real candidate failure rolls back addon and preserves lock · Build rejected (status 1). Run withheld. Previous toolchain retained.
+PASS explicit replacement validated and published exact beta.62 · Toolchain validated and installed.
+TOOLCHAIN_PROOF failures=0

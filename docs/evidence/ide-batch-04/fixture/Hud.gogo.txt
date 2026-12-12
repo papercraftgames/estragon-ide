@@ -1,0 +1,6 @@
+extends Control
+
+const Element = preload("../../addons/estragon/runtime/composition/element.gd")
+
+func build_view() -> Element:
+    return <Label text="Source-only Gogo fixture" />

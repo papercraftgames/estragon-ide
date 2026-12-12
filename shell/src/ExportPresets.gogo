@@ -1,0 +1,90 @@
+extends RefCounted
+
+const Files = preload("ProjectFiles.gd")
+const Templates = preload("ExportTemplates.gd")
+const LIMIT := 16
+const PLATFORMS := {
+    "linux.x86_64": "Linux x86-64", "windows.x86_64": "Windows x86-64", "macos.universal": "macOS Universal",
+}
+const SUFFIXES := {"linux.x86_64": ".x86_64", "windows.x86_64": ".exe", "macos.universal": ".zip"}
+
+static func new_preset(root: String, project_name: String, target: String, debug: bool, index: int) -> Dictionary:
+    var filename := root.get_file().validate_filename().replace(" ", "-").left(48)
+    if not matches(filename, "^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$"):
+        filename = "Application"
+    var name := project_name if matches(project_name, "^[A-Za-z0-9][A-Za-z0-9 _.()-]{0,63}$") else "Application"
+    var suffix := "-" + target.get_slice(".", 0) + ("-debug" if debug else "")
+    var preset_name: String = PLATFORMS[target] + (" Debug" if debug else " Release")
+    if index > 1:
+        suffix += "-" + str(index)
+        preset_name += " " + str(index)
+    return {"id": Files.nonce(), "selected": true, "name": preset_name,
+        "target": target, "debug": debug, "destination": root.get_base_dir().path_join(filename + suffix),
+        "filename": filename, "product": name, "version": "1.0.0", "build": "1",
+        "identifier": "com.example." + filename.to_lower().replace("_", "-").replace(".", "-"), "icon": "",
+        "all_assets": true, "resources": []}
+
+static func matches(value: Variant, pattern: String) -> bool:
+    return value is String and RegEx.create_from_string(pattern).search(value) != null
+
+static func stored(value: Variant) -> Array:
+    var rows := []
+    var ids := {}
+    if not value is Dictionary or value.get("schema") != 1 or not value.get("rows") is Array:
+        return rows
+    for preset in value.rows.slice(0, LIMIT):
+        if preset is Dictionary and matches(preset.get("id"), "^[a-f0-9]{24}$") and not ids.has(preset.id) \
+                and PLATFORMS.has(preset.get("target")) and preset.get("debug") is bool and preset.get("selected") is bool \
+                and preset.get("all_assets") is bool and preset.get("resources") is Array and preset.resources.size() <= 128:
+            var usable := true
+            for key in ["name", "destination", "filename", "product", "version", "build", "identifier", "icon"]:
+                if not preset.get(key) is String or preset[key].length() > 1024:
+                    usable = false
+                    break
+            for path in preset.resources:
+                if not path is String or path.length() > 180:
+                    usable = false
+                    break
+            if usable:
+                ids[preset.id] = true
+                rows.append(preset)
+    return rows
+
+static func validate(preset: Dictionary, root: String, assets: Dictionary) -> String:
+    if not matches(preset.name, "^[A-Za-z0-9][A-Za-z0-9 _.()-]{0,63}$") \
+            or not matches(preset.product, "^[A-Za-z0-9][A-Za-z0-9 _.()-]{0,63}$") \
+            or preset.product != preset.product.strip_edges() or preset.product.ends_with(".") \
+            or not matches(preset.filename, "^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$") or preset.filename.ends_with("."):
+        return "Enter a valid preset name, display name and artifact filename."
+    if preset.target == Templates.WINDOWS and matches(preset.filename, "(?i)^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\\.|$)"):
+        return "Choose a Windows artifact filename that is not reserved."
+    if not matches(preset.version, "^[0-9]{1,5}\\.[0-9]{1,5}\\.[0-9]{1,5}$") or not matches(preset.build, "^[0-9]{1,5}$") \
+            or preset.build.to_int() > 65535 or preset.build.to_int() < 1:
+        return "Use major.minor.patch and a build number from 1 to 65535."
+    for part in preset.version.split("."):
+        if part.to_int() > 65535:
+            return "Each version component must be at most 65535."
+    if preset.target == Templates.MACOS and not matches(preset.identifier, "^[A-Za-z0-9][A-Za-z0-9-]*(?:\\.[A-Za-z0-9][A-Za-z0-9-]*){1,8}$"):
+        return "Enter a macOS bundle identifier, such as games.example.myproject."
+    if not preset.icon.is_empty() and (not assets.has(preset.icon) or preset.icon.get_extension().to_lower() not in ["png", "webp", "svg"]):
+        return "Choose an existing PNG, WebP or SVG project asset for the icon."
+    if not preset.all_assets:
+        for path in preset.resources:
+            if not assets.has(path):
+                return "The selected resource is missing from the project assets: " + path
+    var destination: String = preset.destination
+    if not destination.is_absolute_path() or destination != destination.simplify_path() or not Files.safe_path(destination) \
+            or not DirAccess.dir_exists_absolute(destination.get_base_dir()) or destination == root or destination.begins_with(root + "/") \
+            or destination.get_file().begins_with(".") or FileAccess.file_exists(destination) or DirAccess.dir_exists_absolute(destination):
+        return "Choose an unused export directory outside the project, with an existing parent."
+    return ""
+
+static func file(preset: Dictionary) -> String:
+    return preset.filename + SUFFIXES[preset.target]
+
+static func resources(preset: Dictionary, assets: Dictionary) -> Array:
+    var selected: Array = assets.keys() if preset.all_assets else preset.resources.duplicate()
+    if not preset.icon.is_empty() and not selected.has(preset.icon):
+        selected.append(preset.icon)
+    selected.sort()
+    return selected

@@ -1,0 +1,78 @@
+extends SceneTree
+var app
+var failures := 0
+func _initialize() -> void:
+	run.call_deferred()
+func wait_for(predicate: Callable, seconds := 45.0) -> bool:
+	var end := Time.get_ticks_msec() + int(seconds * 1000.0)
+	while Time.get_ticks_msec() < end:
+		if predicate.call():
+			return true
+		await process_frame
+	return false
+func check(label: String, outcome: bool) -> void:
+	print("PASS " if outcome else "FAIL ", label, " · ", app.status)
+	if not outcome:
+		failures += 1
+func write(path: String, text: String) -> void:
+	var file := FileAccess.open(path, FileAccess.WRITE)
+	file.store_string(text)
+	file.close()
+func approve() -> bool:
+	if not await wait_for(func(): return app.trust_dialog.visible, 8):
+		return false
+	app.trust_dialog.hide()
+	app.confirm_action()
+	return await wait_for(func(): return not app.busy and app.pending_action.is_empty(), 100)
+func run() -> void:
+	var profile := OS.get_environment("ESTRAGON_BATCH4_PROFILE")
+	app = load("res://src/generated/launch.tscn").instantiate()
+	root.add_child(app)
+	if not await wait_for(func(): return app.client != null and not app.startup, 75):
+		quit(2)
+		return
+	app.client.cache = profile.path_join("cache")
+	await wait_for(func(): return not app.busy)
+	app.new_command()
+	app.name_input.text = "Toolchain Proof"
+	app.parent_input.text = profile
+	app.choose_template(0)
+	app.create_project()
+	if not await wait_for(func(): return app.project_name == "Toolchain Proof" and not app.busy, 70):
+		quit(2)
+		return
+	var project: String = app.project_path
+	var file := project.path_join("src/Counter.gogo")
+	var source := FileAccess.get_file_as_string(file)
+	var lock := project.path_join("estragon.ide.json")
+	var previous := FileAccess.get_file_as_string(lock)
+	var plugin := project.path_join("addons/estragon/editor/plugin.cfg")
+	var plugin_sha := FileAccess.get_sha256(plugin)
+	app.dispatch("switch_toolchain")
+	var view = app.project_tools
+	var index: int = view.candidates.find_custom(func(row): return row.tag == "v0.1.0-beta.62")
+	check("reviewed beta.62 candidate selectable", index >= 0)
+	if index < 0:
+		quit(2)
+		return
+	view.candidate_list.select(index)
+	view.choose_candidate(index)
+	view.request_validation()
+	if await wait_for(func(): return app.trust_dialog.visible, 5):
+		app.trust_dialog.hide()
+		app.cancel_confirmation()
+	check("cancel retains current lock and originating Toolchain section", FileAccess.get_file_as_string(lock) == previous and view.section == 1 and app.project_tools_open)
+	write(file, "extends RefCounted" + char(10) + "Invalid source here" + char(10))
+	view.request_validation()
+	var failed_ok := await approve()
+	check("real candidate failure rolls back addon and preserves lock", failed_ok and app.status.contains("Previous toolchain retained") and FileAccess.get_file_as_string(lock) == previous and FileAccess.get_sha256(plugin) == plugin_sha)
+	write(file, source)
+	app.editor.refresh()
+	view.request_validation()
+	var successful := await approve()
+	var new_lock: Variant = JSON.parse_string(FileAccess.get_file_as_string(lock))
+	check("explicit replacement validated and published exact beta.62", successful and app.status.contains("validated and installed") and new_lock.sdk.tag == "v0.1.0-beta.62" and FileAccess.get_sha256(plugin) != plugin_sha and view.section == 1)
+	print("TOOLCHAIN_PROOF failures=", failures)
+	app.close_workspace()
+	if failures:
+		quit(1)

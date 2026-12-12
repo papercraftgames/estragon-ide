@@ -1,0 +1,5 @@
+PASS native configuration restored, including named inputs: true
+PASS package source restored: true
+Native build passed (3 validated)
+ARCADE_READY (800.0, 500.0) 45 90 true true true FONT=true BONUS=10
+ARCADE_KEY true

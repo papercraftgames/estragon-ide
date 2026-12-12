@@ -1,0 +1,67 @@
+extends SceneTree
+var app
+var failed := 0
+func _initialize() -> void:
+	run.call_deferred()
+func wait_for(test: Callable, seconds := 45.0) -> bool:
+	var stop := Time.get_ticks_msec() + int(seconds * 1000.0)
+	while Time.get_ticks_msec() < stop:
+		if test.call():
+			return true
+		await process_frame
+	return false
+func check(label: String, result: bool) -> void:
+	print("PASS " if result else "FAIL ", label, " · ", app.status)
+	if not result:
+		failed += 1
+func run() -> void:
+	var profile := OS.get_environment("ESTRAGON_BATCH4_PROFILE")
+	app = load("res://src/generated/launch.tscn").instantiate()
+	root.add_child(app)
+	if not await wait_for(func(): return app.client != null and not app.startup, 75):
+		quit(2)
+		return
+	app.client.cache = profile.path_join("cache")
+	if not app.editing:
+		app.enter_project(profile.path_join("Arcade Preview"))
+	await create_timer(2.0).timeout
+	await wait_for(func(): return not app.busy)
+	app.show_project_tools(2)
+	var panel = app.project_tools.export_view
+	var Presets = load("res://src/generated/ExportPresets.gd")
+	for scenario in ["partial", "cancel"]:
+		var rows := []
+		for target in ["linux.x86_64", "windows.x86_64", "macos.universal"]:
+			var preset: Dictionary = Presets.new_preset(app.project_path, "Arcade Preview", target, true, 1)
+			preset.destination = profile.path_join("proof-" + scenario + "-" + target.get_slice(".", 0))
+			rows.append(preset)
+		panel.rows = rows
+		panel.rebuild_presets(0)
+		panel.request_preflight()
+		panel.submit()
+		if await wait_for(func(): return app.trust_dialog.visible or app.busy, 5):
+			if app.trust_dialog.visible:
+				app.trust_dialog.hide()
+				app.confirm_action()
+		if scenario == "partial":
+			if await wait_for(func(): return app.export_index == 0 and app.phase == "Export" and app.worker != null, 100):
+				DirAccess.make_dir_absolute(rows[1].destination)
+				var sentinel := FileAccess.open(rows[1].destination.path_join("owner-file.txt"), FileAccess.WRITE)
+				sentinel.store_string("keep my files")
+				sentinel.close()
+			await wait_for(func(): return not app.busy and app.pending_action.is_empty(), 160)
+			check("target collision preserved existing data and other profiles succeeded",
+				app.status.contains("Exported 2 of 3") and FileAccess.get_file_as_string(rows[1].destination.path_join("owner-file.txt")) == "keep my files"
+				and FileAccess.file_exists(rows[0].destination.path_join(Presets.file(rows[0])))
+				and FileAccess.file_exists(rows[2].destination.path_join(Presets.file(rows[2]))))
+		else:
+			if await wait_for(func(): return app.export_index == 1 and app.phase == "Export" and app.worker != null, 100):
+				app.cancel_project_tools()
+			await wait_for(func(): return not app.busy and app.pending_action.is_empty(), 30)
+			check("cancellation retained the previously published artifact",
+				app.status.contains("cancelled") and FileAccess.file_exists(rows[0].destination.path_join(Presets.file(rows[0])))
+				and not DirAccess.dir_exists_absolute(rows[1].destination) and not DirAccess.dir_exists_absolute(rows[2].destination))
+	print("EXPORT_FAILURE_PROOF failures=", failed)
+	app.close_workspace()
+	if failed:
+		quit(1)

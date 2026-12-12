@@ -4,6 +4,7 @@ const Files = preload("ProjectFiles.gd")
 const Tree = preload("SourceTree.gd")
 const Projects = preload("Projects.gd")
 const Archive = preload("SdkArchive.gd")
+const Library = preload("RuntimeLibrary.gd")
 
 var workspace: String
 var mirror: String
@@ -18,6 +19,7 @@ var staged_sources: Dictionary
 var class_index_key: Array
 var class_index_output: PackedByteArray
 var files_written: int
+var library_sources: Dictionary
 
 func _init(project: String, bootstrap: String, sdk_cache: String, engine: String) -> void:
     workspace = project
@@ -33,11 +35,18 @@ func remove() -> void:
     class_index_key.clear()
     class_index_output.clear()
     mirror_lock = {}
+    library_sources.clear()
 
 func prepare(record: Dictionary) -> bool:
     var verified := Projects.locked_contents(record.sdk, cache)
     if verified.has("error"):
         return false
+    var library := Library.restore_data(cache, record)
+    if library.has("error"):
+        return false
+    for member in library.data:
+        if member != "LICENSE":
+            library_sources[Library.ROOT.path_join(member.get_file())] = library.data[member]
     var location := ProjectSettings.globalize_path("user://analysis").path_join(Files.nonce())
     if DirAccess.make_dir_recursive_absolute(location) != OK:
         return false
@@ -55,7 +64,7 @@ func prepare(record: Dictionary) -> bool:
     return true
 
 func tool_identity(record: Dictionary) -> Dictionary:
-    return {} if record.is_empty() else {"sdk": record.sdk, "engine": record.engine}
+    return {} if record.is_empty() else {"sdk": record.sdk, "engine": record.engine, "library": record.get("runtime_library", {})}
 
 func binary_stamp() -> Array:
     return [binary, FileAccess.get_size(binary), FileAccess.get_modified_time(binary)] if FileAccess.file_exists(binary) else []
@@ -84,6 +93,13 @@ func collect(job: Dictionary, documents: Dictionary, worker_running: bool) -> Di
     var state := Tree.inventory(workspace)
     if state.has("error") or not state.sources.has(job.source):
         return {"error": "Language request refused because the source inventory changed."}
+    var disk: Dictionary = state.sources.duplicate()
+    var folder := workspace.path_join(Library.ROOT)
+    if record.has("runtime_library") and (DirAccess.dir_exists_absolute(folder) or FileAccess.file_exists(folder) or not Files.safe_path(folder)) \
+            and not Library.audit(workspace, record.get("runtime_library", {})):
+        return {"error": "The local library differs from the exact locked inventory."}
+    for path in library_sources:
+        state.sources[path] = Files.sha(library_sources[path])
     if not stage_sources(state.sources, documents):
         return {"error": "Could not stage the source buffer for analysis."}
     var previous_index := class_index_output
@@ -109,7 +125,7 @@ func collect(job: Dictionary, documents: Dictionary, worker_running: bool) -> Di
     var dependencies := staged_sources.duplicate()
     dependencies.erase(job.source)
     wire.dependency_revision = JSON.stringify(dependencies).sha256_text()
-    return {"wire": wire, "tool_identity": tool_identity(record), "sources": state.sources, "bytes": state.bytes,
+    return {"wire": wire, "tool_identity": tool_identity(record), "sources": disk, "bytes": state.bytes,
         "staged": files_written, "verified_us": collected - started}
 
 func current(job: Dictionary) -> bool:
@@ -129,14 +145,14 @@ func stage_sources(sources: Dictionary, documents: Dictionary) -> bool:
             return false
     for path in sources:
         var document: Dictionary = documents.get(path, {})
-        size += document.text.to_utf8_buffer().size() if not document.is_empty() else FileAccess.get_size(workspace.path_join(path))
+        size += library_sources[path].size() if library_sources.has(path) else (document.text.to_utf8_buffer().size() if not document.is_empty() else FileAccess.get_size(workspace.path_join(path)))
         if size > Tree.MAX_BYTES:
             return false
         var digest: String = document.text.sha256_text() if not document.is_empty() else sources[path]
         next[path] = digest
         if staged_sources.get(path, "") == digest:
             continue
-        var bytes: PackedByteArray = document.text.to_utf8_buffer() if not document.is_empty() else Files.read_bytes(workspace.path_join(path), Tree.MAX_SOURCE)
+        var bytes: PackedByteArray = library_sources[path] if library_sources.has(path) else (document.text.to_utf8_buffer() if not document.is_empty() else Files.read_bytes(workspace.path_join(path), Tree.MAX_SOURCE))
         var destination := mirror.path_join(path)
         if bytes.size() > Tree.MAX_SOURCE or Files.sha(bytes) != digest \
                 or DirAccess.make_dir_recursive_absolute(destination.get_base_dir()) != OK \

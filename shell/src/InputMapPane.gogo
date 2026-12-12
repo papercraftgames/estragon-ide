@@ -1,0 +1,287 @@
+extends VBoxContainer
+
+signal apply_requested(config: Dictionary, updates: Dictionary)
+signal draft_changed(dirty: bool)
+
+const Element = preload("../../addons/estragon/runtime/composition/element.gd")
+const Config = preload("NativeProjectConfig.gd")
+const Mappings = preload("ProjectInputMap.gd")
+const DesktopWindow = preload("DesktopWindow.gd")
+
+@bindable var blocked: bool
+@bindable var message: String
+@bindable var editable_action: bool
+@bindable var dirty: bool
+@bindable var capturing: bool
+@bindable var valid_config: bool
+
+var native_config: Dictionary
+var source_actions: Dictionary
+var drafts: Dictionary
+var active: String
+var legacy: int
+var original_action: String
+var event_target := -1
+var loading: bool
+
+func build_view() -> Element:
+    return <VBoxContainer>
+        <Label text="Named actions connect game inputs to Gogo code using Godot’s Input API."
+            theme_type_variation="Detail" autowrap_mode={TextServer.AUTOWRAP_WORD_SMART} />
+        <HFlowContainer visible={self.valid_config}>
+            <LineEdit id="action_name" placeholder_text="Action name" accessibility_name="Action name" max_length={64}
+                size_flags_horizontal={Control.SIZE_EXPAND_FILL} />
+            <Button text="Add action" disabled={self.blocked or self.capturing} pressed={add_action} />
+        </HFlowContainer>
+        <ItemList id="actions" visible={self.valid_config} custom_minimum_size={Vector2(0, 108)}
+            accessibility_name="Project actions" item_selected={select_action} />
+        <HFlowContainer visible={self.editable_action}>
+            <Button text="Rename to entered name" disabled={self.blocked or self.capturing} pressed={rename_action} />
+            <Button text="Delete action…" disabled={self.blocked or self.capturing} pressed={ask_delete} />
+        </HFlowContainer>
+        <HFlowContainer visible={self.editable_action}>
+            <Label text="Deadzone" />
+            <SpinBox id="deadzone" accessibility_name="Deadzone" min_value={0.0} max_value={1.0} step={0.01}
+                editable={not self.blocked and not self.capturing} value_changed={edit_deadzone} />
+        </HFlowContainer>
+        <ItemList id="bindings" visible={self.editable_action} custom_minimum_size={Vector2(0, 95)} accessibility_name="Action bindings" />
+        <HFlowContainer visible={self.editable_action}>
+            <CheckButton id="physical" text="Physical keys" button_pressed={true} disabled={self.capturing or self.blocked} />
+            <OptionButton id="device" accessibility_name="Binding device" disabled={self.capturing or self.blocked} />
+            <Button text="Capture binding" disabled={self.blocked or self.capturing} pressed={begin_capture.bind(false)} />
+            <Button text="Add manually…" disabled={self.blocked or self.capturing} pressed={open_manual} />
+            <Button text="Replace selected binding" disabled={self.blocked or self.capturing} pressed={begin_capture.bind(true)} />
+            <Button text="Remove selected binding" disabled={self.blocked or self.capturing} pressed={remove_binding} />
+        </HFlowContainer>
+        <Button id="cancel_capture" visible={self.capturing} text="Cancel capture" pressed={end_capture} size_flags_horizontal={Control.SIZE_SHRINK_BEGIN} />
+        <Label text={self.message} theme_type_variation="Detail" autowrap_mode={TextServer.AUTOWRAP_WORD_SMART} />
+        <HFlowContainer visible={self.dirty}>
+            <Button text="Cancel input changes" disabled={self.capturing or self.blocked} pressed={reset_draft} />
+            <Button text="Apply input changes" theme_type_variation="PrimaryButton" disabled={self.capturing or self.blocked} pressed={apply} />
+        </HFlowContainer>
+        <ConfirmationDialog id="delete_dialog" title="Delete action?" dialog_autowrap={true}
+            ok_button_text="Delete action" confirmed={delete_action} />
+        <ConfirmationDialog id="manual_dialog" title="Add input binding" ok_button_text="Add binding" confirmed={submit_manual}>
+            <VBoxContainer>
+                <OptionButton id="kind" accessibility_name="Binding type" item_selected={manual_kind} />
+                <LineEdit id="manual_value" accessibility_name="Key name, button number or axis number" />
+                <HFlowContainer>
+                    <CheckButton id="shift" text="Shift" />
+                    <CheckButton id="control_key" text="Control" />
+                    <CheckButton id="alt" text="Alt" />
+                    <CheckButton id="meta" text="Meta" />
+                </HFlowContainer>
+            </VBoxContainer>
+        </ConfirmationDialog>
+    </VBoxContainer>
+
+func _ready() -> void:
+    render_complete.connect(initialize, CONNECT_ONE_SHOT)
+
+func initialize() -> void:
+    DesktopWindow.configure_menu(device.get_popup())
+    DesktopWindow.configure_menu(kind.get_popup())
+    device.add_item("Any device")
+    for number in 16:
+        device.add_item("Device %d" % number)
+    for option in ["Keyboard", "Mouse button", "Gamepad button", "Gamepad axis +", "Gamepad axis −"]:
+        kind.add_item(option)
+
+func load_project(root: String, key: int) -> void:
+    legacy = key
+    native_config = Config.read(root)
+    valid_config = not native_config.has("error")
+    source_actions = Mappings.actions(native_config, key) if valid_config else {}
+    reset_draft()
+    if not valid_config:
+        message = native_config.error
+
+func reset_draft() -> void:
+    active = ""
+    action_name.clear()
+    drafts = source_actions.duplicate(true)
+    update_dirty()
+    update_actions()
+
+func update_actions() -> void:
+    actions.clear()
+    var names := drafts.keys()
+    names.sort()
+    for name in names:
+        var index := actions.add_item(name + (" · Read-only" if drafts[name].is_empty() else ""))
+        actions.set_item_metadata(index, name)
+        if name == active:
+            actions.select(index)
+    update_bindings()
+    if drafts.is_empty() and valid_config:
+        message = "No project actions yet. Enter a name to add your first action."
+
+func select_action(index: int) -> void:
+    if capturing:
+        return
+    active = actions.get_item_metadata(index)
+    action_name.text = active
+    update_bindings()
+
+func update_bindings() -> void:
+    bindings.clear()
+    var action: Dictionary = drafts.get(active, {})
+    editable_action = not action.is_empty()
+    message = "This action contains an unsupported record. Its original configuration is preserved." if not editable_action and not active.is_empty() else ""
+    if editable_action:
+        loading = true
+        deadzone.value = action.deadzone
+        loading = false
+        for binding in action.events:
+            var text := Mappings.label(binding)
+            var duplicates: Array = action.events.filter(func(other): return Mappings.label(other) == text)
+            var conflicts := []
+            for name in drafts:
+                if name != active and not drafts[name].is_empty() \
+                        and drafts[name].events.any(func(other): return Mappings.label(other) == text):
+                    conflicts.append(name)
+            var suffix := " · Duplicate" if duplicates.size() > 1 else ""
+            if not conflicts.is_empty():
+                suffix += " · Also in " + ", ".join(conflicts.slice(0, 4))
+            bindings.add_item(text + suffix)
+
+func name_for_edit() -> String:
+    var name := action_name.text.strip_edges()
+    if not Mappings.valid_name(name) or drafts.has(name) or drafts.size() >= 512:
+        message = "Enter a unique action name using letters, digits, dots, hyphens or underscores."
+        return ""
+    return name
+
+func add_action() -> void:
+    var name := name_for_edit()
+    if name.is_empty():
+        return
+    drafts[name] = {"deadzone": 0.5, "events": []}
+    active = name
+    update_dirty()
+    update_actions()
+
+func rename_action() -> void:
+    var name := name_for_edit()
+    if name.is_empty():
+        return
+    drafts[name] = drafts[active]
+    drafts.erase(active)
+    active = name
+    update_dirty()
+    update_actions()
+    message = "Update any Gogo code that refers to the old action name."
+
+func ask_delete() -> void:
+    original_action = active
+    delete_dialog.dialog_text = "Delete “%s”? Update any Gogo code that refers to this action." % active
+    DesktopWindow.popup(delete_dialog, Vector2i(450, 160))
+
+func delete_action() -> void:
+    drafts.erase(original_action)
+    active = ""
+    update_dirty()
+    update_actions()
+
+func edit_deadzone(value: float) -> void:
+    if not loading and editable_action:
+        drafts[active].deadzone = value
+        update_dirty()
+
+func begin_capture(replace: bool) -> void:
+    var picked := bindings.get_selected_items()
+    if replace and picked.is_empty():
+        message = "Select a binding to replace."
+        return
+    if not replace and drafts[active].events.size() >= 32:
+        message = "An action can have up to 32 bindings."
+        return
+    event_target = picked[0] if replace else -1
+    capturing = true
+    message = "Press an input to bind it. Use Cancel capture or Control+Alt+Escape to stop. Escape alone can be bound."
+
+func end_capture() -> void:
+    capturing = false
+    update_bindings()
+
+func capture_input(event: InputEvent) -> bool:
+    if not capturing or not is_visible_in_tree():
+        return false
+    if event is InputEventKey and event.pressed and event.keycode == KEY_ESCAPE and event.ctrl_pressed and event.alt_pressed:
+        end_capture()
+        return true
+    if event is InputEventMouseButton and cancel_capture.get_global_rect().has_point(event.position):
+        return false
+    var binding := Mappings.capture(event, physical.button_pressed, device.selected - 1)
+    if not binding.is_empty():
+        if event_target == -1:
+            drafts[active].events.append(binding)
+        else:
+            drafts[active].events[event_target] = binding
+        end_capture()
+        update_dirty()
+    return true
+
+func open_manual() -> void:
+    if drafts[active].events.size() >= 32:
+        message = "An action can have up to 32 bindings."
+        return
+    kind.select(0)
+    manual_kind(0)
+    manual_value.clear()
+    for toggle in [shift, control_key, alt, meta]:
+        toggle.set_pressed_no_signal(false)
+    DesktopWindow.popup(manual_dialog, Vector2i(390, 170))
+    manual_value.grab_focus.call_deferred()
+
+func manual_kind(index: int) -> void:
+    manual_value.placeholder_text = ["Godot key name (e.g. Space, Escape or K)", "Mouse button number (1–9)",
+        "Godot gamepad button index (0 for A)", "Godot axis index (0 for Left X)", "Godot axis index (0 for Left X)"][index]
+    for toggle in [shift, control_key, alt, meta]:
+        toggle.disabled = index > 1
+
+func submit_manual() -> void:
+    var value := manual_value.text.strip_edges()
+    var event := {"device": device.selected - 1}
+    if kind.selected == 0:
+        event["class"] = "InputEventKey"
+        event["physical_keycode" if physical.button_pressed else "keycode"] = OS.find_keycode_from_string(value)
+    elif value.is_valid_int() and kind.selected < 3:
+        event["class"] = "InputEventMouseButton" if kind.selected == 1 else "InputEventJoypadButton"
+        event.button_index = value.to_int()
+    elif value.is_valid_int():
+        event["class"] = "InputEventJoypadMotion"
+        event.axis = value.to_int()
+        event.axis_value = 1.0 if kind.selected == 3 else -1.0
+    if kind.selected <= 1:
+        var keys := [shift, control_key, alt, meta]
+        for index in keys.size():
+            if keys[index].button_pressed:
+                event[Mappings.MODIFIERS[index]] = true
+    if not Mappings.valid_event(event):
+        message = "Enter a recognized Godot key name, button or axis index."
+        return
+    drafts[active].events.append(event)
+    update_dirty()
+    update_bindings()
+
+func remove_binding() -> void:
+    var picked := bindings.get_selected_items()
+    if not picked.is_empty():
+        drafts[active].events.remove_at(picked[0])
+        update_dirty()
+        update_bindings()
+
+func update_dirty() -> void:
+    dirty = drafts != source_actions
+    draft_changed.emit(dirty)
+
+func apply() -> void:
+    var updates := {}
+    for name in source_actions:
+        if not drafts.has(name):
+            updates[name] = null
+    for name in drafts:
+        if drafts[name] != source_actions.get(name) or (name == "ide_action" and not native_config.sections.has("input")):
+            updates[name] = Mappings.action_text(drafts[name])
+    apply_requested.emit(native_config, updates)

@@ -81,6 +81,7 @@ static func export_revision(root: String) -> Dictionary:
     if scan.has("error") or scan.limited:
         return {"error": scan.get("error", "The assets exceed the export inventory limits.")}
     var hashes := {}
+    var notices := {}
     var total := 0
     for path in scan.assets:
         var file := root.path_join(path)
@@ -88,7 +89,13 @@ static func export_revision(root: String) -> Dictionary:
         if total > MAX_EXPORT_ASSETS or not Files.safe_path(file) or not FileAccess.file_exists(file):
             return {"error": "The asset inventory is too large or changed during export."}
         hashes[path] = FileAccess.get_sha256(file)
-    return {"scan": scan.assets, "hashes": hashes}
+        var license := file + ".license"
+        if FileAccess.file_exists(license) or DirAccess.dir_exists_absolute(license):
+            var bytes := Files.read_bytes(license, 65536)
+            if bytes.is_empty() or bytes.get_string_from_utf8().to_utf8_buffer() != bytes:
+                return {"error": "The asset license must be a nonempty UTF-8 file under 64 KiB: " + path + ".license"}
+            notices[path] = Files.sha(bytes)
+    return {"scan": scan.assets, "hashes": hashes, "notices": notices}
 
 static func managed_folder(root: String, relative: String) -> String:
     if relative != "assets" and not relative.begins_with("assets/"):
@@ -128,8 +135,6 @@ static func thumbnail(root: String, relative: String) -> Texture2D:
     return ImageTexture.create_from_image(image)
 
 static func copy_file(root: String, source: String, relative: String = "assets") -> String:
-    if OS.get_name() == "macOS":
-        return "Copy media into the assets folder in Finder, then use Import copied resources."
     var name := source.get_file()
     if not Files.safe_path(source) or not FileAccess.file_exists(source) or not TYPES.has(name.get_extension().to_lower()) \
             or RegEx.create_from_string("^[A-Za-z0-9][A-Za-z0-9 _.-]{0,119}$").search(name) == null:
@@ -137,6 +142,7 @@ static func copy_file(root: String, source: String, relative: String = "assets")
     var size := FileAccess.get_size(source)
     if size <= 0 or size > MAX_FILE_BYTES:
         return "Asset is empty or exceeds the 128 MiB copy limit."
+    var original := FileAccess.get_sha256(source)
     var folder := managed_folder(root, relative)
     var target := folder.path_join(name)
     if folder.is_empty() or not Files.safe_path(target) \
@@ -145,10 +151,22 @@ static func copy_file(root: String, source: String, relative: String = "assets")
     if FileAccess.file_exists(target) or DirAccess.dir_exists_absolute(target):
         return "An asset with this filename already exists."
     var temporary := root.path_join(".estragon-ide-lock/asset-" + Files.nonce())
-    if DirAccess.copy_absolute(source, temporary) != OK or FileAccess.get_size(temporary) != size \
+    if original.is_empty() or DirAccess.copy_absolute(source, temporary) != OK or FileAccess.get_size(temporary) != size \
+            or FileAccess.get_sha256(temporary) != original or not Files.safe_path(source) or FileAccess.get_sha256(source) != original \
             or not Files.safe_path(target) or not publish_asset(temporary, target):
         return "Could not copy the asset without overwriting an existing file."
     return ""
 
 static func publish_asset(source: String, target: String) -> bool:
     return Files.publish_new_file(source, target)
+
+static func copy_selection(root: String, paths: PackedStringArray, folder: String) -> Dictionary:
+    var copied := 0
+    var errors := []
+    for path in paths:
+        var error := copy_file(root, Files.location(path), folder)
+        if error.is_empty():
+            copied += 1
+        else:
+            errors.append(path.get_file() + " · " + error)
+    return {"copied": copied, "errors": errors, "total": paths.size()}

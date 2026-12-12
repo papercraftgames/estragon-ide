@@ -1,0 +1,24 @@
+PASS reopened the integrated fixture · Project opened with its existing lock. Build or Run requires trust.
+PASS open Project export ·
+PASS one native build exports all six selected desktop targets · Exported 6 of 6 selected presets.
+PASS Linux x86-64 Debug output and library license · Exported 6 of 6 selected presets.
+PASS Linux x86-64 Debug actual asset notice · Exported 6 of 6 selected presets.
+PASS Windows x86-64 Debug output and library license · Exported 6 of 6 selected presets.
+PASS Windows x86-64 Debug actual asset notice · Exported 6 of 6 selected presets.
+PASS macOS Universal Debug output and library license · Exported 6 of 6 selected presets.
+PASS macOS Universal Debug actual asset notice · Exported 6 of 6 selected presets.
+PASS Linux x86-64 Release output and library license · Exported 6 of 6 selected presets.
+PASS Linux x86-64 Release actual asset notice · Exported 6 of 6 selected presets.
+PASS Windows x86-64 Release output and library license · Exported 6 of 6 selected presets.
+PASS Windows x86-64 Release actual asset notice · Exported 6 of 6 selected presets.
+PASS macOS Universal Release output and library license · Exported 6 of 6 selected presets.
+PASS macOS Universal Release actual asset notice · Exported 6 of 6 selected presets.
+PASS valid user-owned preset preserved byte-for-byte · Exported 6 of 6 selected presets.
+EXPORT_RESULTS Linux x86-64 Debug · /private/tmp/ide-batch4.P00Sxp/profile/Arcade-Preview-linux-debug
+Windows x86-64 Debug · /private/tmp/ide-batch4.P00Sxp/profile/Arcade-Preview-windows-debug
+macOS Universal Debug · /private/tmp/ide-batch4.P00Sxp/profile/Arcade-Preview-macos-debug
+Linux x86-64 Release · /private/tmp/ide-batch4.P00Sxp/profile/Arcade-Preview-linux
+Windows x86-64 Release · /private/tmp/ide-batch4.P00Sxp/profile/Arcade-Preview-windows
+macOS Universal Release · /private/tmp/ide-batch4.P00Sxp/profile/Arcade-Preview-macos
+Verified native pack contains the entry, 3 compiled scripts, 4 project assets and SDK runtime. SDK tools excluded.
+BATCH4_EXPORT_PROOF failures=0

@@ -1,0 +1,313 @@
+extends Control
+
+signal back
+signal export_selected(presets: Array)
+signal preflight_requested(presets: Array)
+signal template_archive_requested(path: String)
+signal cancel
+
+const Element = preload("../../addons/estragon/runtime/composition/element.gd")
+const Presets = preload("ExportPresets.gd")
+const Templates = preload("ExportTemplates.gd")
+const State = preload("SessionState.gd")
+const Picker = preload("NativePicker.gd")
+const Files = preload("ProjectFiles.gd")
+const DesktopWindow = preload("DesktopWindow.gd")
+
+@bindable var blocked: bool
+@bindable var ready_targets: bool
+@bindable var advanced: bool
+@bindable var has_preset: bool
+@bindable var is_mac: bool
+@bindable var include_all_assets: bool = true
+@bindable var preflight: String
+@bindable var results: String
+@bindable var notice: String
+@bindable var last_output: String
+
+var root: String
+var project_name: String
+var rows: Array
+var active := -1
+var loading: bool
+var picker: Picker
+var writer: Timer
+
+func build_view() -> Element:
+    return <ScrollContainer anchor_right={1.0} anchor_bottom={1.0} follow_focus={true} horizontal_scroll_mode={ScrollContainer.SCROLL_MODE_DISABLED} resized={fit_page}>
+        <MarginContainer id="inset" size_flags_horizontal={Control.SIZE_EXPAND_FILL}>
+            <VBoxContainer id="body">
+                <Button id="back_button" text="Back to editor" theme_type_variation="GhostButton" disabled={self.blocked}
+                    size_flags_horizontal={Control.SIZE_SHRINK_BEGIN} pressed={back.emit} />
+                <Label text="Export project" theme_type_variation="PageTitle" />
+                <HFlowContainer>
+                    <OptionButton id="preset_list" accessibility_name="Export presets" custom_minimum_size={Vector2(190, 0)}
+                        size_flags_horizontal={Control.SIZE_EXPAND_FILL} fit_to_longest_item={false} item_selected={choose_preset} disabled={self.blocked} />
+                    <Button text="Add preset" disabled={self.blocked} pressed={add_preset} />
+                    <Button text="Duplicate" disabled={self.blocked or not self.has_preset} pressed={duplicate_preset} />
+                    <Button text="Remove" disabled={self.blocked or not self.has_preset} pressed={ask_remove} />
+                    <Button text="Select all" disabled={self.blocked or not self.has_preset} pressed={select_all_presets} />
+                </HFlowContainer>
+                <VBoxContainer visible={self.has_preset}>
+                    <CheckButton id="included" text="Include in Export selected" disabled={self.blocked} toggled={edit_value.bind("selected")} />
+                    <HFlowContainer>
+                        <LineEdit id="preset_name" accessibility_name="Preset name" placeholder_text="Preset name"
+                            max_length={64} size_flags_horizontal={Control.SIZE_EXPAND_FILL} editable={not self.blocked} text_changed={edit_value.bind("name")} />
+                        <OptionButton id="target" accessibility_name="Target platform and architecture" disabled={self.blocked} item_selected={edit_target} />
+                        <OptionButton id="profile" accessibility_name="Build profile" disabled={self.blocked} item_selected={edit_profile} />
+                    </HFlowContainer>
+                    <Label text="Destination and artifact name" theme_type_variation="SettingTitle" />
+                    <HFlowContainer>
+                        <LineEdit id="destination" accessibility_name="Destination directory" placeholder_text="Absolute path to a new export folder"
+                            size_flags_horizontal={Control.SIZE_EXPAND_FILL} editable={not self.blocked} text_changed={edit_value.bind("destination")} />
+                        <Button text="Choose destination…" disabled={self.blocked} pressed={choose_destination} />
+                    </HFlowContainer>
+                    <LineEdit id="filename" accessibility_name="Artifact filename without extension"
+                        placeholder_text="Artifact filename without extension" editable={not self.blocked} text_changed={edit_value.bind("filename")} />
+                    <Label text="Application metadata" theme_type_variation="SettingTitle" />
+                    <HFlowContainer>
+                        <LineEdit id="product" accessibility_name="Display name" placeholder_text="Display name"
+                            size_flags_horizontal={Control.SIZE_EXPAND_FILL} editable={not self.blocked} text_changed={edit_value.bind("product")} />
+                        <LineEdit id="version" accessibility_name="Version" placeholder_text="major.minor.patch"
+                            editable={not self.blocked} text_changed={edit_value.bind("version")} />
+                        <LineEdit id="build" accessibility_name="Build number" placeholder_text="Build number" editable={not self.blocked}
+                            text_changed={edit_value.bind("build")} tooltip_text="Used by macOS and Windows" />
+                    </HFlowContainer>
+                    <LineEdit id="identifier" visible={self.is_mac} accessibility_name="macOS bundle identifier" placeholder_text="games.example.myproject"
+                        editable={not self.blocked} text_changed={edit_value.bind("identifier")} />
+                    <LineEdit id="icon" accessibility_name="Project app icon" placeholder_text="Icon path under assets/ (optional PNG, WebP or SVG)"
+                        editable={not self.blocked} text_changed={edit_value.bind("icon")} />
+                    <CheckButton text="Advanced export settings" button_pressed={self.advanced} toggled={toggle_advanced} />
+                    <VBoxContainer visible={self.advanced}>
+                        <CheckButton id="all_assets" text="Include all project assets" disabled={self.blocked} toggled={edit_value.bind("all_assets")} />
+                        <LineEdit id="resources" accessibility_name="Explicit export resource paths" placeholder_text="Explicit assets, separated by commas"
+                            visible={not self.include_all_assets} editable={not self.blocked} text_changed={edit_resources} />
+                        <Label visible={not self.include_all_assets} text="Add assets loaded at runtime when exporting an explicit selection."
+                            theme_type_variation="Detail" autowrap_mode={TextServer.AUTOWRAP_WORD_SMART} />
+                        <HFlowContainer>
+                            <Button id="templates" text="Choose official templates…" disabled={self.blocked} pressed={choose_templates} />
+                            <LineEdit id="template_path" accessibility_name="Official local template archive" placeholder_text="Local TPZ path"
+                                size_flags_horizontal={Control.SIZE_EXPAND_FILL} editable={not self.blocked} />
+                            <Button text="Verify and install" disabled={self.blocked} pressed={install_templates} />
+                        </HFlowContainer>
+                    </VBoxContainer>
+                </VBoxContainer>
+                <HSeparator />
+                <Label text={self.preflight} theme_type_variation="Detail" autowrap_mode={TextServer.AUTOWRAP_WORD_SMART} />
+                <Label text={self.notice} theme_type_variation="Detail" autowrap_mode={TextServer.AUTOWRAP_WORD_SMART} />
+                <Label visible={not self.results.is_empty()} text={self.results} autowrap_mode={TextServer.AUTOWRAP_WORD_SMART} />
+                <HFlowContainer alignment={FlowContainer.ALIGNMENT_END}>
+                    <Button visible={not self.blocked and not self.last_output.is_empty()} text="Reveal last export" pressed={reveal_last} />
+                    <Button visible={self.blocked} text="Cancel operation" pressed={cancel.emit} />
+                    <Button text="Export selected" theme_type_variation="PrimaryButton" disabled={self.blocked or not self.ready_targets} pressed={submit} />
+                </HFlowContainer>
+            </VBoxContainer>
+        </MarginContainer>
+        <ConfirmationDialog id="remove_dialog" title="Remove export preset?" ok_button_text="Remove preset"
+            dialog_text="Existing export files are kept." confirmed={remove_preset} />
+    </ScrollContainer>
+
+func _ready() -> void:
+    render_complete.connect(initialize, CONNECT_ONE_SHOT)
+
+func initialize() -> void:
+    for item in Presets.PLATFORMS.values():
+        target.add_item(item)
+    for entry in ["Release", "Debug"]:
+        profile.add_item(entry)
+    for option in [preset_list, target, profile]:
+        DesktopWindow.configure_menu(option.get_popup())
+    writer = Timer.new()
+    writer.one_shot = true
+    writer.wait_time = 0.25
+    writer.timeout.connect(remember)
+    add_child(writer)
+    body.add_theme_constant_override("separation", 12)
+    back_button.icon = get_theme_icon("back", "ActionGlyph")
+    fit_page()
+
+func fit_page() -> void:
+    if inset == null:
+        return
+    var pad := maxi(16, floori((size.x - 890.0) / 2.0))
+    inset.add_theme_constant_override("margin_left", pad)
+    inset.add_theme_constant_override("margin_right", pad)
+    inset.add_theme_constant_override("margin_top", 24)
+    inset.add_theme_constant_override("margin_bottom", 24)
+
+func open_project(project: String, label: String) -> void:
+    if root != project:
+        flush()
+        root = project
+        project_name = label
+        results = ""
+        last_output = ""
+        var saved := State.project_state(project)
+        rows = Presets.stored(saved.get("desktop_presets"))
+        if rows.is_empty() and saved.desktop_presets.is_empty():
+            var first := Presets.new_preset(root, project_name, Templates.TARGET, saved.export_debug, 1)
+            first.destination = saved.export_destinations.get("Debug" if saved.export_debug else "Release", first.destination)
+            rows.append(first)
+        rebuild_presets(0)
+    request_preflight()
+
+func rebuild_presets(index: int) -> void:
+    preset_list.clear()
+    for preset in rows:
+        preset_list.add_item(preset.name + ("  ✓" if preset.selected else ""))
+    has_preset = not rows.is_empty()
+    active = -1
+    if has_preset:
+        preset_list.select(clampi(index, 0, rows.size() - 1))
+        choose_preset(preset_list.selected)
+
+func choose_preset(index: int) -> void:
+    active = index
+    var preset: Dictionary = rows[index]
+    loading = true
+    preset_name.text = preset.name
+    included.button_pressed = preset.selected
+    target.select(Presets.PLATFORMS.keys().find(preset.target))
+    profile.select(int(preset.debug))
+    for pair in [[destination, "destination"], [filename, "filename"], [product, "product"], [version, "version"],
+            [build, "build"], [identifier, "identifier"], [icon, "icon"]]:
+        pair[0].text = preset[pair[1]]
+    all_assets.button_pressed = preset.all_assets
+    include_all_assets = preset.all_assets
+    resources.text = ", ".join(preset.resources)
+    is_mac = preset.target == Templates.MACOS
+    loading = false
+
+func edit_value(value: Variant, key: String) -> void:
+    if loading or active < 0:
+        return
+    if key == "icon":
+        value = str(value).strip_edges().trim_prefix("res://")
+    elif key == "all_assets":
+        include_all_assets = value
+    rows[active][key] = value
+    var preset: Dictionary = rows[active]
+    preset_list.set_item_text(active, preset.name + ("  ✓" if preset.selected else ""))
+    ready_targets = false
+    writer.start()
+
+func edit_target(index: int) -> void:
+    var value: String = Presets.PLATFORMS.keys()[index]
+    is_mac = value == Templates.MACOS
+    edit_value(value, "target")
+
+func edit_profile(index: int) -> void:
+    edit_value(index == 1, "debug")
+
+func edit_resources(value: String) -> void:
+    var paths := []
+    for part in value.split(",", false):
+        var path := str(part).strip_edges().trim_prefix("res://")
+        if not path.is_empty() and not paths.has(path):
+            paths.append(path)
+    edit_value(paths, "resources")
+
+func add_preset() -> void:
+    if rows.size() >= Presets.LIMIT:
+        notice = "A project can keep up to 16 presets."
+        return
+    rows.append(Presets.new_preset(root, project_name, Templates.TARGET, false, rows.size() + 1))
+    rebuild_presets(rows.size() - 1)
+    writer.start()
+    request_preflight()
+
+func duplicate_preset() -> void:
+    if active < 0 or rows.size() >= Presets.LIMIT:
+        return
+    var copy: Dictionary = rows[active].duplicate(true)
+    var defaults := Presets.new_preset(root, project_name, copy.target, copy.debug, rows.size() + 1)
+    copy.id = defaults.id
+    copy.name = copy.name.left(57) + " copy"
+    copy.destination = defaults.destination
+    copy.selected = false
+    rows.append(copy)
+    rebuild_presets(rows.size() - 1)
+    writer.start()
+    request_preflight()
+
+func select_all_presets() -> void:
+    for preset in rows:
+        preset.selected = true
+    rebuild_presets(active)
+    writer.start()
+    request_preflight()
+
+func ask_remove() -> void:
+    DesktopWindow.popup(remove_dialog, Vector2i(390, 130))
+
+func remove_preset() -> void:
+    if active >= 0:
+        var previous := active
+        rows.remove_at(active)
+        rebuild_presets(previous)
+        writer.start()
+        request_preflight()
+
+func toggle_advanced(value: bool) -> void:
+    advanced = value
+
+func flush() -> void:
+    if writer != null and not writer.is_stopped():
+        remember()
+
+func remember() -> void:
+    writer.stop()
+    if root.is_empty():
+        return
+    var saved := State.project_state(root)
+    saved.desktop_presets = {"schema": 1, "rows": rows.duplicate(true)}
+    if not State.save_project_state(root, saved):
+        notice = "Could not save the export presets."
+    if is_visible_in_tree():
+        request_preflight()
+
+func chosen() -> Array:
+    return rows.filter(func(preset): return preset.selected)
+
+func request_preflight() -> void:
+    preflight_requested.emit(chosen())
+
+func submit() -> void:
+    flush()
+    results = ""
+    last_output = ""
+    export_selected.emit(chosen().duplicate(true))
+
+func choose_destination() -> void:
+    picker.choose("Choose a new export directory name", destination.text, DisplayServer.FILE_DIALOG_MODE_SAVE_FILE,
+        [], destination, destination_chosen, show_notice)
+
+func destination_chosen(paths: PackedStringArray) -> void:
+    destination.text = Files.location(paths[0])
+    edit_value(destination.text, "destination")
+
+func choose_templates() -> void:
+    picker.choose("Choose official Godot export templates", template_path.text, DisplayServer.FILE_DIALOG_MODE_OPEN_FILE,
+        ["*.tpz;Godot export templates"], templates, templates_chosen, show_notice)
+
+func templates_chosen(paths: PackedStringArray) -> void:
+    template_path.text = Files.location(paths[0])
+
+func install_templates() -> void:
+    var path := template_path.text.strip_edges()
+    if not path.is_absolute_path():
+        notice = "Choose or enter the absolute path of the official TPZ."
+    else:
+        template_archive_requested.emit(Files.location(path))
+
+func show_notice(value: String) -> void:
+    notice = value
+
+func record_result(value: String, path: String = "") -> void:
+    results += ("\n" if not results.is_empty() else "") + value
+    if not path.is_empty():
+        last_output = path
+
+func reveal_last() -> void:
+    if not last_output.is_empty() and not Picker.reveal(last_output):
+        notice = "Could not reveal the export folder."

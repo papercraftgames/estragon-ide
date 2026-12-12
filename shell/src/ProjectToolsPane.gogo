@@ -1,183 +1,59 @@
 extends Control
 
 signal back()
-signal add_assets(paths: PackedStringArray, folder: String)
-signal new_folder_requested(parent: String, name: String)
-signal import_assets()
-signal source_requested(path: String)
 signal save_settings(base: Dictionary, revised: Dictionary)
-signal change_versions()
-signal export_project(path: String, debug: bool)
-signal export_checked(debug: bool)
+signal save_input_map(config: Dictionary, updates: Dictionary)
+signal change_library(path: String, checksum: String)
+signal validate_toolchain(pair: Dictionary, paths: Dictionary)
+signal inspect_toolchain(pair: Dictionary)
+signal manage_toolchains()
+signal export_project(presets: Array)
+signal export_checked(presets: Array)
 signal template_archive_requested(path: String)
 signal cancel()
 
 const Element = preload("../../addons/estragon/runtime/composition/element.gd")
 const Settings = preload("ProjectSettingsFile.gd")
-const Assets = preload("ProjectAssets.gd")
+const InputMapPane = preload("InputMapPane.gd")
+const RuntimeSettingsPane = preload("RuntimeSettingsPane.gd")
+const NativeConfig = preload("NativeProjectConfig.gd")
+const Library = preload("RuntimeLibrary.gd")
+const Catalog = preload("ReleaseCatalog.gd")
 const Picker = preload("NativePicker.gd")
 const Files = preload("ProjectFiles.gd")
 const Sources = preload("SourceTree.gd")
-const State = preload("SessionState.gd")
-const Platform = preload("HostPlatform.gd")
 const DesktopWindow = preload("DesktopWindow.gd")
-const Export = preload("DesktopExport.gd")
-const IdeTheme = preload("IdeTheme.gd")
+const ExportPane = preload("ExportPane.gd")
 
 @bindable var blocked: bool
 @bindable var notice: String
-@bindable var log_text: String
 @bindable var page: int = -1
 @bindable var section: int
 @bindable var dirty: bool
-@bindable var asset_notice: String
-@bindable var asset_name: String
-@bindable var asset_details: String
-@bindable var selected: String
-@bindable var completed: String
-@bindable var source_status: String
-@bindable var engine_status: String
-@bindable var template_source: String
-@bindable var can_export: bool
-@bindable var advanced: bool
-@bindable var wide: bool
 @bindable var settings_project: String
+@bindable var candidate_detail: String
+@bindable var candidate_action: String = "Verify or repair pinned tools"
+@bindable var candidate_advanced: bool
+@bindable var acquiring_toolchain: bool
+@bindable var input_dirty: bool
+@bindable var library_present: bool
+@bindable var library_summary: String
 
 var project: String
 var identity: Dictionary
-var inventory: Dictionary
-var observer: Timer
 var picker: Picker
-var destinations: Dictionary
-var profiles: Dictionary
-var asset_folder := "assets"
 var loading: bool
-var thumbnails: Dictionary
-var tile_glyphs: Dictionary
 var entry_paths: Array
-var authored: Dictionary
-const THUMBNAIL_LIMIT := 72
-var preference_writer: Timer
+var candidates: Array
+var candidate: Dictionary
+var settings_config: Dictionary
+var remove_library: bool
 
 func build_view() -> Element:
     return <Control anchor_right={1.0} anchor_bottom={1.0}>
-        <ScrollContainer id="tools_scroll" visible={self.page == 0 or self.page == 2} anchor_right={1.0} anchor_bottom={1.0}
-                horizontal_scroll_mode={ScrollContainer.SCROLL_MODE_DISABLED} follow_focus={true} resized={fit_page}>
-            <MarginContainer id="page_inset" size_flags_horizontal={Control.SIZE_EXPAND_FILL}>
-                <VBoxContainer id="tool_page">
-                    <Button id="tools_back" text="Back to editor" theme_type_variation="GhostButton"
-                        size_flags_horizontal={Control.SIZE_SHRINK_BEGIN} disabled={self.blocked} pressed={back.emit} />
-                    <HFlowContainer>
-                        <VBoxContainer size_flags_horizontal={Control.SIZE_EXPAND_FILL}>
-                            <Label text={"PROJECT / ASSETS" if self.page == 0 else "PROJECT / EXPORT"} theme_type_variation="Kicker" />
-                            <Label text={"Assets" if self.page == 0 else "Export project"} theme_type_variation="PageTitle" />
-                            <Label text={"Import files using the system picker. Keep source assets in your project." if self.page == 0 else "Package a built project using its pinned engine and verified export templates."}
-                                theme_type_variation="Detail" autowrap_mode={TextServer.AUTOWRAP_WORD_SMART} />
-                        </VBoxContainer>
-                        <Button id="asset_pick" visible={self.page == 0} text="Import assets…" theme_type_variation="PrimaryButton"
-                            size_flags_vertical={Control.SIZE_SHRINK_END} disabled={self.blocked or OS.get_name() == "macOS"} pressed={choose_assets} />
-                    </HFlowContainer>
-                    <HSeparator />
-                    <HFlowContainer id="asset_columns" visible={self.page == 0}>
-                        <VBoxContainer id="asset_main" size_flags_horizontal={Control.SIZE_EXPAND_FILL}>
-                            <HFlowContainer>
-                                <Label text="Project assets" theme_type_variation="SectionTitle" size_flags_horizontal={Control.SIZE_EXPAND_FILL} />
-                                <Button id="new_asset_folder" text="New folder" disabled={self.blocked} pressed={open_folder_dialog} />
-                            </HFlowContainer>
-                            <HFlowContainer>
-                                <LineEdit id="asset_filter" placeholder_text="Filter assets…" accessibility_name="Filter assets" size_flags_horizontal={Control.SIZE_EXPAND_FILL} text_changed={filter_assets} />
-                                <Button id="grid_mode" text="Grid" theme_type_variation="ModeButton" toggle_mode={true} pressed={set_asset_mode.bind(true)} />
-                                <Button id="list_mode" text="List" theme_type_variation="ModeButton" toggle_mode={true} pressed={set_asset_mode.bind(false)} />
-                            </HFlowContainer>
-                            <ItemList id="asset_list" size_flags_horizontal={Control.SIZE_EXPAND_FILL} custom_minimum_size={Vector2(0, 236)} item_selected={select_index} item_activated={activate_index} />
-                            <Label text={self.asset_notice} theme_type_variation="Detail" autowrap_mode={TextServer.AUTOWRAP_WORD_SMART} />
-                            <HFlowContainer>
-                                <Button text="Refresh files" disabled={self.blocked} pressed={refresh_assets} />
-                                <Button text="Import copied resources" disabled={self.blocked} pressed={import_assets.emit} />
-                            </HFlowContainer>
-                            <HFlowContainer id="manual_assets" visible={false}>
-                                <LineEdit id="asset_path" placeholder_text="Absolute asset path" accessibility_name="Absolute asset path" size_flags_horizontal={Control.SIZE_EXPAND_FILL} />
-                                <Button text="Copy file" disabled={self.blocked} pressed={copy_asset} />
-                            </HFlowContainer>
-                        </VBoxContainer>
-                        <VSeparator visible={self.wide} />
-                        <VBoxContainer id="asset_summary">
-                            <Label text="Details" theme_type_variation="SectionTitle" />
-                            <HSeparator />
-                            <Label text={self.asset_name} theme_type_variation="SettingTitle" autowrap_mode={TextServer.AUTOWRAP_WORD_SMART} />
-                            <Label text={self.asset_details} theme_type_variation="Detail" autowrap_mode={TextServer.AUTOWRAP_WORD_SMART} />
-                            <Button text="Copy resource path" disabled={self.selected.is_empty()} pressed={copy_resource_path} />
-                            <Button text="Reveal in system file manager" disabled={self.selected.is_empty()} pressed={reveal_selected} />
-                            <Button text="Open source" visible={self.selected.ends_with(".gogo")} pressed={open_source} />
-                        </VBoxContainer>
-                    </HFlowContainer>
-                    <HFlowContainer id="export_columns" visible={self.page == 2}>
-                        <VBoxContainer id="export_main" size_flags_horizontal={Control.SIZE_EXPAND_FILL}>
-                            <Label text="Target platform" theme_type_variation="SettingTitle" />
-                            <PanelContainer theme_type_variation="Rail">
-                                <MarginContainer id="target_margin">
-                                    <VBoxContainer>
-                                        <Label text="Linux x86-64" theme_type_variation="SectionTitle" />
-                                        <Label text={"Managed desktop export · supported on this host" if Platform.project_export() else "Requires a Linux x86-64 host"}
-                                            theme_type_variation="Detail" autowrap_mode={TextServer.AUTOWRAP_WORD_SMART} />
-                                    </VBoxContainer>
-                                </MarginContainer>
-                            </PanelContainer>
-                            <Label text="macOS, Windows and Web export are unavailable." theme_type_variation="Detail" autowrap_mode={TextServer.AUTOWRAP_WORD_SMART} />
-                            <Label text="Build profile" theme_type_variation="SettingTitle" />
-                            <OptionButton id="profile" accessibility_name="Build profile" disabled={self.blocked or not Platform.project_export()} item_selected={profile_changed} />
-                            <Label text="Destination folder" theme_type_variation="SettingTitle" />
-                            <HFlowContainer>
-                                <LineEdit id="destination" placeholder_text="Absolute path for a new export directory" accessibility_name="Destination folder"
-                                    size_flags_horizontal={Control.SIZE_EXPAND_FILL} editable={not self.blocked and Platform.project_export()} text_changed={destination_changed} />
-                                <Button text="Choose…" disabled={self.blocked or not Platform.project_export()} pressed={choose_destination} />
-                            </HFlowContainer>
-                            <Label text="Choose a new folder. Existing files are kept in place." theme_type_variation="Detail" autowrap_mode={TextServer.AUTOWRAP_WORD_SMART} />
-                            <Button text={"⌄  Advanced export settings" if self.advanced else "›  Advanced export settings"} theme_type_variation="GhostButton"
-                                alignment={HORIZONTAL_ALIGNMENT_LEFT} pressed={toggle_advanced} />
-                            <Label visible={self.advanced} text="Every export verifies the executable, resource pack and license notices. The IDE stages its own preset."
-                                theme_type_variation="Detail" autowrap_mode={TextServer.AUTOWRAP_WORD_SMART} />
-                            <Button id="template_picker" visible={self.advanced and Platform.project_export()} text="Install local templates…"
-                                size_flags_horizontal={Control.SIZE_SHRINK_BEGIN} disabled={self.blocked} pressed={choose_templates} />
-                            <HFlowContainer id="manual_templates" visible={false}>
-                                <LineEdit id="template_path" placeholder_text="Absolute path to the official TPZ" size_flags_horizontal={Control.SIZE_EXPAND_FILL}
-                                    accessibility_name="Local export template archive" />
-                                <Button text="Install archive" disabled={self.blocked} pressed={install_manual_templates} />
-                            </HFlowContainer>
-                        </VBoxContainer>
-                        <VSeparator visible={self.wide} />
-                        <VBoxContainer id="export_summary">
-                            <Label text="Preflight" theme_type_variation="SectionTitle" />
-                            <HSeparator />
-                            <Label text={self.source_status} autowrap_mode={TextServer.AUTOWRAP_WORD_SMART} />
-                            <Label text={self.engine_status} autowrap_mode={TextServer.AUTOWRAP_WORD_SMART} />
-                            <Label text={self.template_source} theme_type_variation="Detail" autowrap_mode={TextServer.AUTOWRAP_WORD_SMART} />
-                            <HSeparator />
-                            <Label text="Expected output" theme_type_variation="SettingTitle" />
-                            <Label text={Export.BINARY + "\nApplication.pck\nlicenses/"} theme_type_variation="Detail" />
-                            <VBoxContainer visible={not self.completed.is_empty()}>
-                                <HSeparator />
-                                <Label text="Export complete" theme_type_variation="SettingTitle" />
-                                <Label text={self.completed} autowrap_mode={TextServer.AUTOWRAP_WORD_SMART} />
-                                <Button text="Reveal export folder" pressed={reveal_export} />
-                                <Button text="Copy export path" pressed={copy_export} />
-                            </VBoxContainer>
-                        </VBoxContainer>
-                    </HFlowContainer>
-                    <HSeparator />
-                    <Label text={self.notice} theme_type_variation="Detail" autowrap_mode={TextServer.AUTOWRAP_WORD_SMART} />
-                    <RichTextLabel visible={self.page == 2 and self.advanced and not self.log_text.is_empty()} text={self.log_text}
-                        selection_enabled={true} custom_minimum_size={Vector2(0, 130)} />
-                    <Button visible={self.page == 0 and self.blocked} text="Cancel operation" size_flags_horizontal={Control.SIZE_SHRINK_BEGIN} pressed={cancel.emit} />
-                    <HFlowContainer visible={self.page == 2} alignment={FlowContainer.ALIGNMENT_END}>
-                        <Button visible={not self.blocked} text="Cancel" pressed={back.emit} />
-                        <Button visible={self.blocked} text="Cancel operation" pressed={cancel.emit} />
-                        <Button id="export_button" text="Export project" theme_type_variation="PrimaryButton"
-                            disabled={self.blocked or not self.can_export} pressed={request_export} />
-                    </HFlowContainer>
-                </VBoxContainer>
-            </MarginContainer>
-        </ScrollContainer>
+        <ExportPane id="export_view" anchor_right={1.0} anchor_bottom={1.0} visible={self.page == 2} blocked={self.blocked}
+            back={back.emit} export_selected={export_project.emit} preflight_requested={export_checked.emit}
+            template_archive_requested={template_archive_requested.emit} cancel={cancel.emit} />
         <HBoxContainer id="settings_columns" visible={self.page == 1} anchor_right={1.0} anchor_bottom={1.0}>
             <PanelContainer id="settings_rail" theme_type_variation="Rail" custom_minimum_size={Vector2(223, 0)}>
                 <ScrollContainer horizontal_scroll_mode={ScrollContainer.SCROLL_MODE_DISABLED} follow_focus={true}>
@@ -185,11 +61,13 @@ func build_view() -> Element:
                         <VBoxContainer size_flags_horizontal={Control.SIZE_EXPAND_FILL}>
                             <Label text="Project settings" theme_type_variation="SectionTitle" autowrap_mode={TextServer.AUTOWRAP_WORD_SMART} />
                             <Button id="general_nav" text="General" theme_type_variation="NavButton" alignment={HORIZONTAL_ALIGNMENT_LEFT}
-                                toggle_mode={true} button_pressed={self.section == 0} pressed={settings_section.bind(0)} />
+                                disabled={self.blocked} toggle_mode={true} button_pressed={self.section == 0} pressed={settings_section.bind(0)} />
                             <Button id="toolchain_nav" text="Toolchain" theme_type_variation="NavButton" alignment={HORIZONTAL_ALIGNMENT_LEFT}
-                                toggle_mode={true} button_pressed={self.section == 1} pressed={settings_section.bind(1)} />
+                                disabled={self.blocked} toggle_mode={true} button_pressed={self.section == 1} pressed={settings_section.bind(1)} />
                             <Button id="input_nav" text="Input" theme_type_variation="NavButton" alignment={HORIZONTAL_ALIGNMENT_LEFT}
-                                toggle_mode={true} button_pressed={self.section == 2} pressed={settings_section.bind(2)} />
+                                disabled={self.blocked} toggle_mode={true} button_pressed={self.section == 2} pressed={settings_section.bind(2)} />
+                            <Button id="library_nav" text="Runtime library" theme_type_variation="NavButton" alignment={HORIZONTAL_ALIGNMENT_LEFT}
+                                disabled={self.blocked} toggle_mode={true} button_pressed={self.section == 3} pressed={settings_section.bind(3)} />
                         </VBoxContainer>
                     </MarginContainer>
                 </ScrollContainer>
@@ -200,7 +78,7 @@ func build_view() -> Element:
                 <MarginContainer id="settings_inset" size_flags_horizontal={Control.SIZE_EXPAND_FILL}>
                     <VBoxContainer id="settings_body">
                         <Button id="settings_back" text="Back to editor" theme_type_variation="GhostButton" size_flags_horizontal={Control.SIZE_SHRINK_BEGIN} disabled={self.blocked} pressed={back.emit} />
-                        <Label text={["General", "Toolchain", "Input"][self.section]} theme_type_variation="PageTitle" />
+                        <Label text={["General", "Toolchain", "Input", "Runtime library"][self.section]} theme_type_variation="PageTitle" />
                         <Label text={"Settings for " + self.settings_project + "."} theme_type_variation="Detail" />
                         <VBoxContainer id="settings_general" visible={self.section == 0}>
                             <Label text="PROJECT IDENTITY" theme_type_variation="Kicker" />
@@ -246,29 +124,58 @@ func build_view() -> Element:
                                 </VBoxContainer>
                                 <OptionButton id="renderer_input" accessibility_name="Project renderer" item_selected={settings_changed} />
                             </HFlowContainer>
+                            <Label text="Initial window dimensions can use 0 to follow the viewport. An FPS cap of 0 uses the engine default."
+                                theme_type_variation="Detail" autowrap_mode={TextServer.AUTOWRAP_WORD_SMART} />
+                            <RuntimeSettingsPane id="runtime_settings" changed={settings_changed.bind(null)} />
                         </VBoxContainer>
                         <VBoxContainer visible={self.section == 1}>
                             <Label text="PINNED VERSIONS" theme_type_variation="Kicker" />
                             <HSeparator />
                             <Label id="pin_label" autowrap_mode={TextServer.AUTOWRAP_WORD_SMART} />
                             <HSeparator />
-                            <Button text="Change versions…" size_flags_horizontal={Control.SIZE_SHRINK_BEGIN}
-                                disabled={self.dirty or self.blocked} pressed={change_versions.emit} />
-                            <Label text={"Apply or cancel the draft before changing versions." if self.dirty else "Validate the replacement before publishing a new lock."}
+                            <Label text="Reviewed toolchain" theme_type_variation="SettingTitle" />
+                            <OptionButton id="candidate_list" accessibility_name="Reviewed toolchain" fit_to_longest_item={false}
+                                disabled={self.blocked} item_selected={choose_candidate} />
+                            <Label text={self.candidate_detail} theme_type_variation="Detail" autowrap_mode={TextServer.AUTOWRAP_WORD_SMART} />
+                            <CheckButton text="Advanced acquisition details" button_pressed={self.candidate_advanced} toggled={show_candidate_advanced} />
+                            <VBoxContainer visible={self.candidate_advanced}>
+                                <Label id="candidate_digests" theme_type_variation="Detail" autowrap_mode={TextServer.AUTOWRAP_ARBITRARY} />
+                                <LineEdit id="candidate_editor" accessibility_name="Local Godot editor path" placeholder_text="Local Godot editor path (optional)" editable={not self.blocked} />
+                                <LineEdit id="candidate_zip" accessibility_name="Local SDK archive path" placeholder_text="Local SDK archive path (optional)" editable={not self.blocked} />
+                                <LineEdit id="candidate_checksum" accessibility_name="SDK checksum file path" placeholder_text="SDK checksum file path (optional)" editable={not self.blocked} />
+                            </VBoxContainer>
+                            <HFlowContainer>
+                                <Button text={self.candidate_action} theme_type_variation="PrimaryButton"
+                                    disabled={self.dirty or self.blocked or self.input_dirty} pressed={request_validation} />
+                                <Button text="Reset candidate" disabled={self.blocked} pressed={reset_candidate} />
+                                <Button text="Manage toolchains" disabled={self.blocked} pressed={manage_toolchains.emit} />
+                                <Button visible={self.acquiring_toolchain} text="Cancel setup" pressed={cancel.emit} />
+                            </HFlowContainer>
+                            <Label visible={self.dirty} text="Apply or cancel the draft before changing versions."
                                 theme_type_variation="Detail" autowrap_mode={TextServer.AUTOWRAP_WORD_SMART} />
                         </VBoxContainer>
-                        <VBoxContainer visible={self.section == 2}>
-                            <Label text="INPUT" theme_type_variation="Kicker" />
-                            <HSeparator />
+                        <InputMapPane id="input_map" visible={self.section == 2} blocked={self.blocked}
+                            apply_requested={save_input_map.emit} draft_changed={mark_input_dirty} />
+                        <VBoxContainer visible={self.section == 3}>
+                            <Label text={self.library_summary} theme_type_variation="Detail" autowrap_mode={TextServer.AUTOWRAP_WORD_SMART} />
+                            <Label text="Choose a reviewed local library archive and enter its independent SHA-256. Its Gogo code runs with the project after you authorize execution."
+                                theme_type_variation="Detail" autowrap_mode={TextServer.AUTOWRAP_WORD_SMART} />
                             <HFlowContainer>
-                                <Label text="ide_action" theme_type_variation="SettingTitle" size_flags_horizontal={Control.SIZE_EXPAND_FILL} />
-                                <OptionButton id="key_input" accessibility_name="ide_action key" item_selected={settings_changed} />
+                                <LineEdit id="library_path" placeholder_text="Local ZIP path" accessibility_name="Local ZIP path" size_flags_horizontal={Control.SIZE_EXPAND_FILL} editable={not self.blocked} />
+                                <Button text="Choose ZIP…" disabled={self.blocked} pressed={choose_library} />
+                            </HFlowContainer>
+                            <LineEdit id="library_checksum" placeholder_text="SHA-256" accessibility_name="Library SHA-256" max_length={64} editable={not self.blocked} />
+                            <HFlowContainer>
+                                <Button text={"Install, update or restore…" if self.library_present else "Install library…"}
+                                    theme_type_variation="PrimaryButton" disabled={self.blocked} pressed={confirm_library.bind(false)} />
+                                <Button visible={self.library_present} text="Restore from cache" disabled={self.blocked} pressed={restore_library} />
+                                <Button visible={self.library_present} text="Remove library…" disabled={self.blocked} pressed={confirm_library.bind(true)} />
                             </HFlowContainer>
                         </VBoxContainer>
                         <Label visible={self.dirty} text="Unsaved project settings" theme_type_variation="Detail" />
                         <Label text={self.notice} theme_type_variation="Detail" autowrap_mode={TextServer.AUTOWRAP_WORD_SMART} />
-                        <HFlowContainer alignment={FlowContainer.ALIGNMENT_END}>
-                            <Button text="Cancel" pressed={back.emit} />
+                        <HFlowContainer visible={self.section == 0 or (self.section == 1 and self.dirty)} alignment={FlowContainer.ALIGNMENT_END}>
+                            <Button text="Cancel" disabled={self.blocked} pressed={cancel_settings_draft} />
                             <Button id="apply_settings_button" text="Apply changes" theme_type_variation="PrimaryButton"
                                 disabled={self.blocked or not self.dirty} pressed={apply_settings} />
                         </HFlowContainer>
@@ -276,12 +183,7 @@ func build_view() -> Element:
                 </MarginContainer>
             </ScrollContainer>
         </HBoxContainer>
-        <ConfirmationDialog id="folder_dialog" title="New asset folder" ok_button_text="Create" confirmed={create_folder}>
-            <VBoxContainer>
-                <Label text="Folder name" theme_type_variation="SettingTitle" />
-                <LineEdit id="folder_name" accessibility_name="Asset folder name" />
-            </VBoxContainer>
-        </ConfirmationDialog>
+        <ConfirmationDialog id="library_dialog" title="Change runtime library?" dialog_autowrap={true} confirmed={publish_library} />
     </Control>
 
 func _ready() -> void:
@@ -290,140 +192,182 @@ func _ready() -> void:
 func initialize() -> void:
     for name in ["Compatibility", "Mobile", "Forward+"]:
         renderer_input.add_item(name)
-    for name in ["Unassigned", "Space", "Enter", "Escape", "E"]:
-        key_input.add_item(name)
-    for name in ["Release", "Debug"]:
-        profile.add_item(name)
-    for option in [entry_input, renderer_input, key_input, profile]:
+    for option in [entry_input, renderer_input, candidate_list]:
         DesktopWindow.configure_menu(option.get_popup())
     for edge in ["left", "right", "top", "bottom"]:
         rail_margin.add_theme_constant_override("margin_" + edge, 16)
-        target_margin.add_theme_constant_override("margin_" + edge, 14)
-    for container in [tool_page, settings_body, asset_main, asset_summary, export_main, export_summary]:
+    for container in [settings_body]:
         container.add_theme_constant_override("separation", 14)
     settings_general.add_theme_constant_override("separation", 13)
-    observer = Timer.new()
-    observer.wait_time = 2.0
-    observer.timeout.connect(refresh_assets.bind(false))
-    add_child(observer)
-    preference_writer = Timer.new()
-    preference_writer.one_shot = true
-    preference_writer.wait_time = 0.28
-    preference_writer.timeout.connect(remember)
-    add_child(preference_writer)
     refresh_glyphs()
     fit_page()
 
 func fit_page() -> void:
-    if page_inset == null:
+    if settings_inset == null:
         return
-    var available := tools_scroll.size.x
-    var pad := maxi(16, floori((available - 950.0) / 2.0))
     for edge in ["left", "right"]:
-        page_inset.add_theme_constant_override("margin_" + edge, pad)
         settings_inset.add_theme_constant_override("margin_" + edge, maxi(16, floori((settings_scroll.size.x - 790.0) / 2.0)))
-    page_inset.add_theme_constant_override("margin_top", 32)
-    page_inset.add_theme_constant_override("margin_bottom", 20)
-    settings_inset.add_theme_constant_override("margin_top", 32)
+    settings_inset.add_theme_constant_override("margin_top", 26)
     settings_inset.add_theme_constant_override("margin_bottom", 20)
     settings_rail.custom_minimum_size.x = 144 if size.x < 720 else 223
-    wide = available - 2 * pad >= 790.0
-    for main in [asset_main, export_main]:
-        main.custom_minimum_size.x = 420 if wide else 0
-    for summary in [asset_summary, export_summary]:
-        summary.custom_minimum_size.x = 292 if wide else 0
-        summary.size_flags_horizontal = Control.SIZE_FILL if wide else Control.SIZE_EXPAND_FILL
-    for columns in [asset_columns, export_columns]:
-        columns.add_theme_constant_override("h_separation", 30)
-        columns.add_theme_constant_override("v_separation", 20)
 
 func show_tools(root: String, record: Dictionary, next: int) -> void:
     if record.is_empty():
         return
+    if page == 2:
+        export_view.flush()
     if project != root:
         project = root
-        inventory.clear()
-        manual_assets.hide()
-        manual_templates.hide()
-        template_path.clear()
-        thumbnails.clear()
-        selected = ""
-        completed = ""
-        asset_folder = "assets"
-        var saved := State.project_state(root)
-        loading = true
-        asset_filter.text = saved.asset_filter
-        grid_mode.set_pressed_no_signal(saved.asset_grid)
-        list_mode.set_pressed_no_signal(not saved.asset_grid)
-        destinations = saved.export_destinations.duplicate()
-        profile.select(1 if saved.export_debug else 0)
-        destination.text = destinations.get(profile.get_item_text(profile.selected), default_destination())
-        loading = false
-    observer.stop()
+        candidates.clear()
+        candidate = {}
+        reset_candidate()
     page = next
-    tools_scroll.scroll_vertical = 0
-    if next == 0:
-        refresh_assets()
-        show_assets()
-        observer.start()
-        asset_filter.grab_focus.call_deferred()
-    elif next == 1:
+    if next == 1:
         section = 0
         update_settings(record)
+        input_map.load_project(root, int(record.get("settings", {}).get("action_key", 0)))
         name_input.grab_focus.call_deferred()
     else:
-        export_checked.emit(profile.selected == 1)
-        destination.grab_focus.call_deferred()
+        export_view.picker = picker
+        export_view.open_project(root, record.name)
+        export_view.preset_list.grab_focus.call_deferred()
 
 func hide_tools() -> void:
-    if preference_writer != null and not preference_writer.is_stopped():
-        remember()
+    export_view.flush()
     page = -1
-    if observer != null:
-        observer.stop()
 
 func refresh_glyphs() -> void:
     if general_nav == null:
         return
-    tile_glyphs.clear()
-    for pair in [[general_nav, "gear"], [toolchain_nav, "layers"], [input_nav, "code"], [tools_back, "back"], [settings_back, "back"],
-            [new_asset_folder, "folder"]]:
+    for pair in [[general_nav, "gear"], [toolchain_nav, "layers"], [input_nav, "code"], [library_nav, "cube"], [settings_back, "back"]]:
         pair[0].icon = get_theme_icon(pair[1], "ActionGlyph")
-    grid_mode.icon = get_theme_icon("grid", "ActionGlyph")
-    list_mode.icon = get_theme_icon("file", "ActionGlyph")
-    asset_pick.icon = get_theme_icon("plus", "ActionGlyph")
-    export_button.icon = get_theme_icon("export", "ActionGlyph")
+    if export_view.back_button != null:
+        export_view.back_button.icon = get_theme_icon("back", "ActionGlyph")
     apply_settings_button.icon = get_theme_icon("check", "ActionGlyph")
-    if page == 0:
-        show_assets()
 
 func settings_section(index: int) -> void:
+    if input_map.capturing:
+        input_map.end_capture()
     section = index
-    for button in [general_nav, toolchain_nav, input_nav]:
-        button.set_pressed_no_signal(button == [general_nav, toolchain_nav, input_nav][index])
+    var buttons := [general_nav, toolchain_nav, input_nav, library_nav]
+    for button in buttons:
+        button.set_pressed_no_signal(button == buttons[index])
     settings_scroll.scroll_vertical = 0
+
+func set_toolchain_candidates(rows: Array, pinned: Dictionary) -> void:
+    var previous := candidate
+    candidates = rows
+    candidate_list.clear()
+    var selected_index := 0
+    for index in candidates.size():
+        var pair: Dictionary = candidates[index]
+        var current: bool = pair.tag == pinned.sdk.tag and pair.pin == pinned.engine
+        candidate_list.add_item("%s · Godot %s%s" % [pair.tag, Catalog.engine_display(pair.pin), " · Current" if current else ""])
+        if pair == previous:
+            selected_index = index
+    if not candidates.is_empty():
+        candidate_list.select(selected_index)
+        choose_candidate(selected_index)
+
+func choose_candidate(index: int) -> void:
+    candidate = candidates[index]
+    var current: bool = candidate.tag == identity.sdk.tag and candidate.pin == identity.engine
+    candidate_action = "Verify or repair pinned tools" if current else "Validate and apply change…"
+    candidate_digests.text = "Candidate SDK SHA-256  %s\nCandidate Godot SHA-256  %s" % [candidate.sdk.sha256, candidate.pin.sha256]
+    if not current:
+        candidate_digests.text += "\nPinned SDK SHA-256  %s\nPinned Godot SHA-256  %s" % [identity.sdk.sha256, identity.engine.sha256]
+    inspect_toolchain.emit(candidate)
+
+func reset_candidate() -> void:
+    candidate_editor.clear()
+    candidate_zip.clear()
+    candidate_checksum.clear()
+    candidate_advanced = false
+    if not candidates.is_empty():
+        candidate_list.select(0)
+        choose_candidate(0)
+
+func show_candidate_advanced(value: bool) -> void:
+    candidate_advanced = value
+
+func request_validation() -> void:
+    if not candidate.is_empty():
+        validate_toolchain.emit(candidate, {
+            "editor": candidate_editor.text.strip_edges(), "zip": candidate_zip.text.strip_edges(),
+            "checksum": candidate_checksum.text.strip_edges()})
+
+func cancel_settings_draft() -> void:
+    update_settings(identity)
+
+func mark_input_dirty(value: bool) -> void:
+    input_dirty = value
+
+func update_library(record: Dictionary) -> void:
+    identity = record.duplicate(true)
+    var locked: Dictionary = record.get("runtime_library", {})
+    library_present = not locked.is_empty()
+    library_summary = "No reusable runtime library is installed."
+    if library_present:
+        library_summary = "%s %s · MIT\nSHA-256 %s\n%s" % [locked.package.id, locked.package.version, locked.sha256,
+            "Verified source files installed." if Library.audit(project, locked) else "Source files are missing or differ from the lock."]
+
+func choose_library() -> void:
+    picker.choose("Choose reviewed Gogo runtime library", library_path.text, DisplayServer.FILE_DIALOG_MODE_OPEN_FILE,
+        ["*.zip;Runtime library ZIP;application/zip"], library_path, library_selected, picker_notice)
+
+func library_selected(paths: PackedStringArray) -> void:
+    library_path.text = Files.location(paths[0])
+
+func confirm_library(remove: bool) -> void:
+    if not remove and (not library_path.text.strip_edges().is_absolute_path() or not Library.digest(library_checksum.text.strip_edges().to_lower())):
+        picker_notice("Enter the ZIP path and a 64-character SHA-256.")
+        return
+    remove_library = remove
+    library_dialog.dialog_text = "Remove the locked library and its generated files? Update any Gogo source that depends on it." if remove \
+        else "Verify and install the selected archive? Its sources are compiled during project builds."
+    library_dialog.ok_button_text = "Remove library" if remove else "Verify and install"
+    DesktopWindow.popup(library_dialog, Vector2i(480, 180))
+
+func publish_library() -> void:
+    change_library.emit("" if remove_library else Files.location(library_path.text.strip_edges()),
+        "" if remove_library else library_checksum.text.strip_edges().to_lower())
+
+func restore_library() -> void:
+    change_library.emit("", identity.runtime_library.sha256)
 
 func update_settings(record: Dictionary) -> void:
     loading = true
     identity = record.duplicate(true)
     settings_project = record.name
     var values: Dictionary = record.get("settings", Settings.DEFAULTS)
+    settings_config = NativeConfig.read(project)
+    runtime_settings.load_settings(settings_config, values.get("runtime", {}))
     name_input.text = record.name
     root_path.text = project
-    entry_paths = Sources.inventory(project).get("sources", {}).keys()
+    entry_paths = Sources.inventory(project).get("sources", {}).keys().filter(func(path): return not record.has("runtime_library") or not Library.owns(path))
     entry_paths.sort()
     entry_input.clear()
     for path in entry_paths:
         entry_input.add_item(path)
     entry_input.select(entry_paths.find(record.entry))
-    width_input.text = str(int(values.width))
-    height_input.text = str(int(values.height))
-    renderer_input.select(Settings.RENDERERS.find(values.renderer))
-    key_input.select(Settings.KEYS.find(int(values.action_key)))
-    pin_label.text = "Estragon SDK  %s\nSHA-256  %s\n\nGodot engine  %s · %s\nSHA-256  %s" % [
-        record.sdk.tag, record.sdk.sha256, record.engine.version, record.engine.platform, record.engine.sha256]
+    var defaults: Dictionary = values
+    if not record.has("settings") and not settings_config.has("error"):
+        defaults = values.duplicate()
+        for key in ["width", "height"]:
+            var dimension := NativeConfig.value(settings_config, "display", "window/size/viewport_" + key)
+            if dimension.is_valid_int():
+                defaults[key] = dimension.to_int()
+        var renderer = JSON.parse_string(NativeConfig.value(settings_config, "rendering", "renderer/rendering_method"))
+        if renderer in Settings.RENDERERS:
+            defaults.renderer = renderer
+    width_input.text = str(int(defaults.width))
+    height_input.text = str(int(defaults.height))
+    renderer_input.select(Settings.RENDERERS.find(defaults.renderer))
+    pin_label.text = "Estragon SDK  %s\nGodot engine  %s · %s" % [
+        record.sdk.tag, Catalog.engine_display(record.engine), record.engine.platform]
     loading = false
     dirty = false
+    update_library(record)
 
 func settings_changed(_value: Variant) -> void:
     if not loading:
@@ -439,225 +383,9 @@ func apply_settings() -> void:
     data.name = name_input.text
     data.entry = entry_paths[entry_input.selected]
     data.settings = {"width": width_input.text.to_int(), "height": height_input.text.to_int(),
-        "renderer": Settings.RENDERERS[renderer_input.selected], "action_key": Settings.KEYS[key_input.selected]}
+        "renderer": Settings.RENDERERS[renderer_input.selected], "action_key": int(identity.get("settings", {}).get("action_key", 0)),
+        "version": 1, "runtime": runtime_settings.draft.duplicate()}
     save_settings.emit(identity, data)
-
-func refresh_assets(include_source: bool = true) -> void:
-    if page != 0:
-        return
-    var next := Assets.scan(project)
-    var entries: Dictionary = next.assets
-    if include_source:
-        authored = Sources.inventory(project).get("sources", {})
-    for path in authored:
-        entries[path] = {"kind": "Gogo source", "state": "Authored source"}
-    if DirAccess.dir_exists_absolute(project.path_join("assets")):
-        entries["assets"] = {"kind": "Folder", "state": ""}
-    var folders: Array = next.get("folders", [])
-    for path in folders:
-        entries[path] = {"kind": "Folder", "state": ""}
-    if asset_folder != "assets" and asset_folder not in folders:
-        asset_folder = "assets"
-    if next != inventory:
-        inventory = next
-        thumbnails.clear()
-        show_assets()
-
-func filter_assets(_value: String) -> void:
-    if not loading:
-        preference_writer.start()
-        show_assets()
-
-func set_asset_mode(grid: bool) -> void:
-    grid_mode.set_pressed_no_signal(grid)
-    list_mode.set_pressed_no_signal(not grid)
-    remember()
-    show_assets()
-
-func show_assets() -> void:
-    var entries: Dictionary = inventory.get("assets", {})
-    var paths := entries.keys()
-    paths.sort()
-    asset_list.clear()
-    var grid := grid_mode.button_pressed
-    asset_list.max_columns = 0 if grid else 1
-    asset_list.fixed_column_width = 148 if grid else 0
-    asset_list.fixed_icon_size = Vector2i(90, 58) if grid else Vector2i(18, 18)
-    asset_list.icon_mode = ItemList.ICON_MODE_TOP if grid else ItemList.ICON_MODE_LEFT
-    asset_list.max_text_lines = 2 if grid else 1
-    var query := asset_filter.text.strip_edges().to_lower()
-    for path in paths:
-        var info: Dictionary = entries[path]
-        if not query.is_empty() and not (str(path) + " " + info.kind).to_lower().contains(query):
-            continue
-        var icon := asset_icon(path, info.kind, grid)
-        var index := asset_list.add_item(path.get_file() if grid else path + "   ·   " + info.kind, icon)
-        asset_list.set_item_metadata(index, path)
-        asset_list.set_item_tooltip(index, path)
-        if path == selected:
-            asset_list.select(index)
-    if asset_list.get_selected_items().is_empty():
-        selected = ""
-    update_asset_details()
-    asset_notice = inventory.get("error", "No matching project assets." if asset_list.item_count == 0 else (
-        "Showing a limited inventory." if inventory.get("limited", false) else "Import destination · res://" + asset_folder + "/"))
-    if OS.get_name() == "macOS":
-        asset_notice += "\nCopy files into assets using Finder, then use Import copied resources."
-
-func asset_icon(path: String, kind: String, grid: bool) -> Texture2D:
-    if grid and kind == "Image":
-        if not thumbnails.has(path) and thumbnails.size() < THUMBNAIL_LIMIT:
-            thumbnails[path] = Assets.thumbnail(project, path)
-        var texture: Texture2D = thumbnails.get(path)
-        if texture != null:
-            return texture
-    var glyph: String = {"Folder": "folder", "Gogo source": "code", "Image": "monitor", "Model": "cube"}.get(kind, "file")
-    var icon := get_theme_icon(glyph, "IdeGlyph")
-    if not grid:
-        return icon
-    if not tile_glyphs.has(glyph):
-        var mark := icon.get_image()
-        mark.resize(27, 27, Image.INTERPOLATE_CUBIC)
-        var tile := Image.create_empty(90, 58, false, Image.FORMAT_RGBA8)
-        tile.blit_rect(mark, Rect2i(Vector2i.ZERO, mark.get_size()), Vector2i(31, 15))
-        tile_glyphs[glyph] = ImageTexture.create_from_image(tile)
-    return tile_glyphs[glyph]
-
-func select_index(index: int) -> void:
-    asset_list.select(index)
-    selected = asset_list.get_item_metadata(index)
-    if selected == "assets" or selected.begins_with("assets/"):
-        asset_folder = selected if inventory.assets[selected].kind == "Folder" else selected.get_base_dir()
-        asset_notice = "Import destination · res://" + asset_folder + "/"
-        if OS.get_name() == "macOS":
-            asset_notice += "\nCopy files into assets using Finder, then use Import copied resources."
-    update_asset_details()
-
-func update_asset_details() -> void:
-    asset_name = "No asset selected" if selected.is_empty() else selected.get_file()
-    asset_details = ""
-    if not selected.is_empty():
-        var info: Dictionary = inventory.assets[selected]
-        asset_details = "Type · %s\nLocation · res://%s" % [info.kind, selected.get_base_dir()]
-        if not info.state.is_empty():
-            asset_details += "\n" + info.state
-
-func activate_index(index: int) -> void:
-    select_index(index)
-    if selected.ends_with(".gogo"):
-        open_source()
-
-func open_source() -> void:
-    source_requested.emit(selected)
-
-func copy_resource_path() -> void:
-    if not selected.is_empty():
-        DisplayServer.clipboard_set("res://" + selected)
-        picker_notice("Copied res://" + selected)
-
-func reveal_selected() -> void:
-    if not selected.is_empty() and not Picker.reveal(project.path_join(selected)):
-        picker_notice("The system file manager could not reveal that asset.")
-
-func open_folder_dialog() -> void:
-    folder_name.clear()
-    folder_dialog.dialog_text = "Create a folder in res://" + asset_folder + "/"
-    DesktopWindow.popup(folder_dialog, Vector2i(405, 0))
-    folder_name.grab_focus.call_deferred()
-
-func create_folder() -> void:
-    new_folder_requested.emit(asset_folder, folder_name.text.strip_edges())
-
-func choose_assets() -> void:
-    if blocked or OS.get_name() == "macOS":
-        return
-    var extensions := PackedStringArray()
-    for extension in Assets.TYPES:
-        extensions.append("*." + extension)
-    picker.choose("Import project assets", project.path_join(asset_folder),
-        DisplayServer.FILE_DIALOG_MODE_OPEN_FILES, [",".join(extensions) + ";Supported media and resources"],
-        asset_pick, assets_selected, asset_picker_unavailable)
-
-func assets_selected(paths: PackedStringArray) -> void:
-    if page == 0:
-        add_assets.emit(paths, asset_folder)
-
-func asset_picker_unavailable(message: String) -> void:
-    manual_assets.visible = true
-    asset_path.grab_focus()
-    picker_notice(message)
-
-func copy_asset() -> void:
-    if not asset_path.text.strip_edges().is_empty():
-        assets_selected(PackedStringArray([asset_path.text.strip_edges()]))
-
-func choose_destination() -> void:
-    var initial := destination.text.strip_edges()
-    picker.choose("Choose a new export directory name", default_destination() if initial.is_empty() else initial,
-        DisplayServer.FILE_DIALOG_MODE_SAVE_FILE, [], destination, select_destination, picker_notice)
-
-func choose_templates() -> void:
-    picker.choose("Install verified project export templates", template_path.text, DisplayServer.FILE_DIALOG_MODE_OPEN_FILE,
-        ["*.tpz;Godot export templates"], template_picker, templates_selected, template_picker_unavailable)
-
-func templates_selected(paths: PackedStringArray) -> void:
-    if page == 2:
-        template_path.text = Files.location(paths[0])
-        install_manual_templates()
-
-func template_picker_unavailable(message: String) -> void:
-    manual_templates.show()
-    template_path.grab_focus()
-    picker_notice(message)
-
-func install_manual_templates() -> void:
-    var path := template_path.text.strip_edges()
-    if not path.is_absolute_path():
-        picker_notice("Choose the official TPZ or enter its absolute path.")
-    else:
-        template_archive_requested.emit(path)
-
-func select_destination(paths: PackedStringArray) -> void:
-    destination.text = Files.location(paths[0])
-    destination_changed(destination.text)
-
-func default_destination() -> String:
-    return project.get_base_dir().path_join(project.get_file() + ("-linux-debug" if profile.selected == 1 else "-linux"))
-
-func profile_changed(_index: int) -> void:
-    destination.text = destinations.get(profile.get_item_text(profile.selected), default_destination())
-    remember()
-    export_checked.emit(profile.selected == 1)
-
-func destination_changed(value: String) -> void:
-    if not loading:
-        destinations[profile.get_item_text(profile.selected)] = value.strip_edges()
-        preference_writer.start()
-
-func remember() -> void:
-    preference_writer.stop()
-    var saved := State.project_state(project)
-    saved.merge({"asset_grid": grid_mode.button_pressed, "asset_filter": asset_filter.text.left(180),
-        "export_destinations": destinations, "export_debug": profile.selected == 1}, true)
-    if not State.save_project_state(project, saved):
-        picker_notice("Could not remember the local project view options.")
-
-func toggle_advanced() -> void:
-    advanced = not advanced
-    if not advanced:
-        manual_templates.hide()
 
 func picker_notice(value: String) -> void:
     notice = value
-
-func request_export() -> void:
-    completed = ""
-    export_project.emit(destination.text.strip_edges(), profile.selected == 1)
-
-func reveal_export() -> void:
-    if not Picker.reveal(completed):
-        picker_notice("The system file manager could not reveal the export folder.")
-
-func copy_export() -> void:
-    DisplayServer.clipboard_set(completed)
-    picker_notice("Copied " + completed)

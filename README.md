@@ -56,7 +56,7 @@ Use **Open project** and confirm the folder selection, select a recent
 project or choose **Resume last project**. Open resolves the exact pair in
 the project lock. If the local catalog does not recognize the lock, refresh in
 **Toolchains** and reopen once the exact pair is reviewed.
-**Project → Change toolchain** shows the old and candidate versions and
+**Project → Project toolchain** shows the old and candidate versions and
 validates the candidate against the project before saving the new lock. Projects
 with an IDE-01 or foreign manifest are reported as legacy or unmanaged.
 Select **Build** or **Run**. The first explicit execution request asks for
@@ -184,7 +184,7 @@ reference sets. Rename previews supported local and parameter changes
 before applying them as unsaved drafts. The SDK refuses member and handler
 rename in open projects because other callers or serialized resources may
 reference those names. Older project locks retain completion and definition.
-Use **Project → Change toolchain** to adopt a reviewed SDK explicitly.
+Use **Project → Project toolchain** to adopt a reviewed SDK explicitly.
 
 **New Gogo file** offers native 2D and 3D components and a code-only
 RefCounted model. Choose a path under `src/`. The Designer's **Insert
@@ -241,35 +241,47 @@ and **Stop** ends the owned process.
 ## Assets, project settings and export
 
 Open **Assets**, **Project settings** or **Project export** from the
-workbench or its **Project** menu. In **Assets**, filter the project's
-media and Gogo sources in a grid or list. Select an item to copy its
-`res://` path, reveal it in the system file manager or open its Gogo
-source. **Import assets…** opens the native picker and copies the
-selected files into `assets/` or the selected asset folder. **Import
-copied resources** runs Godot headlessly after trust. On macOS, copy
-files into `assets/` in Finder, then use **Import copied resources**.
+workbench or its Project menu. In the resizable **Assets** tab, filter
+media and resources in a grid or list. Select an item to copy its
+`res://` path or reveal it in the system file manager. **Import assets…**
+opens the native multi-file picker, copies new files to the shown
+destination, then requests a trusted Godot import. **Import copied
+resources** also imports files added through the file manager.
 
-In **Project settings**, choose the display name, Gogo entry, viewport
-size, renderer and optional `ide_action` key. **Apply changes** saves
-these values in the project lock. The next trusted operation generates
-the corresponding `project.godot` settings and preserves other allowed
-configuration. Open **Toolchain → Change versions…** to validate a
-different exact pin.
+**Project settings** covers the entry, display, renderer, frame limit
+and physics timing. **Apply changes** saves values to the project lock.
+The next trusted operation updates native settings. The **Input** page
+manages named actions, deadzones and alternate bindings. **Capture
+binding** records a key, mouse button or controller control. **Cancel
+capture** leaves the action intact. Supported actions applied through
+the IDE regenerate in a source-only checkout. Unsupported mappings are
+preserved as read-only in the existing native configuration.
 
-In **Export**, choose **Debug** or **Release** and an unused output directory
-outside the project. Save any source edits before exporting. The IDE verifies
-the reviewed templates for the project's locked Godot editor and acquires
-them when needed and downloads are enabled. For offline use, reuse the
-verified cache or choose **Advanced export settings → Install local
-templates…** for the matching official TPZ. Export writes the Linux
-x86-64 executable, its PCK and the license notices. Keep them together
-when moving the artifact. [Project tools evidence](docs/evidence/ide-uxr-06/README.md)
+**Toolchain** shows the project's exact pin and offers verification, repair
+and validated replacement. **Manage toolchains** manages installs and
+defaults for new projects. **Runtime library** installs or restores one
+reviewed Gogo runtime ZIP with a known SHA-256. Keep the source files the
+library installs under `src/estragon_library/` out of source-only commits.
+An existing ignore file may need that entry. See the
+[archive format](docs/evidence/ide-batch-04/README.md).
+
+In **Export**, configure and select named Debug or Release presets with
+unused output directories outside the project. Set the display name,
+artifact name, version, icon and macOS bundle identifier where applicable.
+The reviewed Godot 4.7 templates support Linux x86-64 and Windows x86-64
+packages on supported Linux and macOS hosts, and macOS Universal app ZIPs
+on macOS. Windows artifacts are unsigned and macOS bundles use built-in
+ad-hoc signing. Each batch uses one validated source snapshot. Keep each
+artifact with its PCK and notices where emitted separately. To export
+offline, install the official TPZ in **Advanced export settings** or
+reuse the verified cache. Place optional asset attribution in adjacent
+`<asset filename>.license` UTF-8 files.
+[Verification matrix](docs/evidence/ide-batch-04/README.md)
 
 ## Package the IDE
 
 Owner-published releases package Linux x86-64, experimental Windows
-x86-64 and experimental macOS Universal 2 on a Linux runner. Managed
-project export remains a Linux workflow.
+x86-64 and experimental macOS Universal 2 on a Linux runner.
 [Portable packages and first launch](docs/RELEASE.md)
 
 The [whole-product acceptance evidence](docs/evidence/ide-uxr-07/README.md)

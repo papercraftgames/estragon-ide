@@ -1,0 +1,15 @@
+{
+	"assets": [
+		"assets/arcade.ttf",
+		"assets/badge.png",
+		"assets/polygon.glb",
+		"assets/tone.wav"
+	],
+	"entry": "src/generated/launch.tscn",
+	"schema": 1,
+	"scripts": [
+		"src/estragon_library/generated/Scoring.gd",
+		"src/generated/Hud.gd",
+		"src/generated/Counter.gd"
+	]
+}

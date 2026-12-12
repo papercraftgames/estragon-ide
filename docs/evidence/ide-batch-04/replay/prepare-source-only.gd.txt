@@ -1,0 +1,18 @@
+extends SceneTree
+const Projects = preload("res://src/generated/Projects.gd")
+func _initialize() -> void:
+	var args := OS.get_cmdline_user_args()
+	var project := args[0]
+	var record := Projects.manifest(project)
+	if record.is_empty():
+		print("FAIL could not read source-only lock")
+		quit(1)
+		return
+	var issue := Projects.prepare(project, record, args[1], args[2])
+	if not issue.is_empty():
+		print("FAIL ", issue)
+		quit(1)
+		return
+	print("PASS native configuration restored, including named inputs: ", FileAccess.get_file_as_string(project.path_join("project.godot")).contains("jump="))
+	print("PASS package source restored: ", Projects.Library.audit(project, record.runtime_library))
+	quit(0)

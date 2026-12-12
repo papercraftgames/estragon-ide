@@ -2,103 +2,254 @@ extends RefCounted
 
 const Files = preload("ProjectFiles.gd")
 const Templates = preload("ExportTemplates.gd")
-const NAME := "Estragon IDE Linux"
+const Presets = preload("ExportPresets.gd")
+const Config = preload("NativeProjectConfig.gd")
+const Library = preload("RuntimeLibrary.gd")
+const NAME := "Estragon IDE Project"
 const PRESET := "export_presets.cfg"
-const BINARY := "Application.x86_64"
 const EXCLUDED_SDK_DIRS := ["editor", "compiler", "development"]
 
-var target: String
+var mirror: String
 var stage: String
-var preset_path: String
-var preset_digest: String
-var reserved: bool
+var reserved_target: String
+var base_config: Dictionary
+var resources: Array
 var expected_template: Dictionary
+var source_config_sha: String
+var license: PackedByteArray
+var mac_check: String
 
-static func preflight(root: String, path: String) -> String:
-    if path != path.simplify_path() or not Files.safe_path(path) or not DirAccess.dir_exists_absolute(path.get_base_dir()) \
-            or path == root or path.begins_with(root + "/") or path.get_file().begins_with("."):
-        return "Choose an unused export directory outside the project."
-    if FileAccess.file_exists(path) or DirAccess.dir_exists_absolute(path):
-        return "The export directory already exists. Choose a new path."
-    var preset := root.path_join(PRESET)
-    if not Files.safe_path(preset) or FileAccess.file_exists(preset) or DirAccess.dir_exists_absolute(preset):
-        return "An existing or unsafe Godot export preset is present. The IDE leaves it in place."
+func snapshot(root: String, request: String, record: Dictionary, scripts: Array, assets: Dictionary,
+        selected: Array, cache: String) -> String:
+    mirror = request.path_join("export-project")
+    if DirAccess.make_dir_absolute(mirror) != OK or not Files.private_directory(mirror):
+        return "Could not stage an isolated export project."
+    base_config = Config.read(root)
+    if base_config.has("error"):
+        return base_config.error
+    source_config_sha = base_config.sha
+    var runtime := []
+    for path in record.sdk.files:
+        if path.begins_with("runtime/") and path.get_extension() in ["gd", "tres", "res", "gdshader"]:
+            runtime.append("addons/estragon/" + path)
+    var entry := "src/generated/launch.tscn"
+    resources = [entry] + scripts + runtime
+    for path in resources:
+        if not copy_member(root, path):
+            return "Could not stage the runtime resource " + path
+    var mac := false
+    for preset in selected:
+        mac = mac or preset.target == Templates.MACOS
+    # Copy the complete project asset set to the private import context so Godot
+    # can discover dependencies of selected resources in its normal way.
+    for path in assets:
+        if not copy_member(root, path, assets[path]):
+            return "An asset changed during export staging: " + path
+    var updates := {"editor": {"export/convert_text_resources_to_binary": "false"}}
+    if mac:
+        updates.rendering = {"textures/vram_compression/import_etc2_astc": "true"}
+    var config_text := Config.patch(base_config, updates)
+    if not Files.write_bytes(mirror.path_join("project.godot"), config_text.to_utf8_buffer()):
+        return "Could not stage the native export configuration."
+    base_config = Config.index(config_text)
+    if base_config.has("error"):
+        return base_config.error
+    if not record.get("runtime_library", {}).is_empty():
+        var library := Library.restore_data(cache, record)
+        if library.has("error"):
+            return library.error
+        license = library.data["LICENSE"]
     return ""
 
-func prepare(root: String, path: String, selection: Dictionary, debug: bool) -> String:
-    var error := preflight(root, path)
-    if not error.is_empty():
-        return error
+func copy_member(root: String, path: String, hash: String = "") -> bool:
+    var source := root.path_join(path)
+    var output := mirror.path_join(path)
+    if not Files.safe_path(source) or not FileAccess.file_exists(source) or DirAccess.make_dir_recursive_absolute(output.get_base_dir()) != OK \
+            or DirAccess.copy_absolute(source, output) != OK or (not hash.is_empty() and FileAccess.get_sha256(output) != hash):
+        return false
+    for suffix in [".uid", ".import"]:
+        var sidecar: String = source + suffix
+        if FileAccess.file_exists(sidecar):
+            if not Files.safe_path(sidecar) or FileAccess.get_size(sidecar) > 64 * 1024 or DirAccess.copy_absolute(sidecar, output + suffix) != OK:
+                return false
+    return true
+
+func prepare(preset: Dictionary, selection: Dictionary, assets: Dictionary) -> String:
     var template := Templates.cached(selection)
     if template.is_empty():
-        return "The exact template changed or disappeared before export. Check the template cache and retry."
+        return "The exact template changed or disappeared before export."
     expected_template = selection.member
-    var preset := root.path_join(PRESET)
-    if DirAccess.make_dir_absolute(path) != OK:
-        return "Could not reserve the new export directory."
-    target = path
-    reserved = true
-    var folder := path.get_base_dir().path_join(".estragon-export-" + Files.nonce())
-    if DirAccess.make_dir_absolute(folder) != OK:
-        return "Could not create a private export stage."
-    stage = folder
-    if not Files.private_directory(stage) or DirAccess.make_dir_absolute(stage.path_join("licenses")) != OK:
-        return "Could not protect the export stage."
+    var destination: String = preset.destination
+    stage = destination.get_base_dir().path_join(".estragon-export-" + Files.nonce())
+    if not Files.safe_path(stage) or DirAccess.make_dir_absolute(stage) != OK or not Files.private_directory(stage) \
+            or DirAccess.make_dir_absolute(stage.path_join("licenses")) != OK:
+        return "Could not create the private export stage."
+    var application := {"config/name": JSON.stringify(preset.product), "config/version": JSON.stringify(preset.version),
+        "config/icon": JSON.stringify("" if preset.icon.is_empty() else "res://" + preset.icon)}
+    var text := Config.patch(base_config, {"application": application})
+    if not Files.write_bytes(mirror.path_join("project.godot"), text.to_utf8_buffer()):
+        return "Could not stage target application metadata."
     var config := ConfigFile.new()
-    config.set_value("preset.0", "name", NAME)
-    config.set_value("preset.0", "platform", "Linux")
-    config.set_value("preset.0", "runnable", true)
-    config.set_value("preset.0", "export_filter", "all_resources")
-    config.set_value("preset.0", "include_filter", "")
-    var excluded := PackedStringArray(["*.gogo", "*.gd.map.json", "estragon.ide.json", "gogo.config.json", ".estragon-ide-*"])
-    for directory in EXCLUDED_SDK_DIRS:
-        excluded.append("addons/estragon/" + directory + "/*")
-    config.set_value("preset.0", "exclude_filter", ",".join(excluded))
-    config.set_value("preset.0.options", "binary_format/architecture", "x86_64")
-    config.set_value("preset.0.options", "binary_format/embed_pck", false)
-    config.set_value("preset.0.options", "custom_template/debug" if debug else "custom_template/release", template)
-    var bytes := config.encode_to_text().to_utf8_buffer()
-    var scratch := root.path_join(".estragon-ide-lock/export-preset")
-    if not Files.write_bytes(scratch, bytes) or FileAccess.file_exists(preset) or DirAccess.rename_absolute(scratch, preset) != OK:
-        return "Could not stage the generated Linux export preset."
-    preset_path = preset
-    preset_digest = Files.sha(bytes)
+    var main := "preset.0"
+    var options := "preset.0.options"
+    config.set_value(main, "name", NAME)
+    config.set_value(main, "platform", {Templates.TARGET: "Linux", Templates.WINDOWS: "Windows Desktop", Templates.MACOS: "macOS"}[preset.target])
+    config.set_value(main, "runnable", true)
+    config.set_value(main, "export_filter", "resources")
+    var chosen := PackedStringArray()
+    for path in resources + Presets.resources(preset, assets):
+        chosen.append("res://" + path)
+    config.set_value(main, "export_files", chosen)
+    config.set_value(main, "include_filter", "")
+    config.set_value(main, "exclude_filter", "*.gogo,*.gd.map.json")
+    config.set_value(options, "binary_format/architecture", "universal" if preset.target == Templates.MACOS else "x86_64")
+    config.set_value(options, "binary_format/embed_pck", false)
+    config.set_value(options, "debug/export_console_wrapper", 0)
+    config.set_value(options, "custom_template/debug" if preset.debug else "custom_template/release", template)
+    if preset.target == Templates.MACOS:
+        config.set_value(options, "application/bundle_identifier", preset.identifier)
+        config.set_value(options, "application/short_version", preset.version)
+        config.set_value(options, "application/version", preset.build)
+        config.set_value(options, "codesign/codesign", 1)
+        config.set_value(options, "notarization/notarization", 0)
+    elif preset.target == Templates.WINDOWS:
+        config.set_value(options, "application/modify_resources", true)
+        config.set_value(options, "application/product_name", preset.product)
+        config.set_value(options, "application/file_version", preset.version + "." + preset.build)
+        config.set_value(options, "application/product_version", preset.version + "." + preset.build)
+        config.set_value(options, "codesign/enable", false)
+    if preset.target in [Templates.MACOS, Templates.WINDOWS] and not preset.icon.is_empty():
+        config.set_value(options, "application/icon", "res://" + preset.icon)
+    if config.save(mirror.path_join(PRESET)) != OK:
+        return "Could not stage the isolated native export preset."
     return ""
 
-func preset_matches() -> bool:
-    return Files.safe_path(preset_path) and FileAccess.get_sha256(preset_path) == preset_digest
+func output(preset: Dictionary) -> String:
+    return stage.path_join(Presets.file(preset))
 
-func publish(root: String) -> String:
-    var binary := stage.path_join(BINARY)
-    var pack := stage.path_join("Application.pck")
-    if not Files.safe_path(binary) or not Files.safe_path(pack) or not FileAccess.file_exists(binary) \
-            or not FileAccess.file_exists(pack) or FileAccess.get_size(pack) < 1024:
-        return "Godot did not produce both the Linux executable and its resource pack."
-    if FileAccess.get_size(binary) != expected_template.bytes or FileAccess.get_sha256(binary) != expected_template.sha256:
-        return "Godot produced an executable that differs from the reviewed template. No output was published."
+func pack_to_verify(preset: Dictionary, request: String) -> Dictionary:
+    var binary := output(preset)
+    if not Files.safe_path(binary) or not FileAccess.file_exists(binary):
+        return {"error": "Godot did not produce the requested artifact."}
+    var pack := stage.path_join(preset.filename + ".pck")
+    if preset.target == Templates.TARGET:
+        if FileAccess.get_size(binary) != expected_template.bytes or FileAccess.get_sha256(binary) != expected_template.sha256:
+            return {"error": "Linux executable differs from the reviewed template."}
+    elif preset.target == Templates.WINDOWS:
+        if not verify_windows(binary, preset):
+            return {"error": "Windows output did not contain a valid x86-64 PE image and the selected product metadata."}
+    else:
+        var inspected := inspect_macos(binary, preset, request)
+        if inspected.has("error"):
+            return inspected
+        pack = inspected.pack
+    if not Files.safe_path(pack) or not FileAccess.file_exists(pack) or FileAccess.get_size(pack) < 1024:
+        return {"error": "Godot did not produce the expected native resource pack."}
+    return {"pack": pack}
+
+func verify_windows(binary: String, preset: Dictionary) -> bool:
+    var file := FileAccess.open(binary, FileAccess.READ)
+    if file == null:
+        return false
+    var dos := file.get_buffer(64)
+    if dos.size() != 64 or dos.decode_u16(0) != 0x5a4d or dos.decode_u32(60) > 16384:
+        return false
+    var offset := dos.decode_u32(60)
+    file.seek(offset)
+    var header := file.get_buffer(24)
+    if header.size() != 24 or header.decode_u32(0) != 0x4550 or header.decode_u16(4) != 0x8664 or header.decode_u16(6) > 128:
+        return false
+    file.seek(offset + 24 + header.decode_u16(20))
+    for section in header.decode_u16(6):
+        var section_header := file.get_buffer(40)
+        if section_header.size() != 40 or section_header.slice(0, 5).get_string_from_ascii() != ".rsrc":
+            continue
+        var size := section_header.decode_u32(16)
+        var start := section_header.decode_u32(20)
+        if size < 64 or size > 16 * 1024 * 1024 or start + size > file.get_length():
+            return false
+        file.seek(start)
+        var resource_data := file.get_buffer(size)
+        var text := resource_data.hex_encode()
+        return text.contains(preset.product.to_utf16_buffer().hex_encode()) \
+            and text.contains((preset.version + "." + preset.build).to_utf16_buffer().hex_encode())
+    return false
+
+func inspect_macos(zip_path: String, preset: Dictionary, request: String) -> Dictionary:
+    var unpacked := request.path_join("mac-check-" + Files.nonce())
+    mac_check = unpacked
+    if DirAccess.make_dir_absolute(unpacked) != OK or not Files.private_directory(unpacked) \
+            or OS.execute("/usr/bin/ditto", ["-x", "-k", zip_path, unpacked], []) != 0:
+        return {"error": "Could not inspect the exported macOS app ZIP."}
+    var app := unpacked.path_join(preset.product + ".app")
+    var contents := app.path_join("Contents")
+    var file := FileAccess.open(contents.path_join("MacOS").path_join(preset.product), FileAccess.READ)
+    if file == null:
+        return {"error": "The macOS app lacks its executable."}
+    var header := file.get_buffer(48)
+    if header.size() != 48 or header.decode_u32(0) != 0xbebafeca or header.decode_u32(4) != 0x02000000:
+        return {"error": "The macOS application is missing its universal Mach-O header."}
+    var architectures := [header.decode_u32(8), header.decode_u32(28)]
+    if not architectures.has(0x07000001) or not architectures.has(0x0c000001):
+        return {"error": "The macOS application lacks an Intel or Apple silicon slice."}
+    var plist := contents.path_join("Info.plist")
+    var metadata := {"CFBundleIdentifier": preset.identifier, "CFBundleShortVersionString": preset.version, "CFBundleVersion": preset.build}
+    for property in metadata:
+        var result := []
+        if OS.execute("/usr/bin/plutil", ["-extract", property, "raw", "-o", "-", plist], result) != 0 \
+                or result.is_empty() or str(result[0]).strip_edges() != metadata[property]:
+            return {"error": "The macOS bundle metadata differs from the preset."}
+    if OS.execute("/usr/bin/codesign", ["--verify", "--deep", "--strict", app], []) != 0:
+        return {"error": "The macOS application failed ad-hoc signature verification."}
+    return {"pack": contents.path_join("Resources").path_join(preset.product + ".pck")}
+
+func publish(root: String, preset: Dictionary, asset_notices: Dictionary) -> String:
     var notice := stage.path_join("licenses")
     for name in ["Godot-MIT.txt", "Godot-third-party.json"]:
-        var path := notice.path_join(name)
-        if not Files.safe_path(path) or not FileAccess.file_exists(path) or FileAccess.get_size(path) == 0:
+        if FileAccess.get_size(notice.path_join(name)) <= 0:
             return "The project engine did not produce the export license notices."
-    if DirAccess.copy_absolute(root.path_join("addons/estragon/LICENSE"), notice.path_join("Estragon-MIT.txt")) != OK:
-        return "Could not add the required engine and SDK notices."
-    var directory := DirAccess.open(target)
-    if not Files.safe_path(target) or directory == null:
+    if DirAccess.copy_absolute(root.path_join("addons/estragon/LICENSE"), notice.path_join("Estragon-MIT.txt")) != OK \
+            or (not license.is_empty() and not Files.write_bytes(notice.path_join("Runtime-library-MIT.txt"), license)):
+        return "Could not add the SDK and runtime-library notices."
+    var inventory: Variant = Files.read_json(notice.path_join("resources.json"))
+    if not inventory is Dictionary or not inventory.get("assets") is Array:
+        return "Could not verify the packaged resource inventory."
+    for path in inventory.assets:
+        if not asset_notices.has(path):
+            continue
+        var member: String = path + ".license"
+        var bytes := Files.read_bytes(root.path_join(member), 65536)
+        var output := notice.path_join(member)
+        if bytes.is_empty() or Files.sha(bytes) != asset_notices[path] or DirAccess.make_dir_recursive_absolute(output.get_base_dir()) != OK \
+                or not Files.write_bytes(output, bytes):
+            return "An asset license changed or could not be added: " + member
+    var destination: String = preset.destination
+    if not Files.safe_path(destination) or DirAccess.make_dir_absolute(destination) != OK:
+        return "The export destination already exists or changed."
+    reserved_target = destination
+    var folder := DirAccess.open(destination)
+    if folder == null:
         return "The reserved export directory changed."
-    directory.include_hidden = true
-    if not directory.get_files().is_empty() or not directory.get_directories().is_empty() \
-            or DirAccess.rename_absolute(stage, target) != OK:
+    folder.include_hidden = true
+    if not Files.safe_path(destination) or not folder.get_files().is_empty() or not folder.get_directories().is_empty() \
+            or DirAccess.rename_absolute(stage, destination) != OK:
         return "Could not publish the export without overwriting files."
     stage = ""
-    reserved = false
+    reserved_target = ""
     return ""
 
 func cleanup() -> void:
-    if not preset_path.is_empty() and Files.safe_path(preset_path) \
-            and FileAccess.get_sha256(preset_path) == preset_digest:
-        DirAccess.remove_absolute(preset_path)
     if not stage.is_empty() and Files.safe_path(stage):
         Files.remove_tree(stage)
-    if reserved and Files.safe_path(target):
-        DirAccess.remove_absolute(target)
+    if not reserved_target.is_empty() and Files.safe_path(reserved_target):
+        DirAccess.remove_absolute(reserved_target)
+    if not mac_check.is_empty() and Files.safe_path(mac_check):
+        Files.remove_tree(mac_check)
+    stage = ""
+    reserved_target = ""
+    mac_check = ""
+
+func close() -> void:
+    cleanup()
+    if not mirror.is_empty() and Files.safe_path(mirror):
+        Files.remove_tree(mirror)

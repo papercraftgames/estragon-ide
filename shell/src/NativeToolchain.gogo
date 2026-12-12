@@ -23,7 +23,7 @@ var cancelling: bool
 
 static func cache() -> String:
     var root := OS.get_cache_dir().path_join("estragon-ide/native").path_join(VERSION)
-    return root if Platform.project_export() else root.path_join(Platform.key())
+    return root if Platform.key() == Templates.TARGET else root.path_join(Platform.key())
 
 static func editor_cache(pin: Dictionary) -> String:
     var row := Catalog.engine_for(pin)
@@ -55,11 +55,11 @@ func acquire_editor(pin: Dictionary, local: String = "") -> void:
         return
     start_acquisition(target, local, Catalog.GODOT_RELEASES + artifact.release + "/" + artifact.archive, 256 * 1024 * 1024)
 
-func acquire_templates(locked: Dictionary, debug: bool, local: String, download_block: String, both_profiles: bool = false) -> void:
+func acquire_templates(locked: Dictionary, debug: bool, local: String, download_block: String, both_profiles: bool = false, destination: String = Templates.TARGET) -> void:
     if not job.is_empty():
         return
     job = "templates"
-    template_selection = Templates.resolve(locked, Templates.TARGET, debug)
+    template_selection = Templates.resolve(locked, destination, debug)
     if template_selection.has("error"):
         complete(false, template_selection.error)
         return

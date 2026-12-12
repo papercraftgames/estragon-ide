@@ -11,12 +11,17 @@ signal command_requested(id: String)
 signal mode_selected(value: String)
 signal cursor_reported(value: String)
 signal ready_for_workspace
+signal assets_added(paths: PackedStringArray, folder: String)
+signal asset_folder_requested(parent: String, name: String)
+signal asset_import_requested
+signal asset_cancel_requested
 
 const DesktopWindow = preload("DesktopWindow.gd")
 const Element = preload("../../addons/estragon/runtime/composition/element.gd")
 const NavigationPicker = preload("NavigationPicker.gd")
 const GitPane = preload("GitPane.gd")
 const RefactorPane = preload("RefactorPane.gd")
+const AssetsPane = preload("ProjectAssetsPane.gd")
 const SemanticEdits = preload("SemanticEdits.gd")
 const ProjectFind = preload("ProjectFind.gd")
 const DocumentFind = preload("DocumentFind.gd")
@@ -39,9 +44,9 @@ const SourcePresentation = preload("SourcePresentation.gd")
 const SourceHeader = preload("SourceHeader.gd")
 const SourceOutline = preload("SourceOutline.gd")
 const ProblemsPane = preload("ProblemsPane.gd")
-const BOTTOM_TABS = ["problems", "output", "tasks", "search", "git", "refactor"]
-const PANE_MIN = {"left": 144, "right": 158, "bottom": 83, "search": 130, "git": 130, "refactor": 130}
-const PANE_DEFAULT = {"left": 236, "right": 268, "bottom": 156, "search": 275, "git": 275, "refactor": 275}
+const BOTTOM_TABS = ["problems", "output", "tasks", "search", "git", "refactor", "assets"]
+const PANE_MIN = {"left": 144, "right": 158, "bottom": 83, "search": 130, "git": 130, "refactor": 130, "assets": 130}
+const PANE_DEFAULT = {"left": 236, "right": 268, "bottom": 156, "search": 275, "git": 275, "refactor": 275, "assets": 280}
 const MAX_TABS = 50
 
 @bindable var active: String = ""
@@ -304,6 +309,9 @@ func build_view() -> Element:
                         </PanelContainer>
                         <HSeparator />
                         <MarginContainer id="bottom_body" size_flags_vertical={Control.SIZE_EXPAND_FILL}>
+                            <AssetsPane id="assets_pane" visible={self.bottom_index == 6} blocked={self.locked or self.transaction}
+                                add_assets={assets_added.emit} new_folder_requested={asset_folder_requested.emit} import_assets={asset_import_requested.emit}
+                                cancel_operation={asset_cancel_requested.emit} />
                             <GitPane id="git_pane" visible={self.bottom_index == 4} writable={not self.locked and not self.transaction}
                                 open_requested={open_path} />
                             <RefactorPane id="refactor" visible={self.bottom_index == 5} writable={not self.locked and not self.transaction}
@@ -407,7 +415,7 @@ func setup() -> void:
     language.completion_checked.connect(apply_completion)
     language.failed.connect(target_failed)
     add_child(language)
-    for title in ["Problems", "Output", "Tasks", "Search", "Git", "Refactor"]:
+    for title in ["Problems", "Output", "Tasks", "Search", "Git", "Refactor", "Assets"]:
         bottom_tabs.add_tab(title)
     for inset in [explorer_header, explorer_tools, hierarchy_body, outline_header, outline_body, source_header, bottom_body]:
         inset.add_theme_constant_override("margin_left", 10)
@@ -558,6 +566,7 @@ func request_command(id: String) -> void:
 
 func configure(root: String, payload: String, cache: String, engine: String, recover_drafts: bool = true,
         restore_documents: bool = true, restore_layout: bool = true) -> void:
+    assets_pane.open_project(root)
     if documents != null and documents.root == root:
         target_tools_changed(engine)
         refresh()
@@ -1184,7 +1193,7 @@ func select_document(path: String, sync_buffer: bool = true) -> void:
     code.set_code_hint("")
     code.hide()
     active = path
-    editable_source = TreeFiles.valid(path)
+    editable_source = TreeFiles.valid(path) and not Projects.library_path(documents.root, path)
     presentation.authority = "Checking locked source tools…" if editable_source else ""
     infer_designer_mode = false
     syntax.clear()
@@ -1578,7 +1587,8 @@ func selected_folder() -> String:
     return tree_selection.get_base_dir() if TreeFiles.valid(tree_selection) else "src"
 
 func can_mutate_selection() -> bool:
-    return not locked and not transaction and (TreeFiles.valid(tree_selection) or tree_selection.begins_with("src/") and tree_paths.get(tree_selection) == "folder")
+    return documents != null and not locked and not transaction and not Projects.library_path(documents.root, tree_selection) \
+        and (TreeFiles.valid(tree_selection) or tree_selection.begins_with("src/") and tree_paths.get(tree_selection) == "folder")
 
 func new_file() -> void:
     ask("new", "New Gogo file", "Enter a path under src.", selected_folder().path_join("NewFile.gogo"))
@@ -1605,7 +1615,8 @@ func delete_file() -> void:
 
 func set_entry() -> void:
     var selected := tree_selection if TreeFiles.valid(tree_selection) else active
-    if documents == null or not TreeFiles.valid(selected) or not FileAccess.file_exists(documents.root.path_join(selected))             or locked or transaction or not documents.acquire():
+    if documents == null or not TreeFiles.valid(selected) or Projects.library_path(documents.root, selected) \
+            or not FileAccess.file_exists(documents.root.path_join(selected)) or locked or transaction or not documents.acquire():
         return
     var record := Projects.manifest(documents.root)
     var ok := false
@@ -2440,6 +2451,12 @@ func open_git() -> void:
     update_git_drafts()
     reveal_bottom(4)
 
+func open_assets() -> void:
+    if documents == null:
+        return
+    reveal_bottom(6)
+    assets_pane.asset_filter.grab_focus.call_deferred()
+
 func update_git_drafts() -> void:
     var dirty := {}
     for path in documents.entries:
@@ -2448,7 +2465,7 @@ func update_git_drafts() -> void:
     git_pane.dirty_paths = dirty
 
 func reveal_bottom(index: int) -> void:
-    if designing:
+    if designing and index != 6:
         set_mode("code")
     editor_only = false
     pane_intent.bottom = true
