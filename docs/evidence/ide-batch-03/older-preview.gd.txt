@@ -1,0 +1,43 @@
+extends SceneTree
+
+var app
+
+func _initialize() -> void:
+	run.call_deferred()
+
+func wait_for(test: Callable, seconds := 30) -> bool:
+	var end := Time.get_ticks_msec() + seconds * 1000
+	while Time.get_ticks_msec() < end:
+		if test.call():
+			return true
+		await process_frame
+	return false
+
+func run() -> void:
+	var profile := OS.get_environment("ESTRAGON_BATCH3_PROOF")
+	if not profile.is_absolute_path() or profile.get_file() != "profile":
+		quit(2)
+		return
+	app = load("res://src/generated/launch.tscn").instantiate()
+	root.add_child(app)
+	if not await wait_for(func(): return app.client != null and not app.startup, 90):
+		quit(2)
+		return
+	app.client.cache = profile.path_join("cache")
+	app.enter_project(profile.path_join("older-counter"))
+	app.editor.set_mode("3d")
+	if not await wait_for(func(): return app.editor.previewable):
+		quit(2)
+		return
+	app.preview_project()
+	if await wait_for(func(): return app.trust_dialog.visible, 5):
+		app.trust_dialog.hide()
+		app.confirm_action()
+	var failed := await wait_for(func(): return not app.busy and not app.running and not app.preview_failure.is_empty(), 90)
+	var reported: String = app.preview_failure
+	print("OLDER_PREVIEW ", reported)
+	if not failed or app.preview_connected or not ("Vector3" in reported or "composition" in reported):
+		quit(1)
+		return
+	print("PASS old pin compiled then reported its actual runtime composition error without claiming readiness")
+	app.close_workspace()

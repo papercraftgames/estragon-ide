@@ -849,3 +849,28 @@ Keep the worker open-world pending compiler-owned coverage of those callers
 or a compiler-enforced application profile that excludes them. Approved F2
 and Shift+F12 defaults yield to saved platform shortcuts.
 [PR #93 focused review](evidence/ide-batch-02/focused-review/README.md)
+
+## ADR 0029 · Managed execution and isolated native authoring
+
+**Proposed in Batch 3.** Bind explicit execution grants to the local user
+profile and the validated canonical directory identity. Check identity again
+at execution boundaries. Keep source analysis isolated from execution and
+keep the decision independent of the current tool, source revision, and
+ordinary editing. Existing locks continue to select the exact reviewed
+target SDK and engine. Prepare and snapshot Builds off the workbench
+thread under the cooperating project lock. Keep native process ownership,
+result validation, restoration and focus on the existing lifecycle.
+
+Select the native Preview adapter mode explicitly. Match native selection
+to compiler-owned authored locations when the mounted SDK record provides
+provenance. Require a unique mounted occurrence and exact source revision
+for handles and Inspector edits. Publish accepted edits with the shared
+workspace draft transaction and preserve native undo. The released SDK
+leaves some mounted sites without source provenance.
+
+Run Debug owns a fresh loopback listener and verifies a session challenge
+and process ID before launch. Pin the source maps to the validated
+execution revision. Use the native debugger's pause, step, stack and
+read-only variable protocol. Expose target monitor and script capture by
+explicit action. Keep the ordinary Run and Live View path separate.
+[Batch 3 evidence](evidence/ide-batch-03/README.md)

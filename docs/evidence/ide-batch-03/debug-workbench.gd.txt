@@ -1,0 +1,99 @@
+extends SceneTree
+
+var app
+var failures := 0
+
+func _initialize() -> void:
+	run.call_deferred()
+
+func wait_for(test: Callable, seconds := 20.0) -> bool:
+	var until := Time.get_ticks_msec() + int(1000.0 * seconds)
+	while Time.get_ticks_msec() < until:
+		if test.call():
+			return true
+		await process_frame
+	return false
+
+func check(label: String, passed: bool) -> bool:
+	print("PASS " if passed else "FAIL ", label, " · ", app.status)
+	if not passed:
+		failures += 1
+	return passed
+
+func run() -> void:
+	var profile := OS.get_environment("ESTRAGON_BATCH3_PROOF")
+	if not profile.is_absolute_path() or profile.get_file() != "profile":
+		quit(2)
+		return
+	app = load("res://src/generated/launch.tscn").instantiate()
+	root.add_child(app)
+	if not await wait_for(func(): return app.client != null and not app.startup, 90):
+		quit(2)
+		return
+	app.client.cache = profile.path_join("cache")
+	app.new_command()
+	app.name_input.text = "Debug Counter"
+	app.parent_input.text = profile
+	app.choose_template(0)
+	app.create_project()
+	if not await wait_for(func(): return app.editing and not app.busy, 90):
+		quit(2)
+		return
+	var pane = app.editor
+	var text: String = pane.code.text
+	text = text.replace("const Element", 'const Model = preload("../nested/generated/Model.gd")\nconst Element')
+	text = text.replace("@bindable var count", "var model: Model = Model.new()\n\n@bindable var count")
+	text = text.replace('text="Increment"', 'id="proof_increment" name="ProofIncrement" text="Increment"')
+	text = text.replace('    get_window().size = Vector2i(520, 310)', '    get_window().size = Vector2i(520, 310)\n    await get_tree().create_timer(2.5).timeout\n    proof_increment.emit_signal("pressed")')
+	text = text.replace("    count += 1", "    var delta := 7\n    count += model.adjust(delta)")
+	text += "\nfunc _process(_delta: float) -> void:\n    model.work()\n"
+	var nested := "extends RefCounted\n\nfunc adjust(value: int) -> int:\n    return value + 1\n\nfunc work() -> int:\n    var value := 0\n    for index in range(8000):\n        value += index\n    return value\n"
+	check("authored nested model", pane.documents.new_file("src/nested/Model.gogo", nested).is_empty())
+	pane.code.text = text
+	pane.sync_current_buffer()
+	var line := 0
+	while line < pane.code.get_line_count() and not pane.code.get_line(line).contains("count += model.adjust"):
+		line += 1
+	if line >= pane.code.get_line_count():
+		quit(2)
+		return
+	pane.code.set_caret_line(line)
+	pane.toggle_breakpoint()
+	check("native gutter records one breakpoint", pane.code.is_line_breakpointed(line))
+	app.run_debug()
+	if await wait_for(func(): return app.trust_dialog.visible, 5):
+		app.trust_dialog.hide()
+		app.confirm_action()
+	if not check("owned Debug authenticates", await wait_for(func(): return app.debugger_session != null and app.debugger_session.authenticated, 100)):
+		done()
+		return
+	app.debug_action("monitors")
+	app.debug_action("profile")
+	if check("native breakpoint reached mapped authored handler", await wait_for(func():
+			return (app.debugger_session != null and not app.debugger_session.stack.is_empty() and app.debugger_session.stack[0].get("source") == "src/Counter.gogo" and app.debugger_session.stack[0].line == line + 1))):
+		check("native stack includes real local delta=7", await wait_for(func():
+			return app.debugger_session.values.any(func(value): return str(value).contains("delta = 7"))))
+		app.debug_action("step")
+		check("native step enters other authored file", await wait_for(func():
+			return (not app.debugger_session.stack.is_empty() and app.debugger_session.stack[0].get("source") == "src/nested/Model.gogo")))
+		app.debug_action("continue")
+		check("Continue resumes actual target", await wait_for(func(): return app.debugger_session.paused_thread == 0))
+	check("target monitor reports real node count", await wait_for(func():
+		return not app.debugger_session.samples.is_empty() and app.debugger_session.samples.back()[5] > 5))
+	app.debug_action("profile")
+	check("native profiler includes mapped hot script", await wait_for(func():
+		return app.debugger_session.profile_results.any(func(result): return result.label.contains("work") and result.get("source") == "src/nested/Model.gogo")))
+	print("METRICS ", app.debugger_session.samples.back() if not app.debugger_session.samples.is_empty() else [])
+	print("PROFILE ", app.debugger_session.profile_results)
+	app.stop_project()
+	check("Debug Stop cleans up local session and returns to editor", app.debugger_session == null and not app.running and not app.run_session_open)
+	done()
+
+func done() -> void:
+	print("DEBUG_WORKBENCH_PROOF failures=", failures)
+	if failures == 0:
+		app.close_workspace()
+	else:
+		if app.running:
+			app.stop_project()
+		quit(1)

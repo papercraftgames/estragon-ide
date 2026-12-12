@@ -1,6 +1,14 @@
 # Work status
 
-**IDE-BATCH-02 · Candidate.** Branch `ide-batch-02-professional-tools`
+**IDE-BATCH-03 · Candidate.** Branch `ide-batch-03-native-authoring`
+starts at merged main `6c258a4042c7513028efbc091ca4664634dd4d02`.
+The [Batch 3 ledger](evidence/ide-batch-03/README.md) tracks execution,
+native Designer, Inspector, debugger and target profiling evidence. The
+released SDK's mounted records leave some ID-less GGX sites unresolved.
+Final hands-on acceptance remains after Batch 4.
+[Assignment #90](https://github.com/papercraftgames/estragon-ide/issues/90)
+
+**IDE-BATCH-02 · Merged by owner in PR #93.** Branch `ide-batch-02-professional-tools`
 starts at merged main `ba2f10fbb37e9ba8aaeb50a0fb9e58c5c5cd46a2`.
 The [scenario ledger](evidence/ide-batch-02/README.md) records native editing,
 search, navigation, Gogo starters, and local Git verification. The

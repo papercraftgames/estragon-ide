@@ -1,0 +1,12 @@
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+OpenGL API 4.1 ATI-7.1.8 - Compatibility - Using Device: ATI Technologies Inc. - AMD Radeon Pro 5300M OpenGL Engine
+
+PASS stack paused in increment ["res://src/generated/Counter.gd", 52, "increment"]
+PASS local step=1
+delta 😀
+SIGNATURE [&"res://src/generated/Counter.gd::51::increment", 1]
+PASS native function timing [1, 1, 0.070889, 0.070929, 0.0]
+PASS native target FPS=4.0 nodes=13.0
+PROOF authenticated=true stack=true locals=true continued=true

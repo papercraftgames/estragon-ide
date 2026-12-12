@@ -1,0 +1,18 @@
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+Vulkan 1.2.334 - Forward+ - Using Device #0: AMD - AMD Radeon Pro 5300M
+
+PASS authored nested model · Project ready with the verified v0.1.0-beta.63 SDK. Build or Run requires trust.
+PASS native gutter records one breakpoint · Project ready with the verified v0.1.0-beta.63 SDK. Build or Run requires trust.
+PASS owned Debug authenticates · Project is running.
+PASS native breakpoint reached mapped authored handler · Project is running.
+PASS native stack includes real local delta=7 · Project is running.
+PASS native step enters other authored file · Project is running.
+PASS Continue resumes actual target · Project is running.
+PASS target monitor reports real node count · Project is running.
+PASS native profiler includes mapped hot script · Project is running.
+METRICS [48010, 60.0, 0.000636, 0.000056, 57139209.0, 13.0, 1698.0]
+PROFILE [{ "source": "src/Counter.gogo", "line": 43, "column": 1, &"label": "_process · 161 calls · 0.26 self / 3382.63 total ms · src/Counter.gogo" }, { "source": "src/nested/Model.gogo", "line": 7, "column": 1, &"label": "work · 161 calls · 3380.87 self / 3380.87 total ms · src/nested/Model.gogo" }, { "source": "src/Counter.gogo", "line": 16, "column": 1, &"label": "_ready · 1 calls · 1089.26 self / 1089.26 total ms · src/Counter.gogo" }, { "source": "src/Counter.gogo", "line": 36, "column": 1, &"label": "increment · 1 calls · 1001.42 self / 1089.26 total ms · src/Counter.gogo" }, { &"label": "_preflight · 9 calls · 9.23 self / 144.10 total ms · native or generated" }, { "source": "src/nested/Model.gogo", "line": 4, "column": 1, &"label": "adjust · 1 calls · 87.78 self / 87.78 total ms · src/nested/Model.gogo" }, { &"label": "drain · 1 calls · 0.01 self / 57.04 total ms · native or generated" }, { &"label": "_flush · 1 calls · 0.00 self / 57.00 total ms · native or generated" }, { &"label": "_prepare · 1 calls · 0.04 self / 53.01 total ms · native or generated" }, { &"label": "_reconcile · 9 calls · 0.07 self / 10.86 total ms · native or generated" }, { &"label": "writable · 25 calls · 1.37 self / 7.74 total ms · native or generated" }, { &"label": "_handler_error · 2 calls · 0.32 self / 5.49 total ms · native or generated" }, { &"label": "_commit · 1 calls · 0.01 self / 3.98 total ms · native or generated" }, { &"label": "_apply · 9 calls · 0.43 self / 3.27 total ms · native or generated" }, { &"label": "supported · 61 calls · 0.10 self / 1.63 total ms · native or generated" }, { &"label": "_geometry_values · 26 calls · 1.12 self / 1.43 total ms · native or generated" }, { &"label": "marked · 97 calls · 0.18 self / 1.18 total ms · native or generated" }, { &"label": "parse · 449 calls · 1.06 self / 1.17 total ms · native or generated" }, { &"label": "active · 334 calls · 0.16 self / 1.14 total ms · native or generated" }, { &"label": "marked · 79 calls · 0.21 self / 1.09 total ms · native or generated" }, { &"label": "registered · 70 calls · 0.16 self / 1.04 total ms · native or generated" }, { &"label": "owned · 35 calls · 0.15 self / 1.03 total ms · native or generated" }, { "source": "src/Counter.gogo", "line": 13, "column": 15, &"label": "@count_getter · 166 calls · 0.11 self / 1.02 total ms · src/Counter.gogo" }, { &"label": "error · 9 calls · 0.06 self / 0.92 total ms · native or generated" }]
+PROFILE work self ms/call initial=20.9991925465838 reduced=0.03686440677966
+PASS reduced authored workload lowers native self time · Project is running.
+PASS Debug Stop cleans up local session and returns to editor · Project stopped.
+DEBUG_WORKBENCH_PROOF failures=0

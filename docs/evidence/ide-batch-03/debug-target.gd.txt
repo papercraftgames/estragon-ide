@@ -1,0 +1,24 @@
+extends SceneTree
+
+func _initialize() -> void:
+	launch.call_deferred()
+
+func launch() -> void:
+	var app: Node = load("res://src/generated/launch.tscn").instantiate()
+	root.add_child(app)
+	await process_frame
+	await process_frame
+	var button := app.find_child("ProofIncrement", true, false)
+	if button == null:
+		quit(2)
+		return
+	var challenge := OS.get_environment("ESTRAGON_DEBUG_PROBE")
+	OS.unset_environment("ESTRAGON_DEBUG_PROBE")
+	EngineDebugger.register_message_capture("proof", func(message: String, _args: Array) -> bool:
+		if message != "go":
+			return false
+		button.emit_signal.call_deferred("pressed")
+		return true)
+	EngineDebugger.send_message("proof:hello", [challenge, OS.get_process_id()])
+	await create_timer(30).timeout
+	quit(3)

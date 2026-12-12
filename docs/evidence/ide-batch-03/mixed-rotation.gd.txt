@@ -1,0 +1,13 @@
+extends SceneTree
+func _initialize() -> void:
+	run.call_deferred()
+func run() -> void:
+	var app: Node = load("res://src/generated/launch.tscn").instantiate()
+	root.add_child(app)
+	await process_frame
+	await process_frame
+	var cube := app.find_child("Cube", true, false) as Node3D
+	var light := app.find_child("DirectionalLight3D", true, false) as DirectionalLight3D
+	var good := cube != null and cube.rotation_degrees.is_equal_approx(Vector3(25, 35, 0))
+	print("native mixed tree cube present=", cube != null, " verified authored degrees=", good, " current camera=", app.get_viewport().get_camera_3d() != null)
+	quit(0 if good else 1)

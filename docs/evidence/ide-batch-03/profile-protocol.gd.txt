@@ -1,0 +1,104 @@
+extends SceneTree
+
+var socket: StreamPeerTCP
+var size := 0
+
+func _initialize() -> void:
+	run.call_deferred()
+
+func send(command: String, thread: int, arguments: Array = []) -> void:
+	socket.put_var([command, thread, arguments], false)
+
+func receive() -> Array:
+	socket.poll()
+	if size == 0 and socket.get_available_bytes() >= 4:
+		size = socket.get_u32()
+		if size <= 0 or size > 1048576:
+			quit(4)
+			return []
+	if size == 0 or socket.get_available_bytes() < size:
+		return []
+	var frame := socket.get_data(size)
+	size = 0
+	return bytes_to_var(frame[1]) if frame[0] == OK else []
+
+func run() -> void:
+	var args := OS.get_cmdline_user_args()
+	var engine := OS.get_executable_path()
+	var project := args[0]
+	var target := args[1]
+	var line := int(args[2])
+	var server := TCPServer.new()
+	if server.listen(0, "127.0.0.1") != OK:
+		quit(2)
+		return
+	var token := Crypto.new().generate_random_bytes(16).hex_encode()
+	OS.set_environment("ESTRAGON_DEBUG_PROBE", token)
+	var pid := OS.create_process(engine, ["--path", project, "--audio-driver", "Dummy", "--remote-debug",
+		"tcp://127.0.0.1:%d" % server.get_local_port(), "--script", target])
+	OS.unset_environment("ESTRAGON_DEBUG_PROBE")
+	var until := Time.get_ticks_msec() + 22000
+	var verified := false
+	var stack := false
+	var local := false
+	var paused_thread := 0
+	var continued := false
+	var monitors := false
+	var hot := -1
+	var profiling := false
+	while Time.get_ticks_msec() < until:
+		if socket == null and server.is_connection_available():
+			socket = server.take_connection()
+		if socket != null:
+			var message := receive()
+			if message.size() == 3:
+				var name: String = message[0]
+				var thread: int = message[1]
+				var data: Array = message[2]
+				match name:
+					"proof:hello":
+						if data == [token, pid]:
+							verified = true
+							server.stop()
+							send("core:breakpoint", thread, ["res://src/generated/Counter.gd", line, true])
+							send("profiler:servers", thread, [true, [64, false]])
+							send("proof:go", thread)
+					"debug_enter":
+						if verified and data[0] == true:
+							paused_thread = thread
+							send("get_stack_dump", thread)
+					"stack_dump":
+						if verified and data.size() >= 4 and data[1] == "res://src/generated/Counter.gd" and data[2] == line and data[3] == "increment":
+							print("PASS stack paused in increment ", data.slice(1, 4))
+							stack = true
+							send("get_stack_frame_vars", thread, [0])
+					"stack_frame_var":
+						if stack and data.size() == 5 and data[0] == "step" and data[3] == 1:
+							print("PASS local step=1")
+							local = true
+							send("continue", paused_thread)
+					"debug_exit":
+						if local:
+							continued = true
+							send("profiler:servers", thread, [false])
+					"performance:profile_frame":
+						if verified and not monitors and data.size() > Performance.OBJECT_NODE_COUNT:
+							monitors = true
+							print("PASS native target FPS=", data[0], " nodes=", data[Performance.OBJECT_NODE_COUNT])
+					"servers:function_signature":
+						if verified and str(data[0]).ends_with("::increment"):
+							hot = data[1]
+							print("SIGNATURE ", data)
+					"servers:profile_total":
+						if verified and data.size() >= 8 and data[6] == 0:
+							for index in range(8, data.size(), 5):
+								if data[index] == hot and data[index + 1] > 0:
+									profiling = true
+									print("PASS native function timing ", data.slice(index, index + 5))
+		if continued and monitors and profiling:
+			break
+		await create_timer(0.01).timeout
+	if OS.is_process_running(pid):
+		OS.kill(pid)
+	print("PROOF authenticated=", verified, " stack=", stack, " locals=", local, " continued=", continued)
+	quit(0 if continued and monitors and profiling else 1)

@@ -1,0 +1,114 @@
+extends SceneTree
+
+var app
+var failures := 0
+
+func _initialize() -> void:
+	run.call_deferred()
+
+func wait_for(test: Callable, seconds := 25) -> bool:
+	var until := Time.get_ticks_msec() + 1000 * seconds
+	while Time.get_ticks_msec() < until:
+		if test.call():
+			return true
+		await process_frame
+	return false
+
+func check(label: String, passed: bool) -> bool:
+	print("PASS " if passed else "FAIL ", label, " · ", app.status)
+	if not passed:
+		failures += 1
+	return passed
+
+func save_image(path: String) -> void:
+	app.queue_redraw()
+	await RenderingServer.frame_post_draw
+	root.get_texture().get_image().save_png(path)
+
+func run() -> void:
+	var profile := OS.get_environment("ESTRAGON_BATCH3_PROOF")
+	if not profile.is_absolute_path() or profile.get_file() != "profile":
+		quit(2)
+		return
+	app = load("res://src/generated/launch.tscn").instantiate()
+	root.add_child(app)
+	if not await wait_for(func(): return app.client != null and not app.startup, 90):
+		quit(2)
+		return
+	app.client.cache = profile.path_join("cache")
+	app.new_command()
+	app.name_input.text = "Designer Counter"
+	app.parent_input.text = profile
+	app.choose_template(0)
+	app.create_project()
+	if not await wait_for(func(): return app.editing and not app.busy, 90):
+		quit(2)
+		return
+	var pane = app.editor
+	var initial: String = pane.code.text
+	pane.set_mode("2d")
+	if check("locked SDK produced a native Inspector projection", await wait_for(func(): return pane.design_current and pane.designer.design != null)):
+		for row in pane.designer.design.rows:
+			if row.get("tag") == "Text" and initial.substr(row.start, row.end - row.start).contains('text="Counter"'):
+				pane.designer.select_index(row.index)
+				break
+		pane.designer.restore_property("text")
+		check("Inspector selects explicit authored string", pane.designer.property_name() == "text" and pane.designer.can_reset)
+		pane.designer.property_value.text = '"Changed in Inspector"'
+		pane.designer.apply_property()
+		check("literal edit reaches source via locked worker", await wait_for(func(): return pane.code.text.contains('text="Changed in Inspector"')))
+		pane.designer.restore_property("text")
+		pane.designer.reset_override()
+		check("Reset removes only the literal override", await wait_for(func(): return not pane.code.text.contains("Changed in Inspector"))
+			and pane.code.text.contains('text={"Count: %d" % self.count}'))
+		await save_image(profile.path_join("inspector.png"))
+		pane.code.undo()
+		check("native editor undo restores the previous override", pane.code.text.contains('text="Changed in Inspector"'))
+	var mixed := FileAccess.get_file_as_string(profile.get_base_dir().path_join("owner-mixed.gogo"))
+	if not check("verbatim owner mixed Counter fixture", mixed.contains("rotation_degrees={Vector3(25, 35, 0)}") and mixed.contains('const Entry')):
+		done()
+		return
+	pane.code.text = mixed
+	pane.sync_current_buffer()
+	pane.set_mode("3d")
+	if not check("native compiler identifies 3D content under the 2D source root", await wait_for(func(): return pane.design_current and pane.designer.design.mode == "3d")):
+		done()
+		return
+	app.preview_project()
+	if await wait_for(func(): return app.trust_dialog.visible, 5):
+		app.trust_dialog.hide()
+		app.confirm_action()
+	if check("verbatim mixed Counter produces a native 3D frame", await wait_for(func(): return app.preview_connected or not app.busy and not app.running, 90) and app.preview_connected and app.preview_detail.contains("Live 3D")):
+		await save_image(profile.path_join("mixed-3d.png"))
+		var prior: Array = pane.preview_view(pane.active, "3D")
+		app.control_preview("zoom_in")
+		check("3D camera responds through native Preview transport", await wait_for(func(): return pane.preview_view(pane.active, "3D") != prior))
+		pane.set_mode("2d")
+		check("changing dimensions does not show a contradictory active mode", not app.preview_connected)
+		app.preview_project()
+		check("same document supplies a separate true 2D frame", await wait_for(func(): return app.preview_connected or not app.busy and not app.running, 90) and app.preview_connected and app.preview_detail.contains("Live 2D"))
+		if app.preview_connected:
+			await save_image(profile.path_join("mixed-2d.png"))
+			var dependency := "src/nested/Invalid.gogo"
+			check("create a parseable dependency with a native compile error",
+				pane.documents.new_file(dependency, "extends RefCounted\nfunc invalid() -> int:\n    return missing_symbol\n").is_empty())
+			app.preview_project()
+			check("failed refresh retains previous frame and does not launch the rejected revision",
+				await wait_for(func(): return not app.busy and not app.running, 90)
+				and pane.preview_has_frame and not app.preview_connected and not app.preview_failure.is_empty())
+			check("actual sourced diagnostic is available from Designer",
+				pane.preview_problem.get("source", "").trim_prefix("res://") == dependency)
+			await save_image(profile.path_join("failed-refresh.png"))
+			pane.navigate_preview_problem()
+			check("Go to error shows the source and caret", pane.mode == "code" and pane.active == dependency)
+	app.stop_project()
+	done()
+
+func done() -> void:
+	print("DESIGNER_PROOF failures=", failures)
+	if failures == 0:
+		app.close_workspace()
+	else:
+		if app.running:
+			app.stop_project()
+		quit(1)
