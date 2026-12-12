@@ -11,6 +11,9 @@ extraction remain proposals after verified reference identity. The owner
 hands-on review takes place after Batch 4.
 [Cumulative ledger](../cumulative-owner-acceptance.md)
 
+The [beta.63 continuation](beta63/README.md) supersedes the historical
+semantic gate below for versioned Find Usages and local rename.
+
 ## Exact environment
 
 The local Linux runs used Debian 12 x86-64 in Docker Desktop on an Intel Mac,

@@ -94,6 +94,9 @@ for (const [index, sdk] of [sdk61, sdk62, sdk63].entries()) {
   assert.equal(parameter.status, "resolved");
   assert.notEqual(parameter.symbol.id, local.symbol.id);
   assert.equal(parameter.complete, true);
+  const parameterRename = request("src/Counter.gogo", 15, "delta", "prepare_rename", "input").semantic;
+  assert.equal(parameterRename.status, "ok");
+  assert.deepEqual(parameterRename.edits.map(edit => edit.range.start.line).sort((a, b) => a - b), [14, 15]);
 
   const crossFile = request("src/nested/Model.gogo", 2, "total", "references").semantic;
   assert.equal(crossFile.status, "resolved");

@@ -3,8 +3,9 @@
 **IDE-BATCH-02 · Candidate.** Branch `ide-batch-02-professional-tools`
 starts at merged main `ba2f10fbb37e9ba8aaeb50a0fb9e58c5c5cd46a2`.
 The [scenario ledger](evidence/ide-batch-02/README.md) records native editing,
-search, navigation, Gogo starters, and local Git verification. Semantic
-references and rename depend on [Estragon #291](https://github.com/papercraftgames/Estragon/issues/291).
+search, navigation, Gogo starters, and local Git verification. The
+[beta.63 follow-up](evidence/ide-batch-02/beta63/README.md) adds verified usages
+and guarded local rename. The SDK restricts member rename in open projects.
 ADR 0028 is proposed. Owner hands-on acceptance remains in the
 [cumulative ledger](evidence/cumulative-owner-acceptance.md).
 [Assignment #89](https://github.com/papercraftgames/estragon-ide/issues/89)

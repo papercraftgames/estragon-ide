@@ -831,3 +831,12 @@ the previewed index snapshot and verified branch parent. Repositories with
 commit hooks or mandatory signing use the user's Git client for those
 operations. A managed ignore file is created only by explicit action and
 preserves any existing file. [Batch 2 evidence](evidence/ide-batch-02/README.md)
+
+The beta.63 continuation keeps Refactor in an independent GGX view and
+extends the existing persistent language worker with source-query v1.
+Apply checks the captured disk inventory, exact toolchain, dirty overlays
+and expected source slices before publishing the existing grouped draft
+transaction. IDE projects always use the SDK's open-world scope. Catalog
+revision 4 adds beta.63. The independent host pin moves to the reviewed
+beta.63 release and existing project locks keep their identities.
+[Follow-up evidence](evidence/ide-batch-02/beta63/README.md)

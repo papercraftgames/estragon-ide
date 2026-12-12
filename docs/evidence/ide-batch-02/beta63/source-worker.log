@@ -1,0 +1,18 @@
+0.1.0-beta.61 references delta capability_unavailable 1775 ms
+0.1.0-beta.61 prepare_rename delta capability_unavailable 2208 ms
+0.1.0-beta.61 completion delta ordinary language reply 1775 ms
+0.1.0-beta.62 references delta capability_unavailable 1640 ms
+0.1.0-beta.62 prepare_rename delta capability_unavailable 1630 ms
+0.1.0-beta.62 completion delta ordinary language reply 1726 ms
+0.1.0-beta.63 prepare_rename delta ok 1738 ms
+0.1.0-beta.63 references delta resolved 1744 ms
+0.1.0-beta.63 prepare_rename delta ok 1807 ms
+0.1.0-beta.63 references total resolved 2201 ms
+0.1.0-beta.63 prepare_rename total incomplete 1991 ms
+0.1.0-beta.63 references increment resolved 1918 ms
+0.1.0-beta.63 references count resolved 1998 ms
+0.1.0-beta.63 prepare_rename delta collision 1897 ms
+0.1.0-beta.63 prepare_rename delta invalid_identifier 1767 ms
+0.1.0-beta.63 references delta unsupported 1762 ms
+0.1.0-beta.63 prepare_rename text unsupported 1775 ms
+PASS three exact SDK pins, old capability fallback, shadowing, UTF-32, CRLF, cross-file/GGX references and rename guards
