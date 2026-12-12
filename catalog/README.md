@@ -77,3 +77,8 @@ Revision 5 records the released beta.64 archive and optional `application_rename
 and `source_provenance` protocol capabilities. Negotiation happens in the
 exact project worker and owned debug Preview target. Existing locks keep
 their recorded SDK and engine.
+
+Revision 6 adds beta.65 with the same protocols as beta.64. The default
+new-project selection follows the newest eligible reviewed pair. The GGX
+completion fix is available when the project's worker uses beta.65.
+[Release verification and native replay](../docs/evidence/ide-perf-103/README.md)

@@ -1,12 +1,17 @@
 # Work status
 
-**Final outstanding engineering · Revised implementation.** Branch `ide-final-03`
-starts at owner-merged main `55d5c1bc35f737b2187343762807e462d4b3e2c5`.
-PR #101 delivered the approved macOS Mobile renderer, immediate Build
-acknowledgement and working persistent completion. The revised assignment
-addresses the remaining startup, source-tool preparation, Build transition
-and first-launch probe costs. Optional desktop/device checks are tracked
-separately. [Revised implementation and evidence](evidence/ide-final-03/README.md)
+**IDE-PERF · In owner review.** Branch `ide-perf-103` starts at owner-merged
+PR #102 (`22fd29e14a3bfac096bff2716a6a72b8c4fbff26`). The standalone host
+and default new-project pair use released beta.65. Existing project locks
+retain their exact versions and capabilities. The native 31-file first
+completion went from 5.76 s to 2.24 s. Both warm series met their visible
+latency targets. Recommend closing #56 and #100 after merge and tracking
+usable startup in #58. [Issue #103](https://github.com/papercraftgames/estragon-ide/issues/103) ·
+[Release verification and native completion](evidence/ide-perf-103/README.md)
+
+**Revised final engineering · Owner-merged PR #102.** The native workbench,
+Build transition and verified editor probe are recorded in the
+[revised #100 evidence](evidence/ide-final-03/README.md).
 
 **Final engineering baseline · Owner-merged PR #101.**
 The [engineering evidence](evidence/ide-final-02/README.md) records startup,

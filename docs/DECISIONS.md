@@ -965,3 +965,21 @@ source revision. The cancellable explicit editor selection uses an
 eight-second version deadline after checksum verification, based on
 the observed first execution of a valid copied editor.
 [Revised #100 evidence](evidence/ide-final-03/README.md)
+
+## ADR 0035 · Released resolved GGX completion
+
+**Proposed in #103.** Pin the independent IDE host to the official beta.65
+standalone ZIP and add the same reviewed release to the project catalog.
+Keep the beta.61–.64 pairs and their capabilities for existing locks.
+New projects use the existing recommendation and verified creation flow.
+An existing project adopts beta.65 through its explicit toolchain transaction.
+
+The exact-version isolated project worker uses Estragon's shared completion
+service over the current source and the staged project context. Beta.65
+resolves explicit GGX property targets directly from their dependencies.
+Discovery for tag suggestions and ambiguous bare names remains part of the
+SDK's contract. Existing source, revision and process checks continue to
+govern result display and acceptance. Automatic completion measures its
+existing input interval against a monotonic edit deadline so frame timing
+cannot dispatch a partial prefix early.
+[Release and replay evidence](evidence/ide-perf-103/README.md)

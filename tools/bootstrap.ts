@@ -3,7 +3,7 @@ import { mkdirSync, readFileSync, writeFileSync, readdirSync } from "node:fs";
 import { isAbsolute, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { execFileSync, spawnSync } from "node:child_process";
-import { engineVersion, engineHash, sdkHash } from "./dist-pins.ts";
+import { engineVersion, engineHash, sdkHash, sdkName } from "./dist-pins.ts";
 
 const [engine, archive, checksum, output, mode] = process.argv.slice(2);
 if (!engine || !archive || !checksum || !output ||
@@ -17,7 +17,7 @@ if (process.platform !== "linux" || process.arch !== "x64" ||
   throw new Error("Expected the exact upstream-pinned Linux x86_64 editor binary");
 }
 if (readFileSync(checksum, "utf8").trim().split(/\s+/)[0] !== sdkHash || sha256(archive) !== sdkHash) {
-  throw new Error("The published beta.64 ZIP and checksum must both match the pin");
+  throw new Error(`The published ${sdkName} and checksum must both match the pin`);
 }
 
 const repo = fileURLToPath(new URL("../", import.meta.url));

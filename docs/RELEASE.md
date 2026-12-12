@@ -3,9 +3,9 @@
 The verified IDE host is Linux x86-64. Windows x86-64 and macOS Universal 2
 are experimental. Linux inspects both packages. The owner reported a
 window gap and missing Dock icon in beta.3 on an Intel Retina Mac.
-The IDE uses independent Estragon beta.64. Managed projects
+The IDE uses independent Estragon beta.65. Managed projects
 lock official Godot 4.7.0 (`4.7.stable.official.5b4e0cb0f`) and the selected
-beta.61 through beta.64 SDK. Retained Run requires project beta.62 or later and explicit
+beta.61 through beta.65 SDK. Retained Run requires project beta.62 or later and explicit
 Live View opt-in.
 
 ## Install and update
@@ -209,8 +209,8 @@ versioned package names and verification without a tag or GitHub token.
 node --experimental-strip-types tools/acquire-dist.ts /absolute/dependencies release
 node --experimental-strip-types tools/package-linux.ts \
   /absolute/dependencies/native/Godot_v4.7-stable_linux.x86_64 \
-  /absolute/dependencies/native/estragon-0.1.0-beta.64.zip \
-  /absolute/dependencies/native/estragon-0.1.0-beta.64.zip.sha256 \
+  /absolute/dependencies/native/estragon-0.1.0-beta.65.zip \
+  /absolute/dependencies/native/estragon-0.1.0-beta.65.zip.sha256 \
   /absolute/dependencies/templates/Godot_v4.7-stable_export_templates.tpz \
   /absolute/new-output --all --preview-version ide-v0.1.0-beta.1
 node --experimental-strip-types tools/attach-dist.ts /absolute/new-output \
