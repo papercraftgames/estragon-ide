@@ -2406,6 +2406,7 @@ func setup_ready(pair: Dictionary, path: String, sdk: Dictionary, data: Dictiona
 func setup_stage(component: String, state: String, detail: String) -> void:
     if operation_active and setup_kind == "build":
         operation_label = "%s · %s" % [state, component]
+        operation_cancelable = component == "sdk" and state == "Downloading"
     if setup_kind != "create":
         return
     if state == "Downloading":
@@ -2440,10 +2441,12 @@ func install_failed(message: String) -> void:
         project_screen = "setup"
         project_setup.fail(message)
     Projects.release_destination(new_project)
-    finish_operation_feedback(message)
     if pending_action in RUN_ACTIONS:
-        run_state = "Error"
+        run_state = "Cancelled" if canceling_execution else "Error"
         run_detail = message
+        if canceling_execution:
+            return_from_run()
+    finish_operation_feedback(message)
     new_project = {}
     pending_action = ""
     setup_kind = ""
@@ -3224,7 +3227,10 @@ func start_run() -> void:
     timer.start()
 
 func stop_project() -> void:
-    if worker != null:
+    if setup_kind == "build" and operation_cancelable and setup.state == "sdk":
+        canceling_execution = true
+        setup.cancel()
+    elif worker != null:
         if worker.stop():
             canceling_execution = true
             finish_build(false, phase + " cancelled. Run withheld.")
@@ -3374,7 +3380,7 @@ func check_preview() -> void:
             preview.resize(editor.canvas_size())
             preview.action(editor.canvas_tool)
             preview.action("handle_" + editor.preview_handle)
-            preview.restore_view(editor.preview_views.get(preview_source, []))
+            preview.restore_view(editor.preview_view(preview_source, preview_mode))
             status = "Native %s Preview is ready." % event[1]
             preview_detail = "Live %s rendering · %s" % [event[1], preview_source.get_file()]
             var selected: Dictionary = editor.designer.current()
@@ -3394,7 +3400,7 @@ func check_preview() -> void:
                 editor.present_preview(image)
                 preview_connected = true
         elif preview.ready and event.size() == 2 and event[0] == "view":
-            editor.save_preview_view(preview_source, event[1])
+            editor.save_preview_view(preview_source, event[1], preview_mode)
         elif preview.ready and event.size() == 4 and event[1] is String and event[2] is String \
                 and preview.mapping.has(event[1]) and event[2].length() <= 128:
             if event[0] in ["pick", "selection"] and event[3] is int:

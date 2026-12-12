@@ -138,6 +138,8 @@ func mount() -> void:
 	viewport = SubViewport.new()
 	viewport.handle_input_locally = false
 	viewport.disable_3d = mode == "2D"
+	if mode == "3D":
+		viewport.canvas_cull_mask = 0
 	container.add_child(viewport)
 	viewport.render_target_update_mode = SubViewport.UPDATE_DISABLED
 	if mode == "3D":
@@ -171,16 +173,18 @@ func mount() -> void:
 	pipe.send(["audio", audio_available, false])
 
 func contains_3d(node: Node) -> bool:
+	return preview_nodes(node).any(func(child): return child is Node3D)
+
+func preview_nodes(node: Node) -> Array[Node]:
 	var queue: Array[Node] = [node]
 	var cursor := 0
-	while cursor < queue.size() and cursor < NODE_BUDGET:
+	while cursor < queue.size():
 		for child in queue[cursor].get_children():
-			if child is Node3D:
-				return true
-			if queue.size() < NODE_BUDGET:
-				queue.append(child)
+			if queue.size() >= NODE_BUDGET:
+				return []
+			queue.append(child)
 		cursor += 1
-	return false
+	return queue
 
 func toggle_inspect(enabled: bool) -> void:
 	if inspection_configured and inspecting == enabled:
@@ -332,8 +336,7 @@ func fit_camera() -> void:
 			pan = Vector2(canvas.size) * 0.5 - area.get_center() * zoom
 	else:
 		var area := AABB()
-		for site in sites():
-			var node: Node = site[2]
+		for node in preview_nodes(application):
 			if node is MeshInstance3D and node.mesh != null and node.is_visible_in_tree():
 				var bounds: AABB = node.global_transform * node.get_aabb()
 				if bounds.has_volume():
@@ -564,7 +567,10 @@ func axis_points(index: int) -> Array[Vector2]:
 		var screen_axis := (transform.basis_xform(axis_2d)).normalized()
 		return [start_2d, start_2d + screen_axis * 42.0]
 	var start: Vector3 = selected.global_position
-	var world: Vector3 = parent_3d().basis * axis_3d(index)
+	var local := axis_3d(index)
+	if handle_mode == "rotate":
+		local = local.cross(Vector3.UP if index != 1 else Vector3.RIGHT).normalized()
+	var world: Vector3 = parent_3d().basis * local
 	return [camera.unproject_position(start), camera.unproject_position(start + world)]
 
 func drag_coordinate(point: Vector2) -> float:

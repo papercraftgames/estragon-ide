@@ -111,6 +111,8 @@ static func lock_shape(location: String) -> Dictionary:
         return {}
     if record.has("settings") and not SettingsFile.valid(record.settings):
         return {}
+    if record.has("project_id") and not Catalog.matches(record.project_id, "^[a-f0-9]{24}$"):
+        return {}
     var sdk: Dictionary = record.sdk
     var engine: Dictionary = record.engine
     if not Catalog.matches(sdk.get("tag"), "^v[0-9][0-9A-Za-z.+-]{0,78}$") or Catalog.version_parts(sdk.tag).is_empty() \
@@ -285,7 +287,8 @@ static func create(request: Dictionary, sdk: Dictionary, data: Dictionary, paylo
     if DirAccess.make_dir_absolute(stage) != OK:
         return "Could not create a private project stage."
     var template: String = TEMPLATES[ENTRIES.find(entry)]
-    var record := {"schema": 2, "entry": entry, "name": name, "engine": request.get("engine", Platform.pin()), "sdk": sdk}
+    var record := {"schema": 2, "project_id": Files.nonce(), "entry": entry, "name": name,
+        "engine": request.get("engine", Platform.pin()), "sdk": sdk}
     var ready: bool = compatible(sdk.tag, record.engine) and sdk.sha256 == Catalog.reviewed_digest(sdk.tag) and Files.private_directory(stage) \
             and DirAccess.make_dir_absolute(stage.path_join("src")) == OK \
                     and DirAccess.copy_absolute(payload.path_join(template).path_join(entry), stage.path_join(entry)) == OK \

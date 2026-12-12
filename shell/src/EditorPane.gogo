@@ -785,8 +785,18 @@ func restore_layout_state(saved: Dictionary) -> void:
     var views: Variant = saved.inspector.get("views")
     if views is Dictionary:
         for path in views.keys().slice(0, 24):
-            if TreeFiles.valid(path) and valid_view(views[path]):
-                preview_views[path] = views[path]
+            if not TreeFiles.valid(path):
+                continue
+            var saved_view: Variant = views[path]
+            if valid_view(saved_view):
+                var dimension := "3D" if saved.mode == "3d" else "2D"
+                preview_views[path] = {dimension: saved_view}
+            elif saved_view is Dictionary:
+                var modes := {}
+                for dimension in ["2D", "3D"]:
+                    if valid_view(saved_view.get(dimension)):
+                        modes[dimension] = saved_view[dimension]
+                preview_views[path] = modes
     file_filter.text = saved.filter.left(200)
     document_find.input.text = saved.search.left(200)
     document_find.opened = saved.find_open
@@ -1903,11 +1913,16 @@ func valid_view(view: Variant) -> bool:
     return view is Array and view.size() == 9 and view.all(func(value):
         return (value is float or value is int) and is_finite(float(value)) and absf(float(value)) <= 100000.0)
 
-func save_preview_view(path: String, view: Variant) -> void:
-    if TreeFiles.valid(path) and valid_view(view):
+func preview_view(path: String, dimension: String) -> Array:
+    return preview_views.get(path, {}).get(dimension, [])
+
+func save_preview_view(path: String, view: Variant, dimension: String) -> void:
+    if TreeFiles.valid(path) and valid_view(view) and dimension in ["2D", "3D"]:
         if preview_views.size() >= 24 and not preview_views.has(path):
             preview_views.erase(preview_views.keys()[0])
-        preview_views[path] = view
+        var modes: Dictionary = preview_views.get(path, {}).duplicate()
+        modes[dimension] = view
+        preview_views[path] = modes
         queue_workspace_save()
 
 func canvas_size() -> Vector2i:
@@ -1932,7 +1947,8 @@ func draw_preview_grid() -> void:
     for y in range(0, int(preview_canvas.size.y), 32):
         preview_canvas.draw_line(Vector2(0, y), Vector2(preview_canvas.size.x, y), color)
     if mode == "2d" and preview_has_frame and active == preview_document:
-        var view: Array = preview_views.get(active, [1.0, 0.0, 0.0])
+        var saved_view := preview_view(active, "2D")
+        var view: Array = saved_view if not saved_view.is_empty() else [1.0, 0.0, 0.0]
         var zoom: float = view[0]
         var size := preview_texture.get_size()
         var scale := preview_scale(size, preview_canvas.size)

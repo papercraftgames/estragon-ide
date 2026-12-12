@@ -217,6 +217,7 @@ func rebuild_properties(preferred: String) -> void:
         chosen = first_explicit if first_explicit != null else first
     if chosen != null:
         chosen.select(0)
+        property_tree.scroll_to_item(chosen)
     choose_property(int(chosen.get_metadata(0)) if chosen != null else -1)
 
 func property_category(field: Dictionary) -> String:

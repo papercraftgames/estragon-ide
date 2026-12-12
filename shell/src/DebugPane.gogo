@@ -77,6 +77,8 @@ func show_session(session: Session) -> void:
             if entry is Dictionary:
                 details.set_item_metadata(details.item_count - 1, entry)
     profile_detail = ("Peak captured frame: %.2f ms" % session.spike_ms) if session.spike_ms > 0.0 else ""
+    if session.capture_paused and (capturing or not session.profile_results.is_empty()):
+        profile_detail += " · Capture includes debugger pauses"
     if not monitoring:
         return
     graph_points.clear()

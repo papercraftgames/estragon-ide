@@ -10,7 +10,10 @@ static func key(root: String) -> String:
     return (resolved.to_lower() if OS.get_name() == "Windows" else resolved).sha256_text()
 
 static func identity(root: String) -> String:
-    if not Files.safe_path(root) or not DirAccess.dir_exists_absolute(root) or Projects.manifest(root).is_empty():
+    if not Files.safe_path(root) or not DirAccess.dir_exists_absolute(root):
+        return ""
+    var record := Projects.manifest(root)
+    if record.is_empty():
         return ""
     var output := []
     var result := -1
@@ -25,7 +28,8 @@ static func identity(root: String) -> String:
     var stamp: String = str(output[0]).strip_edges() if result == 0 and output.size() == 1 else ""
     if not Files.safe_path(root) or not Projects.Catalog.matches(stamp, "^(?:[0-9]+:[0-9]+:[0-9]+|[a-f0-9]{40})$"):
         return ""
-    return (key(root) + ":" + Platform.key() + ":" + stamp).sha256_text()
+    var project: String = record.get("project_id", record.name)
+    return (key(root) + ":" + Platform.key() + ":" + stamp + ":" + project).sha256_text()
 
 static func validated(value: Variant) -> Dictionary:
     var grants := {}

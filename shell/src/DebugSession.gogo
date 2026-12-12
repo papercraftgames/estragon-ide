@@ -29,6 +29,7 @@ var fault: String
 var monitors_enabled: bool
 var samples: Array
 var capturing: bool
+var capture_paused: bool
 var profile_results: Array
 var signatures: Dictionary
 var spike_ms: float
@@ -87,6 +88,7 @@ func command(id: String) -> void:
                     profile_results.clear()
                     signatures.clear()
                     spike_ms = 0.0
+                    capture_paused = false
                 send("profiler:servers", main_thread, [true, [24, false]] if capturing else [false])
                 revision += 1
 
@@ -200,6 +202,7 @@ func receive(kind: String, thread: int, data: Array) -> void:
         "debug_enter":
             if data.size() >= 3 and (paused_thread == 0 or paused_thread == thread):
                 paused_thread = thread
+                capture_paused = capture_paused or capturing
                 can_continue = data[0] == true
                 break_reason = str(data[1]).left(200)
                 stack.clear()
