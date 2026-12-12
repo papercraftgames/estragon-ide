@@ -17,7 +17,7 @@ const CONFIG_KEYS := {
     "debug": ["file_logging/enable_file_logging.pc"],
 }
 
-static func capture(root: String, record: Dictionary, state: Dictionary, scope_digest: String = "") -> Dictionary:
+static func capture(root: String, record: Dictionary, state: Dictionary, scope_digest: String) -> Dictionary:
     if state.has("error"):
         return {"reason": "incomplete_inventory"}
     if record.has("runtime_library"):
@@ -48,7 +48,7 @@ static func capture(root: String, record: Dictionary, state: Dictionary, scope_d
         return {"reason": "unsupported_project_configuration", "input": "project.godot"}
     var scope := Files.read_bytes(root.path_join("gogo.config.json"), 4096)
     var scope_sha := Files.sha(scope) if not scope.is_empty() else ""
-    if scope_sha.is_empty() or (not scope_digest.is_empty() and scope_sha != scope_digest):
+    if scope_sha.is_empty() or scope_sha != scope_digest:
         return {"reason": "unsupported_project_configuration", "input": "gogo.config.json"}
     var launch: PackedByteArray = Files.read_bytes(root.path_join(LAUNCH), 4096)
     if launch.is_empty():
