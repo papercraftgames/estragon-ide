@@ -1,0 +1,12 @@
+extends Control
+
+const Element = preload("../../addons/estragon/runtime/composition/element.gd")
+
+@bindable var transcript: String
+
+func build_view() -> Element:
+    return <VBoxContainer anchor_right={1.0} anchor_bottom={1.0}>
+        <Label visible={self.transcript.is_empty()} text="Build and Run output appears here." theme_type_variation="Detail" />
+        <TextEdit visible={not self.transcript.is_empty()} text={self.transcript}
+            editable={false} wrap_mode={TextEdit.LINE_WRAPPING_BOUNDARY} size_flags_vertical={Control.SIZE_EXPAND_FILL} />
+    </VBoxContainer>

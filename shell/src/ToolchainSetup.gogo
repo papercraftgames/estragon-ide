@@ -17,6 +17,18 @@ var task: Dictionary
 var state: String
 var discovery: Thread
 var cancelled: bool
+var cancel_mutex := Mutex.new()
+
+func set_cancelled(value: bool) -> void:
+    cancel_mutex.lock()
+    cancelled = value
+    cancel_mutex.unlock()
+
+func cancellation_requested() -> bool:
+    cancel_mutex.lock()
+    var value := cancelled
+    cancel_mutex.unlock()
+    return value
 
 func setup(releases: Client, installers: Native) -> void:
     client = releases
@@ -38,7 +50,7 @@ func start(pair: Dictionary, paths: Dictionary, downloads: bool, skip_sdk: bool 
         failed.emit("No reviewed toolchain matches this request.")
         return
     task = {"pair": reviewed, "paths": paths.duplicate(), "downloads": downloads, "skip_sdk": skip_sdk}
-    cancelled = false
+    set_cancelled(false)
     if sdk_only:
         acquire_sdk("")
         return
@@ -60,12 +72,13 @@ func find_editor(pin: Dictionary, explicit: String, preferred: String, cached: S
     var candidate := ""
     var failure := ""
     if not explicit.is_empty():
-        var inspected := Projects.inspect_engine(explicit, pin)
+        var inspected := Projects.inspect_engine(explicit, pin, cancellation_requested)
         candidate = inspected.get("path", "")
         failure = inspected.get("error", "")
     else:
-        candidate = Projects.discover_engine(Native.editor_path(pin), preferred, pin)
-    var cache_verified := not cached.is_empty() and Client.Files.safe_path(cached) and FileAccess.file_exists(cached) \
+        candidate = Projects.discover_engine(Native.editor_path(pin), preferred, pin, cancellation_requested)
+    var cache_verified := not cancellation_requested() and not candidate.is_empty() and not cached.is_empty() \
+        and Client.Files.safe_path(cached) and FileAccess.file_exists(cached) \
         and FileAccess.get_size(cached) <= Client.Archive.MAX_ZIP and FileAccess.get_sha256(cached) == sha
     editor_found.call_deferred(candidate, failure, cache_verified)
 
@@ -152,7 +165,7 @@ func reject(message: String) -> void:
     failed.emit(message)
 
 func cancel() -> bool:
-    cancelled = true
+    set_cancelled(true)
     match state:
         "discover":
             return false

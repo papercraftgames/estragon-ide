@@ -950,3 +950,18 @@ sheet, and rendered both live views of the mixed Arcade Preview fixture.
 Project renderer, engine and SDK selection continue to follow the
 project. The measured startup still exceeds two seconds.
 [Measured startup and platform evidence](evidence/ide-final-02/README.md)
+
+## ADR 0034 · Retained workbench controls and restored source tools
+
+Retained native signals are connected once during component setup. GGX
+owns the workbench's layout and bound values. The independent transcript
+view receives worker output without recomputing the workbench. Project
+Settings and Export load on demand through Godot's resource loader.
+
+The restored project's known editor and SDK prepare the isolated language
+mirror while the shell mounts. The editor can adopt that mirror for the
+same project and tool context. Requests still stage and verify the current
+source revision. The cancellable explicit editor selection uses an
+eight-second version deadline after checksum verification, based on
+the observed first execution of a valid copied editor.
+[Revised #100 evidence](evidence/ide-final-03/README.md)

@@ -57,7 +57,7 @@ Use the [owner workflow checklist](../cumulative-owner-acceptance.md) for the ha
 | Issue | Disposition and remaining check |
 | --- | --- |
 | #65 Input Map | **Delivered within the approved event model.** Real serialization, capture and runtime Input with injected events. Physical controller remains **untested**. |
-| #66 Desktop export | **Partial platform evidence.** All six approved outputs passed Batch 4 artifact checks on Intel macOS. Matching macOS outputs ran on Intel. Linux/Windows target execution and Apple silicon remain separate. |
+| #66 Desktop export | **Implemented.** All six approved outputs passed Batch 4 artifact checks on Intel macOS. Matching macOS outputs ran on Intel. Linux-host export replay, Linux/Windows target execution and Apple silicon runtime remain optional verification. |
 | #67 Project toolchains | **Delivered.** Exact validation, rollback, global manager separation and return navigation replayed. |
 | #68 Asset import | **Partial.** Safe copies and real Godot import/runtime use passed. The new shared chooser addresses the Cocoa file delivery limit within the IDE. |
 | #85 Runtime library | **Delivered.** Verified local runtime ZIP, trusted Run, completion, source-only offline restore, corrupted input rejection and license retention. |

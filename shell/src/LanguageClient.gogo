@@ -30,6 +30,8 @@ var started_us: int
 var submitted: Dictionary
 
 func setup(project: String, bootstrap: String, sdk_cache: String, engine: String) -> void:
+    if timer != null and workspace == project and payload == bootstrap and cache == sdk_cache and binary == engine:
+        return
     close()
     workspace = project
     payload = bootstrap
@@ -87,6 +89,10 @@ func analyze(job: Dictionary, documents: Dictionary) -> void:
             buffers[path] = {"text": entry.text}
     queued = {"job": job, "buffers": buffers, "serial": serial, "revision": revision, "started": Time.get_ticks_usec()}
     start_queued()
+
+func prepare_workspace(source: String) -> void:
+    if not busy() and pid <= 0:
+        analyze({"operation": "prepare", "source": source}, {})
 
 func verify_completion(option: Dictionary, proposal: Dictionary, replace: bool) -> void:
     serial += 1
@@ -150,13 +156,13 @@ func thread_finished(returned: Variant) -> void:
                 stop_worker()
                 if returned.has("error"):
                     discard_snapshot()
-            elif pid <= 0 and queued.get("job", {}).get("operation") == "completion":
+            elif pid <= 0 and (active.job.operation in ["analyze", "prepare"] or queued.get("job", {}).get("operation") == "completion"):
                 # The engine and SDK have been verified. Start the isolated
-                # worker without submitting the superseded source revision.
+                # worker while the current input is debounced or restaged.
                 var input := snapshot.mirror.path_join("request.json")
                 if not FileAccess.file_exists(input) or DirAccess.remove_absolute(input) == OK:
                     start_worker()
-                    Timing.record("language_start_during_restage", queued.started)
+                    Timing.record("language_start_during_restage", active.started)
         phase = ""
         return
     match phase:
@@ -193,6 +199,10 @@ func send_request(prepared: Dictionary) -> void:
     Timing.record("language_verify_tools", Time.get_ticks_usec() - int(prepared.verified_us))
     Timing.record("language_inventory_bytes", started_us, prepared.bytes)
     Timing.record("language_stage", started_us, prepared.staged)
+    if active.job.operation == "prepare":
+        start_worker()
+        phase = ""
+        return
     var wire: Dictionary = prepared.wire
     request = wire.duplicate()
     request.tool_identity = prepared.tool_identity
@@ -263,7 +273,8 @@ func reject(message: String) -> void:
     phase = ""
     if active.get("serial") == serial:
         submitted = {}
-        failed.emit(message)
+        if active.job.operation != "prepare":
+            failed.emit(message)
 
 static func matches_reply(reply: Dictionary, job: Dictionary) -> bool:
     return reply.get("request_id") == job.request_id and reply.get("source") == job.source \

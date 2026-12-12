@@ -6,7 +6,6 @@ const Catalog = preload("res://addons/estragon/editor/components.gd")
 const Scope = preload("res://addons/estragon/compiler/project_sources.gd")
 const Source = preload("res://addons/estragon/compiler/source.gd")
 const Parser = preload("res://addons/estragon/compiler/parser.gd")
-const Formatter = preload("res://addons/estragon/editor/formatter.gd")
 const CAPABILITIES = ["completion", "imports", "definition", "diagnostics", "symbols", "format", "design", "design_edit"]
 const MAX_REPLY = 4194304
 # The IDE retires idle workers at 90 seconds. This also bounds orphan lifetime.
@@ -78,7 +77,8 @@ func handle(input_path: String, output_path: String, serving: bool) -> bool:
 			if not complete(request, reply, scope, source, text):
 				return false
 		"format":
-			var report := Formatter.new().format_source(text, source, true, 4)
+			var formatter := load("res://addons/estragon/editor/formatter.gd") as Script
+			var report: Dictionary = formatter.new().format_source(text, source, true, 4)
 			reply.format = {"ok": report.ok, "edits": report.edits}
 		"references", "prepare_rename":
 			if not source_query(request, reply, scope):
@@ -185,6 +185,8 @@ func complete(request: Dictionary, reply: Dictionary, scope, source: String, tex
 	if completion_model == null or completion_context != context:
 		completion_model = Completion.new()
 		completion_context = context
+		# The request has already discovered and checked this mirror.
+		completion_model.project_index = scope
 		for item in Catalog.ITEMS:
 			completion_model.metadata[Catalog.path(item)] = item.script
 	var model := completion_model

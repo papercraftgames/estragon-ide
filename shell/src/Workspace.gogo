@@ -7,6 +7,7 @@ const SourceTree = preload("SourceTree.gd")
 const Documents = preload("Documents.gd")
 const StatusStrip = preload("StatusStrip.gd")
 const EditorPane = preload("EditorPane.gd")
+const LanguageClient = preload("LanguageClient.gd")
 const RunPane = preload("RunPane.gd")
 const Catalog = preload("ReleaseCatalog.gd")
 const ReleaseClient = preload("ReleaseClient.gd")
@@ -22,7 +23,7 @@ const DesktopWindow = preload("DesktopWindow.gd")
 const DesktopExport = preload("DesktopExport.gd")
 const ExportTemplates = preload("ExportTemplates.gd")
 const Assets = preload("ProjectAssets.gd")
-const ToolsPane = preload("ProjectToolsPane.gd")
+const PROJECT_TOOLS_SCRIPT = "res://src/generated/ProjectToolsPane.gd"
 const SettingsFile = preload("ProjectSettingsFile.gd")
 const NativeConfig = preload("NativeProjectConfig.gd")
 const Presets = preload("ExportPresets.gd")
@@ -49,7 +50,15 @@ var status: String:
             project_tools.notice = value
             if project_tools.export_view != null:
                 project_tools.export_view.notice = value
-@bindable var output: String = ""
+var output: String:
+    set(value):
+        if output == value:
+            return
+        output = value
+        if editor != null and editor.output_pane != null:
+            editor.output_pane.transcript = value
+        if run_session_open and run_session != null:
+            run_session.output = value
 @bindable var project_path: String = ""
 @bindable var project_screen: String = "welcome"
 @bindable var form_error: String
@@ -71,6 +80,7 @@ var readiness_sdk: bool
 @bindable var create_target: String = ""
 @bindable var recommendation: String
 @bindable var engine_status: String = ""
+@bindable var locating_editor: bool
 var engine_path: String = ""
 @bindable var catalog_status: String = "Loading release catalog…"
 @bindable var project_label: String = "No project selected"
@@ -102,6 +112,8 @@ var secondary_returns: Array[Dictionary]
 @bindable var run_session_open: bool
 @bindable var operation_label: String
 @bindable var operation_active: bool
+var opening_project_tools: bool
+var project_tools: Variant
 @bindable var operation_cancelable: bool
 var operation_requested_at: int
 const BuildPrep = preload("BuildPreparation.gd")
@@ -144,6 +156,7 @@ var skip_restore: bool
 var commands: Dictionary
 var updates: HTTPRequest
 var startup_engine: Thread
+var startup_language: LanguageClient
 var opening_tools: bool
 var payload: String
 var engine: String
@@ -269,9 +282,7 @@ func build_view() -> Element:
                 <VBoxContainer>
                   <WelcomePane id="welcome" visible={not self.editing and self.project_screen == "welcome"}
                     size_flags_vertical={Control.SIZE_EXPAND_FILL} logo={self.brand} blocked={self.operation_busy}
-                    can_resume={self.can_resume} notice={self.welcome_notice}
-                    new_requested={new_command} open_requested={open_command} resume_requested={resume_project}
-                    toolchains_requested={show_engine_tools} recent_action={on_recent_action} />
+                    can_resume={self.can_resume} notice={self.welcome_notice} />
                   <MarginContainer id="flow_inset" visible={not self.editing and self.project_screen != "welcome"} size_flags_vertical={Control.SIZE_EXPAND_FILL}>
                     <VBoxContainer>
                       <VBoxContainer id="project_form" visible={self.project_screen == "new"}>
@@ -280,22 +291,22 @@ func build_view() -> Element:
                         <HFlowContainer>
                           <Label text="Choose what you want to build. The IDE takes care of its dependencies."
                             theme_type_variation="Muted" size_flags_horizontal={Control.SIZE_EXPAND_FILL} autowrap_mode={TextServer.AUTOWRAP_WORD_SMART} />
-                          <Button text="Back" theme_type_variation="GhostButton" disabled={self.operation_busy} pressed={leave_form} />
+                          <Button id="form_back_button" text="Back" theme_type_variation="GhostButton" disabled={self.operation_busy} />
                         </HFlowContainer>
                         <HSeparator />
                         <HFlowContainer id="form_columns">
                           <VBoxContainer id="form_fields" size_flags_horizontal={Control.SIZE_EXPAND_FILL}>
                             <VBoxContainer id="creation_fields">
                               <Label text="Project name" theme_type_variation="SettingTitle" />
-                              <LineEdit id="name_input" placeholder_text="My Project" accessibility_name="Project name" editable={not self.operation_busy} text_changed={creation_text_changed} />
+                              <LineEdit id="name_input" placeholder_text="My Project" accessibility_name="Project name" editable={not self.operation_busy} />
                               <Label text="Location" theme_type_variation="SettingTitle" />
                               <HBoxContainer>
                                 <LineEdit id="parent_input" placeholder_text="Absolute folder path" accessibility_name="Project location" size_flags_horizontal={Control.SIZE_EXPAND_FILL}
-                                  editable={not self.operation_busy} text_changed={creation_text_changed} />
-                                <Button text="Choose…" pressed={browse_parent} disabled={self.operation_busy} />
+                                  editable={not self.operation_busy} />
+                                <Button id="browse_parent_button" text="Choose…" disabled={self.operation_busy} />
                               </HBoxContainer>
                               <CheckBox id="new_folder" text="Create a new folder for this project" button_pressed={true}
-                                disabled={self.operation_busy or OS.get_name() == "Windows"} toggled={creation_folder_changed} />
+                                disabled={self.operation_busy or OS.get_name() == "Windows"} />
                               <Label visible={OS.get_name() == "Windows"} text="Windows creates a new folder so the project can be published atomically."
                                 theme_type_variation="Detail" autowrap_mode={TextServer.AUTOWRAP_WORD_SMART} />
                               <Label text={self.create_target} theme_type_variation="Detail" autowrap_mode={TextServer.AUTOWRAP_WORD_SMART} />
@@ -310,23 +321,24 @@ func build_view() -> Element:
                             </VBoxContainer>
                             <HSeparator />
                             <Button id="advanced_toggle" text="Advanced configuration" theme_type_variation="GhostButton" toggle_mode={true}
-                              alignment={HORIZONTAL_ALIGNMENT_LEFT} button_pressed={self.advanced_open} toggled={toggle_advanced} />
+                              alignment={HORIZONTAL_ALIGNMENT_LEFT} button_pressed={self.advanced_open} />
                             <VBoxContainer visible={self.advanced_open}>
                               <Label text="Exact SDK and Godot pair" theme_type_variation="SettingTitle" />
-                              <OptionButton id="release_list" item_selected={select_release} size_flags_horizontal={Control.SIZE_EXPAND_FILL} disabled={self.operation_busy} />
-                              <CheckBox text="Include prereleases in automatic selection" button_pressed={self.form_prerelease} toggled={toggle_form_prerelease} />
+                              <OptionButton id="release_list" size_flags_horizontal={Control.SIZE_EXPAND_FILL} disabled={self.operation_busy} />
+                              <CheckBox id="toggle_form_prerelease_check_box" text="Include prereleases in automatic selection" button_pressed={self.form_prerelease} />
                               <HBoxContainer>
                                 <LineEdit id="engine_input" placeholder_text="Optional exact Godot path" size_flags_horizontal={Control.SIZE_EXPAND_FILL}
-                                  editable={not self.operation_busy} text_changed={engine_changed} />
-                                <Button text="Locate Godot…" pressed={browse_engine} disabled={self.operation_busy} />
+                                  editable={not self.operation_busy} />
+                                <Button id="browse_engine_button" text="Locate Godot…" disabled={self.operation_busy} />
+                                <Button id="cancel_editor_check" text="Cancel check" visible={self.locating_editor} />
                               </HBoxContainer>
                               <HBoxContainer>
                                 <LineEdit id="zip_input" placeholder_text="Optional official SDK ZIP" size_flags_horizontal={Control.SIZE_EXPAND_FILL} editable={not self.operation_busy} />
-                                <Button text="ZIP…" pressed={browse_zip} disabled={self.operation_busy} />
+                                <Button id="browse_zip_button" text="ZIP…" disabled={self.operation_busy} />
                               </HBoxContainer>
                               <HBoxContainer>
                                 <LineEdit id="checksum_input" placeholder_text="Optional published SHA-256 path" size_flags_horizontal={Control.SIZE_EXPAND_FILL} editable={not self.operation_busy} />
-                                <Button text="Checksum…" pressed={browse_checksum} disabled={self.operation_busy} />
+                                <Button id="browse_checksum_button" text="Checksum…" disabled={self.operation_busy} />
                               </HBoxContainer>
                               <Label text={self.engine_status} theme_type_variation="Detail" autowrap_mode={TextServer.AUTOWRAP_WORD_SMART} />
                             </VBoxContainer>
@@ -359,13 +371,12 @@ func build_view() -> Element:
                         <HFlowContainer visible={not self.compact_project_flow and not self.advanced_open} alignment={FlowContainer.ALIGNMENT_END}>
                           <Label text="The editor opens as soon as the project is ready." theme_type_variation="Detail"
                             size_flags_horizontal={Control.SIZE_EXPAND_FILL} size_flags_vertical={Control.SIZE_SHRINK_CENTER} />
-                          <Button text="Cancel" disabled={self.operation_busy} pressed={leave_form} />
+                          <Button id="form_cancel_button" text="Cancel" disabled={self.operation_busy} />
                           <Button id="create_button" text={"Create with local catalog" if self.local_recommendation else "Create project"} theme_type_variation="PrimaryButton"
-                            disabled={self.operation_busy or self.running} pressed={submit_form} />
+                            disabled={self.operation_busy or self.running} />
                         </HFlowContainer>
                       </VBoxContainer>
-                      <ProjectSetupPane id="project_setup" visible={self.project_screen == "setup"} pinned_actions={self.compact_project_flow} size_flags_vertical={Control.SIZE_EXPAND_FILL}
-                        cancel_requested={cancel_transfer} retry_requested={create_project} edit_requested={edit_setup} toolchains_requested={show_engine_tools} />
+                      <ProjectSetupPane id="project_setup" visible={self.project_screen == "setup"} pinned_actions={self.compact_project_flow} size_flags_vertical={Control.SIZE_EXPAND_FILL} />
                     </VBoxContainer>
                   </MarginContainer>
                 </VBoxContainer>
@@ -385,7 +396,7 @@ func build_view() -> Element:
                     <VSeparator visible={not self.compact_project_flow} custom_minimum_size={Vector2(1, 24)} size_flags_vertical={Control.SIZE_SHRINK_CENTER} />
                     <HBoxContainer id="workbench_modes">
                       <Button id="mode_code" text="Code" theme_type_variation="ModeButton" toggle_mode={true} button_pressed={self.workbench_mode == "code"}
-                        tooltip_text="Code workspace" gui_input={code_mode_input} pressed={dispatch.bind("mode_code")} />
+                        tooltip_text="Code workspace" pressed={dispatch.bind("mode_code")} />
                       <Button id="mode_2d" text="2D" theme_type_variation="ModeButton" toggle_mode={true} button_pressed={self.workbench_mode == "2d"}
                         tooltip_text="2D source Designer" pressed={dispatch.bind("mode_2d")} />
                       <Button id="mode_3d" text="3D" theme_type_variation="ModeButton" toggle_mode={true} button_pressed={self.workbench_mode == "3d"}
@@ -399,13 +410,13 @@ func build_view() -> Element:
                         tooltip_text="Run or restart the project · F5" disabled={self.operation_busy or self.live_publishing or self.previewing} pressed={dispatch.bind("run")} />
                       <Button id="workbench_stop" theme_type_variation="GhostButton" tooltip_text="Stop the owned process · Shift+F5"
                         accessibility_name="Stop or cancel operation" disabled={not self.running and not self.operation_cancelable} pressed={dispatch.bind("stop")} />
-                      <CheckBox text="Live View" theme_type_variation="CompactToggle" button_pressed={self.live_opt_in} toggled={choose_live}
+                      <CheckBox id="choose_live_check_box" text="Live View" theme_type_variation="CompactToggle" button_pressed={self.live_opt_in}
                         tooltip_text="Use Live View on trusted Run or beta.64 entry Preview" disabled={not self.live_supported or self.operation_busy or self.running} />
                     </HBoxContainer>
                     <HBoxContainer visible={not self.operation_label.is_empty() and (self.operation_active or not (self.previewing and self.compact_project_flow))}>
                       <Label text={self.operation_label} theme_type_variation="Status" />
-                      <Button text="Output" visible={not self.operation_active} theme_type_variation="GhostButton" pressed={open_build_output} />
-                      <Button text="Problems" visible={not self.operation_active} theme_type_variation="GhostButton" pressed={focus_workbench_problems} />
+                      <Button id="open_build_output_button" text="Output" visible={not self.operation_active} theme_type_variation="GhostButton" />
+                      <Button id="focus_workbench_problems_button" text="Problems" visible={not self.operation_active} theme_type_variation="GhostButton" />
                     </HBoxContainer>
                     <HBoxContainer id="workbench_tools" visible={not (self.previewing and self.compact_project_flow)}>
                       <Button id="workbench_assets" theme_type_variation="GhostButton" tooltip_text="Project assets"
@@ -420,50 +431,34 @@ func build_view() -> Element:
               </PanelContainer>
               <HSeparator />
               <EditorPane id="editor" visible={not self.run_session_open} size_flags_vertical={Control.SIZE_EXPAND_FILL} locked={self.operation_busy and not self.opening_tools}
-                log_text={self.output} message={editor_message} sources_saved={schedule_live} command_requested={dispatch}
-                assets_added={add_project_assets} asset_folder_requested={new_project_asset_folder} asset_import_requested={import_project_assets}
-                asset_cancel_requested={cancel_project_tools}
-                mode_selected={workbench_mode_selected} cursor_reported={workbench_cursor_reported}
                 preview_label={"Refresh Preview" if self.previewing else "Open Preview"} preview_blocked={self.operation_busy or (self.running and not self.previewing)}
                 preview_ready={self.preview_connected} preview_open={self.previewing} preview_status={self.preview_detail}
                 preview_failure={self.preview_failure} preview_failure_path={self.preview_failure_path}
-                preview_audio_available={self.preview_audio_available} preview_listening={self.preview_listening}
-                debugger_breakpoints_changed={send_debug_breakpoints}
-                preview_requested={preview_project} preview_picked={preview_pick} preview_action={control_preview} preview_input={preview_input} />
+                preview_audio_available={self.preview_audio_available} preview_listening={self.preview_listening} />
               <RunPane id="run_session" visible={self.run_session_open} size_flags_vertical={Control.SIZE_EXPAND_FILL}
                 entry={self.run_entry} sdk={self.run_sdk} engine={self.run_engine} sdk_digest={self.run_sdk_digest} engine_digest={self.run_engine_digest}
-                state={self.run_state} detail={self.run_detail} output={self.output} process_id={self.run_pid}
+                state={self.run_state} detail={self.run_detail} process_id={self.run_pid}
                 live_detail={self.live_status if not self.live_status.is_empty() else ("Available on the next trusted Run" if self.live_supported else "Unavailable with the locked SDK")}
-                opted_in={self.live_opt_in} can_toggle_live={self.live_supported and not self.operation_busy and not self.running}
-                running={self.running and not self.previewing} can_run={not self.operation_busy and not self.previewing and not self.live_publishing}
-                can_stop={not self.previewing and (self.running or self.operation_cancelable)}
-                command={dispatch} choose_live={choose_live}
-                debug_action={debug_action} debug_inspect={debug_inspect} debug_source={debug_source} />
+                opted_in={self.live_opt_in} can_toggle_live={self.run_session_open and self.live_supported and not self.operation_busy and not self.running}
+                running={self.running and not self.previewing} can_run={self.run_session_open and not self.operation_busy and not self.previewing and not self.live_publishing}
+                can_stop={self.run_session_open and not self.previewing and (self.running or self.operation_cancelable)} />
               <Label visible={self.running and not self.run_session_open and not self.live_status.is_empty()} text={self.live_status} theme_type_variation="Status"
                 autowrap_mode={TextServer.AUTOWRAP_WORD_SMART} />
             </VBoxContainer>
             <ToolchainsPane id="toolchains_view" anchor_right={1.0} anchor_bottom={1.0} visible={self.toolchains_open and not self.preferences_open}
-              busy={self.operation_busy or self.running} refreshing={self.catalog_refreshing} transferring={self.transferring or self.catalog_refreshing}
-              offline={self.offline} message={self.catalog_status} refresh_requested={refresh_catalog} offline_requested={toggle_offline}
-              policy_requested={toolchain_policy} locate_requested={locate_from_toolchains} archive_requested={browse_toolchain_archive}
-              cache_requested={reveal_cache} cancel_requested={cancel_transfer} install_requested={install_toolchain_row}
-              reveal_requested={reveal_toolchain} back={return_secondary} />
-            <ToolsPane id="project_tools" anchor_right={1.0} anchor_bottom={1.0}
-              visible={self.project_tools_open and self.editing and not self.preferences_open and not self.toolchains_open}
-              blocked={self.operation_busy} acquiring_toolchain={self.transferring} back={leave_project_tools}
-              save_settings={save_project_settings} save_input_map={save_input_map} change_library={change_runtime_library}
-              validate_toolchain={change_toolchain} inspect_toolchain={inspect_candidate} manage_toolchains={show_engine_tools}
-              export_project={request_export} export_checked={update_export_preflight} template_archive_requested={install_project_templates} cancel={cancel_project_tools} />
-            <Preferences id="preferences" anchor_right={1.0} anchor_bottom={1.0} visible={self.preferences_open} changed={change_preference} choose_location={choose_default_location}
-              restore_defaults={reset_preferences} back={return_secondary} manage_toolchains={dispatch.bind("toolchains")} reveal_cache={reveal_cache} />
+              busy={self.toolchains_open and (self.operation_busy or self.running)} refreshing={self.catalog_refreshing} transferring={self.toolchains_open and (self.transferring or self.catalog_refreshing)}
+              offline={self.offline} message={self.catalog_status} />
+            <Control id="project_tools_slot" anchor_right={1.0} anchor_bottom={1.0}
+              visible={self.project_tools_open and self.editing and not self.preferences_open and not self.toolchains_open} />
+            <Preferences id="preferences" anchor_right={1.0} anchor_bottom={1.0} visible={self.preferences_open} manage_toolchains={dispatch.bind("toolchains")} />
           </Control>
           <MarginContainer id="compact_actions" visible={not self.editing and not self.toolchains_open and not self.preferences_open and ((self.project_screen == "new" and (self.compact_project_flow or self.advanced_open)) or (self.project_screen == "setup" and self.compact_project_flow))}>
             <HFlowContainer alignment={FlowContainer.ALIGNMENT_END}>
-              <Button visible={self.project_screen == "new"} text="Cancel" disabled={self.operation_busy} pressed={leave_form} />
+              <Button id="compact_cancel_button" visible={self.project_screen == "new"} text="Cancel" disabled={self.operation_busy} />
               <Button id="pinned_create" visible={self.project_screen == "new"} text={"Create with local catalog" if self.local_recommendation else "Create project"}
-                theme_type_variation="PrimaryButton" disabled={self.operation_busy} pressed={submit_form} />
-              <Button visible={self.project_screen == "setup"} text={"Cancel setup" if self.transferring else "Back to project"} pressed={setup_cancel_or_edit} />
-              <Button visible={self.project_screen == "setup" and not self.operation_busy} text="Retry" theme_type_variation="PrimaryButton" pressed={create_project} />
+                theme_type_variation="PrimaryButton" disabled={self.operation_busy} />
+              <Button id="setup_cancel_or_edit_button" visible={self.project_screen == "setup"} text={"Cancel setup" if self.transferring else "Back to project"} />
+              <Button id="create_project_button" visible={self.project_screen == "setup" and not self.operation_busy} text="Retry" theme_type_variation="PrimaryButton" />
             </HFlowContainer>
           </MarginContainer>
           <HSeparator />
@@ -473,7 +468,7 @@ func build_view() -> Element:
         </VBoxContainer>
       </PanelContainer>
       <PanelContainer id="startup_overlay" theme_type_variation="Paper" anchor_right={1.0} anchor_bottom={1.0}>
-        <Control resized={fit_shell}>
+        <Control id="fit_shell_control">
           <CenterContainer anchor_right={1.0} anchor_bottom={1.0}>
             <TextureRect id="startup_logo" texture={self.brand} expand_mode={TextureRect.EXPAND_IGNORE_SIZE}
               stretch_mode={TextureRect.STRETCH_KEEP_ASPECT_CENTERED} custom_minimum_size={Vector2(244, 86)} />
@@ -483,16 +478,16 @@ func build_view() -> Element:
               <Label text={"Restoring local application state… · " + self.version_label} theme_type_variation="Detail"
                 horizontal_alignment={HORIZONTAL_ALIGNMENT_CENTER} autowrap_mode={TextServer.AUTOWRAP_WORD_SMART} />
               <ProgressBar theme_type_variation="StartupProgress" indeterminate={true} show_percentage={false} custom_minimum_size={Vector2(0, 3)} />
-              <Button id="startup_continue" text="Continue to welcome" pressed={continue_to_welcome} size_flags_horizontal={Control.SIZE_SHRINK_CENTER} />
+              <Button id="startup_continue" text="Continue to welcome" size_flags_horizontal={Control.SIZE_SHRINK_CENTER} />
             </VBoxContainer>
           </CenterContainer>
         </Control>
       </PanelContainer>
-      <ConfirmationDialog id="navigation_dialog" dialog_autowrap={true} confirmed={confirm_navigation} canceled={cancel_navigation} />
-      <ConfirmationDialog id="open_dialog" title="Open project" ok_button_text="Open" confirmed={open_manual}>
-        <LineEdit id="open_path_input" placeholder_text="Absolute managed project folder" accessibility_name="Project folder" text_submitted={submit_open_path} />
+      <ConfirmationDialog id="navigation_dialog" dialog_autowrap={true} />
+      <ConfirmationDialog id="open_dialog" title="Open project" ok_button_text="Open">
+        <LineEdit id="open_path_input" placeholder_text="Absolute managed project folder" accessibility_name="Project folder" />
       </ConfirmationDialog>
-      <ConfirmationDialog id="trust_dialog" dialog_autowrap={true} confirmed={confirm_action} canceled={cancel_confirmation} />
+      <ConfirmationDialog id="trust_dialog" dialog_autowrap={true} />
     </Control>
 
 func _ready() -> void:
@@ -502,6 +497,7 @@ func _ready() -> void:
     add_child(session)
     session.load_state()
     session.save_failed.connect(preferences_failed)
+    prepare_restored_language()
     picker = NativePicker.new()
     add_child(picker)
     var installed := str(ProjectSettings.get_setting("application/config/version", ""))
@@ -527,9 +523,110 @@ func _ready() -> void:
     Timing.record("host_ready", ready_at)
     render_complete.connect(startup_controls_ready, CONNECT_ONE_SHOT)
 
+func connect_controls() -> void:
+    welcome.new_requested.connect(new_command)
+    welcome.open_requested.connect(open_command)
+    welcome.resume_requested.connect(resume_project)
+    welcome.toolchains_requested.connect(show_engine_tools)
+    welcome.recent_action.connect(on_recent_action)
+    form_back_button.pressed.connect(leave_form)
+    name_input.text_changed.connect(creation_text_changed)
+    parent_input.text_changed.connect(creation_text_changed)
+    browse_parent_button.pressed.connect(browse_parent)
+    new_folder.toggled.connect(creation_folder_changed)
+    advanced_toggle.toggled.connect(toggle_advanced)
+    release_list.item_selected.connect(select_release)
+    toggle_form_prerelease_check_box.toggled.connect(toggle_form_prerelease)
+    engine_input.text_changed.connect(engine_changed)
+    browse_engine_button.pressed.connect(browse_engine)
+    cancel_editor_check.pressed.connect(cancel_transfer)
+    browse_zip_button.pressed.connect(browse_zip)
+    browse_checksum_button.pressed.connect(browse_checksum)
+    form_cancel_button.pressed.connect(leave_form)
+    create_button.pressed.connect(submit_form)
+    project_setup.cancel_requested.connect(cancel_transfer)
+    project_setup.retry_requested.connect(create_project)
+    project_setup.edit_requested.connect(edit_setup)
+    project_setup.toolchains_requested.connect(show_engine_tools)
+    mode_code.gui_input.connect(code_mode_input)
+    choose_live_check_box.toggled.connect(choose_live)
+    open_build_output_button.pressed.connect(open_build_output)
+    focus_workbench_problems_button.pressed.connect(focus_workbench_problems)
+    editor.message.connect(editor_message)
+    editor.sources_saved.connect(schedule_live)
+    editor.command_requested.connect(dispatch)
+    editor.assets_added.connect(add_project_assets)
+    editor.asset_folder_requested.connect(new_project_asset_folder)
+    editor.asset_import_requested.connect(import_project_assets)
+    editor.asset_cancel_requested.connect(cancel_project_tools)
+    editor.mode_selected.connect(workbench_mode_selected)
+    editor.cursor_reported.connect(workbench_cursor_reported)
+    editor.debugger_breakpoints_changed.connect(send_debug_breakpoints)
+    editor.preview_requested.connect(preview_project)
+    editor.preview_picked.connect(preview_pick)
+    editor.preview_action.connect(control_preview)
+    editor.preview_input.connect(preview_input)
+    run_session.command.connect(dispatch)
+    run_session.choose_live.connect(choose_live)
+    run_session.debug_action.connect(debug_action)
+    run_session.debug_inspect.connect(debug_inspect)
+    run_session.debug_source.connect(debug_source)
+    toolchains_view.refresh_requested.connect(refresh_catalog)
+    toolchains_view.offline_requested.connect(toggle_offline)
+    toolchains_view.policy_requested.connect(toolchain_policy)
+    toolchains_view.locate_requested.connect(locate_from_toolchains)
+    toolchains_view.archive_requested.connect(browse_toolchain_archive)
+    toolchains_view.cache_requested.connect(reveal_cache)
+    toolchains_view.cancel_requested.connect(cancel_transfer)
+    toolchains_view.install_requested.connect(install_toolchain_row)
+    toolchains_view.reveal_requested.connect(reveal_toolchain)
+    toolchains_view.back.connect(return_secondary)
+    preferences.changed.connect(change_preference)
+    preferences.choose_location.connect(choose_default_location)
+    preferences.restore_defaults.connect(reset_preferences)
+    preferences.back.connect(return_secondary)
+    preferences.reveal_cache.connect(reveal_cache)
+    compact_cancel_button.pressed.connect(leave_form)
+    pinned_create.pressed.connect(submit_form)
+    setup_cancel_or_edit_button.pressed.connect(setup_cancel_or_edit)
+    create_project_button.pressed.connect(create_project)
+    fit_shell_control.resized.connect(fit_shell)
+    startup_continue.pressed.connect(continue_to_welcome)
+    navigation_dialog.confirmed.connect(confirm_navigation)
+    navigation_dialog.canceled.connect(cancel_navigation)
+    open_dialog.confirmed.connect(open_manual)
+    open_path_input.text_submitted.connect(submit_open_path)
+    trust_dialog.confirmed.connect(confirm_action)
+    trust_dialog.canceled.connect(cancel_confirmation)
+
 func startup_controls_ready() -> void:
+    connect_controls()
+    if startup_language != null:
+        editor.language = startup_language
     Timing.record("host_controls_ready", 0)
     begin_startup.call_deferred()
+
+func prepare_restored_language() -> void:
+    var location: String = session.values.get("last_project", "")
+    if not session.values.reopen_project or location.is_empty():
+        return
+    location = Files.project_location(location)
+    var locked := Projects.manifest(location)
+    if locked.is_empty() or locked.engine.platform != Platform.key():
+        return
+    var executable: String = session.values.engine_paths.get(locked.engine.sha256, "")
+    if executable.is_empty():
+        return
+    var args := OS.get_cmdline_user_args()
+    if args.size() > 2 or (not args.is_empty() and not Files.safe_path(args[0])):
+        return
+    var bootstrap := Platform.portable_root().path_join("bootstrap") if args.is_empty() else args[0]
+    if not FileAccess.file_exists(bootstrap.path_join("language-worker.gd")):
+        return
+    startup_language = LanguageClient.new()
+    add_child(startup_language)
+    startup_language.setup(location, bootstrap, ReleaseClient.cache_directory(), executable)
+    startup_language.prepare_workspace(locked.entry)
 
 func begin_startup() -> void:
     if desktop != null:
@@ -587,6 +684,8 @@ func start_background_work() -> void:
 
 func continue_to_welcome() -> void:
     skip_restore = true
+    if startup_language != null:
+        startup_language.close()
     if editing and not show_manager():
         return
     update_recents()
@@ -648,7 +747,6 @@ func setup_manager() -> void:
     setup_template_card(counter_card, "Counter", "A small working Gogo example.", "code")
     workbench_modes.add_theme_constant_override("separation", 1)
     apply_glyphs()
-    project_tools.picker = picker
     editor.assets_pane.picker = picker
     preferences.state = session
     preferences.version = version_label
@@ -993,7 +1091,8 @@ func apply_glyphs() -> void:
             checkmark.texture = get_theme_icon("check", "IdeGlyph")
     refresh_disclosure()
     preferences.refresh_glyphs()
-    project_tools.refresh_glyphs()
+    if project_tools != null:
+        project_tools.refresh_glyphs()
     editor.assets_pane.refresh_glyphs()
     if toolchains_view.back_button != null:
         toolchains_view.back_button.icon = get_theme_icon("back", "ActionGlyph")
@@ -1683,6 +1782,7 @@ func select_workbench_mode(value: String) -> void:
 
 func show_run_session() -> void:
     run_session_open = true
+    run_session.output = output
 
 func leave_run_session() -> void:
     run_session_open = false
@@ -1722,8 +1822,7 @@ func _input(event: InputEvent) -> void:
     if trust_dialog.visible or navigation_dialog.visible or open_dialog.visible or editor.assets_pane.folder_dialog.visible \
             or editor.dialog.visible or editor.git_pane.commit_dialog.visible \
             or editor.navigation_picker.visible or toolchains_view.details.visible \
-            or project_tools.library_dialog.visible or project_tools.export_view.remove_dialog.visible \
-            or project_tools.input_map.delete_dialog.visible or project_tools.input_map.manual_dialog.visible:
+            or project_tool_dialog_visible():
         return
     if preferences_open and preferences.capture_key(event):
         get_viewport().set_input_as_handled()
@@ -1753,12 +1852,16 @@ func _input(event: InputEvent) -> void:
     if focused == editor.code and event.is_action("ui_text_completion_query", true):
         get_viewport().set_input_as_handled()
 
+func project_tool_dialog_visible() -> bool:
+    return project_tools != null and not opening_project_tools and (project_tools.library_dialog.visible \
+        or project_tools.export_view.remove_dialog.visible or project_tools.input_map.delete_dialog.visible \
+        or project_tools.input_map.manual_dialog.visible)
+
 func _unhandled_key_input(event: InputEvent) -> void:
     if not event is InputEventKey or not event.pressed or event.echo or event.keycode != KEY_ESCAPE or busy or startup:
         return
     if trust_dialog.visible or navigation_dialog.visible or open_dialog.visible or picker.active or editor.assets_pane.folder_dialog.visible \
-            or toolchains_view.details.visible or project_tools.input_map.delete_dialog.visible or project_tools.library_dialog.visible \
-            or project_tools.export_view.remove_dialog.visible or project_tools.input_map.manual_dialog.visible:
+            or toolchains_view.details.visible or project_tool_dialog_visible():
         return
     if not secondary_surface().is_empty():
         return_secondary()
@@ -2079,7 +2182,7 @@ func editor_message(text: String) -> void:
         status = text + " Restart to apply saved changes." if running and live == null and text == "Saved Gogo sources." else text
 
 func show_project_tools(page: int = 0, settings_page: int = 0) -> void:
-    if busy or running or not editing:
+    if busy or running or not editing or opening_project_tools:
         return
     if project_tools_open and project_tools.page == 1 and (project_tools.dirty or project_tools.input_map.dirty):
         status = "Apply or cancel the settings draft before leaving."
@@ -2092,6 +2195,20 @@ func show_project_tools(page: int = 0, settings_page: int = 0) -> void:
     if opened.is_empty():
         status = "Reopen the project with a valid reviewed lock."
         return
+    if project_tools == null:
+        var location := project_path
+        opening_project_tools = true
+        var mounted := await mount_project_tools()
+        opening_project_tools = false
+        if not mounted:
+            status = "Could not load Project settings and Export."
+            return
+        if not editing or busy or running or not Files.same_location(location, project_path):
+            return
+        opened = Projects.manifest(project_path)
+        if opened.is_empty():
+            status = "Reopen the project with a valid reviewed lock."
+            return
     editor.sync_current_buffer()
     project_tools_open = true
     project_tools_title = ["Assets", "Project settings", "Export"][page]
@@ -2103,10 +2220,51 @@ func show_project_tools(page: int = 0, settings_page: int = 0) -> void:
         if settings_page == 1:
             project_tools.candidate_list.grab_focus.call_deferred()
 
+func mount_project_tools() -> bool:
+    if ResourceLoader.load_threaded_request(PROJECT_TOOLS_SCRIPT, "Script") != OK:
+        return false
+    while ResourceLoader.load_threaded_get_status(PROJECT_TOOLS_SCRIPT) == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
+        await get_tree().process_frame
+    if ResourceLoader.load_threaded_get_status(PROJECT_TOOLS_SCRIPT) != ResourceLoader.THREAD_LOAD_LOADED:
+        return false
+    var view := ResourceLoader.load_threaded_get(PROJECT_TOOLS_SCRIPT) as Script
+    if view == null:
+        return false
+    project_tools = view.new()
+    project_tools_slot.add_child(project_tools)
+    project_tools.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+    if project_tools.candidate_list == null:
+        await project_tools.render_complete
+    if project_tools.export_view.preset_list == null:
+        await project_tools.export_view.render_complete
+    if project_tools.input_map.delete_dialog == null:
+        await project_tools.input_map.render_complete
+    project_tools.picker = picker
+    project_tools.back.connect(leave_project_tools)
+    project_tools.save_settings.connect(save_project_settings)
+    project_tools.save_input_map.connect(save_input_map)
+    project_tools.change_library.connect(change_runtime_library)
+    project_tools.validate_toolchain.connect(change_toolchain)
+    project_tools.inspect_toolchain.connect(inspect_candidate)
+    project_tools.manage_toolchains.connect(show_engine_tools)
+    project_tools.export_project.connect(request_export)
+    project_tools.export_checked.connect(update_export_preflight)
+    project_tools.template_archive_requested.connect(install_project_templates)
+    project_tools.cancel.connect(cancel_project_tools)
+    operation_busy_changed.connect(project_tools_activity_changed)
+    transferring_changed.connect(project_tools_activity_changed)
+    project_tools_open_changed.connect(project_tools_activity_changed)
+    return true
+
+func project_tools_activity_changed(_previous: bool, _current: bool) -> void:
+    project_tools.blocked = project_tools_open and operation_busy
+    project_tools.acquiring_toolchain = project_tools_open and transferring
+
 func close_project_tools() -> void:
     project_tools_open = false
     project_tools_title = "Workspace"
-    project_tools.hide_tools()
+    if project_tools != null and not opening_project_tools:
+        project_tools.hide_tools()
 
 func leave_project_tools() -> void:
     if not busy:
@@ -2305,7 +2463,7 @@ func acquire_native(kind: String, local: String) -> void:
         paths.engine_archive = local
         begin_setup("install", pair, paths, true, false, true)
         return
-    elif kind == "templates" and project_tools.project == project_path:
+    elif kind == "templates" and project_tools != null and project_tools.project == project_path:
         acquire_export_templates(Projects.manifest(project_path), false, local, true)
 
 func install_project_templates(path: String) -> void:
@@ -2590,6 +2748,7 @@ func begin_setup(kind: String, pair: Dictionary, paths: Dictionary, skip_sdk: bo
     if catalog_refreshing:
         pause_catalog(true)
     opening_tools = kind == "open"
+    locating_editor = kind == "locate_editor"
     busy = true
     transferring = true
     setup_kind = kind
@@ -2604,6 +2763,7 @@ func setup_ready(pair: Dictionary, path: String, sdk: Dictionary, data: Dictiona
     var completed := setup_kind
     setup_kind = ""
     opening_tools = false
+    locating_editor = false
     if not path.is_empty():
         known_editors[pair.pin.sha256] = path
         checked_editors[pair.pin.sha256] = path
@@ -2679,6 +2839,7 @@ func publish_project(sdk: Dictionary, data: Dictionary) -> void:
 
 func install_failed(message: String) -> void:
     opening_tools = false
+    locating_editor = false
     if setup_kind == "locate_editor":
         engine_status = message
     if setup_kind == "create":

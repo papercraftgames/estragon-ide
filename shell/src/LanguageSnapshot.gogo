@@ -87,7 +87,10 @@ func cache_current(record: Dictionary) -> bool:
 func collect(job: Dictionary, documents: Dictionary, worker_running: bool) -> Dictionary:
     var started := Time.get_ticks_usec()
     var record := Projects.manifest(workspace)
-    if record.is_empty() or Projects.Catalog.exact(record.sdk.tag, record.engine).get("language", 0) != 1 or not cache_current(record):
+    if record.is_empty() or Projects.Catalog.exact(record.sdk.tag, record.engine).get("language", 0) != 1:
+        return {"error": "Source tools unavailable. Restore the exact locked SDK and editor."}
+    # Initial stage uses locked_contents, which already verifies the archive.
+    if not mirror.is_empty() and not cache_current(record):
         return {"error": "Source tools unavailable. Restore the exact locked SDK and editor."}
     var stamp := binary_stamp()
     if worker_running and (tool_identity(record) != mirror_lock or stamp != engine_stamp):

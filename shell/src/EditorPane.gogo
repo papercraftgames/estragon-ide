@@ -57,7 +57,7 @@ const MAX_TABS = 50
 @bindable var can_undo: bool = false
 @bindable var can_redo: bool = false
 @bindable var history_labels: bool = false
-@bindable var log_text: String = ""
+const OutputPane = preload("OutputPane.gd")
 @bindable var designing: bool = false
 @bindable var preview_label: String = "Open Preview"
 @bindable var preview_blocked: bool = false
@@ -182,7 +182,7 @@ func build_view() -> Element:
                             <Label text={"HIERARCHY" if self.designing else "EXPLORER"} theme_type_variation="Kicker" size_flags_horizontal={Control.SIZE_EXPAND_FILL} />
                             <Button id="file_add" visible={not self.designing} theme_type_variation="GhostButton" tooltip_text="New Gogo file" accessibility_name="New file"
                                 pressed={request_command.bind("new_file")} disabled={self.locked or self.transaction} />
-                            <Button id="file_refresh" visible={not self.designing} theme_type_variation="GhostButton" tooltip_text="Refresh files" accessibility_name="Refresh files" pressed={refresh} />
+                            <Button id="file_refresh" visible={not self.designing} theme_type_variation="GhostButton" tooltip_text="Refresh files" accessibility_name="Refresh files" />
                             <Button text="×" theme_type_variation="GhostButton" tooltip_text="Hide left pane" pressed={toggle_pane.bind("left")} />
                         </HBoxContainer>
                     </MarginContainer>
@@ -190,18 +190,17 @@ func build_view() -> Element:
                     <MarginContainer id="explorer_tools" visible={not self.designing}>
                         <VBoxContainer>
                             <Label text={self.project_title} theme_type_variation="SettingTitle" text_overrun_behavior={TextServer.OVERRUN_TRIM_ELLIPSIS} />
-                            <LineEdit id="file_filter" placeholder_text="Find a file…" accessibility_name="Filter project files" text_changed={filter_files} />
+                            <LineEdit id="file_filter" placeholder_text="Find a file…" accessibility_name="Filter project files" />
                         </VBoxContainer>
                     </MarginContainer>
-                    <Tree id="files" theme_type_variation="WorkbenchTree" visible={not self.designing} hide_root={true} allow_rmb_select={true} size_flags_vertical={Control.SIZE_EXPAND_FILL}
-                        item_activated={open_selected} item_selected={tree_selected} item_collapsed={tree_collapsed} item_mouse_selected={tree_mouse} />
+                    <Tree id="files" theme_type_variation="WorkbenchTree" visible={not self.designing} hide_root={true} allow_rmb_select={true} size_flags_vertical={Control.SIZE_EXPAND_FILL} />
                     <Label visible={not self.designing} text="Generated files hidden" theme_type_variation="Detail" horizontal_alignment={HORIZONTAL_ALIGNMENT_CENTER} />
                     <MarginContainer id="hierarchy_body" visible={self.designing} size_flags_vertical={Control.SIZE_EXPAND_FILL}>
                         <VBoxContainer>
                             <Label text={self.document_name} theme_type_variation="SettingTitle" text_overrun_behavior={TextServer.OVERRUN_TRIM_ELLIPSIS} />
                             <Tree id="design_outline" theme_type_variation="WorkbenchTree" hide_root={true} size_flags_vertical={Control.SIZE_EXPAND_FILL} />
                             <HSeparator />
-                            <Button text="Hierarchy actions" theme_type_variation="GhostButton" toggle_mode={true} button_pressed={true} toggled={toggle_hierarchy_actions} />
+                            <Button id="toggle_hierarchy_actions_button" text="Hierarchy actions" theme_type_variation="GhostButton" toggle_mode={true} button_pressed={true} />
                             <ScrollContainer id="hierarchy_actions" horizontal_scroll_mode={ScrollContainer.SCROLL_MODE_DISABLED} follow_focus={true}>
                                 <VBoxContainer size_flags_horizontal={Control.SIZE_EXPAND_FILL}>
                                     <GridContainer id="palette_2d" columns={2} visible={self.mode == "2d"} />
@@ -210,7 +209,7 @@ func build_view() -> Element:
                                     <HBoxContainer>
                                         <Button id="move_node_up" text="↑" accessibility_name="Move before the previous sibling" pressed={designer_action.bind("up")} />
                                         <Button id="move_node_down" text="↓" accessibility_name="Move after the next sibling" pressed={designer_action.bind("down")} />
-                                        <Button text="Open source" theme_type_variation="GhostButton" pressed={open_designer_source} />
+                                        <Button id="open_designer_source_button" text="Open source" theme_type_variation="GhostButton" />
                                     </HBoxContainer>
                                 </VBoxContainer>
                             </ScrollContainer>
@@ -224,10 +223,9 @@ func build_view() -> Element:
                     <VBoxContainer id="source_panel" size_flags_vertical={Control.SIZE_EXPAND_FILL} custom_minimum_size={Vector2(210, 50)}>
                         <PanelContainer theme_type_variation="Strip">
                             <HBoxContainer>
-                                <TabBar id="tab_bar" theme_type_variation="DocumentTabs" size_flags_horizontal={Control.SIZE_EXPAND_FILL} tab_changed={select_tab}
-                                    drag_to_rearrange_enabled={true} tab_close_display_policy={TabBar.CLOSE_BUTTON_SHOW_ACTIVE_ONLY}
-                                    tab_close_pressed={close_tab_at} active_tab_rearranged={reorder_tab} />
-                                <Button visible={self.designing} text="Code" pressed={open_designer_source} />
+                                <TabBar id="tab_bar" theme_type_variation="DocumentTabs" size_flags_horizontal={Control.SIZE_EXPAND_FILL}
+                                    drag_to_rearrange_enabled={true} tab_close_display_policy={TabBar.CLOSE_BUTTON_SHOW_ACTIVE_ONLY} />
+                                <Button id="open_designer_source_button_2" visible={self.designing} text="Code" />
                                 <Button id="undo_source" visible={self.designing} text={"Undo" if self.history_labels else ""}
                                     tooltip_text="Undo source edit" accessibility_name="Undo source edit"
                                     disabled={not self.can_undo or self.locked or self.transaction} pressed={request_command.bind("undo")} />
@@ -242,11 +240,9 @@ func build_view() -> Element:
                         </PanelContainer>
                         <HSeparator />
                         <SourceHeader id="source_header" visible={not self.designing} custom_minimum_size={Vector2(0, 30)}
-                            blocked={self.locked or self.transaction} has_conflict={self.has_conflict}
-                            recover_requested={recover_conflict} reload_requested={ask_reload} />
+                            blocked={self.locked or self.transaction} has_conflict={self.has_conflict} />
                         <HSeparator />
-                        <DocumentFind id="document_find" in_code={not self.designing} theme_type_variation="Strip"
-                            closed={close_find} query_changed={queue_workspace_save} replace_requested={replace_document} />
+                        <DocumentFind id="document_find" in_code={not self.designing} theme_type_variation="Strip" />
                         <VBoxContainer id="code_slot" visible={not self.designing} size_flags_vertical={Control.SIZE_EXPAND_FILL} />
                         <VBoxContainer visible={self.designing} size_flags_vertical={Control.SIZE_EXPAND_FILL}>
                             <PanelContainer theme_type_variation="Strip">
@@ -258,7 +254,7 @@ func build_view() -> Element:
                                     <Button text="Fit" theme_type_variation="CompactButton" tooltip_text="Reset the Preview view" disabled={not self.preview_ready} pressed={send_preview_action.bind("fit")} />
                                     <Button text="−" theme_type_variation="CompactButton" accessibility_name="Zoom out preview" disabled={not self.preview_ready} pressed={send_preview_action.bind("zoom_out")} />
                                     <Button text="+" theme_type_variation="CompactButton" accessibility_name="Zoom in preview" disabled={not self.preview_ready} pressed={send_preview_action.bind("zoom_in")} />
-                                    <Button id="open_preview_button" text={self.preview_label} theme_type_variation="CompactButton" disabled={self.locked or self.preview_blocked or not self.designer_previewable or self.has_conflict} pressed={request_preview} />
+                                    <Button id="open_preview_button" text={self.preview_label} theme_type_variation="CompactButton" disabled={self.locked or self.preview_blocked or not self.designer_previewable or self.has_conflict} />
                                     <Button id="canvas_interact" text="Interact" theme_type_variation="CompactButton" toggle_mode={true} button_pressed={self.canvas_tool == "project_input"}
                                         tooltip_text="Send input to the running preview" disabled={not self.preview_ready} pressed={set_canvas_tool.bind("project_input")} />
                                     <Button text="Move" toggle_mode={true} button_pressed={self.preview_handle == "move"}
@@ -284,22 +280,22 @@ func build_view() -> Element:
                                         <Label text={self.preview_problem_text if not self.preview_problem_text.is_empty() else self.preview_failure}
                                             theme_type_variation="Detail" autowrap_mode={TextServer.AUTOWRAP_WORD_SMART} />
                                         <HBoxContainer>
-                                            <Button text="Go to error" visible={not self.preview_problem_text.is_empty()}
-                                                theme_type_variation="GhostButton" pressed={navigate_preview_problem} />
-                                            <Button text="Show Problems" theme_type_variation="GhostButton" pressed={focus_problems} />
+                                            <Button id="navigate_preview_problem_button" text="Go to error" visible={not self.preview_problem_text.is_empty()}
+                                                theme_type_variation="GhostButton" />
+                                            <Button id="focus_problems_button" text="Show Problems" theme_type_variation="GhostButton" />
                                             <Button text="Show Output" theme_type_variation="GhostButton" pressed={reveal_bottom.bind(1)} />
                                         </HBoxContainer>
                                     </VBoxContainer>
                                     <VBoxContainer visible={not self.designer_syntax_text.is_empty() and self.preview_failure.is_empty()}>
                                         <Label text={self.designer_syntax_text} theme_type_variation="Detail"
                                             autowrap_mode={TextServer.AUTOWRAP_WORD_SMART} />
-                                        <Button text="Go to source error" theme_type_variation="GhostButton" pressed={navigate_designer_syntax} />
+                                        <Button id="navigate_designer_syntax_button" text="Go to source error" theme_type_variation="GhostButton" />
                                     </VBoxContainer>
                                     <PanelContainer id="preview_canvas" size_flags_vertical={Control.SIZE_EXPAND_FILL}
                                         custom_minimum_size={Vector2(0, 72) if self.preview_has_frame else Vector2.ZERO}>
                                         <TextureRect id="canvas_texture" visible={self.preview_has_frame and self.active == self.preview_document} expand_mode={TextureRect.EXPAND_IGNORE_SIZE}
                                             stretch_mode={TextureRect.STRETCH_KEEP_CENTERED} size_flags_vertical={Control.SIZE_EXPAND_FILL}
-                                            focus_mode={Control.FOCUS_ALL} accessibility_name="Interactive native Preview canvas" gui_input={canvas_input} resized={fit_preview_texture} />
+                                            focus_mode={Control.FOCUS_ALL} accessibility_name="Interactive native Preview canvas" />
                                         <CenterContainer visible={self.designer_authority.is_empty() and (not self.preview_has_frame or self.active != self.preview_document)}>
                                             <Label text={"Open Preview to render this source." if self.designer_previewable else "Select a Gogo document with an authored view."}
                                                 theme_type_variation="Detail" />
@@ -312,27 +308,20 @@ func build_view() -> Element:
                     <VBoxContainer id="bottom_panel" visible={self.bottom_visible} custom_minimum_size={Vector2(0, 83)}>
                         <PanelContainer theme_type_variation="Strip">
                             <HBoxContainer>
-                                <TabBar id="bottom_tabs" theme_type_variation="PanelTabs" size_flags_horizontal={Control.SIZE_EXPAND_FILL} tab_changed={select_bottom} />
+                                <TabBar id="bottom_tabs" theme_type_variation="PanelTabs" size_flags_horizontal={Control.SIZE_EXPAND_FILL} />
                                 <Button text="×" theme_type_variation="GhostButton" tooltip_text="Hide bottom panel" pressed={toggle_pane.bind("bottom")} />
                             </HBoxContainer>
                         </PanelContainer>
                         <HSeparator />
                         <MarginContainer id="bottom_body" size_flags_vertical={Control.SIZE_EXPAND_FILL}>
-                            <AssetsPane id="assets_pane" visible={self.bottom_index == 6} blocked={self.locked or self.transaction}
+                            <AssetsPane id="assets_pane" visible={self.bottom_index == 6} blocked={self.bottom_index == 6 and (self.locked or self.transaction)}
                                 add_assets={assets_added.emit} new_folder_requested={asset_folder_requested.emit} import_assets={asset_import_requested.emit}
                                 cancel_operation={asset_cancel_requested.emit} />
-                            <GitPane id="git_pane" visible={self.bottom_index == 4} writable={not self.locked and not self.transaction}
-                                open_requested={open_path} />
-                            <RefactorPane id="refactor" visible={self.bottom_index == 5} writable={not self.locked and not self.transaction}
-                                preview_requested={preview_rename} navigate_requested={open_semantic_hit}
-                                apply_requested={apply_rename} revert_requested={revert_search_edits} />
-                            <ProjectFind id="project_find" visible={self.bottom_index == 3}
-                                refresh_requested={refresh} navigate_requested={open_search_hit}
-                                apply_requested={apply_search_edits} revert_requested={revert_search_edits} />
-                            <ProblemsPane id="problem_pane" visible={self.bottom_index == 0} navigate_requested={navigate_problem} />
-                            <Label visible={self.bottom_index == 1 and self.log_text.is_empty()} text="Build and Run output appears here." theme_type_variation="Detail" />
-                            <TextEdit id="build_output" visible={self.bottom_index == 1 and not self.log_text.is_empty()} text={self.log_text}
-                                editable={false} wrap_mode={TextEdit.LINE_WRAPPING_BOUNDARY} />
+                            <GitPane id="git_pane" visible={self.bottom_index == 4} writable={self.bottom_index == 4 and not self.locked and not self.transaction} />
+                            <RefactorPane id="refactor" visible={self.bottom_index == 5} writable={self.bottom_index == 5 and not self.locked and not self.transaction} />
+                            <ProjectFind id="project_find" visible={self.bottom_index == 3} />
+                            <ProblemsPane id="problem_pane" visible={self.bottom_index == 0} />
+                            <OutputPane id="output_pane" visible={self.bottom_index == 1} />
                             <VBoxContainer visible={self.bottom_index == 2}>
                                 <Label id="empty_tasks" text="No tasks in this workspace yet." theme_type_variation="Detail" />
                                 <ItemList id="task_list" theme_type_variation="WorkbenchList" size_flags_vertical={Control.SIZE_EXPAND_FILL} />
@@ -351,24 +340,20 @@ func build_view() -> Element:
                         <HSeparator />
                         <ScrollContainer horizontal_scroll_mode={ScrollContainer.SCROLL_MODE_DISABLED} follow_focus={true} size_flags_vertical={Control.SIZE_EXPAND_FILL}>
                             <MarginContainer id="outline_body" size_flags_horizontal={Control.SIZE_EXPAND_FILL} size_flags_vertical={Control.SIZE_EXPAND_FILL}>
-                                <SourceOutline id="source_outline" visible={not self.designing} locked={self.locked}
-                                    navigate_requested={navigate_symbol} selection_changed={select_symbol}
-                                    command_requested={request_command} designer_requested={toggle_designer} />
-                                <DesignerPane id="designer" visible={self.designing} blocked={self.locked or self.transaction or self.has_conflict or not self.designer_current}
-                                    locate={open_designer_location} edit_requested={request_design_edit} picked={pick_design}
-                                    workbench_context_changed={design_context_changed} />
+                                <SourceOutline id="source_outline" visible={not self.designing} locked={self.locked} />
+                                <DesignerPane id="designer" visible={self.designing} blocked={self.locked or self.transaction or self.has_conflict or not self.designer_current} />
                             </MarginContainer>
                         </ScrollContainer>
                     </VBoxContainer>
                 </PanelContainer>
             </HSplitContainer>
         </HSplitContainer>
-        <NavigationPicker id="navigation_picker" visible={false} transient={true} exclusive={true} picked={pick_location} />
-        <ConfirmationDialog id="dialog" dialog_autowrap={true} dialog_hide_on_ok={false} confirmed={confirm_action} canceled={cancel_source_dialog}>
+        <NavigationPicker id="navigation_picker" visible={false} transient={true} exclusive={true} />
+        <ConfirmationDialog id="dialog" dialog_autowrap={true} dialog_hide_on_ok={false}>
             <VBoxContainer id="path_form">
                 <Label id="path_label" theme_type_variation="SettingTitle" />
                 <OptionButton id="source_template" accessibility_name="Gogo starter template" />
-                <LineEdit id="path_input" accessibility_name="Source path" text_submitted={submit_path} />
+                <LineEdit id="path_input" accessibility_name="Source path" />
                 <Label id="path_help" theme_type_variation="Detail" autowrap_mode={TextServer.AUTOWRAP_WORD_SMART} max_lines_visible={3} />
             </VBoxContainer>
         </ConfirmationDialog>
@@ -377,7 +362,56 @@ func build_view() -> Element:
 func _ready() -> void:
     render_complete.connect(setup, CONNECT_ONE_SHOT)
 
+func connect_controls() -> void:
+    file_refresh.pressed.connect(refresh)
+    file_filter.text_changed.connect(filter_files)
+    files.item_activated.connect(open_selected)
+    files.item_selected.connect(tree_selected)
+    files.item_collapsed.connect(tree_collapsed)
+    files.item_mouse_selected.connect(tree_mouse)
+    toggle_hierarchy_actions_button.toggled.connect(toggle_hierarchy_actions)
+    open_designer_source_button.pressed.connect(open_designer_source)
+    tab_bar.tab_changed.connect(select_tab)
+    tab_bar.tab_close_pressed.connect(close_tab_at)
+    tab_bar.active_tab_rearranged.connect(reorder_tab)
+    open_designer_source_button_2.pressed.connect(open_designer_source)
+    source_header.recover_requested.connect(recover_conflict)
+    source_header.reload_requested.connect(ask_reload)
+    document_find.closed.connect(close_find)
+    document_find.query_changed.connect(queue_workspace_save)
+    document_find.replace_requested.connect(replace_document)
+    open_preview_button.pressed.connect(request_preview)
+    navigate_preview_problem_button.pressed.connect(navigate_preview_problem)
+    focus_problems_button.pressed.connect(focus_problems)
+    navigate_designer_syntax_button.pressed.connect(navigate_designer_syntax)
+    canvas_texture.gui_input.connect(canvas_input)
+    canvas_texture.resized.connect(fit_preview_texture)
+    bottom_tabs.tab_changed.connect(select_bottom)
+    git_pane.open_requested.connect(open_path)
+    refactor.preview_requested.connect(preview_rename)
+    refactor.navigate_requested.connect(open_semantic_hit)
+    refactor.apply_requested.connect(apply_rename)
+    refactor.revert_requested.connect(revert_search_edits)
+    project_find.refresh_requested.connect(refresh)
+    project_find.navigate_requested.connect(open_search_hit)
+    project_find.apply_requested.connect(apply_search_edits)
+    project_find.revert_requested.connect(revert_search_edits)
+    problem_pane.navigate_requested.connect(navigate_problem)
+    source_outline.navigate_requested.connect(navigate_symbol)
+    source_outline.selection_changed.connect(select_symbol)
+    source_outline.command_requested.connect(request_command)
+    source_outline.designer_requested.connect(toggle_designer)
+    designer.locate.connect(open_designer_location)
+    designer.edit_requested.connect(request_design_edit)
+    designer.picked.connect(pick_design)
+    designer.workbench_context_changed.connect(design_context_changed)
+    navigation_picker.picked.connect(pick_location)
+    dialog.confirmed.connect(confirm_action)
+    dialog.canceled.connect(cancel_source_dialog)
+    path_input.text_submitted.connect(submit_path)
+
 func setup() -> void:
+    connect_controls()
     # A parent render publishes child hosts before their own named controls.
     if problem_pane.entries == null:
         await problem_pane.render_complete
@@ -420,11 +454,12 @@ func setup() -> void:
     completion_trigger.wait_time = 0.045
     completion_trigger.timeout.connect(complete_after_typing)
     add_child(completion_trigger)
-    language = LanguageClient.new()
+    if language == null:
+        language = LanguageClient.new()
+        add_child(language)
     language.result.connect(language_result)
     language.completion_checked.connect(apply_completion)
     language.failed.connect(target_failed)
-    add_child(language)
     for title in ["Problems", "Output", "Tasks", "Search", "Git", "Refactor", "Assets"]:
         bottom_tabs.add_tab(title)
     for inset in [explorer_header, explorer_tools, hierarchy_body, outline_header, outline_body, source_header, bottom_body]:
@@ -675,6 +710,10 @@ func configure(root: String, payload: String, cache: String, engine: String, rec
             files.deselect_all()
     set_mode(saved.mode if restore_layout else "code", saved.inspector)
     restoring = false
+    if language.busy():
+        debounce.start()
+    else:
+        prepare_source_tools()
     restore_inactive_tabs.call_deferred(documents)
     if Documents.has_recovery(root):
         message.emit("Recovery drafts are available. Open their source files to restore the buffers.")
@@ -1511,13 +1550,18 @@ func flush() -> bool:
 
 func has_unsaved(root: String) -> bool:
     if documents != null and documents.root == root:
-        refresh()
+        refresh_documents()
         return documents.has_unsaved()
     return Documents.has_recovery(root)
 
 func refresh() -> void:
     if documents == null:
         return
+    refresh_documents()
+    refresh_tree()
+    show_problems()
+
+func refresh_documents() -> void:
     sync_current_buffer()
     var changed := documents.refresh()
     if not changed.is_empty():
@@ -1526,8 +1570,6 @@ func refresh() -> void:
         select_document(active, false)
     else:
         update_tabs()
-    refresh_tree()
-    show_problems()
 
 func save_current() -> void:
     if TreeFiles.valid(active):
@@ -1542,7 +1584,7 @@ func save_for_build(root: String) -> String:
     if documents == null or documents.root != root:
         return "Open the recovery drafts in the editor and resolve them before Build or Run." if Documents.has_recovery(root) else ""
     load_restored_drafts()
-    refresh()
+    refresh_documents()
     for entry in documents.entries.values():
         if entry.conflict:
             return "Resolve external source conflicts before Build or Run."
@@ -1782,12 +1824,20 @@ func analyze_local() -> void:
         return
     request_target("analyze", {"projection": designing})
 
+func prepare_source_tools() -> void:
+    if editable_source and not locked and not language.binary.is_empty() and not language.busy():
+        debounce.stop()
+        request_target("analyze", {"projection": designing})
+
 func target_tools_changed(engine: String, force: bool = false) -> void:
     if force or language.binary != engine:
         language.close()
         language.binary = engine
         invalidate_target()
-    debounce.start()
+    if language.busy():
+        debounce.start()
+    else:
+        prepare_source_tools()
 
 func invalidate_target(clear_projection: bool = true) -> void:
     if clear_projection:
@@ -1819,7 +1869,7 @@ func target_failed(reason: String) -> void:
 
 func pause_analysis() -> void:
     debounce.stop()
-    language.cancel()
+    language.close()
     code.cancel_code_completion()
 
 func focus_files() -> void:
