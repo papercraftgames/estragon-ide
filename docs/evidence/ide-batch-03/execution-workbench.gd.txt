@@ -1,0 +1,120 @@
+extends SceneTree
+
+var app
+var failures := 0
+
+func _initialize() -> void:
+	run.call_deferred()
+
+func wait_for(test: Callable, seconds := 22) -> bool:
+	var until := Time.get_ticks_msec() + 1000 * seconds
+	while Time.get_ticks_msec() < until:
+		if test.call():
+			return true
+		await process_frame
+	return false
+
+func check(label: String, passed: bool) -> void:
+	print("PASS " if passed else "FAIL ", label, " · ", app.status)
+	if not passed:
+		failures += 1
+
+func run() -> void:
+	var profile := OS.get_environment("ESTRAGON_BATCH3_PROOF")
+	if not profile.is_absolute_path() or profile.get_file() != "profile":
+		quit(2)
+		return
+	app = load("res://src/generated/launch.tscn").instantiate()
+	root.add_child(app)
+	if not await wait_for(func(): return app.client != null and not app.startup, 90):
+		quit(2)
+		return
+	app.client.cache = profile.path_join("cache")
+	if OS.get_environment("ESTRAGON_BATCH3_RESUME") == "1":
+		check("restored workspace stays idle", app.editing and not app.busy and not app.running and app.game == null)
+		app.build_project()
+		check("restart kept the local trust grant", not app.trust_dialog.visible and app.operation_active)
+		check("restored project builds", await wait_for(func(): return not app.busy and app.status == "Build passed.", 90))
+		app.show_project_trust()
+		check("trust action offers revocation", app.trust_dialog.visible and app.trust_dialog.title.contains("Revoke"))
+		app.trust_dialog.hide()
+		app.confirm_action()
+		app.build_project()
+		check("revocation restores first-use prompt", app.trust_dialog.visible)
+		app.trust_dialog.hide()
+		app.cancel_confirmation()
+		done()
+		return
+	app.new_command()
+	app.name_input.text = "Batch Three Counter"
+	app.parent_input.text = profile
+	app.choose_template(0)
+	app.create_project()
+	if not await wait_for(func(): return app.editing and not app.busy, 90):
+		quit(2)
+		return
+	app.build_project()
+	check("first execution asks for project trust", app.trust_dialog.visible)
+	app.trust_dialog.hide()
+	app.cancel_confirmation()
+	check("cancel avoids execution", app.worker == null and not app.operation_active and not app.busy)
+	app.build_project()
+	app.trust_dialog.hide()
+	var started := Time.get_ticks_usec()
+	app.confirm_action()
+	check("Build acknowledges before preparation", app.operation_active and app.worker == null)
+	await RenderingServer.frame_post_draw
+	print("BUILD request-to-first-draw ms=", (Time.get_ticks_usec() - started) / 1000.0)
+	var key := InputEventKey.new()
+	key.keycode = KEY_DOWN
+	key.pressed = true
+	app.editor.code.grab_focus()
+	var before_key: int = app.editor.code.get_caret_line()
+	var key_at := Time.get_ticks_usec()
+	Input.parse_input_event(key)
+	var may_browse := await wait_for(func(): return app.editor.code.get_caret_line() != before_key, 3)
+	print("BUILD locked navigation accepted=", may_browse, " key-to-caret ms=", (Time.get_ticks_usec() - key_at) / 1000.0)
+	check("ordinary build succeeds without launching", await wait_for(func(): return not app.busy and app.status == "Build passed.", 90) and app.game == null)
+	app.build_project()
+	app.stop_project()
+	check("queued Build can be cancelled before project work", not app.busy and app.worker == null and app.status.contains("cancelled"))
+	app.editor.code.set_caret_line(11)
+	app.editor.code.set_caret_column(2)
+	var caret := Vector2i(app.editor.code.get_caret_line(), app.editor.code.get_caret_column())
+	app.run_project()
+	check("Run reuses project trust", not app.trust_dialog.visible)
+	check("real target starts", await wait_for(func(): return app.running and app.run_state == "Running", 90))
+	app.stop_project()
+	check("Stop returns to the retained source", not app.running and not app.run_session_open and Vector2i(app.editor.code.get_caret_line(), app.editor.code.get_caret_column()) == caret)
+	app.editor.set_mode("2d")
+	check("Counter has an authored preview", await wait_for(func(): return app.editor.previewable))
+	app.preview_project()
+	check("Preview reuses project trust", not app.trust_dialog.visible)
+	check("native 2D Preview supplies a frame", await wait_for(func(): return app.preview_connected, 90))
+	if app.preview_connected:
+		app.control_preview("toggle_audio")
+		check("native Preview acknowledges Listen", await wait_for(func(): return app.preview_listening, 5))
+		app.control_preview("toggle_audio")
+		check("native Preview acknowledges Mute", await wait_for(func(): return not app.preview_listening, 5))
+	app.stop_project()
+	var original_project: String = app.project_path
+	var copied := profile.path_join("Copied Counter")
+	DirAccess.make_dir_recursive_absolute(copied.path_join("src"))
+	DirAccess.copy_absolute(original_project.path_join("estragon.ide.json"), copied.path_join("estragon.ide.json"))
+	DirAccess.copy_absolute(original_project.path_join("src/Counter.gogo"), copied.path_join("src/Counter.gogo"))
+	app.show_project(copied, false)
+	app.build_project()
+	check("copied project does not inherit approval", app.trust_dialog.visible and app.project_path == copied)
+	app.trust_dialog.hide()
+	app.cancel_confirmation()
+	app.show_project(original_project, false)
+	done()
+
+func done() -> void:
+	print("EXECUTION_PROOF failures=", failures)
+	if failures == 0:
+		app.close_workspace()
+	else:
+		if app.running:
+			app.stop_project()
+		quit(1)

@@ -1,0 +1,137 @@
+extends SceneTree
+
+var app
+var failures := 0
+
+func _initialize() -> void:
+	run.call_deferred()
+
+func wait_for(predicate: Callable, seconds := 24) -> bool:
+	var deadline := Time.get_ticks_msec() + seconds * 1000
+	while Time.get_ticks_msec() < deadline:
+		if predicate.call():
+			return true
+		await process_frame
+	return false
+
+func check(label: String, passed: bool) -> bool:
+	print("PASS " if passed else "FAIL ", label, " · ", app.status)
+	if not passed:
+		failures += 1
+	return passed
+
+func run() -> void:
+	var proof := OS.get_environment("ESTRAGON_BATCH3_PROOF")
+	if not proof.is_absolute_path() or proof.get_file() != "profile":
+		quit(2)
+		return
+	app = load("res://src/generated/launch.tscn").instantiate()
+	root.add_child(app)
+	if not await wait_for(func(): return app.client != null and not app.startup, 90):
+		quit(2)
+		return
+	app.client.cache = proof.path_join("cache")
+	app.new_command()
+	var world := OS.get_environment("ESTRAGON_BATCH3_MODE") == "3d"
+	app.name_input.text = "Handle Proof"
+	app.parent_input.text = proof
+	app.choose_template(1)
+	app.create_project()
+	if not await wait_for(func(): return app.editing and not app.busy, 90):
+		quit(2)
+		return
+	var pane = app.editor
+	pane.code.text = FileAccess.get_file_as_string(proof.get_base_dir().path_join("Design3D.gogo" if world else "Design2D.gogo"))
+	if world:
+		pane.code.text = pane.code.text.replace('<Node3D id="stage">', '<Node3D id="stage" rotation_degrees={Vector3(0, 24, 0)} scale={Vector3(1.2, 1, 0.8)}>') \
+			.replace('id="cube" position', 'id="cube" rotation_degrees={Vector3(0, 0, 0)} scale={Vector3(1, 1, 1)} position')
+	else:
+		pane.code.text = pane.code.text.replace('id="swatch" color', 'id="swatch" rotation_degrees={0.0} color')
+	pane.sync_current_buffer()
+	pane.set_mode("3d" if world else "2d")
+	for kind in ["move", "size", "rotate"]:
+		if not await wait_for(func(): return pane.design_current and pane.previewable):
+			break
+		app.preview_project()
+		if await wait_for(func(): return app.trust_dialog.visible or app.busy, 12) and app.trust_dialog.visible:
+			app.trust_dialog.hide()
+			app.confirm_action()
+		if not check(kind + " mounts native preview", await wait_for(func(): return app.preview_connected or not app.busy and not app.running, 90) and app.preview_connected):
+			break
+		var id := "cube" if world else "swatch"
+		pane.designer.select_index(pane.designer.design.identity(id))
+		pane.pick_design(id)
+		pane.choose_preview_handle(kind)
+		if not await wait_for(func(): return app.preview.last_frame >= 3):
+			break
+		await create_timer(0.5).timeout
+		var image: Image = pane.canvas_texture.texture.get_image()
+		var anchor := find_handle(image)
+		if not check(kind + " handle is drawn in the real target frame", anchor.x >= 0):
+			break
+		image.save_png(proof.path_join(kind + ".png"))
+		var before: String = pane.code.text
+		var delta := Vector2(24, 14) if kind == "rotate" else Vector2(24, 0)
+		if world and kind == "rotate":
+			delta = Vector2(18, 32)
+		var point: Vector2 = host_point(pane, anchor)
+		var end: Vector2 = host_point(pane, anchor + delta)
+		button(pane, point, true)
+		motion(pane, end, end - point)
+		button(pane, end, false)
+		check(kind + " actual pointer gesture changes an authored literal", await wait_for(func(): return pane.code.text != before))
+		if pane.code.text != before:
+			print("TRANSFORM ", pane.designer.current().get("tag"), " · ", Array(pane.code.text.split("\n")).filter(func(line): return line.contains('id="' + id + '"')))
+			pane.code.undo()
+			check(kind + " is one native undo action", pane.code.text == before)
+		app.stop_project()
+	done()
+
+func find_handle(image: Image) -> Vector2:
+	var best := -1
+	var chosen := Vector2(-1, -1)
+	for y in range(6, image.get_height() - 6):
+		for x in range(6, image.get_width() - 6):
+			if not red(image.get_pixel(x,y)):
+				continue
+			var density := 0
+			for dy in range(-4, 5):
+				for dx in range(-4, 5):
+					if red(image.get_pixel(x+dx, y+dy)):
+						density += 1
+			if density > best:
+				best = density
+				chosen = Vector2(x,y)
+	return chosen if best > 45 else Vector2(-1,-1)
+
+func red(color: Color) -> bool:
+	return color.r > 0.94 and absf(color.g - 0.459) < 0.026 and absf(color.b - 0.459) < 0.026
+
+func host_point(pane, point: Vector2) -> Vector2:
+	var frame: Vector2 = pane.canvas_texture.texture.get_size()
+	var box: Vector2 = pane.canvas_texture.size
+	var scale: float = pane.preview_scale(frame, box)
+	return point * scale + (box - frame * scale) * 0.5
+
+func button(pane, point: Vector2, pressed: bool) -> void:
+	var event := InputEventMouseButton.new()
+	event.button_index = MOUSE_BUTTON_LEFT
+	event.position = point
+	event.pressed = pressed
+	pane.canvas_input(event)
+
+func motion(pane, point: Vector2, relative: Vector2) -> void:
+	var event := InputEventMouseMotion.new()
+	event.position = point
+	event.relative = relative
+	event.button_mask = MOUSE_BUTTON_MASK_LEFT
+	pane.canvas_input(event)
+
+func done() -> void:
+	print("HANDLE_PROOF failures=", failures)
+	if app.running:
+		app.stop_project()
+	if failures == 0:
+		app.close_workspace()
+	else:
+		quit(1)

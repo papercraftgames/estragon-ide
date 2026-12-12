@@ -61,3 +61,28 @@ and the [whole-product acceptance #37](https://github.com/papercraftgames/estrag
   precedence. Confirm older locks retain completion and definition.
   [Beta.63 follow-up](ide-batch-02/beta63/README.md)
   [Member-rename blocker and keymap evidence](ide-batch-02/focused-review/README.md)
+
+## Batch 3 visual authoring and execution
+
+- Approve one disposable project's execution on the first explicit request.
+  Build, Run and refresh 2D and 3D Preview. Reopen the IDE and confirm the
+  project stays idle until an action. Verify copied projects and revocation
+  require a fresh grant. Check ordinary Run audio and Preview Listen on the
+  target audio device, then Stop and confirm the retained workbench and
+  absence of orphan audio.
+- Check real Build feedback with the bottom panel collapsed. Browse the
+  source while Build runs, cancel a supported stage and inspect the final
+  result and Output from the workbench.
+- Open the original mixed Counter on beta.63 in both Designer modes. Orbit,
+  zoom and inspect the real 3D view. Cause a real compile failure through a
+  dependency, verify the last frame and diagnostic, and use Go to error.
+  Exercise explicit and verified ID-less selection where documented.
+- Use Inspector literals, reset, and grouped native undo. Move, resize and
+  rotate a free 2D control. Move, rotate and scale verified 3D geometry under
+  a transformed parent. Confirm layout-controlled, bound, stale and
+  ambiguous cases refuse edits.
+- Run Debug on the authored handler fixture. Verify the paused line,
+  stack and local, step to authored source and continue. Start and stop
+  native monitors and script capture. Confirm ordinary Run and Live View
+  retain their normal behavior.
+  [Batch 3 evidence](ide-batch-03/README.md)

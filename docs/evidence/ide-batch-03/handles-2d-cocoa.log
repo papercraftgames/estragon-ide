@@ -1,0 +1,23 @@
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+Vulkan 1.2.334 - Forward+ - Using Device #0: AMD - AMD Radeon Pro 5300M
+
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+
+PASS move mounts native preview · Native 2D Preview is ready.
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+
+PASS move handle is drawn in the real target frame · Preview selected the authored element.
+PASS move actual pointer gesture changes an authored literal · Designer edit added to the source buffer. Save or refresh Preview to validate the build.
+TRANSFORM ColorRect · ["        <ColorRect id=\"swatch\" rotation_degrees={0.0} color={Color(\"#32b99c\")} position={Vector2(118.0, 122)} size={Vector2(280, 96)} mouse_filter={2} />"]
+PASS move is one native undo action · Designer edit added to the source buffer. Save or refresh Preview to validate the build.
+PASS size mounts native preview · Native 2D Preview is ready.
+PASS size handle is drawn in the real target frame · Preview selected the authored element.
+PASS size actual pointer gesture changes an authored literal · Designer edit added to the source buffer. Save or refresh Preview to validate the build.
+TRANSFORM ColorRect · ["        <ColorRect id=\"swatch\" rotation_degrees={0.0} color={Color(\"#32b99c\")} position={Vector2(94, 122)} size={Vector2(304.0, 96)} mouse_filter={2} />"]
+PASS size is one native undo action · Designer edit added to the source buffer. Save or refresh Preview to validate the build.
+PASS rotate mounts native preview · Native 2D Preview is ready.
+PASS rotate handle is drawn in the real target frame · Preview selected the authored element.
+PASS rotate actual pointer gesture changes an authored literal · Designer edit added to the source buffer. Save or refresh Preview to validate the build.
+TRANSFORM ColorRect · ["        <ColorRect id=\"swatch\" rotation_degrees={13.0} color={Color(\"#32b99c\")} position={Vector2(94, 122)} size={Vector2(280, 96)} mouse_filter={2} />"]
+PASS rotate is one native undo action · Designer edit added to the source buffer. Save or refresh Preview to validate the build.
+HANDLE_PROOF failures=0

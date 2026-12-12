@@ -1,0 +1,30 @@
+extends SceneTree
+
+const State = preload("res://addons/estragon/runtime/composition/state.tres")
+
+func _initialize() -> void:
+	run.call_deferred()
+
+func run() -> void:
+	var scene := load("res://src/generated/launch.tscn") as PackedScene
+	var counter := scene.instantiate()
+	root.add_child(counter)
+	await process_frame
+	await process_frame
+	var buttons := 0
+	for computation in State.records.values():
+		buttons += visit(computation.mounted)
+	print("Zero-ID Counter native button records without source identity: ", buttons)
+	quit(0 if buttons == 2 else 1)
+
+func visit(record) -> int:
+	if record == null:
+		return 0
+	var count := 0
+	var node = record.node.get_ref() if record.node != null else null
+	if node != null and node.get_script() is Script and node.get_script().resource_path.ends_with("/button.gd") and record.component_id.is_empty() and record.leaf == null:
+		print("Button ", node.get_class(), " ID=", record.component_id, " leaf=", record.leaf)
+		count = 1
+	for child in record.children:
+		count += visit(child)
+	return count

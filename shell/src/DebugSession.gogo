@@ -1,0 +1,283 @@
+extends RefCounted
+
+const Maps = preload("RunDiagnostics.gd")
+const Tree = preload("SourceTree.gd")
+const MAX_PACKET = 1048576
+const MAX_FRAMES = 64
+const MAX_VALUES = 96
+const MAX_HISTORY = 90
+const MAX_BREAKPOINTS = 512
+
+var listener: TCPServer
+var socket: StreamPeerTCP
+var challenge: String
+var packet_size: int
+var deadline: int
+var authenticated: bool
+var main_thread: int
+var paused_thread: int
+var can_continue: bool
+var break_reason: String
+var context: String
+var stack: Array
+var values: Array
+var frame_requested: int = -1
+var value_remaining: int
+var maps: Dictionary
+var mapper: Maps
+var fault: String
+var monitors_enabled: bool
+var samples: Array
+var capturing: bool
+var capture_paused: bool
+var profile_results: Array
+var signatures: Dictionary
+var spike_ms: float
+var breakpoints: Dictionary
+var unbound: int
+var bound_count: int
+var revision: int
+
+func open(source_maps: Maps, requested: Dictionary) -> bool:
+    mapper = source_maps
+    breakpoints = requested.duplicate(true)
+    listener = TCPServer.new()
+    challenge = Crypto.new().generate_random_bytes(32).hex_encode()
+    deadline = Time.get_ticks_msec() + 15000
+    return listener.listen(0, "127.0.0.1") == OK
+
+func endpoint() -> String:
+    return "tcp://127.0.0.1:%d" % listener.get_local_port()
+
+func close() -> void:
+    if socket != null:
+        socket.disconnect_from_host()
+    if listener != null:
+        listener.stop()
+
+func send(command: String, thread: int, args: Array = []) -> bool:
+    if not authenticated or socket == null:
+        return false
+    var bytes := var_to_bytes([command, thread, args])
+    var header := PackedByteArray([0, 0, 0, 0])
+    header.encode_u32(0, bytes.size())
+    if socket.put_data(header + bytes) != OK:
+        fault = "The owned debugger connection stopped accepting commands."
+        return false
+    return true
+
+func command(id: String) -> void:
+    if not authenticated:
+        return
+    match id:
+        "break":
+            if paused_thread == 0:
+                send("core:break", main_thread)
+        "continue", "step", "next", "out":
+            if paused_thread != 0 and can_continue:
+                send(id, paused_thread)
+        "monitors":
+            monitors_enabled = not monitors_enabled
+            samples.clear()
+            send("profiler:performance", main_thread, [monitors_enabled])
+            revision += 1
+        "profile":
+            if paused_thread == 0:
+                capturing = not capturing
+                if capturing:
+                    profile_results.clear()
+                    signatures.clear()
+                    spike_ms = 0.0
+                    capture_paused = false
+                send("profiler:servers", main_thread, [true, [24, false]] if capturing else [false])
+                revision += 1
+
+func inspect_frame(index: int) -> void:
+    if paused_thread != 0 and frame_requested < 0 and index >= 0 and index < stack.size():
+        values.clear()
+        frame_requested = index
+        value_remaining = 0
+        send("get_stack_frame_vars", paused_thread, [index])
+        revision += 1
+
+func poll(pid: int, may_launch: Callable) -> void:
+    if not fault.is_empty():
+        return
+    if not authenticated and Time.get_ticks_msec() >= deadline:
+        fault = "The exact editor did not establish the owned debug session."
+        return
+    if socket == null and listener.is_connection_available():
+        socket = listener.take_connection()
+    if socket == null:
+        return
+    socket.poll()
+    if socket.get_status() != StreamPeerTCP.STATUS_CONNECTED:
+        if authenticated:
+            fault = "The owned debugger disconnected."
+        else:
+            socket = null
+            packet_size = 0
+        return
+    for _packet in 96:
+        if packet_size == 0:
+            if socket.get_available_bytes() < 4:
+                return
+            packet_size = socket.get_u32()
+        if packet_size < 8 or packet_size > MAX_PACKET:
+            fault = "The native debugger packet was outside the supported size."
+            return
+        if socket.get_available_bytes() < packet_size:
+            return
+        var bytes := socket.get_data(packet_size)
+        packet_size = 0
+        var message: Variant = bytes_to_var(bytes[1]) if bytes[0] == OK else null
+        if not message is Array or message.size() != 3 or not message[0] is String \
+                or not message[1] is int or not message[2] is Array:
+            fault = "The native debugger sent an invalid packet."
+            return
+        if not authenticated:
+            if message[0] != "estragon_debug:hello":
+                continue
+            if message[2] != [challenge, pid]:
+                socket.disconnect_from_host()
+                socket = null
+                return
+            if not may_launch.call():
+                fault = "The project changed before the debugger could launch its scene."
+                return
+            authenticated = true
+            main_thread = message[1]
+            listener.stop()
+            send("profiler:performance", main_thread, [false])
+            install_breakpoints()
+            send("estragon_debug:launch", main_thread)
+            revision += 1
+        else:
+            receive(message[0], message[1], message[2])
+
+func source_map(generated: String) -> Dictionary:
+    if not mapper.by_generated.has(generated):
+        return {}
+    if not maps.has(generated):
+        maps[generated] = mapper.read_map(generated)
+    return maps[generated]
+
+func install_breakpoints() -> void:
+    for path in breakpoints:
+        var generated := "res://" + Tree.generated_path(path)
+        var map := source_map(generated)
+        if breakpoints[path].get("digest") != mapper.sources.get(path, ""):
+            unbound += breakpoints[path].lines.size()
+            continue
+        for row in breakpoints[path].lines:
+            var line := mapper.breakpoint_line(map, row + 1)
+            if line < 1 or bound_count >= MAX_BREAKPOINTS:
+                unbound += 1
+            elif send("core:breakpoint", main_thread, [generated, line, true]):
+                bound_count += 1
+
+func update_breakpoints(path: String, lines: Array) -> void:
+    if not authenticated:
+        return
+    var generated := "res://" + Tree.generated_path(path)
+    var map := source_map(generated)
+    var thread := paused_thread if paused_thread != 0 else main_thread
+    var previous: Array = breakpoints.get(path, {}).get("lines", [])
+    for row in previous:
+        var line := mapper.breakpoint_line(map, row + 1)
+        if line > 0 and row not in lines:
+            send("breakpoint" if paused_thread != 0 else "core:breakpoint", thread, [generated, line, false])
+    breakpoints[path] = {"lines": lines, "digest": mapper.sources.get(path, "")}
+    for row in lines:
+        var line := mapper.breakpoint_line(map, row + 1)
+        if line > 0 and row not in previous:
+            send("breakpoint" if paused_thread != 0 else "core:breakpoint", thread, [generated, line, true])
+
+func receive(kind: String, thread: int, data: Array) -> void:
+    match kind:
+        "estragon_debug:context":
+            if thread == main_thread and data.size() == 3 and data[0] is String and data[1] is Vector2 and data[2] is String:
+                context = "%s · %d × %d · %s audio" % [data[0].left(40), int(data[1].x), int(data[1].y), data[2].left(40)]
+                revision += 1
+        "debug_enter":
+            if data.size() >= 3 and (paused_thread == 0 or paused_thread == thread):
+                paused_thread = thread
+                capture_paused = capture_paused or capturing
+                can_continue = data[0] == true
+                break_reason = str(data[1]).left(200)
+                stack.clear()
+                values.clear()
+                frame_requested = -1
+                send("get_stack_dump", thread)
+                revision += 1
+        "debug_exit":
+            if thread == paused_thread:
+                paused_thread = 0
+                stack.clear()
+                values.clear()
+                frame_requested = -1
+                revision += 1
+        "stack_dump":
+            if paused_thread == thread and not data.is_empty() and data[0] == data.size() - 1 and data[0] % 3 == 0:
+                for index in range(1, mini(data.size(), 1 + MAX_FRAMES * 3), 3):
+                    if not data[index] is String or not data[index + 1] is int or not data[index + 2] is String:
+                        continue
+                    var site := mapper.authored_position(source_map(data[index]), data[index + 1])
+                    site.label = "%s · %s:%d" % [data[index + 2], site.get("source", str(data[index]).get_file()), site.get("line", data[index + 1])]
+                    stack.append(site)
+                if not stack.is_empty():
+                    inspect_frame(0)
+        "stack_frame_vars":
+            if paused_thread == thread and frame_requested >= 0 and data.size() == 1 and data[0] is int:
+                value_remaining = clampi(data[0], 0, 4096)
+                if value_remaining == 0:
+                    frame_requested = -1
+        "stack_frame_var":
+            if paused_thread == thread and frame_requested >= 0 and value_remaining > 0:
+                value_remaining -= 1
+                if data.size() == 5 and data[1] in [0, 1] and values.size() < MAX_VALUES:
+                    var value: Variant = data[3]
+                    var text := str(value).left(200) if typeof(value) in [TYPE_BOOL, TYPE_INT, TYPE_FLOAT, TYPE_VECTOR2, TYPE_VECTOR3, TYPE_COLOR] else type_string(int(data[2]))
+                    values.append("%s %s = %s" % ["Local" if data[1] == 0 else "Member", str(data[0]).left(100), text])
+                if value_remaining == 0:
+                    frame_requested = -1
+                    revision += 1
+        "performance:profile_frame":
+            if monitors_enabled and data.size() > Performance.OBJECT_NODE_COUNT:
+                var sample := [Time.get_ticks_msec()]
+                for metric in [Performance.TIME_FPS, Performance.TIME_PROCESS, Performance.TIME_PHYSICS_PROCESS,
+                        Performance.MEMORY_STATIC, Performance.OBJECT_NODE_COUNT, Performance.OBJECT_COUNT]:
+                    if not (data[metric] is int or data[metric] is float) or not is_finite(float(data[metric])):
+                        return
+                    sample.append(float(data[metric]))
+                if samples.size() >= MAX_HISTORY:
+                    samples.pop_front()
+                samples.append(sample)
+                revision += 1
+        "servers:function_signature":
+            if data.size() == 2 and data[1] is int and data[1] >= 0 and data[1] < 4096:
+                signatures[data[1]] = str(data[0]).left(320)
+        "servers:profile_frame":
+            if capturing and data.size() >= 8 and data[1] is float and is_finite(data[1]):
+                spike_ms = maxf(spike_ms, data[1] * 1000.0)
+        "servers:profile_total":
+            read_profile(data)
+
+func read_profile(data: Array) -> void:
+    if data.size() < 8 or data[6] != 0 or data[7] != data.size() - 8 or (data.size() - 8) % 5 != 0:
+        return
+    profile_results.clear()
+    for index in range(8, mini(data.size(), 128), 5):
+        if not data[index] is int or not data[index + 1] is int or not data[index + 2] is float or not data[index + 3] is float:
+            continue
+        var signature: String = signatures.get(data[index], "Unknown function")
+        var parts := signature.rsplit("::", true, 2)
+        var site := {}
+        if parts.size() == 3 and parts[1].is_valid_int():
+            site = mapper.authored_position(source_map(parts[0]), parts[1].to_int())
+        var name: String = parts[-1] if not parts.is_empty() else signature
+        site.label = "%s · %d calls · %.2f self / %.2f total ms%s" % [name, data[index + 1],
+            data[index + 2] * 1000.0, data[index + 3] * 1000.0,
+            " · " + site.source if site.has("source") else " · native or generated"]
+        profile_results.append(site)
+    revision += 1

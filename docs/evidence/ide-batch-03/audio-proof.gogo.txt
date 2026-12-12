@@ -1,0 +1,43 @@
+extends Node2D
+
+func _ready() -> void:
+    var clip := load("res://assets/tone.wav") as AudioStream
+    if clip == null:
+        get_tree().quit(2)
+        return
+    var plain := AudioStreamPlayer.new()
+    plain.stream = clip
+    add_child(plain)
+    plain.play()
+    await get_tree().create_timer(0.2).timeout
+    var normal_db := AudioServer.get_bus_peak_volume_left_db(0, 0)
+    plain.stop()
+    await get_tree().create_timer(0.2).timeout
+
+    var position_2d := AudioListener2D.new()
+    position_2d.position = Vector2(470, 310)
+    add_child(position_2d)
+    position_2d.make_current()
+    var spatial_2d := AudioStreamPlayer2D.new()
+    spatial_2d.stream = clip
+    spatial_2d.position = position_2d.position + Vector2(15, 0)
+    add_child(spatial_2d)
+    spatial_2d.play()
+    await get_tree().create_timer(0.2).timeout
+    var spatial_2d_db := AudioServer.get_bus_peak_volume_left_db(0, 0)
+    spatial_2d.stop()
+    await get_tree().create_timer(0.2).timeout
+
+    var listener := Camera3D.new()
+    add_child(listener)
+    listener.make_current()
+    var spatial_3d := AudioStreamPlayer3D.new()
+    spatial_3d.stream = clip
+    spatial_3d.position = Vector3(0, 0, -1)
+    add_child(spatial_3d)
+    spatial_3d.play()
+    await get_tree().create_timer(0.2).timeout
+    var spatial_3d_db := AudioServer.get_bus_peak_volume_left_db(0, 0)
+    var driver := AudioServer.get_driver_name()
+    print("AUDIO driver=", driver, " normal=", normal_db, " dB 2D=", spatial_2d_db, " dB 3D=", spatial_3d_db, " dB")
+    get_tree().quit(0 if driver != "Dummy" and minf(normal_db, minf(spatial_2d_db, spatial_3d_db)) > -70.0 else 1)

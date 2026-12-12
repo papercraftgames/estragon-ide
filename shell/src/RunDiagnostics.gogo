@@ -30,7 +30,7 @@ func read_map(generated: String) -> Dictionary:
             and str(info.get("sourceName")).trim_prefix("res://") == path \
             and info.get("generatedHash") == artifacts.get(generated) \
             and str(info.get("sourceContent")).sha256_text() == sources[path] and info.get("segments") is Array:
-        return {"source": path, "segments": info.segments}
+        return {"source": path, "text": info.sourceContent, "segments": info.segments}
     return {}
 
 func from_output(lines: String) -> Array:
@@ -54,17 +54,45 @@ func position(backtrace: String, maps: Dictionary) -> Dictionary:
         var generated := location.get_string(1)
         if not maps.has(generated):
             maps[generated] = read_map(generated)
-        var map: Dictionary = maps[generated]
-        var line := location.get_string(2).to_int()
-        for segment in map.get("segments", []):
-            var start: Dictionary = segment.generated.start
-            var finish: Dictionary = segment.generated.end
-            if start.line <= line and (line < finish.line or line == finish.line and finish.column > 1):
-                var point: Dictionary = segment.original.start
-                var row := int(point.line)
-                var column := int(point.column)
-                if segment.kind == "copied" and line > start.line:
-                    row += line - int(start.line)
-                    column = 1
-                return {"source": map.source, "line": row, "column": column}
+        var point := authored_position(maps[generated], location.get_string(2).to_int())
+        if not point.is_empty():
+            return point
     return {}
+
+func authored_position(map: Dictionary, line: int) -> Dictionary:
+    for segment in map.get("segments", []):
+        var start: Dictionary = segment.generated.start
+        var finish: Dictionary = segment.generated.end
+        if not line_in_range(line, start, finish):
+            continue
+        var point: Dictionary = segment.original.start
+        var row := int(point.line)
+        var column := int(point.column)
+        if segment.kind == "copied" and line > start.line:
+            row += line - int(start.line)
+            column = 1
+        if column > 1:
+            var text: String = map.text
+            var authored := text.get_slice("\n", row - 1)
+            var units := 0
+            var offset := 0
+            while offset < authored.length() and units < column - 1:
+                units += 2 if authored.unicode_at(offset) > 65535 else 1
+                offset += 1
+            column = offset + 1
+        return {"source": map.source, "line": row, "column": column}
+    return {}
+
+func breakpoint_line(map: Dictionary, row: int) -> int:
+    var candidate := -1
+    for segment in map.get("segments", []):
+        if segment.kind != "copied" or not line_in_range(row, segment.original.start, segment.original.end):
+            continue
+        var line := int(segment.generated.start.line) + row - int(segment.original.start.line)
+        if not line_in_range(line, segment.generated.start, segment.generated.end) or candidate > 0 and candidate != line:
+            return -1
+        candidate = line
+    return candidate
+
+static func line_in_range(line: int, start: Dictionary, end: Dictionary) -> bool:
+    return start.line <= line and (line < end.line or line == end.line and end.column > 1)

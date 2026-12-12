@@ -1,0 +1,119 @@
+extends VBoxContainer
+
+signal action_requested(id: String)
+signal inspect_requested(index: int)
+signal source_requested(site: Dictionary)
+
+const Element = preload("../../addons/estragon/runtime/composition/element.gd")
+const Session = preload("DebugSession.gd")
+
+@bindable var active: bool
+@bindable var connected: bool
+@bindable var paused: bool
+@bindable var resumable: bool
+@bindable var monitoring: bool
+@bindable var capturing: bool
+@bindable var status: String
+@bindable var measures: String
+@bindable var profile_detail: String
+var graph_points: PackedFloat32Array
+var peak: float
+var visible_frames: Array
+var visible_details: Array
+
+func build_view() -> Element:
+    return <VBoxContainer visible={self.active} size_flags_vertical={Control.SIZE_EXPAND_FILL}>
+        <Label text={self.status} autowrap_mode={TextServer.AUTOWRAP_WORD_SMART} theme_type_variation="Detail" />
+        <HFlowContainer>
+            <Button text="Pause" disabled={not self.connected or self.paused} pressed={action_requested.emit.bind("break")} />
+            <Button text="Continue" disabled={not self.resumable} pressed={action_requested.emit.bind("continue")} />
+            <Button text="Over" disabled={not self.resumable} pressed={action_requested.emit.bind("next")} />
+            <Button text="Into" disabled={not self.resumable} pressed={action_requested.emit.bind("step")} />
+            <Button text="Out" disabled={not self.resumable} pressed={action_requested.emit.bind("out")} />
+            <Button text={"Stop monitors" if self.monitoring else "Start monitors"} disabled={not self.connected}
+                pressed={action_requested.emit.bind("monitors")} />
+            <Button text={"Stop capture" if self.capturing else "Capture script profile"} disabled={not self.connected or self.paused}
+                pressed={action_requested.emit.bind("profile")} />
+        </HFlowContainer>
+        <Label text={self.measures} visible={self.monitoring} autowrap_mode={TextServer.AUTOWRAP_WORD_SMART} theme_type_variation="Detail" />
+        <Control id="fps_graph" visible={self.monitoring} custom_minimum_size={Vector2(0, 36)} draw={draw_fps} />
+        <Label text={self.profile_detail} visible={not self.profile_detail.is_empty()} theme_type_variation="Detail" />
+        <HSplitContainer size_flags_vertical={Control.SIZE_EXPAND_FILL}>
+            <ItemList id="frames" custom_minimum_size={Vector2(130, 84)} item_selected={inspect_requested.emit}
+                item_activated={navigate_frame} tooltip_text="Call stack · activate a frame to open authored source" />
+            <ItemList id="details" custom_minimum_size={Vector2(130, 84)} item_activated={navigate_detail}
+                tooltip_text="Read-only locals and members, or captured script timings" />
+        </HSplitContainer>
+    </VBoxContainer>
+
+func show_session(session: Session) -> void:
+    active = session != null
+    if not active:
+        visible_frames.clear()
+        visible_details.clear()
+        frames.clear()
+        details.clear()
+        return
+    connected = session.authenticated
+    paused = session.paused_thread != 0
+    resumable = paused and session.can_continue
+    monitoring = session.monitors_enabled
+    capturing = session.capturing
+    status = ("Paused · " + session.break_reason if paused else "Running against the validated source revision.") if connected else "Connecting the owned debugger…"
+    if connected:
+        status += " · At launch, %d mapped breakpoints and %d unavailable" % [session.bound_count, session.unbound]
+    if visible_frames != session.stack:
+        visible_frames = session.stack.duplicate()
+        frames.clear()
+        for frame in visible_frames:
+            frames.add_item(frame.label)
+            frames.set_item_metadata(frames.item_count - 1, frame)
+    var entries := session.values if paused else session.profile_results
+    if visible_details != entries:
+        visible_details = entries.duplicate()
+        details.clear()
+        for entry in visible_details:
+            details.add_item(entry.label if entry is Dictionary else entry)
+            if entry is Dictionary:
+                details.set_item_metadata(details.item_count - 1, entry)
+    profile_detail = ("Peak captured frame: %.2f ms" % session.spike_ms) if session.spike_ms > 0.0 else ""
+    if session.capture_paused and (capturing or not session.profile_results.is_empty()):
+        profile_detail += " · Capture includes debugger pauses"
+    if not monitoring:
+        return
+    graph_points.clear()
+    peak = 0.0
+    var sum := 0.0
+    for sample in session.samples:
+        graph_points.append(sample[1])
+        peak = maxf(peak, sample[1])
+        sum += sample[1]
+    measures = "Waiting for native target samples…"
+    if not session.samples.is_empty():
+        var last: Array = session.samples.back()
+        measures = "%.0f FPS · %.0f average / %.0f peak · %.2f ms frame / %.2f ms physics · %.1f MiB · %d nodes / %d objects" \
+            % [last[1], sum / session.samples.size(), peak, last[2] * 1000.0, last[3] * 1000.0, last[4] / 1048576.0, int(last[5]), int(last[6])]
+        if paused:
+            measures += " · Last sample before pause"
+        if not session.context.is_empty():
+            measures += " · " + session.context
+    fps_graph.queue_redraw()
+
+func draw_fps() -> void:
+    var points := PackedVector2Array()
+    var bounds: Vector2 = fps_graph.size
+    var base := maxf(1.0, peak)
+    for index in graph_points.size():
+        points.append(Vector2(bounds.x * index / (Session.MAX_HISTORY - 1), bounds.y * (1.0 - graph_points[index] / base)))
+    if points.size() >= 2:
+        fps_graph.draw_polyline(points, get_theme_color("font_color", "Detail"), 1.5, true)
+
+func navigate_frame(index: int) -> void:
+    var site: Variant = frames.get_item_metadata(index)
+    if site is Dictionary and site.has("source"):
+        source_requested.emit(site)
+
+func navigate_detail(index: int) -> void:
+    var site: Variant = details.get_item_metadata(index)
+    if site is Dictionary and site.has("source"):
+        source_requested.emit(site)

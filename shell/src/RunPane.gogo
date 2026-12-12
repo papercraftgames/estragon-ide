@@ -2,8 +2,12 @@ extends Control
 
 signal command(action: String)
 signal choose_live(value: bool)
+signal debug_action(id: String)
+signal debug_inspect(index: int)
+signal debug_source(site: Dictionary)
 
 const Element = preload("../../addons/estragon/runtime/composition/element.gd")
+const DebugPane = preload("DebugPane.gd")
 
 @bindable var entry: String
 @bindable var sdk: String
@@ -36,6 +40,8 @@ func build_view() -> Element:
                 <Button text="Return to editor" theme_type_variation="GhostButton" pressed={request.bind("leave_run_session")} />
             </HFlowContainer>
         </PanelContainer>
+        <DebugPane id="debugger" action_requested={debug_action.emit} inspect_requested={debug_inspect.emit}
+            source_requested={debug_source.emit} />
         <HSplitContainer id="session_split" theme_type_variation="WorkbenchSplit" size_flags_vertical={Control.SIZE_EXPAND_FILL}>
             <VSplitContainer id="session_output" theme_type_variation="WorkbenchVSplit" size_flags_horizontal={Control.SIZE_EXPAND_FILL}>
                 <PanelContainer theme_type_variation="Rail" size_flags_vertical={Control.SIZE_EXPAND_FILL} visible={not self.compact or not self.inspector_open}>

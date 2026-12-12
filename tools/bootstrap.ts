@@ -47,7 +47,7 @@ for (const [template, name] of [["counter", "Counter"], ["blank", "Blank"], ["de
 }
 copy(archive, join(payload, "estragon.zip"));
 for (const worker of ["build-worker.gd", "language-worker.gd", "live-wire.gd", "live-worker.gd", "live-game.gd",
-  "preview-game.gd", "export-check.gd", "native-license.gd"]) {
+  "preview-game.gd", "debug-game.gd", "export-check.gd", "native-license.gd"]) {
   copy(join(repo, "bootstrap", worker + ".txt"), join(payload, worker));
 }
 for (const [source, target] of [["project.godot.in", "project.godot"], ["gogo.config.json", "gogo.config.json"]]) {

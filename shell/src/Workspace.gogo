@@ -86,7 +86,19 @@ var preference_focus: WeakRef
 @bindable var previewing: bool = false
 @bindable var preview_connected: bool
 @bindable var preview_detail: String = "Preview stopped"
+@bindable var preview_failure: String
+@bindable var preview_failure_path: String
+@bindable var preview_audio_available: bool
+@bindable var preview_listening: bool
 @bindable var run_session_open: bool
+@bindable var operation_label: String
+@bindable var operation_active: bool
+@bindable var operation_cancelable: bool
+var operation_requested_at: int
+const BuildPrep = preload("BuildPreparation.gd")
+var build_preparation: Thread
+var run_return_focus: WeakRef
+var canceling_execution: bool
 @bindable var run_state: String = "Stopped"
 @bindable var run_detail: String
 @bindable var run_entry: String
@@ -128,6 +140,11 @@ var root: String
 var record: Dictionary
 var pending_root: String
 var play_after_build: bool
+const Debug = preload("DebugSession.gd")
+const RUN_ACTIONS = ["run", "restart", "debug", "restart debug"]
+var debug_after_build: bool
+var debugger_session: Debug
+var debugger_revision: int
 var preview_after_build: bool
 var preview: Preview
 var preview_source: String
@@ -193,6 +210,11 @@ var new_project: Dictionary
 var replacement: Dictionary
 var switch_state: Dictionary
 var pending_action: String
+var preview_mode: String
+const Trust = preload("ProjectTrust.gd")
+var pending_identity: String
+var execution_identity: String
+var session_trust: Dictionary
 var desktop: DesktopWindow
 var build_started_us: int
 
@@ -357,9 +379,14 @@ func build_view() -> Element:
                       <Button id="workbench_run_button" text={"Restart" if self.running else "Run"} theme_type_variation="CompactButton"
                         tooltip_text="Run or restart the project · F5" disabled={self.busy or self.live_publishing or self.previewing} pressed={dispatch.bind("run")} />
                       <Button id="workbench_stop" theme_type_variation="GhostButton" tooltip_text="Stop the owned process · Shift+F5"
-                        accessibility_name="Stop" disabled={not self.running and (not self.busy or self.transferring)} pressed={dispatch.bind("stop")} />
+                        accessibility_name="Stop or cancel operation" disabled={not self.running and not self.operation_cancelable} pressed={dispatch.bind("stop")} />
                       <CheckBox text="Live View" theme_type_variation="CompactToggle" button_pressed={self.live_opt_in} toggled={choose_live}
                         tooltip_text="Use SDK-owned Live View on the next trusted Run" disabled={not self.live_supported or self.busy or self.running} />
+                    </HBoxContainer>
+                    <HBoxContainer visible={not self.operation_label.is_empty()}>
+                      <Label text={self.operation_label} theme_type_variation="Status" />
+                      <Button text="Output" visible={not self.operation_active} theme_type_variation="GhostButton" pressed={open_build_output} />
+                      <Button text="Problems" visible={not self.operation_active} theme_type_variation="GhostButton" pressed={focus_workbench_problems} />
                     </HBoxContainer>
                     <HBoxContainer id="workbench_tools">
                       <Button id="workbench_assets" theme_type_variation="GhostButton" tooltip_text="Project assets"
@@ -378,6 +405,9 @@ func build_view() -> Element:
                 mode_selected={workbench_mode_selected} cursor_reported={workbench_cursor_reported}
                 preview_label={"Refresh Preview" if self.previewing else "Open Preview"} preview_blocked={self.busy or (self.running and not self.previewing)}
                 preview_ready={self.preview_connected} preview_open={self.previewing} preview_status={self.preview_detail}
+                preview_failure={self.preview_failure} preview_failure_path={self.preview_failure_path}
+                preview_audio_available={self.preview_audio_available} preview_listening={self.preview_listening}
+                debugger_breakpoints_changed={send_debug_breakpoints}
                 preview_requested={preview_project} preview_picked={preview_pick} preview_action={control_preview} preview_input={preview_input} />
               <RunPane id="run_session" visible={self.run_session_open} size_flags_vertical={Control.SIZE_EXPAND_FILL}
                 entry={self.run_entry} sdk={self.run_sdk} engine={self.run_engine} sdk_digest={self.run_sdk_digest} engine_digest={self.run_engine_digest}
@@ -385,8 +415,9 @@ func build_view() -> Element:
                 live_detail={self.live_status if not self.live_status.is_empty() else ("Available on the next trusted Run" if self.live_supported else "Unavailable with the locked SDK")}
                 opted_in={self.live_opt_in} can_toggle_live={self.live_supported and not self.busy and not self.running}
                 running={self.running and not self.previewing} can_run={not self.busy and not self.previewing and not self.live_publishing}
-                can_stop={not self.previewing and (self.running or (self.busy and not self.transferring))}
-                command={dispatch} choose_live={choose_live} />
+                can_stop={not self.previewing and (self.running or self.operation_cancelable)}
+                command={dispatch} choose_live={choose_live}
+                debug_action={debug_action} debug_inspect={debug_inspect} debug_source={debug_source} />
               <Label visible={self.running and not self.run_session_open and not self.live_status.is_empty()} text={self.live_status} theme_type_variation="Status"
                 autowrap_mode={TextServer.AUTOWRAP_WORD_SMART} />
             </VBoxContainer>
@@ -682,6 +713,9 @@ func restore_workspace() -> void:
     Timing.record("workspace_restored", 0)
 
 func close_workspace() -> void:
+    if build_preparation != null:
+        status = "Project preparation is finishing. Close again after it completes."
+        return
     if startup_engine != null:
         startup_engine.wait_to_finish()
         startup_engine = null
@@ -1270,6 +1304,7 @@ func setup_commands() -> void:
     register("projects", "Projects", KEY_M, KEY_MASK_ALT, manager_command)
     register("toolchains", "Toolchains", KEY_NONE, 0, show_engine_tools)
     register("git", "Local Git", KEY_NONE, 0, editor.open_git)
+    register("project_trust", "Project trust…", KEY_NONE, 0, show_project_trust)
     register("tools", "Project assets", KEY_T, KEY_MASK_ALT, show_project_tools)
     register("files", "Focus project files", KEY_1, KEY_MASK_ALT, editor.focus_files)
     register("source", "Focus source editor", KEY_2, KEY_MASK_ALT, editor.focus_source)
@@ -1277,6 +1312,8 @@ func setup_commands() -> void:
     register("run_session", "Show Run session", KEY_4, KEY_MASK_ALT, show_run_session)
     register("leave_run_session", "Return to editor", KEY_NONE, 0, leave_run_session)
     register("run", "Run or restart", KEY_F5, 0, run_project)
+    register("debug_project", "Run Debug", KEY_NONE, 0, run_debug)
+    register("toggle_breakpoint", "Toggle breakpoint at caret", KEY_NONE, 0, editor.toggle_breakpoint)
     register("stop", "Stop", KEY_F5, KEY_MASK_SHIFT, stop_project)
     register("build", "Build", KEY_B, PRIMARY, build_project)
     register("build_f7", "Build with F7", KEY_F7, 0, build_project)
@@ -1351,7 +1388,7 @@ func setup_commands() -> void:
     editor_edit.get_popup().add_child(go)
     populate_commands(go, ["quick_open", "go_line", "document_symbols", "project_symbols", "", "location_back", "location_forward", "last_edit"])
     editor_edit.get_popup().add_submenu_node_item("Navigate", go)
-    populate_commands(editor_project.get_popup(), ["build", "run", "stop", "", "assets", "settings", "export", "", "set_entry", "refresh_files", "git", "switch_toolchain", "toolchains"])
+    populate_commands(editor_project.get_popup(), ["build", "run", "debug_project", "toggle_breakpoint", "stop", "", "assets", "settings", "export", "project_trust", "", "set_entry", "refresh_files", "git", "switch_toolchain", "toolchains"])
 
 func register(id: String, label: String, key: Key, modifiers: int, action: Callable) -> void:
     var chord := int(key) | modifiers
@@ -1513,10 +1550,16 @@ func command_enabled(id: String) -> bool:
         return editor.editable_source
     if id in ["run", "build", "build_f7"]:
         return not busy and (not running or id == "run" and not previewing) and not live_publishing
+    if id == "debug_project":
+        return not busy and not previewing and not live_publishing
+    if id == "toggle_breakpoint":
+        return editor.mode == "code" and editor.editable_source and not run_session_open
     if id == "stop":
-        return running or (busy and not transferring)
+        return running or operation_cancelable
     if id in ["assets", "settings", "export", "tools", "switch_toolchain"]:
         return not busy and not running
+    if id == "project_trust":
+        return not busy and not live_publishing
     if id in ["save", "format", "complete", "undo", "redo"]:
         return editor.editable_source and (not busy or opening_tools)
     if id in ["new_file", "new_folder", "set_entry", "save_all"]:
@@ -1546,6 +1589,9 @@ func code_mode_input(event: InputEvent) -> void:
 
 func workbench_mode_selected(value: String) -> void:
     workbench_mode = value
+    if previewing and value != "code" and value.to_upper() != preview_mode:
+        if not stop_run():
+            preview_detail = "Could not close the previous Preview. Stop it before opening this mode."
 
 func select_workbench_mode(value: String) -> void:
     run_session_open = false
@@ -1558,9 +1604,24 @@ func leave_run_session() -> void:
     run_session_open = false
     editor.focus_workbench.call_deferred()
 
+func return_from_run() -> void:
+    if not run_session_open:
+        return
+    run_session_open = false
+    var focus: Control = run_return_focus.get_ref() if run_return_focus != null else null
+    run_return_focus = null
+    if is_instance_valid(focus) and editor.is_ancestor_of(focus):
+        focus.grab_focus.call_deferred()
+    else:
+        editor.focus_workbench.call_deferred()
+
 func focus_workbench_problems() -> void:
     run_session_open = false
     editor.focus_problems.call_deferred()
+
+func open_build_output() -> void:
+    run_session_open = false
+    editor.reveal_bottom(1)
 
 func workbench_cursor_reported(value: String) -> void:
     status_strip.cursor = value
@@ -1878,6 +1939,10 @@ func show_project(path: String, repair: bool = true) -> void:
     live_opt_in = false
     live_status = ""
     project_path = location
+    operation_label = ""
+    preview_failure = ""
+    preview_failure_path = ""
+    run_return_focus = null
     run_session_open = false
     run_state = "Stopped"
     run_detail = ""
@@ -2271,6 +2336,10 @@ func change_toolchain() -> void:
     transfer_paths = manual_paths()
     transfer_source = selected
     pending_root = project_path
+    pending_identity = Trust.identity(pending_root)
+    if pending_identity.is_empty():
+        status = "The managed project directory could not be identified."
+        return
     pending_action = "switch"
     trust_dialog.title = "Validate toolchain change?"
     trust_dialog.dialog_text = "SDK: %s → %s. Godot: %s → %s. The candidate is compiled against your project. Building executes trusted project code with your user permissions." \
@@ -2285,6 +2354,8 @@ func begin_setup(kind: String, pair: Dictionary, paths: Dictionary, skip_sdk: bo
     busy = true
     transferring = true
     setup_kind = kind
+    if operation_active:
+        operation_label = "Verifying the locked toolchain…"
     if kind != "create":
         toolchains_view.update_progress(0, 0)
     setup.start(pair, paths, explicit or session.values.auto_download, skip_sdk, sdk_only, kind == "open")
@@ -2333,6 +2404,9 @@ func setup_ready(pair: Dictionary, path: String, sdk: Dictionary, data: Dictiona
             publish_project(sdk, data)
 
 func setup_stage(component: String, state: String, detail: String) -> void:
+    if operation_active and setup_kind == "build":
+        operation_label = "%s · %s" % [state, component]
+        operation_cancelable = component == "sdk" and state == "Downloading"
     if setup_kind != "create":
         return
     if state == "Downloading":
@@ -2367,9 +2441,12 @@ func install_failed(message: String) -> void:
         project_screen = "setup"
         project_setup.fail(message)
     Projects.release_destination(new_project)
-    if pending_action in ["run", "restart"]:
-        run_state = "Error"
+    if pending_action in RUN_ACTIONS:
+        run_state = "Cancelled" if canceling_execution else "Error"
         run_detail = message
+        if canceling_execution:
+            return_from_run()
+    finish_operation_feedback(message)
     new_project = {}
     pending_action = ""
     setup_kind = ""
@@ -2537,46 +2614,140 @@ func run_project() -> void:
     if not previewing:
         ask_trust("restart" if running else "run")
 
+func run_debug() -> void:
+    if not previewing:
+        ask_trust("restart debug" if running else "debug")
+
 func preview_project() -> void:
     if editor.designing and editor.previewable:
         preview_source = editor.active
+        preview_mode = editor.mode.to_upper()
         ask_trust("refresh preview" if previewing else "preview")
 
+func project_trusted(project: String, identity: String) -> bool:
+    if identity.is_empty():
+        return false
+    var id := Trust.key(project)
+    return session_trust.get(id) == identity or session.values.project_trust.grants.get(id) == identity
+
+func execution_allowed(project: String) -> bool:
+    var identity := Trust.identity(project)
+    return not identity.is_empty() and identity == execution_identity and \
+        (pending_action == "switch" or project_trusted(project, identity))
+
+func set_project_trust(project: String, identity: String) -> bool:
+    var grants: Dictionary = session.values.project_trust.grants.duplicate()
+    var id := Trust.key(project)
+    if identity.is_empty():
+        grants.erase(id)
+        session_trust.erase(id)
+    else:
+        if not grants.has(id) and grants.size() >= 128:
+            grants.erase(grants.keys()[0])
+        grants[id] = identity
+    if session.commit({"project_trust": {"schema": Trust.SCHEMA, "grants": grants}}):
+        return true
+    if identity.is_empty():
+        session.values.project_trust.grants.erase(id)
+    else:
+        session_trust[id] = identity
+    return false
+
+func show_project_trust() -> void:
+    var identity := Trust.identity(project_path)
+    if not project_trusted(project_path, identity):
+        ask_trust("grant")
+        return
+    pending_root = project_path
+    pending_identity = identity
+    pending_action = "revoke"
+    trust_dialog.title = "Revoke project trust?"
+    trust_dialog.dialog_text = "Future execution will require approval." \
+        + (" This will stop the project process owned by this workspace." if running else "")
+    trust_dialog.ok_button_text = "Revoke trust"
+    DesktopWindow.popup(trust_dialog, Vector2i(485, 175))
+
 func ask_trust(action: String) -> void:
-    if busy or live_publishing or (running != (action in ["restart", "refresh preview"])) \
+    if busy or live_publishing or (running != (action in ["restart", "restart debug", "refresh preview"])) \
             or project_path.is_empty():
         return
     pending_root = project_path
+    pending_identity = Trust.identity(pending_root)
+    if pending_identity.is_empty():
+        status = "The managed project directory could not be identified."
+        return
     pending_action = action
+    if action != "grant" and project_trusted(pending_root, pending_identity):
+        confirm_action()
+        return
     trust_dialog.title = "Trust project code?"
-    trust_dialog.dialog_text = "Build and Run can execute project code with your user permissions. The separate process is not a security sandbox."
+    trust_dialog.dialog_text = "Allow explicit execution for %s on this computer? Build, Run, Preview, asset import and Export can execute project code with your user permissions. The separate process is not a security sandbox." % pending_root
     if action == "restart":
         trust_dialog.dialog_text += " Restart saves your edits before stopping the game, then launches only if the fresh build passes."
     if action in ["preview", "refresh preview"]:
-        trust_dialog.dialog_text = "Preview saves your Gogo buffers and executes the validated application with your permissions. Refresh opens a fresh preview and resets its state."
-    elif action == "export":
-        trust_dialog.dialog_text = "Export checks or acquires the locked templates, imports resources and validates a native Linux build with your permissions."
-    elif action == "import assets":
-        trust_dialog.dialog_text = "Godot imports the project assets using the locked engine with your permissions."
-    trust_dialog.ok_button_text = "Trust and continue"
-    DesktopWindow.popup(trust_dialog, Vector2i(485, 175))
+        trust_dialog.dialog_text += " Preview saves your Gogo buffers before launch."
+    trust_dialog.ok_button_text = "Trust project" if action == "grant" else "Trust project and continue"
+    DesktopWindow.popup(trust_dialog, Vector2i(515, 230))
 
 func cancel_confirmation() -> void:
     if pending_action == "export":
         status = "Export cancelled before any project work."
     pending_action = ""
+    pending_identity = ""
 
 func confirm_action() -> void:
+    if busy or pending_action.is_empty() or not Files.same_location(pending_root, project_path):
+        return
+    var identity := Trust.identity(pending_root)
+    if identity.is_empty() or identity != pending_identity:
+        reset_operation("The project directory changed. Review the current project before execution.")
+        return
+    if pending_action == "revoke":
+        if running and not stop_run():
+            reset_operation("Could not stop the owned process. Retry revocation after it stops.")
+        elif set_project_trust(pending_root, ""):
+            reset_operation("Project trust revoked.")
+        else:
+            reset_operation("Could not remove the stored trust grant. Check IDE preferences permissions.")
+        return
+    if pending_action != "switch" and not project_trusted(pending_root, identity):
+        var persisted := set_project_trust(pending_root, identity)
+        if pending_action == "grant":
+            reset_operation("Project trusted." if persisted else "Project trusted for this IDE session only.")
+            return
+        if not persisted:
+            editor.record_task("Project trust", "Preferences could not be saved. Approval lasts only for this IDE session.")
+    elif pending_action == "grant":
+        reset_operation("Project trusted.")
+        return
+    execution_identity = identity
     if pending_action == "switch":
         if client.cached(transfer_source.sdk.tag):
             begin_setup("switch", transfer_pair, transfer_paths)
         else:
             begin_setup("switch_baseline", Catalog.exact(transfer_source.sdk.tag, transfer_source.engine), {}, false, true)
-    elif pending_action in ["build", "run", "restart", "preview", "refresh preview", "export", "import assets"] and not busy:
-        if pending_action in ["run", "restart"]:
+    elif (pending_action in RUN_ACTIONS or pending_action in ["build", "preview", "refresh preview", "export", "import assets"]) and not busy:
+        if pending_action in RUN_ACTIONS:
+            if not run_session_open:
+                var prior := get_window().gui_get_focus_owner()
+                run_return_focus = weakref(prior) if prior != null else null
             show_run_session()
             run_state = "Preparing"
             run_detail = ""
+        operation_active = true
+        operation_requested_at = maxi(operation_requested_at + 1, Time.get_ticks_usec())
+        var request_time := operation_requested_at
+        operation_label = "Preparing " + pending_action + "…"
+        operation_cancelable = true
+        busy = true
+        await get_tree().process_frame
+        await get_tree().process_frame
+        if not operation_active or operation_requested_at != request_time:
+            return
+        operation_cancelable = false
+        if not execution_allowed(pending_root):
+            reset_operation("Project trust or directory identity changed. Execution withheld.")
+            return
         if pending_action == "import assets":
             play_after_build = false
             preview_after_build = false
@@ -2589,12 +2760,16 @@ func confirm_action() -> void:
         if not error.is_empty():
             reset_operation(error)
             return
-        if pending_action in ["restart", "refresh preview"] and not stop_run():
+        if pending_action in ["restart", "restart debug", "refresh preview"] and not stop_run(false, pending_action == "refresh preview"):
             reset_operation("Could not stop the owned game. Restart cancelled.")
             return
         play_after_build = pending_action not in ["build", "export"]
         preview_after_build = pending_action in ["preview", "refresh preview"]
+        debug_after_build = pending_action in ["debug", "restart debug"]
         if preview_after_build:
+            preview_failure = ""
+            preview_failure_path = preview_source
+            editor.preview_problem_text = ""
             preview_detail = "Validating the selected source…"
         setup_locked_build()
 
@@ -2610,6 +2785,11 @@ func setup_locked_build() -> void:
 func start_build() -> void:
     build_started_us = Time.get_ticks_usec()
     root = pending_root
+    if operation_active:
+        operation_label = "Preparing and checking project files…"
+    if not execution_allowed(root):
+        reset_operation("Project trust or directory identity changed. Build withheld.")
+        return
     live_status = ""
     if pending_action != "import assets" and unsaved(root):
         reset_operation("Save or resolve all recovery drafts before Build or Run.")
@@ -2632,7 +2812,7 @@ func start_build() -> void:
         finish_build(false, "Could not make the project stage private.")
         return
     busy = true
-    if pending_action in ["run", "restart"]:
+    if pending_action in RUN_ACTIONS:
         run_state = "Building"
     transcript = ""
     live_worker_output = ""
@@ -2640,27 +2820,48 @@ func start_build() -> void:
     accepted_artifacts = {}
     editor.run_report([], {})
     request_dir = ProjectSettings.globalize_path("user://requests").path_join(Files.nonce())
-    var preparation := Projects.prepare(root, record, payload, client.cache) if DirAccess.make_dir_recursive_absolute(request_dir) == OK else "Could not create a project request directory."
-    if not preparation.is_empty() or pending_action != "import assets" and not save_snapshot():
-        finish_build(false, preparation if not preparation.is_empty() else "Could not snapshot generated artifacts.")
+    build_preparation = Thread.new()
+    if build_preparation.start(BuildPrep.prepare.bind(root, record.duplicate(true), payload, client.cache, request_dir, pending_action)) != OK:
+        build_preparation = null
+        finish_build(false, "Could not start project preparation.")
         return
-    has_snapshot = pending_action != "import assets"
+    timer.start()
+
+func check_build_preparation() -> void:
+    if build_preparation.is_alive():
+        return
+    var result: Dictionary = build_preparation.wait_to_finish()
+    build_preparation = null
+    if result.has("error"):
+        finish_build(false, result.error)
+        return
+    if not execution_allowed(root) or Projects.manifest(root) != record:
+        finish_build(false, "The project changed during preparation. Build withheld.")
+        return
+    if not result.capture.is_empty():
+        set_snapshot(result.capture)
+        has_snapshot = true
     if not replacement.is_empty() and not Projects.stage_switch(root, replacement.data, replacement.sdk.files, switch_state):
         finish_build(false, "Could not stage the toolchain. Restoring the previous installation.")
         return
-    if pending_action in ["export", "import assets"] or not Assets.scan(root).assets.is_empty() \
-            or not FileAccess.file_exists(root.path_join(".godot/global_script_class_cache.cfg")):
+    if result["import"]:
         start_child("Import", ["--headless", "--import", "--recovery-mode"])
     else:
         start_worker()
 
 func reset_operation(message: String, ok: bool = false) -> void:
     if pending_action in ["preview", "refresh preview"] and not ok:
-        preview_detail = message
-    if pending_action in ["run", "restart"] and not ok:
+        preview_detail = "Showing the previous Preview frame." if editor.preview_has_frame else message
+        preview_failure = message
+        editor.set_preview_problem(false)
+    if pending_action in RUN_ACTIONS and not ok:
         run_state = "Error"
         run_detail = message
     var was_export := pending_action == "export"
+    if canceling_execution and pending_action in RUN_ACTIONS:
+        run_state = "Cancelled"
+        return_from_run()
+    finish_operation_feedback(message)
     replacement = {}
     switch_state = {}
     pending_action = ""
@@ -2670,23 +2871,28 @@ func reset_operation(message: String, ok: bool = false) -> void:
         update_export_preflight(export_debug)
     status = message
 
+func finish_operation_feedback(message: String) -> void:
+    if not operation_active:
+        return
+    operation_active = false
+    operation_cancelable = false
+    canceling_execution = false
+    operation_label = "%s · %.2f s" % [message, (Time.get_ticks_usec() - operation_requested_at) / 1000000.0]
+
 func restore_toolchain() -> bool:
     return switch_state.is_empty() or Projects.restore_switch(root, switch_state)
 
 func save_snapshot() -> bool:
-    var state := SourceTree.inventory(root)
-    if state.has("error"):
+    var captured := BuildPrep.capture(root)
+    if captured.is_empty():
         return false
-    var bytes: Variant = SourceTree.capture(root, state.artifacts)
-    if bytes == null:
-        return false
-    snapshot = bytes
-    source_digests = state.sources
-    retired = []
-    for path in state.artifacts:
-        if not state.artifacts[path].is_empty() and not source_digests.has(state.artifacts[path]):
-            retired.append(path)
+    set_snapshot(captured)
     return true
+
+func set_snapshot(captured: Dictionary) -> void:
+    snapshot = captured.snapshot
+    source_digests = captured.sources
+    retired = captured.retired
 
 func rollback() -> bool:
     if not has_snapshot:
@@ -2700,7 +2906,10 @@ func release_lock() -> void:
     owns_lock = false
 
 func start_worker() -> void:
-    if play_after_build and not preview_after_build and live_opt_in and Catalog.exact(record.sdk.tag, record.engine).get("live", 0) == 1 and replacement.is_empty():
+    if not execution_allowed(root):
+        finish_build(false, "Project trust or directory identity changed. Build withheld.")
+        return
+    if play_after_build and not preview_after_build and not debug_after_build and live_opt_in and Catalog.exact(record.sdk.tag, record.engine).get("live", 0) == 1 and replacement.is_empty():
         live = Live.new()
         if not live.open(engine, root, payload, request_dir, record.entry):
             fail_live("Could not start the Live View worker.", true)
@@ -2708,6 +2917,9 @@ func start_worker() -> void:
         live_phase = "worker"
         live_deadline = Time.get_ticks_msec() + 15000
         live_status = "Live View: connecting target worker…"
+        if operation_active:
+            operation_cancelable = true
+            operation_label = "Connecting the Live View build worker…"
         timer.wait_time = 0.05
         timer.start()
         return
@@ -2719,17 +2931,26 @@ func start_worker() -> void:
         record.entry, request_dir.path_join("build.json"), retirement, request_dir.get_file()])
 
 func start_child(next_phase: String, flags: PackedStringArray, context: String = "") -> void:
+    if not execution_allowed(root):
+        finish_build(false, "Project trust or directory identity changed. Execution withheld.")
+        return
     phase = next_phase
     worker = Process.new()
     if not worker.start(engine, root if context.is_empty() else context, request_dir, phase, flags):
         finish_build(false, "Could not start " + phase.to_lower() + ".")
         return
     deadline = Time.get_ticks_msec() + BUILD_TIMEOUT_MS
+    if operation_active:
+        operation_cancelable = true
+        operation_label = phase + " in progress…"
     status = phase + " in progress…"
     editor.record_task(phase, "Started")
     timer.start()
 
 func check_child() -> void:
+    if build_preparation != null:
+        check_build_preparation()
+        return
     if live != null:
         check_live()
     if game != null:
@@ -2741,9 +2962,18 @@ func check_child() -> void:
             editor.run_report(run_diagnostics.from_output(game_output), accepted_sources)
         if not game.alive():
             var code := OS.get_process_exit_code(game.pid)
-            finish_run("%s exited with status %d." % ["Preview" if previewing else "Project", code], "Stopped" if code == 0 else "Error")
+            var message := "%s exited with status %d." % ["Preview" if previewing else "Project", code]
+            if previewing and (code != 0 or not preview_connected):
+                preview_failure = message
+                preview_failure_path = preview_source
+                finish_run(message, "Error", false, true)
+                editor.set_preview_problem(true)
+            else:
+                finish_run(message, "Stopped" if code == 0 else "Error", code == 0 and not previewing)
         elif preview != null:
             check_preview()
+        elif debugger_session != null:
+            check_debugger()
     if worker == null:
         return
     worker.poll_output()
@@ -2753,6 +2983,9 @@ func check_child() -> void:
             finish_build(false, phase + " timed out.")
         return
     var exit_code := OS.get_process_exit_code(worker.pid)
+    if operation_active:
+        operation_cancelable = false
+        operation_label = "Checking " + phase.to_lower() + " results…"
     collect_worker()
     if phase == "Import":
         if exit_code == 0 and FileAccess.file_exists(root.path_join(".godot/global_script_class_cache.cfg")) and not import_error:
@@ -2861,6 +3094,7 @@ func finish_build(ok: bool, message: String) -> void:
         owns_lock = false
     play_after_build = false
     preview_after_build = false
+    debug_after_build = false
 
 func start_export() -> void:
     var selection := ExportTemplates.resolve(record, ExportTemplates.TARGET, export_debug)
@@ -2912,19 +3146,25 @@ func cleanup_export() -> void:
         exporting = null
 
 func start_run() -> void:
+    if not execution_allowed(root):
+        run_state = "Error"
+        run_detail = "Project trust or directory identity changed. Run withheld."
+        status = run_detail
+        return
     run_token = request_dir.get_file()
     accepted_sources = source_digests
     run_diagnostics = RuntimeDiagnostics.new(root, accepted_sources, accepted_artifacts)
     game_output = ""
     game = Process.new()
-    var flags := PackedStringArray(["--audio-driver", "Dummy"])
+    var flags := PackedStringArray()
+    if OS.get_environment("ESTRAGON_IDE_TEST_SILENT_TARGET") == "1":
+        flags.append_array(["--audio-driver", "Dummy"])
     var environment := {"ESTRAGON_STANDALONE_LIVE_VIEW": "", "ESTRAGON_LOCAL_LIVE_VIEW": "", "ESTRAGON_IDE_LIVE": ""}
     var role := "Run"
     if not preview_after_build:
         run_state = "Starting"
         run_detail = ""
     if preview_after_build:
-        editor.preview_document = preview_source
         if not accepted_sources.has(preview_source):
             finish_run("The selected source is absent from the validated revision.")
             return
@@ -2935,8 +3175,17 @@ func start_run() -> void:
         role = "Preview"
         flags.append_array(["--resolution", "96x64", "--max-fps", "60", "--disable-render-loop", "--single-window",
             "--script", payload.path_join("preview-game.gd"), "--", request_dir.path_join("preview.json"),
-            "res://" + SourceTree.generated_path(preview_source)])
+            "res://" + SourceTree.generated_path(preview_source), preview_mode])
         environment = preview.environment()
+    elif debug_after_build:
+        debugger_session = Debug.new()
+        if not debugger_session.open(run_diagnostics, editor.debug_breakpoints(root, accepted_sources)):
+            finish_run("Could not open the owned local debugger.", "Error")
+            return
+        debugger_revision = -1
+        flags.append_array(["--remote-debug", debugger_session.endpoint(), "--script", payload.path_join("debug-game.gd")])
+        environment.ESTRAGON_IDE_DEBUG = debugger_session.challenge
+        role = "Debug"
     elif live != null:
         flags.append_array(["--script", payload.path_join("live-game.gd")])
         environment = live.environment("game", root)
@@ -2961,6 +3210,12 @@ func start_run() -> void:
         timer.wait_time = 0.025
         preview_detail = "Connecting the native Preview renderer…"
         live_status = ""
+    elif debugger_session != null:
+        timer.wait_time = 0.03
+        run_pid = game.pid
+        run_state = "Connecting"
+        live_status = "Debug uses the validated source revision. Live View is off for this run."
+        run_session.debugger.show_session(debugger_session)
     elif live == null:
         run_pid = game.pid
         run_state = "Running"
@@ -2972,29 +3227,42 @@ func start_run() -> void:
     timer.start()
 
 func stop_project() -> void:
-    if worker != null:
+    if setup_kind == "build" and operation_cancelable and setup.state == "sdk":
+        canceling_execution = true
+        setup.cancel()
+    elif worker != null:
         if worker.stop():
+            canceling_execution = true
             finish_build(false, phase + " cancelled. Run withheld.")
         else:
             status = "Could not stop the owned build process."
-    elif game != null and not stop_run():
+    elif game != null and not stop_run(true):
         status = "Could not stop the owned game."
     elif game == null and live != null:
+        canceling_execution = true
         fail_live("Live launch cancelled.", true)
+    elif operation_cancelable:
+        canceling_execution = true
+        reset_operation("Operation cancelled before preparation.")
 
-func stop_run() -> bool:
+func stop_run(return_to_workbench: bool = false, preserve_preview_frame: bool = false) -> bool:
     if game == null:
         return true
     if not game.stop():
         return false
-    finish_run("Project stopped.")
+    finish_run("Project stopped.", "Stopped", return_to_workbench and not previewing, preserve_preview_frame)
     return live == null
 
-func finish_run(message: String, result: String = "Stopped") -> void:
+func finish_run(message: String, result: String = "Stopped", return_to_workbench: bool = false, preserve_preview_frame: bool = false) -> void:
     editor.record_task("Run", message)
     if live != null and not end_live(message):
         status = "Could not stop the owned Live View worker."
         return
+    if debugger_session != null:
+        debugger_session.close()
+        debugger_session = null
+        run_session.debugger.show_session(null)
+        editor.code.clear_executing_lines()
     if live_status == message:
         live_status = ""
     if preview != null:
@@ -3007,7 +3275,10 @@ func finish_run(message: String, result: String = "Stopped") -> void:
         run_detail = message
     previewing = false
     preview_connected = false
-    editor.clear_preview()
+    preview_audio_available = false
+    preview_listening = false
+    if not preserve_preview_frame:
+        editor.clear_preview()
     timer.stop()
     timer.wait_time = 0.15
     game.finish()
@@ -3016,6 +3287,8 @@ func finish_run(message: String, result: String = "Stopped") -> void:
     editor.run_report(run_diagnostics.from_output(game_output), accepted_sources)
     game = null
     running = false
+    if return_to_workbench:
+        return_from_run()
     drain_catalog.call_deferred()
     status = message
     # Another workspace can hold the lock for a source save. In that case
@@ -3026,6 +3299,56 @@ func finish_run(message: String, result: String = "Stopped") -> void:
     elif DirAccess.make_dir_absolute(lock) == OK:
         Lease.release(root, run_token)
         DirAccess.remove_absolute(lock)
+
+func check_debugger() -> void:
+    debugger_session.poll(game.pid, current_target_authorized)
+    if not debugger_session.fault.is_empty():
+        if game.stop():
+            finish_run(debugger_session.fault, "Error")
+        return
+    if debugger_revision == debugger_session.revision:
+        return
+    debugger_revision = debugger_session.revision
+    run_state = "Paused" if debugger_session.paused_thread != 0 else ("Running" if debugger_session.authenticated else "Connecting")
+    run_session.debugger.show_session(debugger_session)
+    editor.code.clear_executing_lines()
+    if debugger_session.paused_thread != 0 and not debugger_session.stack.is_empty():
+        var site: Dictionary = debugger_session.stack[0]
+        if site.get("source") == editor.active and editor.matches_preview(editor.active, accepted_sources.get(editor.active, "")):
+            editor.code.set_line_as_executing(site.line - 1, true)
+
+func debug_action(id: String) -> void:
+    if debugger_session != null:
+        debugger_session.command(id)
+
+func debug_inspect(index: int) -> void:
+    if debugger_session != null:
+        debugger_session.inspect_frame(index)
+
+func debug_source(site: Dictionary) -> void:
+    if debugger_session == null or editor.documents == null:
+        return
+    editor.sync_current_buffer()
+    var path: String = site.get("source", "")
+    if not accepted_sources.has(path) or editor.documents.entries.get(path, {}).get("dirty", false) \
+            or editor.documents.disk_hash(path) != accepted_sources[path]:
+        status = "Debug source differs from the running revision. Restart Debug to navigate current source."
+        return
+    run_session_open = false
+    editor.set_mode("code")
+    editor.navigate(path, site.line - 1, site.column - 1)
+    if debugger_session.paused_thread != 0 and editor.active == path:
+        editor.code.set_line_as_executing(site.line - 1, true)
+
+func send_debug_breakpoints(path: String, lines: Array) -> void:
+    if debugger_session != null and editor.matches_preview(path, accepted_sources.get(path, "")):
+        debugger_session.update_breakpoints(path, lines.slice(0, 100))
+
+func current_target_authorized() -> bool:
+    if not execution_allowed(root):
+        return false
+    var sources := SourceTree.inventory(root)
+    return sources.get("sources") == accepted_sources
 
 func preview_pick(path: String, id: String) -> void:
     if preview != null and editor.matches_preview(path, accepted_sources.get(path, "")):
@@ -3039,7 +3362,7 @@ func control_preview(action: String) -> void:
     elif action == "resize":
         if editor.designing:
             preview.resize(editor.canvas_size())
-    elif action in ["select", "navigate", "project_input", "fit", "zoom_in", "zoom_out"]:
+    elif action in ["select", "navigate", "project_input", "fit", "zoom_in", "zoom_out", "toggle_audio", "handle_move", "handle_rotate", "handle_size", "cancel_handle"]:
         preview.action(action)
 
 func preview_input(event: Array) -> void:
@@ -3048,48 +3371,67 @@ func preview_input(event: Array) -> void:
 
 func check_preview() -> void:
     preview.update_demand(editor.is_visible_in_tree() and editor.designing)
-    for event in preview.poll():
+    for event in preview.poll(current_target_authorized):
         if event.size() == 2 and event[0] == "unavailable" and not preview.ready:
-            preview.fault = "The display driver could not prepare an embedded Preview."
-        elif event.size() == 2 and event[0] == "ready" and event[1] in ["2D", "3D"] and not preview.ready:
+            preview.fault = str(event[1]).left(300)
+        elif event.size() == 2 and event[0] == "ready" and event[1] == preview_mode and not preview.ready:
             preview.ready = true
             preview.frame_deadline = Time.get_ticks_msec() + 9000
             preview.resize(editor.canvas_size())
             preview.action(editor.canvas_tool)
-            preview.restore_view(editor.preview_views.get(preview_source, []))
+            preview.action("handle_" + editor.preview_handle)
+            preview.restore_view(editor.preview_view(preview_source, preview_mode))
             status = "Native %s Preview is ready." % event[1]
             preview_detail = "Live %s rendering · %s" % [event[1], preview_source.get_file()]
             var selected: Dictionary = editor.designer.current()
             if not str(selected.get("id", "")).is_empty():
                 preview_pick(editor.active, selected.id)
+        elif event.size() == 3 and event[0] == "audio" and event[1] is bool and event[2] is bool:
+            preview_audio_available = event[1]
+            preview_listening = event[2]
+        elif preview.ready and event.size() == 2 and event[0] == "selection_unavailable" and event[1] is String:
+            status = event[1].left(200)
         elif preview.ready and event[0] == "frame":
             var image := preview.read_frame(event)
             if image == null:
                 preview.fault = "Invalid viewport frame from Preview."
             else:
+                editor.preview_document = preview_source
                 editor.present_preview(image)
                 preview_connected = true
         elif preview.ready and event.size() == 2 and event[0] == "view":
-            editor.save_preview_view(preview_source, event[1])
+            editor.save_preview_view(preview_source, event[1], preview_mode)
         elif preview.ready and event.size() == 4 and event[1] is String and event[2] is String \
                 and preview.mapping.has(event[1]) and event[2].length() <= 128:
             if event[0] in ["pick", "selection"] and event[3] is int:
                 if event[3] == 1 and (event[0] == "selection" or editor.select_from_preview(event[1], event[2], accepted_sources[event[1]])):
-                    status = "Preview selected #" + event[2] + "."
+                    status = "Preview selected the authored element."
                 elif event[3] > 1:
                     status = "Preview has several instances for #" + event[2] + ". The source site is read only."
                 elif event[0] == "pick":
                     status = "Preview is showing an older revision. Refresh before selecting changed source."
-            elif event[0] == "move" and event[3] is Vector2 and event[3].is_finite() \
-                    and event[3].x in [0.0, 1.0, 2.0] and absf(event[3].y) <= 25.0:
+            elif event[0] == "transform" and preview_transform_valid(event[3]):
                 if editor.select_from_preview(event[1], event[2], accepted_sources[event[1]]):
-                    editor.move_preview_handle(int(event[3].x), event[3].y)
+                    editor.transform_preview_handle(event[3])
                 else:
-                    status = "Refresh Preview before moving a changed source tag."
+                    status = "Refresh Preview before transforming a changed source tag."
     if preview.ready and Time.get_ticks_msec() >= preview.frame_deadline:
         preview.fault = "The native Preview stopped delivering frames."
+    if game.reported_error:
+        var notes := run_diagnostics.from_output(game_output)
+        for note in notes:
+            if not str(note.message).begins_with("WARNING:"):
+                preview.fault = note.message
+                break
     if not preview.fault.is_empty() and game.stop():
-        finish_run(preview.fault)
+        preview_failure_path = preview_source
+        preview_failure = "Preview runtime failed. " + preview.fault
+        finish_run(preview.fault, "Error", false, true)
+        editor.set_preview_problem(true)
+
+func preview_transform_valid(value: Variant) -> bool:
+    return value is Array and value.size() == 3 and value[0] in ["move", "rotate", "size"] \
+        and value[1] is int and value[1] in [0, 1, 2] and value[2] is float and is_finite(value[2]) and absf(value[2]) <= 360.0
 
 func choose_live(value: bool) -> void:
     if not running and not busy and live_supported:
@@ -3134,6 +3476,9 @@ func send_live_build() -> bool:
 
 func start_candidate() -> void:
     live_due = 0
+    if not execution_allowed(root):
+        live_status = "Project trust or directory identity changed. Live View update withheld."
+        return
     if unsaved(root):
         live_status = "Live View: resolve source drafts or conflicts and save again."
         return
@@ -3214,7 +3559,7 @@ func live_message(role: String, message: Array) -> bool:
                 live_phase = "idle"
                 run_state = "Running"
                 live_status = "Live View connected. Save Gogo to reload."
-                return live.send("game", ["mount"])
+                return execution_allowed(root) and live.send("game", ["mount"])
         "built":
             if role == "worker" and message.size() == 2:
                 return receive_live_build() if live_phase == "build" and message[1] == live_attempt else true
@@ -3289,7 +3634,7 @@ func receive_live_plan(message: Array) -> bool:
     if packet.size() != 4 or packet[0] != live.token or not packet[1] is int or packet[1] <= live_serial:
         return false
     live_serial = packet[1]
-    if not live.send("game", ["apply", packet]):
+    if not execution_allowed(root) or not live.send("game", ["apply", packet]):
         return false
     live_status = str(message[4])
     live_phase = "apply"
