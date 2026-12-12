@@ -206,7 +206,10 @@ func preview_nodes(node: Node) -> Array[Node]:
 			return []
 		var next: Node = pending.pop_back()
 		visited.append(next)
-		for index in range(next.get_child_count() - 1, -1, -1):
+		var child_count := next.get_child_count()
+		if visited.size() + pending.size() + child_count > NODE_BUDGET:
+			return []
+		for index in range(child_count - 1, -1, -1):
 			pending.append(next.get_child(index))
 	return visited
 
