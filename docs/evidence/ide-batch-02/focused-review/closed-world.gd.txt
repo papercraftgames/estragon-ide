@@ -1,0 +1,69 @@
+extends SceneTree
+
+const Query = preload("res://addons/estragon/compiler/source_queries.gd")
+const SOURCE = "res://src/Counter.gogo"
+
+func _initialize() -> void:
+	run.call_deferred()
+
+func run() -> void:
+	var sandbox := OS.get_environment("BATCH2_CLOSURE_PROOF")
+	if sandbox.is_empty() or not sandbox.is_absolute_path() or sandbox.get_file() != "closure-counter" \
+			or ProjectSettings.globalize_path("res://").trim_suffix("/") != sandbox:
+		quit(2)
+		return
+	var args := OS.get_cmdline_user_args()
+	if args.size() != 1 or args[0] not in ["query", "original", "renamed"]:
+		quit(2)
+		return
+	if args[0] != "query":
+		var scene := load("res://src/generated/launch.tscn") as PackedScene
+		var counter := scene.instantiate()
+		root.add_child(counter)
+		await process_frame
+		counter.replay_count_animation()
+		await process_frame
+		var property := "count" if args[0] == "original" else "counter_value"
+		var observed: int = counter.get(property)
+		var expected := 7 if args[0] == "original" else 0
+		print("%s runtime %s=%d (expected %d)" % [args[0], property, observed, expected])
+		quit(0 if observed == expected else 1)
+		return
+	var text := FileAccess.get_file_as_string(SOURCE)
+	var lines := text.split("\n")
+	var queries := Query.new()
+	var row := 0
+	while row < lines.size() and not lines[row].begins_with("@bindable var count:"):
+		row += 1
+	if row == lines.size():
+		quit(2)
+		return
+	var inventory := {SOURCE: {"revision": text.sha256_text(), "text": text}}
+	if queries.update("open", inventory, "res://", false).status != "ok":
+		quit(2)
+		return
+	var open: Dictionary = queries.prepare_rename("open", SOURCE, row, lines[row].find("count"), "counter_value")
+	print("open-world status=", open.status, " limitations=", open.get("limitations"))
+	if queries.update("forced-for-proof", inventory, "res://", true).status != "ok":
+		quit(2)
+		return
+	var closed: Dictionary = queries.prepare_rename("forced-for-proof", SOURCE, row, lines[row].find("count"), "counter_value")
+	print("forced closed-world status=", closed.status, " edits=", closed.get("edits", []).size())
+	if open.status != "incomplete" or closed.status != "ok" or closed.edits.is_empty():
+		quit(1)
+		return
+	var edits: Array = closed.edits.duplicate()
+	edits.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a.range.start.offset > b.range.start.offset)
+	for edit in edits:
+		var offset: int = edit.range.start.offset
+		if edit.path != SOURCE or text.substr(offset, edit.expected.length()) != edit.expected:
+			quit(1)
+			return
+		text = text.left(offset) + edit.replacement + text.substr(edit.range.end.offset)
+	var file := FileAccess.open(sandbox.get_base_dir().path_join("Counter.renamed.txt"), FileAccess.WRITE)
+	if file == null:
+		quit(2)
+		return
+	file.store_string(text)
+	file.close()
+	quit(0)

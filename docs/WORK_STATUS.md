@@ -5,7 +5,9 @@ starts at merged main `ba2f10fbb37e9ba8aaeb50a0fb9e58c5c5cd46a2`.
 The [scenario ledger](evidence/ide-batch-02/README.md) records native editing,
 search, navigation, Gogo starters, and local Git verification. The
 [beta.63 follow-up](evidence/ide-batch-02/beta63/README.md) adds verified usages
-and guarded local rename. The SDK restricts member rename in open projects.
+and guarded local rename. The [focused PR #93 review](evidence/ide-batch-02/focused-review/README.md)
+adds F2 and Shift+F12 defaults and reproduces the member-rename blocker in a
+source-only managed application.
 ADR 0028 is proposed. Owner hands-on acceptance remains in the
 [cumulative ledger](evidence/cumulative-owner-acceptance.md).
 [Assignment #89](https://github.com/papercraftgames/estragon-ide/issues/89)

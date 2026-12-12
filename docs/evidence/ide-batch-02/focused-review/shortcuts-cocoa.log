@@ -1,0 +1,19 @@
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+Vulkan 1.2.334 - Forward+ - Using Device #0: AMD - AMD Radeon Pro 5300M
+
+PASS fresh profile has F2 Rename Symbol and Shift+F12 Find Usages
+PASS both defaults pass command and native Control conflict checks
+PASS select native Counter handler declaration
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+
+PASS Shift+F12 finds the authored pressed handler
+PASS F2 opens and focuses the native rename identifier input
+PASS keyboard-started rename retains the open-world member refusal
+PASS save explicit semantic override and unbind
+PASS explicit semantic shortcut and unbind survive reload
+PASS the restored custom rename chord reaches the native input
+PASS save prior platform overrides in the disposable profile
+PASS new defaults yield to both previous custom commands
+PASS F2 dispatches the restored Quick Open shortcut
+PASS releasing the custom chord restores the available F2 default
+REFACTOR_SHORTCUT_REPLAY failures=0

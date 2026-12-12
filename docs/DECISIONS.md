@@ -840,3 +840,12 @@ transaction. IDE projects always use the SDK's open-world scope. Catalog
 revision 4 adds beta.63. The independent host pin moves to the reviewed
 beta.63 release and existing project locks keep their identities.
 [Follow-up evidence](evidence/ide-batch-02/beta63/README.md)
+
+The managed application inventory proves which files the IDE can read and
+edit. A native Animation assembled from authored Gogo can still bind to a
+member through a runtime property path. The released SDK prepared a rename
+that left that caller unchanged when the proof supplied closed-world scope.
+Keep the worker open-world pending compiler-owned coverage of those callers
+or a compiler-enforced application profile that excludes them. Approved F2
+and Shift+F12 defaults yield to saved platform shortcuts.
+[PR #93 focused review](evidence/ide-batch-02/focused-review/README.md)

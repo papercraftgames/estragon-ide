@@ -53,9 +53,11 @@ and the [whole-product acceptance #37](https://github.com/papercraftgames/estrag
   a reviewed managed file, inspect the exact staged index and commit locally.
   Refer to the Batch 2 evidence for unavailable configurations and platform
   coverage.
-- On a beta.63 lock, use Find Usages on a bindable and its GGX handler.
+- On a beta.63 lock, use Shift+F12 (Find Usages) on a bindable and its GGX handler.
   Open a usage from a dirty file. Preview and revert a local rename.
   Confirm that external changes invalidate the preview and that
   open-world member rename explains the unresolved external callers.
-  Confirm older locks retain completion and definition.
+  Confirm F2 opens Rename Symbol and previously assigned custom chords take
+  precedence. Confirm older locks retain completion and definition.
   [Beta.63 follow-up](ide-batch-02/beta63/README.md)
+  [Member-rename blocker and keymap evidence](ide-batch-02/focused-review/README.md)

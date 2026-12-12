@@ -62,10 +62,9 @@ capability from its own installed project SDK.
 - **BLOCKED** · The IDE supplies an open-world inventory. Member, bindable,
   handler and component-alias rename can depend on serialized or external
   callers. The pane explains the SDK refusal and still shows verified
-  references. Closed-world application rename, source moves and extraction
-  remain outside this follow-up. The Edit commands are configurable in
-  Keyboard preferences. F2 and Shift+F12 remain unassigned defaults pending
-  shortcut approval.
+  references. Source moves and extraction remain proposed.
+  The [focused review](../focused-review/README.md) assesses closed-world
+  application rename and records the later approved F2 and Shift+F12 defaults.
 - **UNTESTED** · Windows runtime, large semantic inventories and physical
   keyboard or IME coverage. Local Linux GUI replay was blocked because
   Docker Desktop did not start its engine. The existing Linux build

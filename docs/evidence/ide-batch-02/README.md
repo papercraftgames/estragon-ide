@@ -13,6 +13,8 @@ hands-on review takes place after Batch 4.
 
 The [beta.63 continuation](beta63/README.md) supersedes the historical
 semantic gate below for versioned Find Usages and local rename.
+The [focused review](focused-review/README.md) records the approved keymap
+and the native caller coverage still required for member rename.
 
 ## Exact environment
 

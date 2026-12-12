@@ -2,6 +2,7 @@ extends SceneTree
 
 const Files = preload("res://src/generated/ProjectFiles.gd")
 const Projects = preload("res://src/generated/Projects.gd")
+const Platform = preload("res://src/generated/HostPlatform.gd")
 
 var app
 var pane
@@ -67,6 +68,14 @@ func run() -> void:
 		quit(2)
 		return
 	pane = app.editor
+	if OS.get_environment("BATCH63_MODE") == "refactor-shortcuts":
+		await refactor_shortcuts()
+		print("REFACTOR_SHORTCUT_REPLAY failures=", failures)
+		if failures == 0:
+			app.close_workspace()
+		else:
+			quit(1)
+		return
 	if OS.get_environment("BATCH63_MODE") == "live":
 		await live_compatibility()
 		print("LIVE_REPLAY failures=", failures)
@@ -211,6 +220,59 @@ func screenshot(name: String) -> void:
 	app.queue_redraw()
 	await RenderingServer.frame_post_draw
 	root.get_texture().get_image().save_png(fixture.path_join(name + ".png"))
+
+func refactor_shortcut(key: Key, shifted: bool = false) -> void:
+	pane.code.grab_focus()
+	if not await wait_for(func(): return pane.code.has_focus(), 5):
+		check("native CodeEdit regained focus", false)
+		return
+	for pressed in [true, false]:
+		var event := InputEventKey.new()
+		event.keycode = key
+		event.shift_pressed = shifted
+		event.pressed = pressed
+		Input.parse_input_event(event)
+	await process_frame
+
+func refactor_shortcuts() -> void:
+	var usages := KEY_F12 | KEY_MASK_SHIFT
+	check("fresh profile has F2 Rename Symbol and Shift+F12 Find Usages",
+		app.commands.rename_symbol.chord == KEY_F2 and app.commands.find_usages.chord == usages)
+	check("both defaults pass command and native Control conflict checks",
+		app.binding_conflict("rename_symbol", KEY_F2).is_empty() and app.binding_conflict("find_usages", usages).is_empty())
+	check("select native Counter handler declaration", choose("increment", "func increment"))
+	await refactor_shortcut(KEY_F12, true)
+	check("Shift+F12 finds the authored pressed handler",
+		await wait_for(func(): return pane.refactor.summary.contains("1 verified usages")))
+	await refactor_shortcut(KEY_F2)
+	check("F2 opens and focuses the native rename identifier input",
+		pane.refactor.renaming and pane.refactor.name_input.has_focus())
+	pane.refactor.name_input.text = "increase"
+	pane.refactor.request_preview()
+	await wait_for(func(): return not pane.refactor.pending)
+	check("keyboard-started rename retains the open-world member refusal",
+		not pane.refactor.can_apply and pane.refactor.summary.contains("outside the authored inventory"))
+	var platform := Platform.key()
+	check("save explicit semantic override and unbind",
+		app.session.commit({"keymap": {platform: {"rename_symbol": KEY_F9, "find_usages": KEY_NONE}}}))
+	app.load_keymap()
+	check("explicit semantic shortcut and unbind survive reload",
+		app.commands.rename_symbol.chord == KEY_F9 and app.commands.find_usages.chord == KEY_NONE)
+	var ticket: int = pane.refactor.ticket
+	await refactor_shortcut(KEY_F9)
+	check("the restored custom rename chord reaches the native input",
+		await wait_for(func(): return pane.refactor.ticket > ticket and pane.refactor.name_input.has_focus(), 5))
+	check("save prior platform overrides in the disposable profile",
+		app.session.commit({"keymap": {platform: {"quick_open": KEY_F2, "refresh_files": usages}}}))
+	app.load_keymap()
+	check("new defaults yield to both previous custom commands",
+		app.commands.quick_open.chord == KEY_F2 and app.commands.refresh_files.chord == usages
+		and app.commands.rename_symbol.chord == KEY_NONE and app.commands.find_usages.chord == KEY_NONE)
+	await refactor_shortcut(KEY_F2)
+	check("F2 dispatches the restored Quick Open shortcut", pane.navigation_picker.visible)
+	pane.navigation_picker.cancel()
+	app.change_binding("quick_open", KEY_NONE)
+	check("releasing the custom chord restores the available F2 default", app.commands.rename_symbol.chord == KEY_F2)
 
 func completion_key(key: Key, unicode: int = 0) -> void:
 	for pressed in [true, false]:
