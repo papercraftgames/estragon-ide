@@ -71,16 +71,19 @@ static func inspect_engine(candidate: String, pin: Dictionary = {}) -> Dictionar
     # Only run the version probe after accepting the official digest.
     var probe := OS.execute_with_pipe(path, ["--version"], false)
     if probe.is_empty():
-        return {"error": "The verified Godot editor could not be started. Check file permissions."}
+        return {"error": "The editor matches the reviewed checksum, but Godot could not be started. Check that the file is executable and that your operating system allows it to open."}
     var deadline := Time.get_ticks_msec() + 2000
     while OS.is_process_running(probe.pid):
         if Time.get_ticks_msec() >= deadline:
             OS.kill(probe.pid)
-            return {"error": "The verified Godot editor did not respond to the version check."}
+            return {"error": "The editor matches the reviewed checksum, but Godot --version timed out. Open this editor normally to resolve any operating system prompt, then locate it again or select an installed copy."}
         OS.delay_msec(2)
     var stream: FileAccess = probe.stdio
     var reported := stream.get_buffer(256).get_string_from_utf8().strip_edges()
-    if reported != artifact.version or OS.get_process_exit_code(probe.pid) != 0:
+    var exit_code := OS.get_process_exit_code(probe.pid)
+    if exit_code != 0:
+        return {"error": "The Godot version check exited with status %d. Check that this editor opens normally, then locate it again." % exit_code}
+    if reported != artifact.version:
         return {"error": "The editor did not report the pinned Godot version " + str(artifact.version) + "."}
     return {"path": path}
 

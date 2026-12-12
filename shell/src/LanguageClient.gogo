@@ -145,10 +145,18 @@ func thread_finished(returned: Variant) -> void:
         discard_snapshot()
         return
     if active.serial != serial:
-        if phase == "prepare" and returned is Dictionary and (returned.has("error") or returned.has("restart")):
-            stop_worker()
-            if returned.has("error"):
-                discard_snapshot()
+        if phase == "prepare" and returned is Dictionary:
+            if returned.has("error") or returned.has("restart"):
+                stop_worker()
+                if returned.has("error"):
+                    discard_snapshot()
+            elif pid <= 0 and queued.get("job", {}).get("operation") == "completion":
+                # The engine and SDK have been verified. Start the isolated
+                # worker without submitting the superseded source revision.
+                var input := snapshot.mirror.path_join("request.json")
+                if not FileAccess.file_exists(input) or DirAccess.remove_absolute(input) == OK:
+                    start_worker()
+                    Timing.record("language_start_during_restage", queued.started)
         phase = ""
         return
     match phase:
@@ -201,8 +209,7 @@ func send_request(prepared: Dictionary) -> void:
         reject("Could not write the language request.")
         return
     if pid <= 0:
-        pid = OS.create_process(binary, ["--headless", "--path", snapshot.mirror, "--log-file", snapshot.mirror.path_join("analysis.log"),
-            "--script", payload.path_join("language-worker.gd"), "--", input, output, "serve-v1"])
+        start_worker()
         Timing.record("language_process_start", started_us, 1)
     if pid <= 0:
         reject("Could not start the language worker.")
@@ -212,6 +219,12 @@ func send_request(prepared: Dictionary) -> void:
     phase = "reply"
     deadline = Time.get_ticks_msec() + 10000
     timer.start(0.016)
+
+func start_worker() -> void:
+    pid = OS.create_process(binary, ["--headless", "--path", snapshot.mirror, "--log-file", snapshot.mirror.path_join("analysis.log"),
+        "--script", payload.path_join("language-worker.gd"), "--", snapshot.mirror.path_join("request.json"),
+        snapshot.mirror.path_join("reply.json"), "serve-v1"])
+    idle_deadline = Time.get_ticks_msec() + IDLE_WORKER_MS
 
 func poll_reply() -> void:
     if active.revision != revision:
