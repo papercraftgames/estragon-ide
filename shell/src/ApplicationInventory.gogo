@@ -1,0 +1,91 @@
+extends RefCounted
+
+const Files = preload("ProjectFiles.gd")
+const Config = preload("NativeProjectConfig.gd")
+const Settings = preload("ProjectSettingsFile.gd")
+const Tree = preload("SourceTree.gd")
+const Archive = preload("SdkArchive.gd")
+
+const LAUNCH := "src/generated/launch.tscn"
+const ROOT_FILES := ["project.godot", "gogo.config.json", "estragon.ide.json", ".gitignore", ".gitattributes", "export_presets.cfg"]
+const ROOT_DIRS := ["src", "addons", "assets", ".git", ".godot", ".estragon-ide-lock"]
+const CONFIG_KEYS := {
+    "": ["config_version"],
+    "application": ["config/name", "config/version", "config/features", "run/main_scene", "run/low_processor_mode", "run/low_processor_mode_sleep_usec"],
+    "display": ["window/size/viewport_width", "window/size/viewport_height"],
+    "rendering": ["renderer/rendering_method", "renderer/rendering_method.mobile", "environment/defaults/default_clear_color"],
+    "debug": ["file_logging/enable_file_logging.pc"],
+}
+
+static func capture(root: String, record: Dictionary, state: Dictionary, scope_digest: String = "") -> Dictionary:
+    if state.has("error"):
+        return {"reason": "incomplete_inventory"}
+    if record.has("runtime_library"):
+        return {"reason": "external_caller_or_dependency", "input": "installed runtime library"}
+    var folder := DirAccess.open(root)
+    if folder == null:
+        return {"reason": "incomplete_inventory"}
+    folder.include_hidden = true
+    for path in folder.get_files():
+        if path not in ROOT_FILES or folder.is_link(path):
+            return {"reason": "external_caller_or_dependency", "input": path}
+    for path in folder.get_directories():
+        if path not in ROOT_DIRS or folder.is_link(path):
+            return {"reason": "external_caller_or_dependency", "input": path}
+    if DirAccess.dir_exists_absolute(root.path_join("assets")) and not empty_tree(root.path_join("assets"), [512]):
+        return {"reason": "serialized_scene_or_resource", "input": "assets/"}
+    if FileAccess.file_exists(root.path_join(".godot/extension_list.cfg")):
+        return {"reason": "external_caller_or_dependency", "input": "native extensions"}
+    var addons := DirAccess.open(root.path_join("addons"))
+    if addons == null:
+        return {"reason": "missing_verified_addon"}
+    addons.include_hidden = true
+    if Array(addons.get_directories()) != ["estragon"] or not addons.get_files().is_empty() \
+            or addons.is_link("estragon") or not Archive.audit(root.path_join("addons/estragon"), record.sdk.files):
+        return {"reason": "external_caller_or_dependency", "input": "addons/"}
+    var config := Config.read(root)
+    if config.has("error") or not supported_config(config):
+        return {"reason": "unsupported_project_configuration", "input": "project.godot"}
+    var scope := Files.read_bytes(root.path_join("gogo.config.json"), 4096)
+    var scope_sha := Files.sha(scope) if not scope.is_empty() else ""
+    if scope_sha.is_empty() or (not scope_digest.is_empty() and scope_sha != scope_digest):
+        return {"reason": "unsupported_project_configuration", "input": "gogo.config.json"}
+    var launch: PackedByteArray = Files.read_bytes(root.path_join(LAUNCH), 4096)
+    if launch.is_empty():
+        return {"reason": "missing_managed_launcher", "input": LAUNCH}
+    for artifact in state.artifacts:
+        if artifact != LAUNCH and (state.artifacts[artifact].is_empty() or not state.sources.has(state.artifacts[artifact])):
+            return {"reason": "external_caller_or_dependency", "input": artifact}
+    return {"config": config.text, "project_config_sha256": config.sha, "scope_sha256": scope_sha,
+        "sdk_sha256": record.sdk.sha256, "launcher": {"path": "res://" + LAUNCH, "entry": "res://" + record.entry,
+            "text": launch.get_string_from_utf8()}}
+
+static func empty_tree(path: String, budget: Array, depth: int = 0) -> bool:
+    budget[0] -= 1
+    var directory := DirAccess.open(path)
+    if directory == null or depth > 12 or budget[0] <= 0:
+        return false
+    directory.include_hidden = true
+    if not directory.get_files().is_empty():
+        return false
+    for child in directory.get_directories():
+        if directory.is_link(child) or not empty_tree(path.path_join(child), budget, depth + 1):
+            return false
+    return true
+
+static func supported_config(config: Dictionary) -> bool:
+    if Config.value(config, "", "config_version") != "5" or Config.value(config, "application", "run/main_scene") != JSON.stringify("res://" + LAUNCH):
+        return false
+    var keys := CONFIG_KEYS.duplicate(true)
+    for field in Settings.RUNTIME:
+        if not keys.has(field.section):
+            keys[field.section] = []
+        keys[field.section].append(field.key)
+    var primitive := RegEx.create_from_string('^(?:true|false|-?[0-9]+(?:\\.[0-9]+)?|"(?:[^"\\\\]|\\\\.)*"|Color\\([0-9., +eE-]+\\)|PackedStringArray\\((?:"[A-Za-z0-9 ._+-]+"(?:, )?)*\\))$')
+    for section in config.sections:
+        if not keys.has(section):
+            return false
+        for key in config.sections[section].rows:
+            if key not in keys[section] or primitive.search(Config.value(config, section, key)) == null:
+                return false
+    return true

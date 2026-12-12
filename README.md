@@ -14,7 +14,7 @@ tracks the remaining IDE work.
 
 Use a Linux x86-64 desktop, Node 24 with Corepack/Yarn for contributor setup,
 and `unzip`. Obtain the
-[beta.63 ZIP and matching checksum](https://github.com/papercraftgames/Estragon/releases/tag/v0.1.0-beta.63)
+[beta.64 ZIP and matching checksum](https://github.com/papercraftgames/Estragon/releases/tag/v0.1.0-beta.64)
 and extract the editor binary from the
 [official Godot 4.7 Linux x86-64 archive](https://github.com/godotengine/godot-builds/releases/tag/4.7-stable).
 Supply the executable and archives explicitly. Bootstrap verifies the published
@@ -23,8 +23,8 @@ checksum and the exact upstream engine pin.
 ```sh
 corepack yarn@1.22.22 node --experimental-strip-types tools/bootstrap.ts \
   /absolute/Godot_v4.7-stable_linux.x86_64 \
-  /absolute/estragon-0.1.0-beta.63.zip \
-  /absolute/estragon-0.1.0-beta.63.zip.sha256 \
+  /absolute/estragon-0.1.0-beta.64.zip \
+  /absolute/estragon-0.1.0-beta.64.zip.sha256 \
   /absolute/new-proof-directory
 ```
 
@@ -76,9 +76,11 @@ independent interface and code font sizes. On startup, the IDE can return to
 the last managed project. Restoring a project opens its source without running it.
 Preferences save automatically. **Restore defaults** applies to the current section.
 
-File and folder selection uses the operating system's native picker. On a
-Linux desktop without a file chooser portal, enter absolute paths directly.
-Confirm a folder in the native Open picker to open a managed project.
+File and folder selection uses the system picker where available. On macOS
+the IDE file chooser handles folder and multiple-file selection because the
+system sheet can close without returning accepted paths. The shared IDE
+chooser is also available when a system picker cannot open. Confirm a project
+folder in the chooser to open it.
 Choosing the location in the New Project form fills the destination field.
 Missing projects can be relocated or removed from the recent list.
 
@@ -91,9 +93,9 @@ window controls.
 
 ## Live View
 
-For a beta.62 or beta.63 project, enable **Live View** in the editor, then choose
-**Run**. Live View is off by default and resets when you
-open a project. The choice applies to the next Run or Restart. A compatible
+With beta.62 or later, enable **Live View** in the editor, then choose
+**Run**. With beta.64, the same opt-in also supports Preview of the project
+entry. Live View starts off and resets when you open a project. A compatible
 Gogo edit updates the running game after Save. The status shows the SDK’s
 result. Changes to the retained contract require Restart. Invalid source and
 save conflicts leave the last accepted running view in place.
@@ -178,12 +180,15 @@ Use **Quick Open** (Cmd/Ctrl+P) to find Gogo files by name or path. **Go to
 Line** (Cmd/Ctrl+L) accepts a one-based line or `line:column`. The Navigate
 menu also includes document and project declarations, Back and Forward,
 and the last edit location. Declarations use the locked source tools.
-On a beta.63 project, use **Edit → Find Usages** or **Edit → Rename
+With beta.63 or later, use **Edit → Find Usages** or **Edit → Rename
 Symbol**. Find Usages identifies verified results and flags incomplete
-reference sets. Rename previews supported local and parameter changes
-before applying them as unsaved drafts. The SDK refuses member and handler
-rename in open projects because other callers or serialized resources may
-reference those names. Older project locks retain completion and definition.
+reference sets. Rename previews changes before applying them as recoverable
+drafts. Beta.63 supports local and parameter rename. Beta.64 also supports
+members and GGX handlers in a built managed application whose source,
+launcher, configuration and complete caller inventory qualify. Projects
+with serialized resources, external code or dynamic references still
+offer the usages the locked SDK can verify. Beta.61 and beta.62 retain
+their existing completion and definition support.
 Use **Project → Project toolchain** to adopt a reviewed SDK explicitly.
 
 **New Gogo file** offers native 2D and 3D components and a code-only
@@ -223,9 +228,11 @@ code** returns to the selected tag. Undo and redo use the same source buffer.
 
 Choose **Open Preview** and confirm trust to render the selected Gogo view
 in the Designer canvas. The locked project process streams the rendered
-viewport and receives input from the canvas. Literal GGX IDs link unique
-native instances to their source. Dynamic and ambiguous instances are read
-only. Choose **Select** to pick nodes, **Pan** or **Orbit** to drag the view,
+viewport and receives input from the canvas. Beta.64 maps committed native
+occurrences to their authored tags, including tags without IDs. If several
+occurrences share a tag, click the instance in the canvas. Editing still
+requires supported source and property metadata. Older SDKs retain their
+existing literal-ID and supported native primitive selection. Choose **Select** to pick nodes, **Pan** or **Orbit** to drag the view,
 and **Interact** to send input to the running preview. Scroll to zoom.
 In 3D, drag an axis endpoint on a selected node with an editable literal
 position to change its source. **Refresh Preview** validates the saved
@@ -295,8 +302,8 @@ bootstrap, plus the official matching template TPZ.
 ```sh
 corepack yarn@1.22.22 node --experimental-strip-types tools/package-linux.ts \
   /absolute/Godot_v4.7-stable_linux.x86_64 \
-  /absolute/estragon-0.1.0-beta.63.zip \
-  /absolute/estragon-0.1.0-beta.63.zip.sha256 \
+  /absolute/estragon-0.1.0-beta.64.zip \
+  /absolute/estragon-0.1.0-beta.64.zip.sha256 \
   /absolute/Godot_v4.7-stable_export_templates.tpz \
   /absolute/new-package-output
 ```

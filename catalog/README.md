@@ -72,3 +72,8 @@ Revision 4 records beta.63 and the optional `source_queries` protocol.
 Older rows default to zero. The isolated worker still negotiates the
 installed SDK's version and coordinate contract.
 [Beta.63 evidence](../docs/evidence/ide-batch-02/beta63/README.md)
+
+Revision 5 records the released beta.64 archive and optional `application_rename`
+and `source_provenance` protocol capabilities. Negotiation happens in the
+exact project worker and owned debug Preview target. Existing locks keep
+their recorded SDK and engine.

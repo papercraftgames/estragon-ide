@@ -161,6 +161,7 @@ var typed_at: int
 var pending_restoration: Dictionary
 var splitters_dragging: int
 var workspace_revert: Dictionary
+var workspace_revert_guard: Dictionary
 var back_locations: Array
 var forward_locations: Array
 var recent_locations: Array
@@ -585,6 +586,7 @@ func configure(root: String, payload: String, cache: String, engine: String, rec
     project_find.configure(documents)
     git_pane.configure(root)
     workspace_revert.clear()
+    workspace_revert_guard.clear()
     refactor.reset()
     refactor.can_revert = false
     back_locations.clear()
@@ -2047,6 +2049,62 @@ func select_from_preview(path: String, id: String, digest: String) -> bool:
     designer.select_index(index)
     return true
 
+func raw_preview_key(id: String) -> String:
+    var raw := Files.read_bytes(documents.root.path_join(active), TreeFiles.MAX_SOURCE).get_string_from_utf8()
+    var offset := id.substr(1).to_int()
+    if not raw.contains("\r"):
+        return id
+    var source_offset := 0
+    for index in raw.length():
+        if raw[index] != "\r":
+            if source_offset == offset:
+                return "@%d" % index
+            source_offset += 1
+    return ""
+
+func open_preview_source(site: Dictionary) -> bool:
+    if not designing or documents == null or not can_open(site.path) \
+            or not tabs.has(site.path) and tabs.size() >= MAX_TABS \
+            or documents.disk_hash(site.path) != site.revision:
+        return false
+    var entry := documents.open_file(site.path)
+    if entry.is_empty() or entry.get("dirty", true):
+        return false
+    if not tabs.has(site.path):
+        tabs.append(site.path)
+    select_document(site.path)
+    if active != site.path:
+        return false
+    preview_document = active
+    return true
+
+func select_committed_site(site: Dictionary) -> bool:
+    if not designing or documents == null:
+        return false
+    var bytes := Files.read_bytes(documents.root.path_join(site.path), TreeFiles.MAX_SOURCE)
+    if bytes.is_empty() or Files.sha(bytes) != site.revision:
+        return false
+    var raw := bytes.get_string_from_utf8()
+    var offsets := []
+    for name in ["start", "end"]:
+        var point: Dictionary = site.range[name]
+        if point.offset > raw.length():
+            return false
+        var prefix := raw.left(point.offset)
+        if prefix.count("\n") != point.line or prefix.length() - prefix.rfind("\n") - 1 != point.column:
+            return false
+        offsets.append(prefix.replace("\r", "").length())
+    if active != site.path or not matches_preview(site.path, site.revision) or not design_current:
+        return false
+    var model: Design = designer.design
+    if model == null or model.source.text != code.text:
+        return false
+    for row in model.rows:
+        if row.has("tag") and row.start == offsets[0] and row.end == offsets[1]:
+            designer.select_index(row.index)
+            return true
+    return false
+
 func matches_preview(path: String, digest: String) -> bool:
     if documents == null or path != active or digest.is_empty():
         return false
@@ -2559,6 +2617,12 @@ func show_semantic_result(result: Dictionary, job: Dictionary) -> void:
         refactor.fail("The rename ranges changed or exceed the workspace edit limits.")
         return
     prepared.guard = {"sources": job.disk_sources, "tool_identity": job.tool_identity}
+    if result.get("application_rename") == 1:
+        var witness: String = result.get("witness", "")
+        if witness.length() != 64 or job.get("application_context", {}).is_empty():
+            refactor.fail("The locked SDK did not return a verified application witness.")
+            return
+        prepared.guard.application = job.application_context
     prepared.overlay_revisions = job.overlay_revisions
     refactor.show_preview(prepared, str(result.get("symbol", {}).get("name", "symbol")))
 
@@ -2571,7 +2635,7 @@ func apply_rename() -> void:
         refactor.stale()
         return
     if apply_workspace_buffers(prepared.edits, prepared.guard):
-        remember_workspace_revert(prepared.edits)
+        remember_workspace_revert(prepared.edits, prepared.guard if prepared.guard.has("application") else {}, prepared.overlay_revisions)
         refactor.fail("Rename applied to %d unsaved Gogo files." % prepared.edits.size())
         refactor.results.clear()
     else:
@@ -2608,17 +2672,46 @@ func apply_search_edits(edits: Dictionary) -> void:
     remember_workspace_revert(edits)
     message.emit("Replacement applied to %d unsaved Gogo files." % edits.size())
 
-func remember_workspace_revert(edits: Dictionary) -> void:
+func remember_workspace_revert(edits: Dictionary, guard: Dictionary = {}, overlays: Dictionary = {}) -> void:
     workspace_revert.clear()
+    workspace_revert_guard = guard.duplicate(true)
+    if not workspace_revert_guard.is_empty():
+        workspace_revert_guard.overlays = overlays.duplicate()
     for path in edits:
         var edit: Dictionary = edits[path]
         workspace_revert[path] = {"before": edit.after, "after": edit.before, "digest": edit.after.sha256_text(), "disk": edit.disk}
+        if not guard.is_empty():
+            workspace_revert[path].saved_revision = Files.sha(Documents.authored_bytes(documents.entries[path], edit.after))
     project_find.can_revert = true
     refactor.can_revert = true
 
 func revert_search_edits() -> void:
-    if not workspace_revert.is_empty() and apply_workspace_buffers(workspace_revert):
+    if workspace_revert.is_empty():
+        return
+    sync_current_buffer()
+    var edits := workspace_revert.duplicate(true)
+    var guard := workspace_revert_guard.duplicate(true)
+    if not guard.is_empty():
+        var changed := overlay_fingerprints(semantic_buffers())
+        for path in edits:
+            var current := documents.search_snapshot(path)
+            if current.get("text") != edits[path].before:
+                message.emit("The renamed source changed. Grouped revert was withheld.")
+                return
+            if current.disk != edits[path].disk:
+                if current.disk != edits[path].saved_revision:
+                    message.emit("The renamed file changed externally. Grouped revert was withheld.")
+                    return
+                guard.sources[path] = current.disk
+                edits[path].disk = current.disk
+            changed.erase(path)
+            guard.overlays.erase(path)
+        if changed != guard.overlays:
+            message.emit("Another authored buffer changed. Grouped revert was withheld.")
+            return
+    if apply_workspace_buffers(edits, guard):
         workspace_revert.clear()
+        workspace_revert_guard.clear()
         project_find.can_revert = false
         refactor.can_revert = false
         message.emit("Reverted the last workspace edit.")

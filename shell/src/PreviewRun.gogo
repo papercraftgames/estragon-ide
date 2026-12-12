@@ -1,6 +1,7 @@
 extends RefCounted
 
 const Files = preload("ProjectFiles.gd")
+const Sources = preload("SourceTree.gd")
 
 var server: TCPServer
 var protocol: Script
@@ -11,6 +12,7 @@ var manifest_path: String
 var until_msec: int
 var candidate_deadline: int
 var mapping: Dictionary
+var initial_mapping: Dictionary
 var fault: String
 var ready: bool
 var frame_deadline: int
@@ -18,12 +20,43 @@ var last_frame: int
 var view_size: Vector2i
 var pending_motion: Array
 var stream_active := true
+var provenance_generation := -1
+var provenance_supported: bool
+var selection_intent: int
+
+func committed_site(result: Variant) -> Dictionary:
+    if not provenance_supported or not result is Dictionary or result.get("version") != 1 or result.get("coordinates") != "utf32" \
+            or result.get("status") != "ok" or not result.get("generation") is int \
+            or result.generation < 0 or result.generation < provenance_generation:
+        return {}
+    var site: Variant = result.get("site")
+    var occurrence: Variant = result.get("occurrence")
+    if not site is Dictionary or not occurrence is Dictionary or not site.get("path") is String \
+            or not occurrence.get("instance_id") is int or occurrence.instance_id <= 0 \
+            or not occurrence.get("host_instance_id") is int or occurrence.host_instance_id <= 0 \
+            or site.get("declaring_component") != site.path or not site.get("range") is Dictionary \
+            or not site.get("revision") is String or site.revision.length() != 64:
+        return {}
+    var path: String = site.path.trim_prefix("res://")
+    if not site.path.begins_with("res://") or not Sources.valid(path) or not mapping.has(path) \
+            or site.get("revision") not in [mapping.get(path), initial_mapping.get(path)]:
+        return {}
+    for endpoint in ["start", "end"]:
+        var point: Variant = site.range.get(endpoint)
+        if not point is Dictionary or not point.get("offset") is int or not point.get("line") is int or not point.get("column") is int \
+                or point.line < 0 or point.column < 0:
+            return {}
+    if site.range.start.offset < 0 or site.range.end.offset <= site.range.start.offset or site.range.end.offset > Sources.MAX_SOURCE:
+        return {}
+    provenance_generation = result.generation
+    return {"path": path, "revision": site.revision, "range": site.range, "occurrence": occurrence, "generation": result.generation}
 
 func open(payload: String, request: String, sources: Dictionary) -> bool:
     protocol = load(payload.path_join("live-wire.gd"))
     if protocol == null or not Files.private_directory(request):
         return false
     mapping = sources.duplicate()
+    initial_mapping = mapping
     manifest_path = request.path_join("preview.json")
     if not Files.write_json(manifest_path, mapping):
         return false
@@ -74,9 +107,18 @@ func poll(may_mount: Callable) -> Array:
             candidate = null
     return []
 
+func publish_sources(sources: Dictionary) -> void:
+    if ready and provenance_supported:
+        mapping = sources.duplicate()
+        peer.send(["sources", mapping])
+
 func send_selection(path: String, id: String) -> void:
     if ready and mapping.has(path) and not id.is_empty() and id.length() <= 128:
-        peer.send(["select", path, id])
+        if provenance_supported:
+            selection_intent += 1
+            peer.send(["select", path, id, selection_intent])
+        else:
+            peer.send(["select", path, id])
 
 func action(value: String) -> void:
     if ready:
@@ -106,7 +148,11 @@ func send_input(event: Array) -> void:
         pending_motion = [event[0], event[1], movement, event[3]]
     else:
         flush_motion()
-        peer.send(event)
+        if provenance_supported and event[0] == "pointer" and event[2] == 1 and event[3] == true:
+            selection_intent += 1
+            peer.send(event + [selection_intent])
+        else:
+            peer.send(event)
 
 func flush_motion() -> void:
     if not pending_motion.is_empty():

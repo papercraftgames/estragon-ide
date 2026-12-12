@@ -55,6 +55,10 @@ static func engine_executable(path: String, platform: String) -> String:
 static func verify_engine(path: String, pin: Dictionary = {}) -> bool:
     return inspect_engine(path, pin).has("path")
 
+static func editor_digest_matches(path: String, digest: String) -> bool:
+    return Files.safe_path(path) and FileAccess.file_exists(path) \
+        and FileAccess.get_size(path) <= 512 * 1024 * 1024 and FileAccess.get_sha256(path) == digest
+
 static func inspect_engine(candidate: String, pin: Dictionary = {}) -> Dictionary:
     var path := engine_executable(candidate, OS.get_name())
     var artifact := Catalog.engine_for(pin if not pin.is_empty() else Platform.pin())
@@ -62,7 +66,7 @@ static func inspect_engine(candidate: String, pin: Dictionary = {}) -> Dictionar
         return {"error": "A pinned Godot editor is unavailable for this host."}
     if not Files.safe_path(path) or not FileAccess.file_exists(path):
         return {"error": "Choose a local Godot editor executable without symlinks, or the official Godot.app bundle on macOS."}
-    if FileAccess.get_size(path) > 512 * 1024 * 1024 or FileAccess.get_sha256(path) != artifact.sha256:
+    if not editor_digest_matches(path, artifact.sha256):
         return {"error": "The editor checksum differs from the reviewed " + str(artifact.version) + " build."}
     # Only run the version probe after accepting the official digest.
     var probe := OS.execute_with_pipe(path, ["--version"], false)
