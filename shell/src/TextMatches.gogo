@@ -1,0 +1,53 @@
+extends RefCounted
+
+# Match the pinned TextEdit word boundaries so the native highlights agree
+# with the counted and editable ranges. Offsets are String code points.
+const SEPARATORS = " \t!\"#$%&'()*+,-./:;<=>?@[\\]^`{|}~"
+
+static func scan(text: String, query: String, flags: int, limit: int = -1) -> PackedInt32Array:
+    var matches := PackedInt32Array()
+    if query.is_empty() or query.contains("\n"):
+        return matches
+    var exact := (flags & TextEdit.SEARCH_MATCH_CASE) != 0
+    var whole := (flags & TextEdit.SEARCH_WHOLE_WORDS) != 0
+    var left := whole and not SEPARATORS.contains(query[0])
+    var right := whole and not SEPARATORS.contains(query[-1])
+    var offset := 0
+    while offset < text.length():
+        var found := text.find(query, offset) if exact else text.findn(query, offset)
+        if found < 0:
+            break
+        var end := found + query.length()
+        if (left and found > 0 and not boundary(text[found - 1])) or (right and end < text.length() and not boundary(text[end])):
+            offset = found + 1
+            continue
+        matches.append(found)
+        if matches.size() == limit:
+            break
+        offset = end
+    return matches
+
+static func boundary(character: String) -> bool:
+    return character == "\n" or SEPARATORS.contains(character)
+
+static func line_starts(text: String) -> PackedInt32Array:
+    var offsets := PackedInt32Array([0])
+    var newline := text.find("\n")
+    while newline >= 0:
+        offsets.append(newline + 1)
+        newline = text.find("\n", newline + 1)
+    return offsets
+
+static func point(starts: PackedInt32Array, offset: int) -> Vector2i:
+    var row := starts.bsearch(offset, false) - 1
+    return Vector2i(offset - starts[row], row)
+
+static func replace(text: String, matches: PackedInt32Array, length: int, replacement: String) -> String:
+    var chunks := PackedStringArray()
+    var cursor := 0
+    for offset in matches:
+        chunks.append(text.substr(cursor, offset - cursor))
+        chunks.append(replacement)
+        cursor = offset + length
+    chunks.append(text.substr(cursor))
+    return "".join(chunks)

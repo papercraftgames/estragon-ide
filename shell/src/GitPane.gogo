@@ -1,0 +1,204 @@
+extends VBoxContainer
+
+signal open_requested(path: String)
+
+const Element = preload("../../addons/estragon/runtime/composition/element.gd")
+const Git = preload("ProjectGit.gd")
+const Desktop = preload("DesktopWindow.gd")
+
+@bindable var consented: bool
+@bindable var busy: bool
+@bindable var writable: bool
+@bindable var summary: String = "Inspect this project's local Git repository."
+@bindable var can_stage: bool
+@bindable var can_unstage: bool
+@bindable var staged_view: bool
+@bindable var description: String
+@bindable var commit_error: String
+var service: Git
+var thread: Thread
+var timer: Timer
+var revision: int
+var dirty_paths: Dictionary
+var selected: Dictionary
+var approved_commit: Dictionary
+var dispatch_operation: String
+
+func build_view() -> Element:
+    return <VBoxContainer size_flags_vertical={Control.SIZE_EXPAND_FILL}>
+        <HFlowContainer>
+            <Button visible={not self.consented} text="Inspect repository" disabled={self.busy} pressed={inspect} />
+            <Button visible={self.consented} text="Refresh Git" disabled={self.busy} pressed={refresh} />
+            <Button visible={self.consented} text="Create .gitignore" disabled={self.busy or not self.writable} pressed={run_job.bind("ignore")} />
+            <Button visible={self.consented} text="Review commit…" disabled={self.busy or not self.writable} pressed={run_job.bind("preview")} />
+            <Label text={self.summary} theme_type_variation="Detail" />
+        </HFlowContainer>
+        <HSplitContainer visible={self.consented} size_flags_vertical={Control.SIZE_EXPAND_FILL}>
+            <ItemList id="changes" custom_minimum_size={Vector2(148, 0)} theme_type_variation="WorkbenchList"
+                item_selected={choose} item_activated={open_source} />
+            <VBoxContainer>
+                <HFlowContainer>
+                    <CheckButton text="Staged diff" toggled={change_side} />
+                    <Button text="Stage file" disabled={not self.can_stage or self.busy or not self.writable} pressed={run_job.bind("stage")} />
+                    <Button text="Unstage file" disabled={not self.can_unstage or self.busy or not self.writable} pressed={run_job.bind("unstage")} />
+                    <Button text="History" disabled={self.busy} pressed={show_history} />
+                </HFlowContainer>
+                <Label text={self.description} theme_type_variation="Detail" text_overrun_behavior={TextServer.OVERRUN_TRIM_ELLIPSIS} />
+                <TextEdit id="diff" editable={false} size_flags_vertical={Control.SIZE_EXPAND_FILL} />
+            </VBoxContainer>
+        </HSplitContainer>
+        <ConfirmationDialog id="commit_dialog" title="Review local commit" ok_button_text="Commit locally"
+            dialog_hide_on_ok={false} confirmed={commit_local}>
+            <VBoxContainer>
+                <Label id="commit_identity" theme_type_variation="Detail" />
+                <Label text={self.commit_error} visible={not self.commit_error.is_empty()} theme_type_variation="Danger" />
+                <LineEdit id="commit_message" max_length={200} placeholder_text="Commit message" />
+                <TextEdit id="commit_diff" editable={false} custom_minimum_size={Vector2(0, 220)} size_flags_vertical={Control.SIZE_EXPAND_FILL} />
+            </VBoxContainer>
+        </ConfirmationDialog>
+    </VBoxContainer>
+
+var history: String
+
+func _ready() -> void:
+    timer = Timer.new()
+    timer.wait_time = 0.04
+    timer.timeout.connect(collect)
+    add_child(timer)
+
+func _exit_tree() -> void:
+    if thread != null:
+        thread.wait_to_finish()
+
+func configure(root: String) -> void:
+    revision += 1
+    service = Git.new(root)
+    consented = false
+    summary = "Inspect this project's local Git repository."
+    changes.clear()
+    diff.clear()
+    description = ""
+    selected.clear()
+    dirty_paths.clear()
+    approved_commit.clear()
+    commit_dialog.hide()
+    can_stage = false
+    can_unstage = false
+
+func inspect() -> void:
+    consented = true
+    refresh()
+
+func refresh() -> void:
+    if consented:
+        run_job("status")
+
+func choose(index: int) -> void:
+    selected = changes.get_item_metadata(index).duplicate()
+    change_side(staged_view)
+
+func change_side(value: bool) -> void:
+    staged_view = value
+    can_stage = false
+    can_unstage = false
+    if not selected.is_empty():
+        run_job("diff")
+
+func show_history() -> void:
+    description = "Recent local commits"
+    diff.text = history
+
+func open_source(index: int) -> void:
+    open_requested.emit(changes.get_item_metadata(index).path)
+
+func run_job(operation: String) -> void:
+    if busy or service == null or not consented:
+        return
+    if operation in ["stage", "unstage", "commit", "ignore"] and not writable:
+        return
+    dispatch_operation = operation
+    busy = true
+    thread = Thread.new()
+    var context := selected.duplicate()
+    context.staged = staged_view
+    var work := execute.bind(service, operation, context, approved_commit.duplicate(), commit_message.text, revision)
+    if thread.start(work) != OK:
+        busy = false
+        thread = null
+        summary = "Could not start Git inspection."
+        return
+    timer.start()
+
+func execute(git: Git, operation: String, context: Dictionary, reviewed: Dictionary, message: String, token: int) -> Dictionary:
+    var report: Dictionary
+    match operation:
+        "status": report = git.status()
+        "diff": report = git.diff(context.path, context.staged, context.state == "??")
+        "preview": report = git.commit_preview()
+        "commit": report = git.commit(reviewed, message)
+        "ignore": report = git.create_ignore()
+        _: report = git.update_index(operation, context)
+    return {"revision": token, "context": context, "report": report}
+
+func collect() -> void:
+    if thread == null or thread.is_alive():
+        return
+    var returned: Dictionary = thread.wait_to_finish()
+    thread = null
+    timer.stop()
+    busy = false
+    if returned.revision != revision:
+        return
+    var report: Dictionary = returned.report
+    if report.has("error"):
+        summary = report.error if not report.error.is_empty() else "Git could not complete the operation."
+        if dispatch_operation == "commit":
+            commit_error = summary
+        return
+    match dispatch_operation:
+        "status":
+            show_status(report)
+        "diff":
+            if selected.get("path") != returned.context.path or staged_view != returned.context.staged:
+                run_job("diff")
+                return
+            selected.preview = report.fingerprint
+            diff.text = report.display
+            description = selected.path + (" · IDE draft is separate" if dirty_paths.has(selected.path) else "")
+            can_stage = not staged_view and (selected.state == "??" or selected.state[1] != ".")
+            can_unstage = staged_view and selected.state != "??" and selected.state[0] != "." and not selected.state.contains("U")
+        "preview":
+            approved_commit = report
+            commit_error = ""
+            commit_identity.text = "%d staged files · %s\nAuthor %s\nCommitter %s" % [report.count, report.ref, report.author, report.committer]
+            commit_diff.text = report.display
+            commit_message.clear()
+            Desktop.popup(commit_dialog, Vector2i(580, 370))
+            commit_message.grab_focus()
+        _:
+            summary = report.notice
+            if dispatch_operation == "commit":
+                commit_dialog.hide()
+            refresh()
+
+func show_status(report: Dictionary) -> void:
+    changes.clear()
+    selected.clear()
+    diff.clear()
+    description = "Select a changed file to inspect its Git diff."
+    can_stage = false
+    can_unstage = false
+    history = report.history
+    summary = "%s · %d changed paths" % [report.branch, report.rows.size()]
+    for row in report.rows:
+        var label := "%s  %s" % [row.state, row.path.c_escape()]
+        if row.has("previous"):
+            label += "  ←  " + row.previous.c_escape()
+        if dirty_paths.has(row.path):
+            label += "  ·  IDE draft"
+        var index: int = changes.add_item(label)
+        changes.set_item_metadata(index, row)
+
+func commit_local() -> void:
+    if not approved_commit.is_empty():
+        run_job("commit")

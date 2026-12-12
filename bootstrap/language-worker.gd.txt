@@ -62,12 +62,14 @@ func handle(input_path: String, output_path: String, serving: bool) -> bool:
 		"request_id": request.get("request_id"), "source": request.source, "digest": text.sha256_text(),
 		"operation": request.get("operation"), "global_classes": ProjectSettings.get_global_class_list().size()}
 	match request.get("operation"):
-		"completion", "definition":
+		"completion", "definition", "signature", "components":
 			if not complete(request, reply, scope, source, text):
 				return false
 		"format":
 			var report := Formatter.new().format_source(text, source, true, 4)
 			reply.format = {"ok": report.ok, "edits": report.edits}
+		"project_symbols":
+			project_symbols(reply, scope)
 		"analyze", "design_edit":
 			analyze(request, reply, scope, text)
 		_:
@@ -117,6 +119,22 @@ func analyze(request: Dictionary, reply: Dictionary, scope, text: String) -> voi
 			"column": diagnostic.span.start.column, "message": diagnostic.message.left(1000)})
 	reply.symbols = symbols(text)
 
+func project_symbols(reply: Dictionary, scope) -> void:
+	reply.declarations = []
+	var files: Array = scope.sources.keys()
+	files.sort()
+	var count := 0
+	for path in files:
+		var text := FileAccess.get_file_as_string("res://" + path)
+		var declarations := symbols(text)
+		if declarations.is_empty():
+			continue
+		if count + declarations.size() > 2500:
+			reply.partial = true
+			return
+		count += declarations.size()
+		reply.declarations.append({"path": path, "digest": text.sha256_text(), "symbols": declarations})
+
 func symbols(text: String) -> Array:
 	var result := []
 	var lexical := Lexical.new()
@@ -156,7 +174,22 @@ func complete(request: Dictionary, reply: Dictionary, scope, source: String, tex
 			completion_model.metadata[Catalog.path(item)] = item.script
 	var model := completion_model
 	model.sources = {source: text}
-	if request.operation == "definition":
+	if request.operation == "components":
+		model._index(text, source)
+		var declared := {}
+		for candidate in model._project_items():
+			declared[candidate.path] = candidate
+		reply.components = []
+		for offered in model._project_options("", row).values():
+			var entry: Dictionary = declared.get(offered.import.path, {})
+			var native: String = entry.get("native", "")
+			var mode: String = request.get("designer_mode", "")
+			var base := "Node3D" if mode == "3d" else "CanvasItem"
+			if ClassDB.class_exists(native) and ClassDB.is_parent_class(native, base):
+				reply.components.append({"path": entry.source.trim_prefix("res://"), "alias": offered.insert, "base": native})
+			if reply.components.size() >= 150:
+				break
+	elif request.operation == "definition":
 		var symbol := str(request.get("symbol", ""))
 		var location: Dictionary = model.definition_location(text, source, symbol, row)
 		if location.is_empty():
@@ -166,6 +199,8 @@ func complete(request: Dictionary, reply: Dictionary, scope, source: String, tex
 					location = {"source": "res://" + authored, "row": 0, "column": 0}
 					break
 		reply.location = location
+	elif request.operation == "signature":
+		reply.hint = model.call_hint(text, source, lexical, row, col)
 	else:
 		var options: Array = model.candidates(text, source, lexical, row, col)
 		reply.options = options.slice(0, 180)

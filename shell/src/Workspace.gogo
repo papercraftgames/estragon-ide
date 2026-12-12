@@ -595,6 +595,7 @@ func setup_manager() -> void:
     preferences.version = version_label
     editor.apply_palette(current_palette())
     editor.source_font_baseline(session.values.code_size)
+    editor.configure_code_options(session.values)
     var args := OS.get_cmdline_user_args()
     if args.size() > 2 or (not args.is_empty() and not Files.safe_path(args[0])):
         status = "Launch with the absolute bootstrap directory and an optional Godot executable."
@@ -906,6 +907,7 @@ func apply_appearance() -> void:
     if editor != null:
         editor.apply_palette(colors)
         editor.source_font_baseline(session.values.code_size)
+        editor.configure_code_options(session.values)
     apply_glyphs()
 
 func apply_glyphs() -> void:
@@ -974,6 +976,8 @@ func change_preference(key: String, value: Variant) -> void:
         session.update({key: value})
         if key in ["theme", "ui_size", "code_size"]:
             apply_appearance()
+        elif key in ["code_wrap", "code_whitespace", "code_pairs"]:
+            editor.configure_code_options(session.values)
         elif key == "remember_location":
             update_parent()
         elif key == "allow_prerelease":
@@ -1246,6 +1250,8 @@ func cancel_navigation() -> void:
 
 const Keys = preload("CommandKeys.gd")
 const PRIMARY = KEY_MASK_CMD_OR_CTRL
+const BATCH_TWO_BINDINGS = ["format", "project_find", "replace", "quick_open", "go_line", "document_symbols",
+    "location_back", "location_forward", "comment", "duplicate_line", "next_tab", "previous_tab"]
 
 func setup_commands() -> void:
     register("preferences", "Preferences", KEY_COMMA, PRIMARY, toggle_preferences)
@@ -1255,11 +1261,14 @@ func setup_commands() -> void:
     register("save", "Save document", KEY_S, PRIMARY, editor.save_current)
     register("save_all", "Save all", KEY_S, PRIMARY | KEY_MASK_SHIFT, editor.save_all)
     register("close_tab", "Close tab", KEY_W, PRIMARY, editor.close_tab)
+    register("next_tab", "Next tab", KEY_TAB, KEY_MASK_CTRL, editor.cycle_tab.bind(1))
+    register("previous_tab", "Previous tab", KEY_TAB, KEY_MASK_CTRL | KEY_MASK_SHIFT, editor.cycle_tab.bind(-1))
     register("complete", "Complete code", KEY_SPACE, KEY_MASK_CTRL, editor.complete)
-    register("format", "Format source", KEY_F, PRIMARY | KEY_MASK_SHIFT, editor.format_current)
+    register("format", "Format source", KEY_F, PRIMARY | KEY_MASK_ALT, editor.format_current)
     register("editor", "Editor", KEY_E, KEY_MASK_ALT, focus_editor_command)
     register("projects", "Projects", KEY_M, KEY_MASK_ALT, manager_command)
     register("toolchains", "Toolchains", KEY_NONE, 0, show_engine_tools)
+    register("git", "Local Git", KEY_NONE, 0, editor.open_git)
     register("tools", "Project assets", KEY_T, KEY_MASK_ALT, show_project_tools)
     register("files", "Focus project files", KEY_1, KEY_MASK_ALT, editor.focus_files)
     register("source", "Focus source editor", KEY_2, KEY_MASK_ALT, editor.focus_source)
@@ -1271,6 +1280,26 @@ func setup_commands() -> void:
     register("build", "Build", KEY_B, PRIMARY, build_project)
     register("build_f7", "Build with F7", KEY_F7, 0, build_project)
     register("find", "Find in document", KEY_F, PRIMARY, editor.open_find)
+    register("replace", "Replace in document", KEY_H, PRIMARY | KEY_MASK_SHIFT, editor.open_find.bind(true))
+    register("project_find", "Find in Files", KEY_F, PRIMARY | KEY_MASK_SHIFT, editor.open_project_find)
+    register("project_replace", "Replace in Files", KEY_NONE, 0, editor.open_project_find.bind(true))
+    register("comment", "Toggle Line Comment", KEY_SLASH, PRIMARY, editor.editing_command.bind("comment"))
+    register("duplicate_line", "Duplicate Lines", KEY_D, PRIMARY | KEY_MASK_SHIFT, editor.editing_command.bind("duplicate"))
+    register("move_lines_up", "Move Lines Up", KEY_NONE, 0, editor.editing_command.bind("up"))
+    register("move_lines_down", "Move Lines Down", KEY_NONE, 0, editor.editing_command.bind("down"))
+    register("delete_lines", "Delete Lines", KEY_NONE, 0, editor.editing_command.bind("delete"))
+    register("indent_lines", "Indent Lines", KEY_NONE, 0, editor.editing_command.bind("indent"))
+    register("dedent_lines", "Dedent Lines", KEY_NONE, 0, editor.editing_command.bind("dedent"))
+    register("fold_line", "Fold or Unfold at Caret", KEY_NONE, 0, editor.editing_command.bind("fold"))
+    register("parameter_info", "Parameter Info", KEY_NONE, 0, editor.parameter_info)
+    register("refactoring_availability", "Refactoring Availability", KEY_NONE, 0, editor.refactoring_unavailable)
+    register("quick_open", "Quick Open", KEY_P, PRIMARY, editor.open_navigator.bind("file"))
+    register("go_line", "Go to Line", KEY_L, PRIMARY, editor.open_navigator.bind("line"))
+    register("document_symbols", "Document Symbols", KEY_O, PRIMARY | KEY_MASK_SHIFT, editor.open_navigator.bind("document"))
+    register("project_symbols", "Project Symbols", KEY_NONE, 0, editor.open_navigator.bind("project"))
+    register("location_back", "Go Back", KEY_BRACKETLEFT, PRIMARY | KEY_MASK_ALT, editor.history_jump.bind(true))
+    register("location_forward", "Go Forward", KEY_BRACKETRIGHT, PRIMARY | KEY_MASK_ALT, editor.history_jump.bind(false))
+    register("last_edit", "Go to Last Edit", KEY_NONE, 0, editor.navigate_last_edit)
     register("undo", "Undo", KEY_Z, PRIMARY, editor.undo_edit)
     register("redo", "Redo", KEY_Z, PRIMARY | KEY_MASK_SHIFT, editor.redo_edit)
     register("new_file", "New Gogo file…", KEY_NONE, 0, editor.new_file)
@@ -1307,9 +1336,20 @@ func setup_commands() -> void:
     editor_view.get_popup().add_child(resize)
     populate_commands(resize, ["grow_left", "shrink_left", "grow_right", "shrink_right", "grow_bottom", "shrink_bottom"])
     editor_view.get_popup().add_submenu_node_item("Resize panels", resize)
-    populate_commands(editor_file.get_popup(), ["new", "open", "", "new_file", "new_folder", "rename_file", "delete_file", "", "save", "save_all", "close_tab"])
-    populate_commands(editor_edit.get_popup(), ["undo", "redo", "", "find", "complete", "format", "", "preferences"])
-    populate_commands(editor_project.get_popup(), ["build", "run", "stop", "", "assets", "settings", "export", "", "set_entry", "refresh_files", "switch_toolchain", "toolchains"])
+    populate_commands(editor_file.get_popup(), ["new", "open", "", "new_file", "new_folder", "rename_file", "delete_file", "", "save", "save_all", "close_tab", "next_tab", "previous_tab"])
+    populate_commands(editor_edit.get_popup(), ["undo", "redo", "", "find", "replace", "project_find", "project_replace", "", "complete", "parameter_info", "format", "refactoring_availability", "", "preferences"])
+    var lines := PopupMenu.new()
+    lines.name = "EditLines"
+    editor_edit.get_popup().add_child(lines)
+    populate_commands(lines, ["comment", "duplicate_line", "move_lines_up", "move_lines_down", "delete_lines",
+        "indent_lines", "dedent_lines", "fold_line"])
+    editor_edit.get_popup().add_submenu_node_item("Lines", lines)
+    var go := PopupMenu.new()
+    go.name = "Navigate"
+    editor_edit.get_popup().add_child(go)
+    populate_commands(go, ["quick_open", "go_line", "document_symbols", "project_symbols", "", "location_back", "location_forward", "last_edit"])
+    editor_edit.get_popup().add_submenu_node_item("Navigate", go)
+    populate_commands(editor_project.get_popup(), ["build", "run", "stop", "", "assets", "settings", "export", "", "set_entry", "refresh_files", "git", "switch_toolchain", "toolchains"])
 
 func register(id: String, label: String, key: Key, modifiers: int, action: Callable) -> void:
     var chord := int(key) | modifiers
@@ -1378,12 +1418,14 @@ func refresh_keymap() -> void:
         var hint := Keys.label(command.chord)
         entry[0].tooltip_text = command.label if hint.is_empty() else command.label + " · " + hint
 
-func binding_conflict(id: String, chord: int) -> String:
+func binding_conflict(id: String, chord: int, migrating: Dictionary = {}) -> String:
     if chord == KEY_NONE or chord == commands[id].default:
         return ""
     if not Keys.safe_custom(chord):
         return "Choose a modified key or function key that is available to the IDE."
     for other in commands:
+        if other != id and migrating.has(other):
+            continue
         if other != id and (Keys.matches(commands[other].chord, chord, other) or Keys.matches(commands[other].default, chord, other)):
             return "This shortcut belongs to " + commands[other].label + ". Choose a different shortcut."
     for action in InputMap.get_actions():
@@ -1402,8 +1444,15 @@ func load_keymap() -> void:
         if not binding_listed(id) or binding_locked(id) or not overrides.has(id):
             continue
         var chord: int = overrides[id]
-        if binding_conflict(id, chord).is_empty():
+        var displaced := {}
+        if chord != KEY_NONE:
+            for other in BATCH_TWO_BINDINGS:
+                if other != id and not overrides.has(other) and Keys.matches(commands[other].chord, chord, other):
+                    displaced[other] = true
+        if binding_conflict(id, chord, displaced).is_empty():
             commands[id].chord = chord
+            for other in displaced:
+                commands[other].chord = KEY_NONE
 
 func change_binding(id: String, chord: int) -> void:
     if not commands.has(id) or not binding_listed(id) or binding_locked(id):
@@ -1464,7 +1513,18 @@ func command_enabled(id: String) -> bool:
         return not busy and not editor.transaction
     if id in ["rename_file", "delete_file"]:
         return editor.can_mutate_selection()
-    if id in ["close_tab", "find"]:
+    if id == "replace":
+        return editor.editable_source and not editor.locked
+    if id in ["project_find", "project_replace"]:
+        return not run_session_open
+    if id in ["document_symbols", "project_symbols"]:
+        return editor.editable_source and not run_session_open and not editor.locked
+    if id in ["comment", "duplicate_line", "move_lines_up", "move_lines_down", "delete_lines",
+            "indent_lines", "dedent_lines", "fold_line", "parameter_info", "refactoring_availability"]:
+        return editor.mode == "code" and editor.editable_source and not editor.locked and not editor.transaction
+    if id in ["next_tab", "previous_tab"]:
+        return editor.tabs.size() > 1 and not run_session_open
+    if id in ["close_tab", "find", "go_line"]:
         return not editor.active.is_empty()
     return true
 
@@ -1498,7 +1558,7 @@ func workbench_cursor_reported(value: String) -> void:
 func _input(event: InputEvent) -> void:
     if not event is InputEventKey or not event.pressed or event.echo or client == null or startup:
         return
-    if trust_dialog.visible or navigation_dialog.visible or open_dialog.visible or picker.active or project_tools.folder_dialog.visible or editor.dialog.visible or toolchains_view.details.visible:
+    if trust_dialog.visible or navigation_dialog.visible or open_dialog.visible or picker.active or project_tools.folder_dialog.visible or editor.dialog.visible or editor.git_pane.commit_dialog.visible or editor.navigation_picker.visible or toolchains_view.details.visible:
         return
     if preferences_open and preferences.capture_key(event):
         get_viewport().set_input_as_handled()

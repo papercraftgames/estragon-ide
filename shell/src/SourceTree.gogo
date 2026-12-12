@@ -23,13 +23,13 @@ static func valid(path: Variant) -> bool:
 static func valid_name(part: String) -> bool:
     return part.replace("-", "_").is_valid_ascii_identifier() and not part.begins_with("-")
 
-static func inventory(root: String, read_contents: bool = true) -> Dictionary:
-    var state := {"sources": {}, "artifacts": {}, "directories": [], "bytes": 0}
-    if not Files.safe_path(root.path_join("src")) or not walk(root, "src", state, read_contents):
+static func inventory(root: String, read_contents: bool = true, listing: bool = false) -> Dictionary:
+    var state := {"sources": {}, "artifacts": {}, "directories": [], "bytes": 0, "skipped": 0}
+    if not Files.safe_path(root.path_join("src")) or not walk(root, "src", state, read_contents, listing):
         return {"error": "The source tree contains an unsupported path, symlink, or file, or exceeds its limits."}
     return state
 
-static func walk(root: String, relative: String, state: Dictionary, read_contents: bool) -> bool:
+static func walk(root: String, relative: String, state: Dictionary, read_contents: bool, listing: bool) -> bool:
     var directory := DirAccess.open(root.path_join(relative))
     if directory == null or relative.length() > 180:
         return false
@@ -37,23 +37,32 @@ static func walk(root: String, relative: String, state: Dictionary, read_content
     directory.include_hidden = true
     for name in directory.get_directories():
         var child := relative.path_join(name)
-        if directory.is_link(name) or not valid_name(name):
-            return false
-        if name == "generated":
-            if not collect_artifacts(root, child, state):
+        if directory.is_link(name) or not valid_name(name) or (listing and name != "generated" and name in Scope.EXCLUDED):
+            if not listing:
                 return false
-        elif name in Scope.EXCLUDED or not walk(root, child, state, read_contents):
-            return false
+            state.skipped += 1
+            continue
+        if name == "generated":
+            if not listing and not collect_artifacts(root, child, state):
+                return false
+        elif name in Scope.EXCLUDED or not walk(root, child, state, read_contents, listing):
+            if not listing:
+                return false
+            state.skipped += 1
     for name in directory.get_files():
         var path := relative.path_join(name)
         if not valid(path) or directory.is_link(name) or state.sources.size() >= MAX_FILES:
-            return false
+            if not listing:
+                return false
+            state.skipped += 1
+            continue
         var file := FileAccess.open(root.path_join(path), FileAccess.READ)
-        if file == null or file.get_length() > MAX_SOURCE:
-            return false
+        if file == null or file.get_length() > MAX_SOURCE or state.bytes + file.get_length() > MAX_BYTES:
+            if not listing:
+                return false
+            state.skipped += 1
+            continue
         state.bytes += file.get_length()
-        if state.bytes > MAX_BYTES:
-            return false
         if not read_contents:
             state.sources[path] = ""
             continue

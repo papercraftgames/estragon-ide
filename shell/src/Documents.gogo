@@ -21,8 +21,24 @@ static func recovery_dir(project: String) -> String:
     return ProjectSettings.globalize_path("user://drafts").path_join(project.sha256_text())
 
 static func has_recovery(project: String) -> bool:
-    var folder := DirAccess.open(recovery_dir(project))
-    return folder != null and Array(folder.get_files()).any(func(name): return name.ends_with(".json"))
+    var directory := recovery_dir(project)
+    for location in recovery_directories(directory):
+        var folder := DirAccess.open(location)
+        if folder != null and Array(folder.get_files()).any(func(name): return name.ends_with(".json")):
+            return true
+    return false
+
+static func recovery_directories(directory: String) -> PackedStringArray:
+    var result := PackedStringArray()
+    var folder := DirAccess.open(directory) if Files.safe_path(directory) else null
+    if folder != null:
+        var groups := folder.get_directories()
+        groups.reverse()
+        for group in groups:
+            if group.begins_with("batch-") and not folder.is_link(group):
+                result.append(directory.path_join(group))
+        result.append(directory)
+    return result
 
 func draft_path(path: String) -> String:
     return draft_dir.path_join(path.sha256_text() + "." + session + ".json")
@@ -51,9 +67,11 @@ func read_draft(file: String, path: String = "") -> Dictionary:
                 or name != key + "." + draft.session + ".json" or not Catalog.whole(draft.get("pid"), 1, 2147483647):
             return {}
         var pid := int(draft.pid)
-        if draft.session != session and owner_active(pid, str(draft.get("owner", ""))):
+        if pid != OS.get_process_id() and owner_active(pid, str(draft.get("owner", ""))):
             return {}
-    return {"record": draft, "file": file, "hash": Files.sha(bytes), "time": FileAccess.get_modified_time(file)}
+    var modified := FileAccess.get_modified_time(file) * 1000000
+    var stamp := int(draft.updated) if Catalog.whole(draft.get("updated"), 0, 4102444800000000) else modified
+    return {"record": draft, "file": file, "hash": Files.sha(bytes), "time": stamp}
 
 static func owner_active(pid: int, identity: String) -> bool:
     # OS.is_process_running tracks processes started by this IDE.
@@ -69,20 +87,15 @@ static func owner_active(pid: int, identity: String) -> bool:
     return true
 
 func recoverable(path: String) -> Dictionary:
-    var folder := DirAccess.open(draft_dir) if Files.safe_path(draft_dir) else null
-    if folder == null:
-        return {}
-    var own := read_draft(draft_path(path), path)
-    if not own.is_empty():
-        return own
-    var best := {}
     var prefix := path.sha256_text() + "."
-    for name in folder.get_files():
-        if not name.begins_with(prefix) or not name.ends_with(".json"):
-            continue
-        var candidate := read_draft(draft_dir.path_join(name), path)
-        if not candidate.is_empty() and (best.is_empty() or candidate.time >= best.time):
-            best = candidate
+    var best := {}
+    for location in recovery_directories(draft_dir):
+        for name in DirAccess.get_files_at(location):
+            if not name.begins_with(prefix) or not name.ends_with(".json"):
+                continue
+            var candidate := read_draft(location.path_join(name), path)
+            if not candidate.is_empty() and (best.is_empty() or candidate.time > best.time):
+                best = candidate
     return best
 
 func disk_hash(path: String) -> String:
@@ -117,7 +130,14 @@ func open_file(path: String) -> Dictionary:
     entry.merge(source, true)
     if not recovery.is_empty():
         var draft: Dictionary = recovery.record
-        entry.recovered = {"file": recovery.file, "hash": recovery.hash}
+        var from_group: bool = recovery.file.get_base_dir() != draft_dir
+        if from_group and draft.session == session:
+            entry.slot = recovery.file
+            entry.slot_session = session
+        else:
+            entry.recovered = {"file": recovery.file, "hash": recovery.hash}
+        if draft.get("predecessors") is Array:
+            entry.predecessors = draft.predecessors
         entry.text = editor_text(draft.text)
         entry.dirty = source.is_empty() or entry.text != source.text
         if entry.dirty:
@@ -141,11 +161,10 @@ static func draft_position(value: Variant) -> int:
 
 func recovery_paths() -> PackedStringArray:
     var paths := PackedStringArray()
-    var folder := DirAccess.open(draft_dir)
-    if folder != null:
-        for name in folder.get_files():
+    for location in recovery_directories(draft_dir):
+        for name in DirAccess.get_files_at(location):
             if name.ends_with(".json"):
-                var draft := read_draft(draft_dir.path_join(name))
+                var draft := read_draft(location.path_join(name))
                 if not draft.is_empty() and not draft.record.path in paths:
                     paths.append(draft.record.path)
     return paths
@@ -171,41 +190,75 @@ func edit(path: String, text: String, row: int, column: int) -> void:
     entry.content_digest = text.sha256_text()
     entry.dirty = entry.get("orphan", false) or entry.content_digest != entry.baseline
 
+func draft_bytes(entry: Dictionary, journal_session: String, predecessors: Array = []) -> PackedByteArray:
+    var record := {"path": entry.path, "disk": entry.disk, "text": entry.text, "baseline": entry.baseline, "crlf": entry.crlf,
+        "session": journal_session, "pid": OS.get_process_id(), "owner": owner, "row": entry.row, "column": entry.column,
+        "updated": int(Time.get_unix_time_from_system() * 1000000),
+        "vertical": entry.get("vertical", 0), "horizontal": entry.get("horizontal", 0)}
+    if entry.has("selection"):
+        record.anchor = [entry.selection.x, entry.selection.y]
+    if not predecessors.is_empty():
+        record.predecessors = predecessors
+    return JSON.stringify(record).to_utf8_buffer()
+
 func persist(path: String) -> bool:
     var entry: Dictionary = entries[path]
     if not entry.dirty:
         return clear_recovery(entry)
-    var record := {"path": path, "disk": entry.disk, "text": entry.text, "baseline": entry.baseline, "crlf": entry.crlf,
-        "session": session, "pid": OS.get_process_id(), "owner": owner, "row": entry.row, "column": entry.column,
-        "vertical": entry.get("vertical", 0), "horizontal": entry.get("horizontal", 0)}
-    if entry.has("selection"):
-        record.anchor = [entry.selection.x, entry.selection.y]
-    var bytes := JSON.stringify(record).to_utf8_buffer()
+    var slot: String = entry.get("slot", draft_path(path))
+    var bytes := draft_bytes(entry, entry.get("slot_session", session), entry.get("predecessors", []))
     if bytes.size() > DRAFT_LIMIT or not Files.safe_path(draft_dir) or DirAccess.make_dir_recursive_absolute(draft_dir) != OK \
-            or not Files.write_atomic(draft_path(path), bytes):
+            or not Files.write_atomic(slot, bytes):
         return false
-    if entry.get("recovered", {}).get("file") == draft_path(path):
+    if entry.get("recovered", {}).get("file") == slot:
         entry.erase("recovered")
     return retire_recovered(entry)
+
+func retire_predecessors(entry: Dictionary) -> bool:
+    for reference in entry.get("predecessors", []):
+        if not reference is Dictionary or not reference.get("file") is String or not reference.get("hash") is String:
+            return false
+        var file: String = reference.file
+        var parent := file.get_base_dir()
+        if parent != draft_dir and (parent.get_base_dir() != draft_dir or not parent.get_file().begins_with("batch-")):
+            return false
+        if not file.get_file().begins_with(entry.path.sha256_text() + "."):
+            return false
+        var old := read_draft(file, entry.path)
+        if old.get("hash") == reference.hash and not remove_journal(file):
+            return false
+    return true
+
+func remove_journal(file: String) -> bool:
+    if FileAccess.file_exists(file) and (not Files.safe_path(file) or DirAccess.remove_absolute(file) != OK):
+        return false
+    if file.get_base_dir() != draft_dir and DirAccess.get_files_at(file.get_base_dir()).is_empty():
+        DirAccess.remove_absolute(file.get_base_dir())
+    return true
 
 func retire_recovered(entry: Dictionary) -> bool:
     var adopted: Dictionary = entry.get("recovered", {})
     if adopted.is_empty():
         return true
     var current := read_draft(adopted.file, entry.path)
-    if current.get("hash") == adopted.hash and DirAccess.remove_absolute(adopted.file) != OK:
+    if current.get("hash") == adopted.hash and (not retire_predecessors(entry) or not remove_journal(adopted.file)):
         return false
     entry.erase("recovered")
     return true
 
 func clear_recovery(entry: Dictionary) -> bool:
-    var path := draft_path(entry.path)
-    if FileAccess.file_exists(path) and (not Files.safe_path(path) or DirAccess.remove_absolute(path) != OK):
+    var path: String = entry.get("slot", draft_path(entry.path))
+    if not retire_predecessors(entry) or not remove_journal(path):
         return false
+    entry.erase("slot")
+    entry.erase("slot_session")
     # The owned file may itself have been loaded before a same-process switch.
     if entry.get("recovered", {}).get("file") == path:
         entry.erase("recovered")
-    return retire_recovered(entry)
+    var retired := retire_recovered(entry)
+    if retired:
+        entry.erase("predecessors")
+    return retired
 
 func flush() -> bool:
     var ok := true
@@ -213,6 +266,118 @@ func flush() -> bool:
         if not persist(path):
             ok = false
     return ok
+
+func search_snapshot(path: String) -> Dictionary:
+    var absolute := root.path_join(path)
+    if not Tree.valid(path) or not Files.safe_path(absolute):
+        return {}
+    var current: Dictionary = entries.get(path, {})
+    if current.is_empty():
+        var recovery := recoverable(path)
+        if not recovery.is_empty():
+            return {"text": editor_text(recovery.record.text), "digest": editor_text(recovery.record.text).sha256_text(), "disk": recovery.record.disk}
+    elif current.dirty:
+        return {"text": current.text, "digest": current.content_digest, "disk": current.disk}
+    var file := FileAccess.open(absolute, FileAccess.READ)
+    if file == null or file.get_length() > Tree.MAX_SOURCE:
+        return {}
+    var bytes := file.get_buffer(file.get_length())
+    var source := bytes.get_string_from_utf8()
+    if source.to_utf8_buffer() != bytes or bytes.has(0):
+        return {}
+    var visible := editor_text(source)
+    return {"text": visible, "digest": visible.sha256_text(), "disk": Files.sha(bytes)}
+
+func validate_text_edit(path: String, entry: Dictionary, after: String) -> String:
+    var absolute := root.path_join(path)
+    var disk := Files.read_bytes(absolute, Tree.MAX_SOURCE)
+    var original := disk.get_string_from_utf8()
+    if entry.conflict or entry.get("orphan", false) or entry.disk.is_empty() or not FileAccess.file_exists(absolute) \
+            or Files.sha(disk) != entry.disk:
+        return "Source changed on disk at " + path + ". Refresh it before replacing text."
+    if original.replace("\r\n", "").contains("\r") or (not entry.crlf and original.contains("\r")):
+        return "Mixed or unsupported line endings at " + path + "."
+    if authored_bytes(entry, after).size() > Tree.MAX_SOURCE:
+        return "The replacement exceeds the source size limit at " + path + "."
+    return ""
+
+static func authored_bytes(entry: Dictionary, value: String) -> PackedByteArray:
+    return (value.replace("\n", "\r\n") if entry.crlf else value).to_utf8_buffer()
+
+func apply_workspace_edit(edits: Dictionary) -> String:
+    if edits.is_empty() or edits.size() > 32:
+        return "A workspace edit must affect 1 to 32 Gogo files."
+    if not acquire():
+        return "The project is busy. Refresh the preview and try again."
+    var error := publish_workspace_drafts(edits)
+    release()
+    return error
+
+func publish_workspace_drafts(edits: Dictionary) -> String:
+    var candidates := {}
+    var total := 0
+    for path in edits:
+        var entry := open_file(path)
+        var edit: Dictionary = edits[path]
+        if entry.is_empty() or entry.conflict or entry.get("orphan", false) or entry.disk != edit.disk \
+                or entry.content_digest != edit.digest or entry.text != edit.before or disk_hash(path) != edit.disk:
+            return "Source or disk changed at " + path + ". Refresh the replacement preview."
+        var validation := validate_text_edit(path, entry, edit.after)
+        if not validation.is_empty():
+            return validation
+        var candidate := entry.duplicate(true)
+        candidate.text = edit.after
+        candidate.content_digest = candidate.text.sha256_text()
+        candidate.dirty = candidate.content_digest != candidate.baseline
+        var encoded := authored_bytes(entry, edit.after)
+        total += encoded.size()
+        if total > 4194304:
+            return "The workspace edit exceeds the 4 MiB draft limit."
+        var predecessors: Array = candidate.get("predecessors", [])
+        if not candidate.get("recovered", {}).is_empty():
+            predecessors.append(candidate.recovered)
+        var previous_file: String = candidate.get("slot", draft_path(path))
+        var previous := read_draft(previous_file, path)
+        if not previous.is_empty():
+            predecessors.append({"file": previous.file, "hash": previous.hash})
+        candidate.erase("recovered")
+        candidate.predecessors = predecessors
+        candidates[path] = candidate
+
+    var id := "%020d-%s" % [int(Time.get_unix_time_from_system() * 1000000), Files.nonce()]
+    var staging := draft_dir.path_join("stage-" + id)
+    var published := draft_dir.path_join("batch-" + id)
+    if not Files.safe_path(draft_dir) or DirAccess.make_dir_recursive_absolute(draft_dir) != OK \
+            or DirAccess.make_dir_absolute(staging) != OK:
+        return "Could not stage workspace recovery drafts."
+    var failure := ""
+    for path in candidates:
+        var candidate: Dictionary = candidates[path]
+        var name := draft_path(path).get_file()
+        candidate.slot = published.path_join(name)
+        candidate.slot_session = session
+        var bytes := draft_bytes(candidate, session, candidate.predecessors)
+        if bytes.size() > DRAFT_LIMIT or not Files.write_bytes(staging.path_join(name), bytes):
+            failure = "Could not stage workspace recovery drafts. Buffers were kept."
+            break
+    if failure.is_empty():
+        for path in candidates:
+            if disk_hash(path) != candidates[path].disk:
+                failure = "Disk changed before publication at " + path + ". Buffers were kept."
+                break
+    if failure.is_empty() and Files.rename(staging, published, false) != OK:
+        failure = "Could not publish workspace recovery drafts. Buffers were kept."
+    if not failure.is_empty():
+        for name in DirAccess.get_files_at(staging):
+            DirAccess.remove_absolute(staging.path_join(name))
+        DirAccess.remove_absolute(staging)
+        return failure
+    for path in candidates:
+        var candidate: Dictionary = candidates[path]
+        entries[path] = candidate
+        if not candidate.dirty:
+            clear_recovery(candidate)
+    return ""
 
 func has_unsaved() -> bool:
     for entry in entries.values():
@@ -299,8 +464,7 @@ func save_locked(paths: Array) -> String:
             persist(path)
             failure = "External change at " + path + ". The disk version and your draft were kept."
             break
-        var text: String = entry.text.replace("\n", "\r\n") if entry.crlf else entry.text
-        var bytes := text.to_utf8_buffer()
+        var bytes := authored_bytes(entry, entry.text)
         if bytes.size() > Tree.MAX_SOURCE or not persist(path):
             failure = "Save refused at " + path + ". The draft or source size could not be verified."
             break

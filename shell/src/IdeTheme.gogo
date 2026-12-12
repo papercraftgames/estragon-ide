@@ -177,6 +177,8 @@ static func make(colors: Dictionary, ui_size: int, code_size: int) -> Theme:
         theme.set_color("completion_selected_color", type, selected)
         theme.set_color("completion_existing_color", type, hover)
         theme.set_color("current_line_color", type, rail)
+        theme.set_color("search_result_color", type, Color("#51421f") if work.v < 0.5 else Color("#fff0be"))
+        theme.set_color("search_result_border_color", type, Color("#ad8a46") if work.v < 0.5 else Color("#a37422"))
         theme.set_color("line_number_color", type, muted)
         theme.set_color("brace_mismatch_color", type, Color(colors.danger))
     for type in ["Tree", "ItemList"]:

@@ -106,7 +106,7 @@ Double-click **Code** to toggle an editor-only view and double-click again
 to restore pane visibility and dimensions.
 
 Use **Ctrl + S** to save, **Ctrl + Shift + S** to save all, **Ctrl + W** to
-close the current tab, **Ctrl + Shift + F** to format, **Ctrl + F** to search
+close the current tab, **Ctrl + Alt + F** to format, **Ctrl + F** to search
 the document and **Ctrl + B** to build. On macOS use Command for these
 shortcuts. **F5** runs on all desktop platforms. **Ctrl + Space** requests
 completion on every platform. On macOS, the operating system may reserve
@@ -139,6 +139,58 @@ tab or the IDE keeps recovery drafts in IDE user data. Concurrent IDEs keep
 separate draft journals. Rename and delete can be refused when the workspace
 detects a possible source dependency. Delete requires confirmation and keeps
 a recovery copy.
+
+### Search and navigation
+
+**Find in document** highlights literal matches as you type. Use Enter and
+Shift+Enter to move through the results, and Esc to return to Code. The bar
+also has case and whole-word options and document replacement. Replace All
+is a single undo action. The default for **Find in Files** is
+Cmd/Ctrl+Shift+F. Existing keyboard overrides are kept.
+
+The Search tab checks managed Gogo source under `src/`, including unsaved
+buffers and recovery drafts, with an optional path filter. Generated files,
+dependencies, links and binary assets are outside its scope. **Replace in
+Files** previews old and new text by match. Uncheck matches to exclude them,
+then apply the checked changes. The IDE publishes one recoverable group of
+drafts and leaves Save to you. **Revert last replacement** requires the
+affected buffers and disk revisions to still match the operation. Refresh the
+preview after a file changes. Queries and replacements are single line.
+Project search shows up to 400 matches and a workspace replacement can affect
+up to 32 files and 4 MiB of draft source.
+
+Use **Quick Open** (Cmd/Ctrl+P) to find Gogo files by name or path. **Go to
+Line** (Cmd/Ctrl+L) accepts a one-based line or `line:column`. The Navigate
+menu also includes document and project declarations, Back and Forward,
+and the last edit location. Declarations use the locked source tools.
+Semantic references and rename require SDK support tracked in
+[Estragon #291](https://github.com/papercraftgames/Estragon/issues/291).
+
+**New Gogo file** offers native 2D and 3D components and a code-only
+RefCounted model. Choose a path under `src/`. The Designer's **Insert
+another type…** lists compatible authored components when the locked
+tooling is available. Use **Preferences → Appearance** for wrapping,
+whitespace marks and native bracket pairing in ordinary Gogo code. The
+editor and formatter use four spaces.
+
+### Local Git
+
+Open the Git tab and choose **Inspect repository**. It uses the installed
+system Git on Linux or macOS for a repository rooted at the managed project.
+Git reads working files and the index from disk. The IDE marks unsaved
+buffers separately. Review a diff before staging or unstaging a managed
+path. **Review commit…** previews the entire eligible staging index and
+Git identity before an explicit local commit. Repositories with configuration
+includes, filters, redirected storage, or commit hooks may require your Git
+client. Setup and ordinary editing work without Git.
+
+Version the authored Gogo, assets, and `estragon.ide.json`. Use **Create
+.gitignore** explicitly for a repository that has no ignore file. It excludes
+generated project settings, the installed SDK, generated scripts and maps,
+local locks and import metadata. Use the managed project settings in the
+lock to persist settings through a clean checkout. Reopen a source-only
+checkout with the same reviewed toolchain available and trigger a trusted
+Build to regenerate the native artifacts. Drafts live in IDE user data.
 
 ## Designer and Preview
 
