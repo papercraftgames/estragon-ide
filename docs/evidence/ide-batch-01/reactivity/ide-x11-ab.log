@@ -1,0 +1,110 @@
+
+CASE before
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+WARNING: Could not set V-Sync mode, as changing V-Sync mode is not supported by the graphics driver.
+     at: set_use_vsync (platform/linuxbsd/x11/gl_manager_x11.cpp:372)
+OpenGL API 4.5 (Core Profile) Mesa 22.3.6 - Compatibility - Using Device: Mesa/X.org - llvmpipe (LLVM 15.0.6, 256 bits)
+
+MARK probe_ready 437686
+MARK scene_loaded 2002790
+MARK scene_instantiated 2007676
+MARK scene_added 2062245
+MARK first_draw 4944039
+LOGO frame=0 offset=(0.0, 0.0) mode=0 scale=1.0 resizes=0
+MARK shell_interactive 9232033
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+
+SCOPE {"commits":{"editor":0,"workspace":20},"draws":[868890,814053,761760,709324,697021,705586,684004,693974,665311,726840,687677,741650,684667,670686,745331,715386,685585,813184,723851,762428],"profile":{"counts":{"drains":20,"elements":5800,"getter_reads":3840,"jobs":20,"metadata_builds":520,"normalized_elements":2900,"order_comparisons":3000,"preflights":2900,"property_writes":20,"reconciles":2900,"render_cache_misses":20,"schedule_requests":20,"validations":2900,"views":20},"timings_us":{"computation":[833593,775468,728300,679326,663766,675260,651712,662671,634650,695451,654841,709970,653923,638496,711455,683896,651117,778292,690984,730070],"drain":[834123,775932,729055,679937,664432,675778,652390,663289,635236,695995,655410,710541,654516,639008,712130,684388,651721,778861,691588,730632],"view":[4681,3804,4121,3962,4659,4129,4136,3749,3930,4806,3892,4166,4785,3954,4182,4326,4216,4198,4248,4925]}}}
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+WARNING: Could not set V-Sync mode, as changing V-Sync mode is not supported by the graphics driver.
+     at: set_use_vsync (platform/linuxbsd/x11/gl_manager_x11.cpp:372)
+OpenGL API 4.5 (Core Profile) Mesa 22.3.6 - Compatibility - Using Device: Mesa/X.org - llvmpipe (LLVM 15.0.6, 256 bits)
+
+MARK probe_ready 808953
+MARK scene_loaded 2454292
+MARK scene_instantiated 2459953
+MARK scene_added 2515689
+MARK first_draw 5992443
+LOGO frame=0 offset=(0.0, 0.0) mode=0 scale=1.0 resizes=0
+MARK shell_interactive 7982232
+COLD worker_pid=-1
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+
+TRIAL files=1 n=0 injection=13147173 key=14028307 text=14035244 options=17162188 drawn=17194578 return=17212573 edit=17294606 edit_drawn=17924831
+EDIT_PROFILE {"files":1,"profile":{"counts":{"drains":3,"elements":1136,"getter_reads":669,"jobs":4,"metadata_builds":100,"normalized_elements":568,"order_comparisons":584,"preflights":568,"property_writes":5,"reconciles":568,"render_cache_misses":4,"schedule_requests":4,"validations":568,"views":4},"timings_us":{"computation":[590292,241108,595368,601703],"drain":[832283,595766,602133],"view":[5885,3376,3634,4158]}},"trial":0}
+TRIAL files=1 n=1 injection=18525498 key=19122947 text=19127948 options=19711786 drawn=19738112 return=19761850 edit=19800396 edit_drawn=20385212
+EDIT_PROFILE {"files":1,"profile":{"counts":{"drains":3,"elements":870,"getter_reads":576,"jobs":3,"metadata_builds":78,"normalized_elements":435,"order_comparisons":450,"preflights":435,"property_writes":3,"reconciles":435,"render_cache_misses":3,"schedule_requests":3,"validations":435,"views":3},"timings_us":{"computation":[543433,524028,558913],"drain":[544264,524414,559326],"view":[5206,3016,5028]}},"trial":1}
+TRIAL files=1 n=2 injection=20938078 key=21545294 text=21550300 options=22179731 drawn=22208354 return=22229518 edit=22271504 edit_drawn=22938277
+EDIT_PROFILE {"files":1,"profile":{"counts":{"drains":3,"elements":870,"getter_reads":576,"jobs":3,"metadata_builds":78,"normalized_elements":435,"order_comparisons":450,"preflights":435,"property_writes":3,"reconciles":435,"render_cache_misses":3,"schedule_requests":3,"validations":435,"views":3},"timings_us":{"computation":[551493,543578,637206],"drain":[551881,544316,637708],"view":[5246,3119,5617]}},"trial":2}
+TRIAL files=1 n=3 injection=23563717 key=24162954 text=24169186 options=24818635 drawn=24847503 return=24868539 edit=24909937 edit_drawn=25519233
+EDIT_PROFILE {"files":1,"profile":{"counts":{"drains":3,"elements":870,"getter_reads":576,"jobs":3,"metadata_builds":78,"normalized_elements":435,"order_comparisons":450,"preflights":435,"property_writes":3,"reconciles":435,"render_cache_misses":3,"schedule_requests":3,"validations":435,"views":3},"timings_us":{"computation":[534658,551778,582058],"drain":[535352,552319,582640],"view":[5638,4623,6595]}},"trial":3}
+NAV files=1 caret_events=17 frames=16 duration_us=12466019 start_column=0 scroll_events=1 scroll=3.000000 scroll_draw_us=57719
+TYPING files=1 keys=16 draws=1 text_complete=true latest_key_to_frame_us=[957034]
+COLD worker_pid=-1
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+
+TRIAL files=31 n=0 injection=41722016 key=42382809 text=42388762 options=49616295 drawn=49652840 return=49670471 edit=49711812 edit_drawn=50262548
+EDIT_PROFILE {"files":31,"profile":{"counts":{"drains":3,"elements":870,"getter_reads":576,"jobs":3,"metadata_builds":78,"normalized_elements":435,"order_comparisons":450,"preflights":435,"property_writes":3,"reconciles":435,"render_cache_misses":3,"schedule_requests":3,"validations":435,"views":3},"timings_us":{"computation":[596924,637563,523941],"drain":[597410,638524,524276],"view":[4400,3075,4016]}},"trial":0}
+TRIAL files=31 n=1 injection=50800635 key=51841603 text=51846869 options=52641247 drawn=52673258 return=52691494 edit=52737155 edit_drawn=53488241
+EDIT_PROFILE {"files":31,"profile":{"counts":{"drains":3,"elements":870,"getter_reads":576,"jobs":3,"metadata_builds":78,"normalized_elements":435,"order_comparisons":450,"preflights":435,"property_writes":3,"reconciles":435,"render_cache_misses":3,"schedule_requests":3,"validations":435,"views":3},"timings_us":{"computation":[986889,694568,719976],"drain":[987270,694997,720341],"view":[4113,3113,4664]}},"trial":1}
+TRIAL files=31 n=2 injection=54143576 key=54879031 text=54886732 options=55706191 drawn=55733617 return=55755460 edit=55796375 edit_drawn=56444095
+EDIT_PROFILE {"files":31,"profile":{"counts":{"drains":3,"elements":870,"getter_reads":576,"jobs":3,"metadata_builds":78,"normalized_elements":435,"order_comparisons":450,"preflights":435,"property_writes":3,"reconciles":435,"render_cache_misses":3,"schedule_requests":3,"validations":435,"views":3},"timings_us":{"computation":[672623,729893,617404],"drain":[673016,730338,617802],"view":[4917,4149,5433]}},"trial":2}
+TRIAL files=31 n=3 injection=57162699 key=57860537 text=57865779 options=58674191 drawn=58706829 return=58724520 edit=58772155 edit_drawn=59593208
+EDIT_PROFILE {"files":31,"profile":{"counts":{"drains":3,"elements":870,"getter_reads":576,"jobs":3,"metadata_builds":78,"normalized_elements":435,"order_comparisons":450,"preflights":435,"property_writes":3,"reconciles":435,"render_cache_misses":3,"schedule_requests":3,"validations":435,"views":3},"timings_us":{"computation":[639034,722112,787816],"drain":[639568,722610,788250],"view":[4577,3016,6916]}},"trial":3}
+NAV files=31 caret_events=17 frames=16 duration_us=12068499 start_column=0 scroll_events=1 scroll=3.000000 scroll_draw_us=72105
+TYPING files=31 keys=16 draws=1 text_complete=true latest_key_to_frame_us=[1374228]
+
+CASE ready
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+WARNING: Could not set V-Sync mode, as changing V-Sync mode is not supported by the graphics driver.
+     at: set_use_vsync (platform/linuxbsd/x11/gl_manager_x11.cpp:372)
+OpenGL API 4.5 (Core Profile) Mesa 22.3.6 - Compatibility - Using Device: Mesa/X.org - llvmpipe (LLVM 15.0.6, 256 bits)
+
+MARK probe_ready 435509
+MARK scene_loaded 2090248
+MARK scene_instantiated 2096736
+MARK scene_added 2156043
+MARK first_draw 6868821
+LOGO frame=0 offset=(0.0, 0.0) mode=0 scale=1.0 resizes=1
+MARK shell_interactive 6876736
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+
+SCOPE {"commits":{"editor":0,"workspace":0},"draws":[44343,34018,38306,42972,41483,39039,31839,34419,36142,31364,33656,34975,34171,32397,32353,33987,32633,33967,34847,30920],"profile":{"counts":{},"timings_us":{}}}
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+WARNING: Could not set V-Sync mode, as changing V-Sync mode is not supported by the graphics driver.
+     at: set_use_vsync (platform/linuxbsd/x11/gl_manager_x11.cpp:372)
+OpenGL API 4.5 (Core Profile) Mesa 22.3.6 - Compatibility - Using Device: Mesa/X.org - llvmpipe (LLVM 15.0.6, 256 bits)
+
+MARK probe_ready 858398
+MARK scene_loaded 2591977
+MARK scene_instantiated 2594208
+MARK scene_added 2650901
+MARK first_draw 7951334
+LOGO frame=0 offset=(0.0, 0.0) mode=0 scale=1.0 resizes=1
+MARK shell_interactive 7954376
+COLD worker_pid=-1
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+
+TRIAL files=1 n=0 injection=12369668 key=12433593 text=12441684 options=15832517 drawn=15913316 return=15931047 edit=15984494 edit_drawn=16016703
+EDIT_PROFILE {"files":1,"profile":{"counts":{},"timings_us":{}},"trial":0}
+TRIAL files=1 n=1 injection=16159172 key=16229514 text=16236688 options=16342525 drawn=16374502 return=16393032 edit=16439057 edit_drawn=16468465
+EDIT_PROFILE {"files":1,"profile":{"counts":{},"timings_us":{}},"trial":1}
+TRIAL files=1 n=2 injection=16608973 key=16674685 text=16684303 options=16787391 drawn=16823238 return=16841203 edit=16894027 edit_drawn=16933280
+EDIT_PROFILE {"files":1,"profile":{"counts":{},"timings_us":{}},"trial":2}
+TRIAL files=1 n=3 injection=17058883 key=17122699 text=17128923 options=17231313 drawn=17264889 return=17283000 edit=17336770 edit_drawn=17371730
+EDIT_PROFILE {"files":1,"profile":{"counts":{},"timings_us":{}},"trial":3}
+NAV files=1 caret_events=17 frames=16 duration_us=929110 start_column=0 scroll_events=1 scroll=3.000000 scroll_draw_us=76043
+TYPING files=1 keys=16 draws=6 text_complete=true latest_key_to_frame_us=[56774, 54177, 51414, 50930, 53505, 50227]
+COLD worker_pid=-1
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+
+TRIAL files=31 n=0 injection=19268232 key=19341271 text=19347945 options=28804662 drawn=28857861 return=28893065 edit=28957992 edit_drawn=29000753
+EDIT_PROFILE {"files":31,"profile":{"counts":{},"timings_us":{}},"trial":0}
+TRIAL files=31 n=1 injection=29118496 key=29209992 text=29217835 options=29312090 drawn=29357395 return=29375156 edit=29445524 edit_drawn=29490101
+EDIT_PROFILE {"files":31,"profile":{"counts":{},"timings_us":{}},"trial":1}
+TRIAL files=31 n=2 injection=29613530 key=29694758 text=29703641 options=29800002 drawn=29848733 return=29884029 edit=29947897 edit_drawn=29991092
+EDIT_PROFILE {"files":31,"profile":{"counts":{},"timings_us":{}},"trial":2}
+TRIAL files=31 n=3 injection=30109763 key=30214978 text=30223961 options=30337681 drawn=30389597 return=30424020 edit=30493950 edit_drawn=30541894
+EDIT_PROFILE {"files":31,"profile":{"counts":{},"timings_us":{}},"trial":3}
+NAV files=31 caret_events=17 frames=16 duration_us=998050 start_column=0 scroll_events=1 scroll=3.000000 scroll_draw_us=84971
+TYPING files=31 keys=16 draws=5 text_complete=true latest_key_to_frame_us=[73567, 67143, 74923, 76186, 68426]

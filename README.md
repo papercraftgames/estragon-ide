@@ -71,8 +71,7 @@ Open **Preferences** from the header, or use **Ctrl+,** on Linux and Windows
 and **Command+,** on macOS. Appearance offers Light, Dark and System, plus
 independent interface and code font sizes. On startup, the IDE can return to
 the last managed project. Build, Run and Preview still require explicit trust.
-Preferences save automatically. **Restore defaults** leaves project files,
-recent projects, cached toolchains and recovery drafts available.
+Preferences save automatically. **Restore defaults** applies to the current section.
 
 File and folder selection uses the operating system's native picker. On a
 Linux desktop without a file chooser portal, enter absolute paths directly.
@@ -80,16 +79,11 @@ Confirm a folder in the native Open picker to open a managed project.
 Choosing the location in the New Project form fills the destination field.
 Missing projects can be relocated or removed from the recent list.
 
-The IDE starts with automatic interface scaling. In **View**, choose
-**Zoom in**, **Zoom out**, or **Automatic scale**. Ctrl+Plus, Ctrl+Minus
-and Ctrl+0 are the keyboard equivalents. On macOS, use Command for these
-shortcuts. Manual zoom ranges from 75% to 250% of the
-automatic scale. On a small work area, scroll or use Tab to bring controls
-into view.
-
-The **View** button inside the Project Manager or Editor offers
-**Maximize or restore** (F10) through the native window manager.
-The IDE remembers its normal size and its maximized state separately.
+The IDE starts with automatic monitor scaling. Use **Preferences → Appearance**
+for Compact, Normal or Large interface size and for an explicit display-scale
+override from 75% through 250% of the automatic scale. The IDE remembers
+its normal size and maximized state separately when you use the native
+window controls.
 [Desktop verification and diagnostics](docs/RELEASE.md#desktop-scale-and-native-window-geometry)
 
 ## Live View
@@ -107,17 +101,24 @@ Double-click a Gogo file in the tree to open a tab. Create nested files
 under `src/`, select the launch entry, and use the Explorer filter or the
 Outline to navigate. The lockfile, generated settings and supported text
 assets open read only. The project tree excludes generated scripts and
-dependencies. Drag the split dividers or use **View** to resize and restore
-the Explorer, Outline, and bottom panel.
+dependencies. Drag the split dividers or use **View → Resize panels**.
+Double-click **Code** to toggle an editor-only view and double-click again
+to restore pane visibility and dimensions.
 
-Use **Ctrl+S** to save, **Ctrl+Shift+S** to save all, **Ctrl+W** to close the
-current tab, **Ctrl+Shift+F** to format, and **Ctrl+Space** to request
-completion. **Ctrl+F** searches the document, **Ctrl+B** builds, and **F5**
-runs. Use Command in place of Ctrl on macOS. Preferences lists the
-shortcuts for the active platform. Each open source tab keeps its native undo
-and redo history while you switch tabs, change modes or save. Closing the tab
-releases its history. Workspace positions and recovery drafts can reopen in a
-later session.
+Use **Ctrl + S** to save, **Ctrl + Shift + S** to save all, **Ctrl + W** to
+close the current tab, **Ctrl + Shift + F** to format, **Ctrl + F** to search
+the document and **Ctrl + B** to build. On macOS use Command for these
+shortcuts. **F5** runs on all desktop platforms. **Ctrl + Space** requests
+completion on every platform. On macOS, the operating system may reserve
+that chord for input-source switching. **Edit → Complete code** also
+invokes completion. **Preferences → Keyboard** shows effective bindings and
+lets you change or reset configurable shortcuts.
+
+Use Cmd/Ctrl + Plus or Minus to zoom the source editor and Cmd/Ctrl + 0
+to return to the configured Code font size. Each tab keeps its native undo
+and redo history while you switch tabs, change modes or save. Closing a tab
+releases its history. Workspace positions and recovery drafts can reopen
+in a later session.
 Double-click a mapped problem to navigate to its authored position. Build,
 Run and Restart save open buffers and stop if drafts or conflicts remain
 unresolved. Each operation continues to ask for trust.

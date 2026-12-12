@@ -1,0 +1,54 @@
+extends "workbench.gd"
+
+var completions: int
+
+func exercise() -> void:
+    ws.new_command()
+    ws.name_input.text = "Design and Run"
+    ws.parent_input.text = profile
+    ws.choose_template(0)
+    ws.create_project()
+    if not await until("Pinned Counter opens", func(): return ws.editing and not ws.busy):
+        return
+    root.size = Vector2i(1440, 900)
+    ws.toggle_preferences()
+    var prefs = ws.preferences
+    prefs.show_section(4)
+    await settle()
+    var hint: Control = prefs.key_rows.complete.hint
+    var edit: Control = hint.get_parent().get_child(1)
+    prefs.scroll.ensure_control_visible(edit)
+    await settle()
+    await click(edit)
+    await keyboard(["key", "F9"])
+    check(ws.commands.complete.chord == KEY_F9 and hint.text.contains("F9"), "Capture changes the effective completion label")
+    var disk: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(ws.session.path))
+    check(disk.keymap["linux.x86_64"].complete == KEY_F9, "Completion binding persists in the profile")
+    ws.toggle_preferences()
+    pane.code.set_caret_line(0)
+    pane.code.set_caret_column(11)
+    pane.code.grab_focus()
+    pane.language.result.connect(count_completion)
+    await keyboard(["key", "ctrl+space"])
+    await create_timer(0.5).timeout
+    check(completions == 0, "Previous completion chord is inactive")
+    await keyboard(["key", "F9"])
+    await until("Rebound native shortcut requests authoritative completion", func(): return completions == 1, 10)
+    ws.toggle_preferences()
+    prefs.show_section(4)
+    await settle()
+    hint = prefs.key_rows.complete.hint
+    var remove: Control = hint.get_parent().get_child(2)
+    var reset: Control = hint.get_parent().get_child(3)
+    prefs.scroll.ensure_control_visible(remove)
+    await settle()
+    await click(remove)
+    check(ws.commands.complete.chord == KEY_NONE and hint.text.contains("Unassigned"), "Remove leaves completion menu available with no key")
+    prefs.scroll.ensure_control_visible(reset)
+    await settle()
+    await click(reset)
+    check(ws.commands.complete.chord == ws.commands.complete.default, "Individual Reset restores physical Ctrl+Space")
+
+func count_completion(_reply: Dictionary, job: Dictionary) -> void:
+    if job.operation == "completion":
+        completions += 1

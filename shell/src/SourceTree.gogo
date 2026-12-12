@@ -12,36 +12,37 @@ static func valid(path: Variant) -> bool:
     if not path is String or not path.begins_with("src/") or not path.ends_with(".gogo") or path.length() > 180:
         return false
     var parts := str(path).split("/")
-    var pattern := RegEx.create_from_string("^[A-Za-z_][A-Za-z0-9_-]*$")
     for index in range(1, parts.size()):
         var part := parts[index]
         if index == parts.size() - 1:
             part = part.trim_suffix(".gogo")
-        if pattern.search(part) == null or part in Scope.EXCLUDED:
+        if not valid_name(part) or part in Scope.EXCLUDED:
             return false
     return true
 
-static func inventory(root: String) -> Dictionary:
+static func valid_name(part: String) -> bool:
+    return part.replace("-", "_").is_valid_ascii_identifier() and not part.begins_with("-")
+
+static func inventory(root: String, read_contents: bool = true) -> Dictionary:
     var state := {"sources": {}, "artifacts": {}, "directories": [], "bytes": 0}
-    if not Files.safe_path(root.path_join("src")) or not walk(root, "src", state):
+    if not Files.safe_path(root.path_join("src")) or not walk(root, "src", state, read_contents):
         return {"error": "The source tree contains an unsupported path, symlink, or file, or exceeds its limits."}
     return state
 
-static func walk(root: String, relative: String, state: Dictionary) -> bool:
+static func walk(root: String, relative: String, state: Dictionary, read_contents: bool) -> bool:
     var directory := DirAccess.open(root.path_join(relative))
     if directory == null or relative.length() > 180:
         return false
     state.directories.append(relative)
     directory.include_hidden = true
-    var pattern := RegEx.create_from_string("^[A-Za-z_][A-Za-z0-9_-]*$")
     for name in directory.get_directories():
         var child := relative.path_join(name)
-        if directory.is_link(name) or pattern.search(name) == null:
+        if directory.is_link(name) or not valid_name(name):
             return false
         if name == "generated":
             if not collect_artifacts(root, child, state):
                 return false
-        elif name in Scope.EXCLUDED or not walk(root, child, state):
+        elif name in Scope.EXCLUDED or not walk(root, child, state, read_contents):
             return false
     for name in directory.get_files():
         var path := relative.path_join(name)
@@ -53,6 +54,9 @@ static func walk(root: String, relative: String, state: Dictionary) -> bool:
         state.bytes += file.get_length()
         if state.bytes > MAX_BYTES:
             return false
+        if not read_contents:
+            state.sources[path] = ""
+            continue
         var bytes := file.get_buffer(file.get_length())
         var source := bytes.get_string_from_utf8()
         if source.to_utf8_buffer() != bytes:

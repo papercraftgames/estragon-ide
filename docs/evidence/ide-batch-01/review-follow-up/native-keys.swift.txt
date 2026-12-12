@@ -1,0 +1,43 @@
+import AppKit
+import CoreGraphics
+import Foundation
+
+guard CommandLine.arguments.count > 2, let pid = Int32(CommandLine.arguments[1]) else { exit(2) }
+let source = CGEventSource(stateID: .hidSystemState)
+func deliver(_ event: CGEvent) {
+    guard NSWorkspace.shared.frontmostApplication?.processIdentifier == pid else { exit(3) }
+    event.post(tap: .cghidEventTap)
+}
+func key(_ code: CGKeyCode, _ flags: CGEventFlags = []) {
+    for down in [true, false] {
+        let event = CGEvent(keyboardEventSource: source, virtualKey: code, keyDown: down)!
+        event.flags = flags
+        deliver(event)
+        usleep(10_000)
+    }
+}
+switch CommandLine.arguments[2] {
+case "hei": for code in [CGKeyCode(4), 14, 34] { key(code); usleep(15_000) }
+case "x": key(7)
+case "burst": for _ in 0..<16 { key(7); usleep(20_000) }
+case "return":
+    for down in [true, false] {
+        let event = CGEvent(keyboardEventSource: source, virtualKey: 36, keyDown: down)!
+        var carriageReturn: UniChar = 13
+        event.keyboardSetUnicodeString(stringLength: 1, unicodeString: &carriageReturn)
+        deliver(event)
+        usleep(12_000)
+    }
+case "tab": key(48)
+case "left": key(123)
+case "right": key(124)
+case "pagedown": key(121)
+case "escape": key(53)
+case "scroll":
+    guard CommandLine.arguments.count == 5, let x = Double(CommandLine.arguments[3]), let y = Double(CommandLine.arguments[4]),
+          NSWorkspace.shared.frontmostApplication?.processIdentifier == pid else { exit(3) }
+    CGWarpMouseCursorPosition(CGPoint(x: x, y: y))
+    guard let event = CGEvent(scrollWheelEvent2Source: source, units: .line, wheelCount: 1, wheel1: -7, wheel2: 0, wheel3: 0) else { exit(4) }
+    deliver(event)
+default: exit(2)
+}

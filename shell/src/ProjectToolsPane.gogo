@@ -65,6 +65,8 @@ func build_view() -> Element:
                 horizontal_scroll_mode={ScrollContainer.SCROLL_MODE_DISABLED} follow_focus={true} resized={fit_page}>
             <MarginContainer id="page_inset" size_flags_horizontal={Control.SIZE_EXPAND_FILL}>
                 <VBoxContainer id="tool_page">
+                    <Button id="tools_back" text="Back to editor" theme_type_variation="GhostButton"
+                        size_flags_horizontal={Control.SIZE_SHRINK_BEGIN} disabled={self.blocked} pressed={back.emit} />
                     <HFlowContainer>
                         <VBoxContainer size_flags_horizontal={Control.SIZE_EXPAND_FILL}>
                             <Label text={"PROJECT / ASSETS" if self.page == 0 else "PROJECT / EXPORT"} theme_type_variation="Kicker" />
@@ -74,8 +76,6 @@ func build_view() -> Element:
                         </VBoxContainer>
                         <Button id="asset_pick" visible={self.page == 0} text="Import assets…" theme_type_variation="PrimaryButton"
                             size_flags_vertical={Control.SIZE_SHRINK_END} disabled={self.blocked or OS.get_name() == "macOS"} pressed={choose_assets} />
-                        <Button visible={self.page == 2} text="Back to editor" theme_type_variation="GhostButton"
-                            size_flags_vertical={Control.SIZE_SHRINK_END} disabled={self.blocked} pressed={back.emit} />
                     </HFlowContainer>
                     <HSeparator />
                     <HFlowContainer id="asset_columns" visible={self.page == 0}>
@@ -168,8 +168,6 @@ func build_view() -> Element:
                     <Label text={self.notice} theme_type_variation="Detail" autowrap_mode={TextServer.AUTOWRAP_WORD_SMART} />
                     <RichTextLabel visible={self.page == 2 and self.advanced and not self.log_text.is_empty()} text={self.log_text}
                         selection_enabled={true} custom_minimum_size={Vector2(0, 130)} />
-                    <Button id="assets_back" visible={self.page == 0 and not self.blocked} text="Back to editor"
-                        theme_type_variation="GhostButton" size_flags_horizontal={Control.SIZE_SHRINK_BEGIN} pressed={back.emit} />
                     <Button visible={self.page == 0 and self.blocked} text="Cancel operation" size_flags_horizontal={Control.SIZE_SHRINK_BEGIN} pressed={cancel.emit} />
                     <HFlowContainer visible={self.page == 2} alignment={FlowContainer.ALIGNMENT_END}>
                         <Button visible={not self.blocked} text="Cancel" pressed={back.emit} />
@@ -192,8 +190,6 @@ func build_view() -> Element:
                                 toggle_mode={true} button_pressed={self.section == 1} pressed={settings_section.bind(1)} />
                             <Button id="input_nav" text="Input" theme_type_variation="NavButton" alignment={HORIZONTAL_ALIGNMENT_LEFT}
                                 toggle_mode={true} button_pressed={self.section == 2} pressed={settings_section.bind(2)} />
-                            <HSeparator />
-                            <Button id="settings_back" text="Back to editor" theme_type_variation="NavButton" alignment={HORIZONTAL_ALIGNMENT_LEFT} pressed={back.emit} />
                         </VBoxContainer>
                     </MarginContainer>
                 </ScrollContainer>
@@ -203,6 +199,7 @@ func build_view() -> Element:
                     size_flags_horizontal={Control.SIZE_EXPAND_FILL} follow_focus={true} resized={fit_page}>
                 <MarginContainer id="settings_inset" size_flags_horizontal={Control.SIZE_EXPAND_FILL}>
                     <VBoxContainer id="settings_body">
+                        <Button id="settings_back" text="Back to editor" theme_type_variation="GhostButton" size_flags_horizontal={Control.SIZE_SHRINK_BEGIN} disabled={self.blocked} pressed={back.emit} />
                         <Label text={["General", "Toolchain", "Input"][self.section]} theme_type_variation="PageTitle" />
                         <Label text={"Settings for " + self.settings_project + "."} theme_type_variation="Detail" />
                         <VBoxContainer id="settings_general" visible={self.section == 0}>
@@ -280,7 +277,10 @@ func build_view() -> Element:
             </ScrollContainer>
         </HBoxContainer>
         <ConfirmationDialog id="folder_dialog" title="New asset folder" ok_button_text="Create" confirmed={create_folder}>
-            <LineEdit id="folder_name" accessibility_name="Asset folder name" placeholder_text="Folder name" />
+            <VBoxContainer>
+                <Label text="Folder name" theme_type_variation="SettingTitle" />
+                <LineEdit id="folder_name" accessibility_name="Asset folder name" />
+            </VBoxContainer>
         </ConfirmationDialog>
     </Control>
 
@@ -386,13 +386,14 @@ func refresh_glyphs() -> void:
     if general_nav == null:
         return
     tile_glyphs.clear()
-    for pair in [[general_nav, "gear"], [toolchain_nav, "layers"], [input_nav, "code"], [settings_back, "back"], [assets_back, "back"],
-            [new_asset_folder, "folder"], [grid_mode, "grid"], [list_mode, "file"]]:
-        pair[0].icon = get_theme_icon(pair[1], "IdeGlyph")
-    var emphasis := get_theme_color("font_color", "PrimaryButton")
-    asset_pick.icon = IdeTheme.glyph("plus", emphasis)
-    export_button.icon = IdeTheme.glyph("export", emphasis)
-    apply_settings_button.icon = IdeTheme.glyph("check", emphasis)
+    for pair in [[general_nav, "gear"], [toolchain_nav, "layers"], [input_nav, "code"], [tools_back, "back"], [settings_back, "back"],
+            [new_asset_folder, "folder"]]:
+        pair[0].icon = get_theme_icon(pair[1], "ActionGlyph")
+    grid_mode.icon = get_theme_icon("grid", "ActionGlyph")
+    list_mode.icon = get_theme_icon("file", "ActionGlyph")
+    asset_pick.icon = get_theme_icon("plus", "ActionGlyph")
+    export_button.icon = get_theme_icon("export", "ActionGlyph")
+    apply_settings_button.icon = get_theme_icon("check", "ActionGlyph")
     if page == 0:
         show_assets()
 
@@ -561,7 +562,7 @@ func reveal_selected() -> void:
 func open_folder_dialog() -> void:
     folder_name.clear()
     folder_dialog.dialog_text = "Create a folder in res://" + asset_folder + "/"
-    DesktopWindow.popup(folder_dialog, Vector2i(405, 145))
+    DesktopWindow.popup(folder_dialog, Vector2i(405, 0))
     folder_name.grab_focus.call_deferred()
 
 func create_folder() -> void:

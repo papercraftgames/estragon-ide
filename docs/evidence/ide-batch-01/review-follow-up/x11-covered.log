@@ -1,0 +1,44 @@
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+WARNING: Could not set V-Sync mode, as changing V-Sync mode is not supported by the graphics driver.
+     at: set_use_vsync (platform/linuxbsd/x11/gl_manager_x11.cpp:372)
+OpenGL API 4.5 (Core Profile) Mesa 22.3.6 - Compatibility - Using Device: Mesa/X.org - llvmpipe (LLVM 15.0.6, 256 bits)
+
+MARK probe_ready 1666506
+MARK scene_loaded 4554932
+MARK scene_instantiated 4561697
+MARK scene_added 4640724
+MARK first_draw 10944933
+LOGO frame=0 offset=(0.0, 0.0) mode=0 scale=1.0 resizes=1
+MARK shell_interactive 10948772
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+
+PREVIEW native frame=720 × 460
+PREVIEW covered=true
+COLD worker_pid=-1
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+
+TRIAL files=1 n=0 injection=62976525 key=63073467 text=63088319 options=68383188 drawn=68443795 return=68479248 edit=68570017 edit_drawn=68631367
+TRIAL files=1 n=1 injection=68723277 key=68837070 text=68848895 options=68958529 drawn=69017409 return=69052139 edit=69137759 edit_drawn=69198398
+TRIAL files=1 n=2 injection=69291076 key=69408384 text=69420196 options=69512572 drawn=69571085 return=69606233 edit=69719265 edit_drawn=69787538
+TRIAL files=1 n=3 injection=69922231 key=70037480 text=70049604 options=70164644 drawn=70225626 return=70260204 edit=70345807 edit_drawn=70400471
+TRIAL files=1 n=4 injection=70515204 key=70638051 text=70651156 options=70784527 drawn=70850878 return=70886116 edit=70982319 edit_drawn=71039360
+TRIAL files=1 n=5 injection=71141503 key=71258494 text=71271173 options=71402739 drawn=71458795 return=71534165 edit=71613772 edit_drawn=71666782
+TRIAL files=1 n=6 injection=71785255 key=71896031 text=71907431 options=72077454 drawn=72139884 return=72174376 edit=72267802 edit_drawn=72322992
+NAV files=1 caret_events=18 frames=19 duration_us=2850410 start_column=0 scroll_events=0 scroll=0.000000 scroll_draw_us=1077639
+COLD worker_pid=-1
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+
+TRIAL files=31 n=0 injection=76534022 key=77196513 text=77207439 options=0 drawn=0 return=0 edit=0 edit_drawn=0
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+
+TRIAL files=31 n=1 injection=88722296 key=88849651 text=88860541 options=0 drawn=0 return=0 edit=0 edit_drawn=0
+TRIAL files=31 n=2 injection=92907364 key=93015630 text=93026601 options=0 drawn=0 return=0 edit=0 edit_drawn=0
+TRIAL files=31 n=3 injection=97126113 key=97238871 text=97249591 options=0 drawn=0 return=0 edit=0 edit_drawn=0
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+
+TRIAL files=31 n=4 injection=101305286 key=101410030 text=101419730 options=0 drawn=0 return=0 edit=0 edit_drawn=0
+TRIAL files=31 n=5 injection=105486294 key=105573210 text=105582693 options=0 drawn=0 return=0 edit=0 edit_drawn=0
+TRIAL files=31 n=6 injection=109677179 key=109780386 text=109790503 options=0 drawn=0 return=0 edit=0 edit_drawn=0
+NAV files=31 caret_events=19 frames=20 duration_us=1117599 start_column=0 scroll_events=0 scroll=0.000000 scroll_draw_us=1051630

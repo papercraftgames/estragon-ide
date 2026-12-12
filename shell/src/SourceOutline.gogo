@@ -1,0 +1,55 @@
+extends VBoxContainer
+
+signal navigate_requested(index: int)
+signal selection_changed(index: int)
+signal designer_requested()
+signal command_requested(id: String)
+
+const Element = preload("../../addons/estragon/runtime/composition/element.gd")
+const SourcePresentation = preload("SourcePresentation.gd")
+
+@bindable var presentation: SourcePresentation
+@bindable var count: int
+@bindable var path: String
+@bindable var document_name: String = "No document"
+@bindable var document_detail: String
+@bindable var document_language: String
+@bindable var document_indentation: String
+@bindable var editable_source: bool
+@bindable var locked: bool
+
+func _ready() -> void:
+    render_complete.connect(apply_layout, CONNECT_ONE_SHOT)
+
+func apply_layout() -> void:
+    content.add_theme_constant_override("separation", 12)
+
+func build_view() -> Element:
+    var authority := self.presentation.authority if self.presentation != null else ""
+    return <VBoxContainer id="content">
+        <Label text="CURRENT DOCUMENT" theme_type_variation="Kicker" />
+        <Label text={self.document_name} theme_type_variation="SectionTitle" text_overrun_behavior={TextServer.OVERRUN_TRIM_ELLIPSIS} />
+        <Label text={self.document_detail} theme_type_variation="Detail" autowrap_mode={TextServer.AUTOWRAP_WORD_SMART} />
+        <Label text="Symbols" theme_type_variation="SettingTitle" />
+        <Label visible={self.count == 0} text={"No symbols in this document." if authority.is_empty() else authority}
+            theme_type_variation="Detail" autowrap_mode={TextServer.AUTOWRAP_WORD_SMART} />
+        <ItemList id="entries" visible={self.count > 0} theme_type_variation="WorkbenchList"
+            item_activated={navigate_requested.emit} item_selected={selection_changed.emit} />
+        <HSeparator />
+        <Label text="Document" theme_type_variation="SettingTitle" />
+        <GridContainer columns={2} visible={not self.path.is_empty()}>
+            <Label text="Language" theme_type_variation="Detail" />
+            <Label text={self.document_language} theme_type_variation="Detail" size_flags_horizontal={Control.SIZE_EXPAND_FILL} horizontal_alignment={HORIZONTAL_ALIGNMENT_RIGHT} />
+            <Label text="Encoding" theme_type_variation="Detail" />
+            <Label text="UTF-8" theme_type_variation="Detail" horizontal_alignment={HORIZONTAL_ALIGNMENT_RIGHT} />
+            <Label text="Indentation" theme_type_variation="Detail" visible={self.editable_source} />
+            <Label text={self.document_indentation} theme_type_variation="Detail" visible={self.editable_source} horizontal_alignment={HORIZONTAL_ALIGNMENT_RIGHT} />
+            <Label text="State" theme_type_variation="Detail" />
+            <Label text={self.presentation.document_state if self.presentation != null else ""} theme_type_variation="Detail" horizontal_alignment={HORIZONTAL_ALIGNMENT_RIGHT} />
+        </GridContainer>
+        <HSeparator />
+        <Label text="Actions" theme_type_variation="SettingTitle" />
+        <Button text="Format source" pressed={command_requested.emit.bind("format")} disabled={self.locked or not self.editable_source} />
+        <Button text="Open designer" pressed={designer_requested.emit} disabled={not self.editable_source} />
+        <Button text="Project settings" pressed={command_requested.emit.bind("settings")} disabled={self.locked} />
+    </VBoxContainer>

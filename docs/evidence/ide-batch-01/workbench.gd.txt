@@ -1,0 +1,185 @@
+extends "native-workspaces.gd"
+
+func exercise() -> void:
+    ws.new_command()
+    ws.name_input.text = "Design and Run"
+    ws.parent_input.text = profile
+    ws.choose_template(0)
+    ws.create_project()
+    if not await until("Pinned Counter opens", func(): return ws.editing and not ws.busy):
+        return
+    ws.change_preference("zoom", 1.0)
+    root.size = Vector2i(1440, 900)
+    await settle()
+    await code_layout()
+    await shortcuts_and_preferences()
+    await source_form()
+    for view in [["design2d", TWO, "2d"], ["design3d", THREE, "3d"]]:
+        var path: String = view[1]
+        check(DirAccess.copy_absolute(ws.payload.path_join(view[0]).path_join(path), project.path_join(path)) == OK,
+            "Copied native fixture " + path)
+        pane.open_path(path)
+        ws.dispatch("mode_" + view[2])
+        await settle()
+        await workbench_drags(view[2])
+        check(pane.design_outline.size.y > 200, "Hierarchy expands in " + view[2])
+        await capture("hierarchy-" + view[2])
+    ws.dispatch("run_session")
+    await settle()
+    await drag(ws.run_session.session_split, false, "Run Inspector")
+    await drag(ws.run_session.session_output, true, "Run Output")
+
+func code_layout() -> void:
+    pane.code.grab_focus()
+    await keyboard(["key", "ctrl+i"])
+    check(not pane.outline_visible, "Ctrl+I hides Outline")
+    var previous: Vector3 = panel_widths()
+    for trial in 5:
+        await click(ws.mode_code, 1, 2)
+        await create_timer(0.50).timeout
+        check(pane.editor_only and not pane.explorer_visible and not pane.outline_visible and not pane.bottom_visible,
+            "Double-click hides outer panels")
+        await click(ws.mode_code, 1, 2)
+        await create_timer(0.50).timeout
+        check(not pane.editor_only and pane.explorer_visible and not pane.outline_visible and pane.bottom_visible,
+            "Double-click restores mixed panel visibility")
+    check(panel_widths().is_equal_approx(previous), "Editor-only cycles preserve pane dimensions")
+    await keyboard(["key", "ctrl+i"])
+    check(pane.outline_visible, "Ctrl+I restores Outline")
+    await workbench_drags("Code")
+    var item: TreeItem = pane.files.get_selected()
+    if item != null:
+        var target: Vector2 = pane.files.get_item_area_rect(item).get_center()
+        await pointer(pane.files, target, 3)
+        check(pane.explorer_menu.visible, "Right-click opens Explorer context menu")
+        if pane.explorer_menu.visible:
+            print("POPUP mouse anchor=%s actual=%s size=%s" % [point(pane.files, target), pane.explorer_menu.position, pane.explorer_menu.size])
+            await keyboard(["key", "Escape"])
+        pane.files.grab_focus()
+        await keyboard(["mousemove", "1300", "750", "key", "shift+F10"])
+        check(pane.explorer_menu.visible, "Shift+F10 opens context menu for the selected row")
+        if pane.explorer_menu.visible:
+            print("POPUP keyboard row=%s actual=%s size=%s" % [point(pane.files, target), pane.explorer_menu.position, pane.explorer_menu.size])
+            await keyboard(["key", "Escape"])
+    pane.code.grab_focus()
+    var old_font: int = pane.code.get_theme_font_size("font_size")
+    var scale := root.content_scale_factor
+    var code_text: String = pane.code.text
+    await keyboard(["key", "ctrl+equal", "ctrl+equal"])
+    check(pane.code.get_theme_font_size("font_size") == old_font + 2 and root.content_scale_factor == scale,
+        "Editor zoom changes source font and preserves interface scale")
+    await keyboard(["key", "ctrl+0"])
+    check(pane.code.get_theme_font_size("font_size") == old_font and pane.code.text == code_text,
+        "Editor zoom reset restores font and preserves authored text")
+
+func shortcuts_and_preferences() -> void:
+    ws.toggle_preferences()
+    await settle()
+    var prefs = ws.preferences
+    prefs.show_section(4)
+    await settle()
+    var outline: Control = prefs.key_rows.inspector_visibility.hint
+    var edit: Control = outline.get_parent().get_child(1)
+    prefs.scroll.ensure_control_visible(edit)
+    await settle()
+    await click(edit)
+    await keyboard(["key", "F8"])
+    check(ws.commands.inspector_visibility.chord == KEY_F8, "Native capture rebinds Outline")
+    await click(edit)
+    await keyboard(["key", "F5"])
+    check(ws.commands.inspector_visibility.chord == KEY_F8, "Conflicting capture keeps previous binding")
+    await click(edit)
+    await keyboard(["key", "Escape"])
+    check(ws.commands.inspector_visibility.chord == KEY_F8, "Escape leaves the binding intact")
+    ws.toggle_preferences()
+    pane.code.grab_focus()
+    await keyboard(["key", "F8"])
+    check(not pane.outline_visible, "Rebound Outline chord toggles the panel")
+    await keyboard(["key", "ctrl+i"])
+    check(not pane.outline_visible, "Previous Outline chord is inactive")
+    ws.toggle_preferences()
+    prefs.show_section(3)
+    ws.change_preference("theme", "Dark")
+    ws.change_preference("default_location", profile)
+    await settle()
+    var reset: Control = prefs.controls.note.get_parent().get_child(1)
+    await click(reset)
+    check(ws.session.values.default_location == "" and ws.session.values.theme == "Dark" and ws.session.values.offline,
+        "Paths reset preserves appearance and offline")
+    var disk: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(ws.session.path))
+    check(disk.default_location == "" and disk.theme == "Dark", "Scoped Path reset persisted")
+    prefs.show_section(4)
+    await settle()
+    reset = prefs.controls.note.get_parent().get_child(1)
+    prefs.scroll.ensure_control_visible(reset)
+    await settle()
+    var scroll: int = prefs.scroll.scroll_vertical
+    await click(reset)
+    var bar: VScrollBar = prefs.scroll.get_v_scroll_bar()
+    var clamped := mini(scroll, int(bar.max_value - bar.page))
+    print("KEYBOARD scroll_before=%d after=%d clamped=%d chord=%s" % [scroll, prefs.scroll.scroll_vertical, clamped, ws.commands.inspector_visibility.chord])
+    check(ws.commands.inspector_visibility.chord == ws.commands.inspector_visibility.default and prefs.scroll.scroll_vertical == clamped,
+        "Keyboard reset preserves scroll and restores the default")
+    await capture("keyboard-dark")
+    ws.toggle_preferences()
+    await keyboard(["key", "ctrl+i"])
+
+func source_form() -> void:
+    ws.dispatch("new_file")
+    await settle()
+    check(pane.dialog.visible and pane.path_input.size.y < 65, "New Gogo file uses a normal-height field")
+    await capture("new-source-form")
+    if pane.dialog.visible:
+        await keyboard(["key", "ctrl+a"])
+        await keyboard(["type", "not-a-managed-file"])
+        await keyboard(["key", "Return"])
+        check(pane.dialog.visible and not pane.path_help.text.is_empty(), "Invalid name retains the native dialog")
+        await click(pane.path_input)
+        await keyboard(["key", "--clearmodifiers", "ctrl+a"])
+        await keyboard(["type", "--clearmodifiers", "--delay", "40", "src/BatchProof.gogo"])
+        print("FORM typed=%s focus=%s" % [pane.path_input.text, pane.path_input.has_focus()])
+        await keyboard(["key", "Return"])
+        check(not pane.dialog.visible and FileAccess.file_exists(project.path_join("src/BatchProof.gogo")), "Enter creates the authored source once")
+        if pane.dialog.visible:
+            print("FORM validation=" + pane.path_help.text)
+            await keyboard(["key", "Escape"])
+
+func panel_widths() -> Vector3:
+    return Vector3(pane.explorer_panel.size.x, pane.outline_panel.size.x, pane.bottom_panel.size.y)
+
+func workbench_drags(mode: String) -> void:
+    await drag(pane.explorer_split, false, mode + " Explorer")
+    await drag(pane.outline_split, false, mode + " Outline")
+    await drag(pane.bottom_split, true, mode + " Bottom")
+
+func drag(split: SplitContainer, vertical: bool, label: String) -> void:
+    var handles := split.get_drag_area_controls()
+    if not check(not handles.is_empty(), label + " has a native handle"):
+        return
+    var handle: Control = handles[0]
+    var start := point(handle, handle.size * 0.5)
+    var delta := Vector2i(0, -35) if vertical else Vector2i(-35 if label.contains("Outline") else 35, 0)
+    var before := split.split_offsets[0]
+    await keyboard(["mousemove", str(start.x), str(start.y), "mousedown", "1", "sleep", "0.06",
+        "mousemove", str(start.x + delta.x), str(start.y + delta.y), "sleep", "0.08", "mouseup", "1"])
+    print("SPLITTER %s %d -> %d" % [label, before, split.split_offsets[0]])
+    check(split.split_offsets[0] != before, label + " moves with pointer")
+
+func click(control: Control, button: int = 1, repeats: int = 1) -> void:
+    await pointer(control, control.size * 0.5, button, repeats)
+
+func pointer(control: Control, local: Vector2, button: int, repeats: int = 1) -> void:
+    var pixel := point(control, local)
+    await keyboard(["mousemove", str(pixel.x), str(pixel.y), "click", "--repeat", str(repeats), "--delay", "60", str(button)])
+
+func point(control: Control, local: Vector2) -> Vector2i:
+    var pixel := control.get_screen_transform() * local
+    if root.gui_embed_subwindows:
+        pixel = Vector2(root.position) + root.get_final_transform() * pixel
+    return Vector2i(pixel)
+
+func keyboard(arguments: PackedStringArray) -> void:
+    var pid := OS.create_process("/usr/bin/xdotool", arguments)
+    while pid > 0 and OS.is_process_running(pid):
+        await process_frame
+    await create_timer(0.25).timeout

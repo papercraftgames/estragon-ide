@@ -1,0 +1,33 @@
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+OpenGL API 4.1 ATI-7.1.8 - Compatibility - Using Device: ATI Technologies Inc. - AMD Radeon Pro 5300M OpenGL Engine
+
+WINDOW_FOCUS false
+API err=0 attached=true options=false
+CALLBACK accepted=false path_count=0 is_expected=false filter=0
+WINDOW_FOCUS true
+Cancel
+TERMINAL delivered=true window_focused=true
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+OpenGL API 4.1 ATI-7.1.8 - Compatibility - Using Device: ATI Technologies Inc. - AMD Radeon Pro 5300M OpenGL Engine
+
+WINDOW_FOCUS false
+API err=0 attached=true options=false
+WINDOW_FOCUS true
+Open
+TERMINAL delivered=false window_focused=true
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+OpenGL API 4.1 ATI-7.1.8 - Compatibility - Using Device: ATI Technologies Inc. - AMD Radeon Pro 5300M OpenGL Engine
+
+WINDOW_FOCUS false
+API err=0 attached=true options=true
+WINDOW_FOCUS true
+Open
+TERMINAL delivered=false window_focused=true
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+OpenGL API 4.1 ATI-7.1.8 - Compatibility - Using Device: ATI Technologies Inc. - AMD Radeon Pro 5300M OpenGL Engine
+
+WINDOW_FOCUS false
+API err=0 attached=false options=false
+WINDOW_FOCUS true
+Open
+TERMINAL delivered=false window_focused=true

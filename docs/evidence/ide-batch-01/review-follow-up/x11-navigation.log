@@ -1,0 +1,32 @@
+CASE before native navigation
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+WARNING: Could not set V-Sync mode, as changing V-Sync mode is not supported by the graphics driver.
+     at: set_use_vsync (platform/linuxbsd/x11/gl_manager_x11.cpp:372)
+OpenGL API 4.5 (Core Profile) Mesa 22.3.6 - Compatibility - Using Device: Mesa/X.org - llvmpipe (LLVM 15.0.6, 256 bits)
+
+MARK probe_ready 599162
+MARK scene_loaded 2749524
+MARK scene_instantiated 2755888
+MARK scene_added 2831076
+MARK first_draw 6395173
+LOGO frame=0 offset=(0.0, 0.0) mode=0 scale=1.0 resizes=0
+MARK shell_interactive 11495470
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+
+NAV files=31 caret_events=17 frames=16 duration_us=15164222 start_column=0 scroll_events=1 scroll=3.000000 scroll_draw_us=79444
+TYPING files=31 keys=16 draws=1 text_complete=true latest_key_to_frame_us=[1306543]
+CASE ready native navigation
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+WARNING: Could not set V-Sync mode, as changing V-Sync mode is not supported by the graphics driver.
+     at: set_use_vsync (platform/linuxbsd/x11/gl_manager_x11.cpp:372)
+OpenGL API 4.5 (Core Profile) Mesa 22.3.6 - Compatibility - Using Device: Mesa/X.org - llvmpipe (LLVM 15.0.6, 256 bits)
+
+MARK probe_ready 577588
+MARK scene_loaded 3004817
+MARK scene_instantiated 3012288
+MARK scene_added 3098431
+MARK first_draw 8344518
+LOGO frame=0 offset=(0.0, 0.0) mode=0 scale=1.0 resizes=1
+MARK shell_interactive 8354407
+NAV files=31 caret_events=17 frames=16 duration_us=5355552 start_column=0 scroll_events=1 scroll=3.000000 scroll_draw_us=104592
+TYPING files=31 keys=16 draws=4 text_complete=true latest_key_to_frame_us=[91495, 83795, 87367, 88688]

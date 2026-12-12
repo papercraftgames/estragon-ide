@@ -1,0 +1,75 @@
+PASS Pinned host ready
+PASS Pinned Counter opens
+PASS Ctrl+I hides Outline
+PASS Double-click hides outer panels
+PASS Double-click restores mixed panel visibility
+PASS Double-click hides outer panels
+PASS Double-click restores mixed panel visibility
+PASS Double-click hides outer panels
+PASS Double-click restores mixed panel visibility
+PASS Double-click hides outer panels
+PASS Double-click restores mixed panel visibility
+PASS Double-click hides outer panels
+PASS Double-click restores mixed panel visibility
+PASS Editor-only cycles preserve pane dimensions
+PASS Ctrl+I restores Outline
+PASS Code Explorer has a native handle
+SPLITTER Code Explorer 236 -> 271
+PASS Code Explorer moves with pointer
+PASS Code Outline has a native handle
+SPLITTER Code Outline -268 -> -303
+PASS Code Outline moves with pointer
+PASS Code Bottom has a native handle
+SPLITTER Code Bottom -156 -> -191
+PASS Code Bottom moves with pointer
+PASS Right-click opens Explorer context menu
+POPUP mouse anchor=(183, 324) actual=(183, 324) size=(171, 221)
+PASS Shift+F10 opens context menu for the selected row
+POPUP keyboard row=(183, 324) actual=(60, 338) size=(171, 221)
+PASS Editor zoom changes source font and preserves interface scale
+PASS Editor zoom reset restores font and preserves authored text
+PASS Native capture rebinds Outline
+PASS Conflicting capture keeps previous binding
+PASS Escape leaves the binding intact
+PASS Rebound Outline chord toggles the panel
+PASS Previous Outline chord is inactive
+PASS Paths reset preserves appearance and offline
+PASS Scoped Path reset persisted
+KEYBOARD scroll_before=9187 after=9013 clamped=9013 chord=268435529
+PASS Keyboard reset preserves scroll and restores the default
+PASS Captured keyboard-dark
+PASS New Gogo file uses a normal-height field
+PASS Captured new-source-form
+PASS Invalid name retains the native dialog
+FORM typed=src/BatchProof.gogo focus=true
+PASS Enter creates the authored source once
+PASS Copied native fixture src/Design2D.gogo
+PASS 2d Explorer has a native handle
+SPLITTER 2d Explorer 271 -> 306
+PASS 2d Explorer moves with pointer
+PASS 2d Outline has a native handle
+SPLITTER 2d Outline -303 -> -338
+PASS 2d Outline moves with pointer
+PASS 2d Bottom has a native handle
+SPLITTER 2d Bottom -191 -> -226
+PASS 2d Bottom moves with pointer
+PASS Hierarchy expands in 2d
+PASS Captured hierarchy-2d
+PASS Copied native fixture src/Design3D.gogo
+PASS 3d Explorer has a native handle
+SPLITTER 3d Explorer 306 -> 341
+PASS 3d Explorer moves with pointer
+PASS 3d Outline has a native handle
+SPLITTER 3d Outline -338 -> -373
+PASS 3d Outline moves with pointer
+PASS 3d Bottom has a native handle
+SPLITTER 3d Bottom -226 -> -261
+PASS 3d Bottom moves with pointer
+PASS Hierarchy expands in 3d
+PASS Captured hierarchy-3d
+PASS Run Inspector has a native handle
+SPLITTER Run Inspector -268 -> -233
+PASS Run Inspector moves with pointer
+PASS Run Output has a native handle
+SPLITTER Run Output -156 -> -191
+PASS Run Output moves with pointer

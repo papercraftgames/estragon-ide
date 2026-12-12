@@ -1,0 +1,4 @@
+extends RefCounted
+
+@bindable var authority: String
+@bindable var document_state: String

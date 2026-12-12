@@ -1,0 +1,35 @@
+extends SceneTree
+
+var action := OS.get_environment("BATCH_PANEL_ACTION")
+var callback_seen := false
+var is_options := OS.get_environment("BATCH_PANEL_OPTIONS") == "1"
+var attached := OS.get_environment("BATCH_PANEL_DETACHED") != "1"
+
+func _initialize() -> void:
+	run.call_deferred()
+
+func run() -> void:
+	DisplayServer.window_move_to_foreground()
+	await create_timer(0.5).timeout
+	root.focus_entered.connect(func(): print("WINDOW_FOCUS true"))
+	root.focus_exited.connect(func(): print("WINDOW_FOCUS false"))
+	var path := OS.get_environment("BATCH_PANEL_DIR")
+	var wid := root.get_window_id() if attached else DisplayServer.INVALID_WINDOW_ID
+	var err: int
+	if is_options:
+		err = DisplayServer.file_dialog_with_options_show("Disposable Projects", path, "", "", false,
+			DisplayServer.FILE_DIALOG_MODE_OPEN_DIR, [], [], result, wid)
+	else:
+		err = DisplayServer.file_dialog_show("Disposable Projects", path, "", false,
+			DisplayServer.FILE_DIALOG_MODE_OPEN_DIR, [], result, wid)
+	print("API err=", err, " attached=", attached, " options=", is_options)
+	await create_timer(1.5).timeout
+	var helper := OS.get_environment("BATCH_KEYS") if action == "return" else OS.get_environment("BATCH_PICKER")
+	OS.create_process(helper, [str(OS.get_process_id()), action])
+	await create_timer(4).timeout
+	print("TERMINAL delivered=", callback_seen, " window_focused=", root.has_focus())
+	quit()
+
+func result(accepted: bool, paths: PackedStringArray, index: int, _options: Dictionary = {}) -> void:
+	callback_seen = true
+	print("CALLBACK accepted=", accepted, " path_count=", paths.size(), " is_expected=", not paths.is_empty() and paths[0] == OS.get_environment("BATCH_PANEL_DIR"), " filter=", index)

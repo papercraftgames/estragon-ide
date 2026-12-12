@@ -1,0 +1,34 @@
+#!/bin/bash
+set -euo pipefail
+profile="$1"
+stage="$2"
+engine="$3"
+cache="$4"
+case "${5:-completion}" in
+  completion|workbench|startup|paths|keys) probe_kind="${5:-completion}" ;;
+  *) exit 2 ;;
+esac
+here="$(cd "$(dirname "$0")" && pwd)"
+evidence="$(mktemp -d)"
+trap 'rm -rf "$evidence"' EXIT
+cp "$here/../ide-uxr-05/native-workspaces.gd.txt" "$evidence/native-workspaces.gd"
+cp "$here/workbench.gd.txt" "$evidence/workbench.gd"
+cp "$here/$probe_kind.gd.txt" "$evidence/native-workspaces.gd.txt"
+sed 's|probe="$(mktemp --suffix=.gd)"|probe="$evidence/launch.gd"|' "$here/../ide-uxr-05/replay.sh.txt" > "$evidence/replay.sh"
+export ESTRAGON_IDE_PROFILE=1 LIBGL_ALWAYS_SOFTWARE=1
+if [[ "$probe_kind" == paths ]]; then
+  export XDG_RUNTIME_DIR="$evidence/runtime" XDG_CURRENT_DESKTOP=GNOME
+  export BATCH_CHOOSER_DIR="$evidence/chooser" XDG_CONFIG_HOME="$evidence/config"
+  mkdir -m 700 "$XDG_RUNTIME_DIR"
+  mkdir -p "$BATCH_CHOOSER_DIR/FirstProjects" "$BATCH_CHOOSER_DIR/SecondProjects" "$XDG_CONFIG_HOME/gtk-3.0"
+  printf 'file://%s/FirstProjects FirstProjects\nfile://%s/SecondProjects SecondProjects\n' \
+    "$BATCH_CHOOSER_DIR" "$BATCH_CHOOSER_DIR" > "$XDG_CONFIG_HOME/gtk-3.0/bookmarks"
+  xvfb-run -a -s '-screen 0 1600x1024x24' dbus-run-session -- bash -c '
+    dbus-update-activation-environment DISPLAY XAUTHORITY XDG_CURRENT_DESKTOP XDG_RUNTIME_DIR XDG_CONFIG_HOME
+    gdbus call --session --dest org.freedesktop.portal.Desktop --object-path /org/freedesktop/portal/desktop \
+      --method org.freedesktop.DBus.Properties.Get org.freedesktop.portal.FileChooser version
+    exec bash "$@"
+  ' _ "$evidence/replay.sh" "$profile" "$stage" "$engine" "$evidence" "$cache" full
+else
+  xvfb-run -a -s '-screen 0 1600x1024x24' bash "$evidence/replay.sh" "$profile" "$stage" "$engine" "$evidence" "$cache" "${6:-full}"
+fi

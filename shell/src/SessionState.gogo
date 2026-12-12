@@ -4,13 +4,22 @@ signal save_failed
 
 const Files = preload("ProjectFiles.gd")
 const SCHEMA = 1
+const KEYMAP_SCHEMA = 1
+const SECTION_KEYS = [
+    ["reopen_project", "remember_location", "restore_documents", "restore_layout", "recover_drafts"],
+    ["theme", "ui_size", "code_size", "scale_mode", "zoom"],
+    ["allow_prerelease", "auto_download"],
+    ["default_location"],
+    ["keymap"],
+    ["check_updates"],
+]
 const SIZES = [12, 13, 14, 15, 16, 18]
 const THEMES = ["Light", "Dark", "System"]
 const DEFAULTS = {
     "theme": "System", "ui_size": 14, "code_size": 14, "reopen_project": true,
     "remember_location": true, "restore_documents": true, "restore_layout": true, "recover_drafts": true,
     "default_location": "", "allow_prerelease": false, "auto_download": true,
-    "check_updates": true, "scale_mode": "auto", "zoom": 0.0, "offline": false,
+    "check_updates": true, "keymap": {}, "scale_mode": "auto", "zoom": 0.0, "offline": false,
 }
 const PROJECT_DEFAULTS = {
     "tabs": [], "active": "", "documents": {}, "expanded": ["src"], "panels": {},
@@ -32,7 +41,7 @@ func load_state() -> void:
         saved = {}
     var schema: Variant = saved.get("schema")
     writable = schema == null or schema == SCHEMA
-    values = DEFAULTS.duplicate()
+    values = DEFAULTS.duplicate(true)
     values.engine_paths = {}
     if writable:
         for key in DEFAULTS:
@@ -61,6 +70,19 @@ func load_state() -> void:
                 values[key] = saved[key]
         if schema == null and saved.has("interface_scale") and not saved.has("scale_mode"):
             values.erase("scale_mode")
+        if saved.get("keymap_schema") == KEYMAP_SCHEMA and saved.get("keymap") is Dictionary:
+            for platform in ["macos.universal", "linux.x86_64", "windows.x86_64"]:
+                var bindings: Variant = saved.keymap.get(platform)
+                if not bindings is Dictionary:
+                    continue
+                var accepted := {}
+                for id in bindings.keys().slice(0, 128):
+                    var chord: Variant = bindings[id]
+                    if id is String and id.length() <= 64 and (chord is int or chord is float) \
+                            and chord >= 0 and chord < (1 << 30) and int(chord) == chord:
+                        accepted[id] = int(chord)
+                values.keymap[platform] = accepted
+    values.keymap_schema = KEYMAP_SCHEMA
     var rows: Variant = saved.get("recent") if schema == SCHEMA else Files.read_json(ProjectSettings.globalize_path("user://recent.json"))
     values.recent = []
     if rows is Array:
@@ -96,8 +118,24 @@ func update(changes: Dictionary) -> void:
         dirty = true
         writer.start()
 
-func restore_defaults() -> void:
-    update(DEFAULTS)
+func section_defaults(section: int) -> Dictionary:
+    var defaults := {}
+    if section >= 0 and section < SECTION_KEYS.size():
+        for key in SECTION_KEYS[section]:
+            defaults[key] = DEFAULTS[key]
+    return defaults
+
+func commit(changes: Dictionary) -> bool:
+    var previous := values.duplicate()
+    var was_dirty := dirty
+    update(changes)
+    if flush():
+        return true
+    values = previous
+    dirty = was_dirty
+    if dirty:
+        writer.start()
+    return false
 
 func save_pending() -> void:
     if not flush():

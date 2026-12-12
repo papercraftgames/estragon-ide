@@ -1,0 +1,35 @@
+extends "native-workspaces.gd"
+
+func run() -> void:
+    var launch := Time.get_ticks_usec()
+    ws = load("res://src/generated/launch.tscn").instantiate()
+    root.add_child(ws)
+    var deadline := Time.get_ticks_msec() + 20000
+    while not ws.editing and Time.get_ticks_msec() < deadline:
+        await process_frame
+    if not check(ws.editing, "Auto-resume restores the native editor"):
+        quit(1)
+        return
+    pane = ws.editor
+    RenderingServer.force_draw()
+    var shown := Time.get_ticks_usec()
+    var initial: String = pane.code.text
+    var locked: bool = pane.locked
+    var pending: bool = ws.busy
+    var attempts := 0
+    while pane.code.text == initial and Time.get_ticks_msec() < deadline:
+        attempts += 1
+        OS.create_process("/usr/bin/xdotool", ["type", "--delay", "10", "x"])
+        await create_timer(0.15).timeout
+    RenderingServer.force_draw()
+    print("STARTUP process_to_editor_ms=%.2f scene_to_editor_ms=%.2f editor_to_input_ms=%.2f attempts=%d initial_locked=%s initial_busy=%s restored_tabs=%d" % [
+        shown / 1000.0, (shown - launch) / 1000.0, (Time.get_ticks_usec() - shown) / 1000.0,
+        attempts, locked, pending, pane.tabs.size()])
+    check(pane.code.text != initial, "Keyboard input reaches the restored document")
+    check(ws.game == null and not ws.previewing, "Source resume does not launch the project")
+    if pane.code.text != initial:
+        pane.undo_edit()
+    await until("Background exact-tool setup finishes", func(): return not ws.busy)
+    ws.close_workspace()
+    if failures:
+        quit(1)

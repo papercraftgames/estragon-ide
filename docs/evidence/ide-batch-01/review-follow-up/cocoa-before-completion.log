@@ -1,0 +1,60 @@
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+Vulkan 1.2.334 - Forward+ - Using Device #0: AMD - AMD Radeon Pro 5300M
+
+MARK probe_ready 1599371
+MARK scene_loaded 4720722
+MARK scene_instantiated 4720998
+MARK scene_added 4816666
+MARK first_draw 9306280
+LOGO frame=0 offset=(0.0, 0.0) mode=0 scale=1.0 resizes=0
+MARK shell_interactive 10909392
+COLD worker_pid=-1
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+
+TRIAL files=1 n=0 injection=17857773 key=19265025 text=19281434 options=27266521 drawn=27270559 return=28051558 edit=28106523 edit_drawn=29468655
+TRIAL files=1 n=1 injection=30402462 key=31438700 text=31454830 options=32364956 drawn=32367360 return=32531537 edit=32581659 edit_drawn=33427721
+TRIAL files=1 n=2 injection=34307941 key=34855929 text=34873640 options=36116509 drawn=36118696 return=36284163 edit=36334490 edit_drawn=37162740
+TRIAL files=1 n=3 injection=38009348 key=38524941 text=38543318 options=39776291 drawn=39778458 return=39943431 edit=39978062 edit_drawn=40799367
+TRIAL files=1 n=4 injection=41628846 key=42137859 text=42157316 options=43364355 drawn=43366586 return=43531460 edit=43581317 edit_drawn=44428479
+TRIAL files=1 n=5 injection=45207058 key=46192129 text=46207412 options=47059207 drawn=47070571 return=47226532 edit=47274946 edit_drawn=48070301
+TRIAL files=1 n=6 injection=48831154 key=49296207 text=49311358 options=50428927 drawn=50430928 return=50579474 edit=50610751 edit_drawn=51346140
+TRIAL files=1 n=7 injection=52074503 key=52550004 text=52564306 options=53651887 drawn=53653923 return=53802351 edit=53833510 edit_drawn=54553661
+TRIAL files=1 n=8 injection=55253040 key=56131690 text=56146190 options=56905415 drawn=56907415 return=57055995 edit=57104332 edit_drawn=57802995
+TRIAL files=1 n=9 injection=58476121 key=59316845 text=59329710 options=60052568 drawn=60054508 return=60202852 edit=60232667 edit_drawn=60929204
+TRIAL files=1 n=10 injection=61616977 key=62024275 text=62038044 options=63021648 drawn=63023456 return=63155405 edit=63184821 edit_drawn=63834738
+TRIAL files=1 n=11 injection=64501107 key=64894055 text=64907181 options=65905193 drawn=65906993 return=66038822 edit=66069228 edit_drawn=66705487
+TRIAL files=1 n=12 injection=67334565 key=67719479 text=67732130 options=68695179 drawn=68696997 return=68845930 edit=68875489 edit_drawn=69499937
+TRIAL files=1 n=13 injection=70114682 key=70492902 text=70505680 options=71444567 drawn=71446352 return=71595173 edit=71623492 edit_drawn=72229992
+TRIAL files=1 n=14 injection=72879391 key=73648397 text=73660160 options=74350620 drawn=74352350 return=74484030 edit=74512983 edit_drawn=75132471
+TRIAL files=1 n=15 injection=75756233 key=76152066 text=76164345 options=77063196 drawn=77065129 return=77196410 edit=77224340 edit_drawn=77843700
+TRIAL files=1 n=16 injection=78451524 key=78803839 text=78815325 options=79739334 drawn=79741074 return=79873623 edit=79902257 edit_drawn=80518552
+TRIAL files=1 n=17 injection=81143128 key=81885147 text=81897290 options=82666351 drawn=82668026 return=82789311 edit=82818305 edit_drawn=83431580
+TRIAL files=1 n=18 injection=84070560 key=84455328 text=84467412 options=85394428 drawn=85396131 return=85545001 edit=85573907 edit_drawn=86183902
+TRIAL files=1 n=19 injection=86792631 key=87569666 text=87580713 options=88250152 drawn=88251900 return=88384962 edit=88413530 edit_drawn=89011089
+TRIAL files=1 n=20 injection=89630429 key=90008391 text=90020067 options=90951226 drawn=90952933 return=91085285 edit=91113797 edit_drawn=91729100
+NAV files=1 caret_events=13 frames=12 duration_us=8114935 start_column=0 scroll_events=0 scroll=0.000000 scroll_draw_us=1023536
+COLD worker_pid=-1
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+
+TRIAL files=31 n=0 injection=101615869 key=102811457 text=102824929 options=112332496 drawn=112335689 return=112465831 edit=112512114 edit_drawn=113197954
+TRIAL files=31 n=1 injection=113898860 key=114732667 text=114745021 options=115536546 drawn=115538521 return=115670846 edit=115716759 edit_drawn=116418314
+TRIAL files=31 n=2 injection=117119961 key=117959985 text=117972375 options=118784094 drawn=118786169 return=118916838 edit=118964166 edit_drawn=119694284
+TRIAL files=31 n=3 injection=120421526 key=121295836 text=121308499 options=122105383 drawn=122107377 return=122238849 edit=122286605 edit_drawn=122989641
+TRIAL files=31 n=4 injection=123693658 key=124596481 text=124609320 options=125393060 drawn=125395129 return=125526311 edit=125590274 edit_drawn=126275043
+TRIAL files=31 n=5 injection=126975616 key=127823873 text=127836598 options=128614373 drawn=128616353 return=128747564 edit=128796181 edit_drawn=129478453
+TRIAL files=31 n=6 injection=130173197 key=131004493 text=131017145 options=131809662 drawn=131811667 return=131943710 edit=131991453 edit_drawn=132684522
+TRIAL files=31 n=7 injection=133382640 key=134249246 text=134262832 options=135081581 drawn=135083707 return=135232092 edit=135279157 edit_drawn=135989100
+TRIAL files=31 n=8 injection=136719370 key=137630479 text=137644419 options=138449305 drawn=138451452 return=138599811 edit=138664341 edit_drawn=139390727
+TRIAL files=31 n=9 injection=140117269 key=141000333 text=141013646 options=141831239 drawn=141841878 return=141981889 edit=142028550 edit_drawn=142725828
+TRIAL files=31 n=10 injection=143432159 key=144299406 text=144312415 options=145099392 drawn=145110226 return=145250106 edit=145297902 edit_drawn=146013714
+TRIAL files=31 n=11 injection=146697285 key=147614555 text=147628157 options=148426215 drawn=148428277 return=148560731 edit=148607486 edit_drawn=149340592
+TRIAL files=31 n=12 injection=150072704 key=151000631 text=151019437 options=151843130 drawn=151845347 return=152529497 edit=152577343 edit_drawn=153561504
+TRIAL files=31 n=13 injection=154274827 key=155129555 text=155142663 options=155958583 drawn=155960702 return=156108762 edit=156156980 edit_drawn=156855204
+TRIAL files=31 n=14 injection=157582216 key=158450071 text=158463041 options=159293310 drawn=159295411 return=159444425 edit=159491617 edit_drawn=160225572
+TRIAL files=31 n=15 injection=160978067 key=161897835 text=161911620 options=162741479 drawn=162743725 return=162891967 edit=162940470 edit_drawn=163669108
+TRIAL files=31 n=16 injection=164429029 key=165342133 text=165356419 options=166215330 drawn=166217504 return=166365940 edit=166413932 edit_drawn=167186763
+TRIAL files=31 n=17 injection=167944400 key=168838586 text=168852645 options=169728363 drawn=169730454 return=169896223 edit=169943466 edit_drawn=170701710
+TRIAL files=31 n=18 injection=171446831 key=172371814 text=172385399 options=173234701 drawn=173237029 return=173385167 edit=173432673 edit_drawn=174184103
+TRIAL files=31 n=19 injection=174938357 key=175865323 text=175879041 options=176745448 drawn=176747733 return=176930065 edit=176977406 edit_drawn=177723855
+TRIAL files=31 n=20 injection=178481149 key=179382417 text=179396080 options=180259323 drawn=180261592 return=180408994 edit=180457657 edit_drawn=181209240
+NAV files=31 caret_events=13 frames=12 duration_us=7980186 start_column=0 scroll_events=0 scroll=0.000000 scroll_draw_us=1574659

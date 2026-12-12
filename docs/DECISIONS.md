@@ -766,3 +766,38 @@ and previously written output still match. Keep exact SDK and engine
 checks, full source inventory checks and stale-response rejection.
 [Issue #37](https://github.com/papercraftgames/estragon-ide/issues/37) ·
 [Acceptance evidence](evidence/ide-uxr-07/README.md)
+
+## ADR 0027 · Source readiness and the native command registry
+
+**Proposed in Batch 1.** Restore native geometry before the first live branded
+frame. Keep the logo centered in a native overlay while the workbench is
+prepared. Open the active source and its draft before exact-tool repair.
+Start automatic repair and network work after the first usable draw.
+Restore the remaining tabs in small increments. Existing source transactions
+still own Save, project mutations and trusted execution.
+
+Keep one bounded source-only analysis process per workbench and exact tool
+identity. The host stages bounded authored snapshots in a private mirror.
+It validates the archive, engine and source identities off the UI thread.
+Request, reply and completion acceptance use the same revision checks.
+The persistent worker retains the target SDK's completion model while other
+authored inputs remain identical. The model is rebuilt when its dependency
+digest or active source changes. The mirror contains verified SDK files and
+authored text. Project-generated scripts and user code execution stay outside
+this path. Recovery journals still publish synchronously on every edit.
+Compose status, source header, Problems and source Outline independently.
+Their views subscribe to local bindable values and the shared source
+presentation model. Native CodeEdit operations and list payloads stay in
+the actual Godot widgets. Retain the startup overlay as a native lifecycle
+transition with one visibility owner. Reconcile Designer availability when
+its UI is active. [Reactivity evidence](evidence/ide-batch-01/reactivity/README.md)
+
+The shared command registry uses stable IDs and logical keys with explicit
+platform modifiers. Native menus show their accelerator column. The workspace
+dispatches shortcuts and the Keyboard page stores overrides for the current
+host. Native-edit, Explorer-context and editor-zoom bindings with engine
+aliases remain fixed. Code font zoom is a session override relative to the
+configured Code font size. Editor-only mode is a temporary Code visibility
+override. Ordinary workspace persistence stores each panel's chosen dimensions
+and visibility. Preference resets use section-owned keys and the existing
+atomic profile write. [Batch 1](https://github.com/papercraftgames/estragon-ide/issues/88)

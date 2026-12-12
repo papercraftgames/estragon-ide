@@ -1,0 +1,59 @@
+extends RefCounted
+
+const MODIFIERS = KEY_MASK_CTRL | KEY_MASK_META | KEY_MASK_ALT | KEY_MASK_SHIFT
+const BOUND_KEYS = KEY_CODE_MASK | MODIFIERS
+
+static func chord(event: InputEventKey) -> int:
+    var key := int(event.keycode)
+    if key == KEY_NONE or key in [KEY_CTRL, KEY_META, KEY_ALT, KEY_SHIFT]:
+        return KEY_NONE
+    return event.get_keycode_with_modifiers()
+
+static func matches(binding: int, input: int, id: String) -> bool:
+    if binding == input:
+        return true
+    var modifiers := input & MODIFIERS
+    match id:
+        "zoom_in":
+            return (input & KEY_CODE_MASK) in [KEY_PLUS, KEY_KP_ADD, KEY_EQUAL] and (modifiers & ~KEY_MASK_SHIFT) == (binding & MODIFIERS)
+        "zoom_out":
+            return (input & KEY_CODE_MASK) == KEY_KP_SUBTRACT and modifiers == (binding & MODIFIERS)
+        "zoom_auto":
+            return (input & KEY_CODE_MASK) == KEY_KP_0 and modifiers == (binding & MODIFIERS)
+    return false
+
+static func label(binding: int) -> String:
+    if binding == KEY_NONE:
+        return ""
+    var mac := OS.get_name() == "macOS"
+    var parts := PackedStringArray()
+    for entry in [[KEY_MASK_CTRL, "Ctrl"], [KEY_MASK_META, "Cmd" if mac else "Meta"],
+            [KEY_MASK_ALT, "Option" if mac else "Alt"], [KEY_MASK_SHIFT, "Shift"]]:
+        if binding & int(entry[0]):
+            parts.append(entry[1])
+    var key := binding & KEY_CODE_MASK
+    match key:
+        KEY_EQUAL, KEY_PLUS:
+            parts.append("Plus")
+        KEY_MINUS:
+            parts.append("Minus")
+        KEY_SPACE:
+            parts.append("Space")
+        _:
+            parts.append(OS.get_keycode_string(key))
+    return " + ".join(parts)
+
+static func safe_custom(binding: int) -> bool:
+    if binding <= 0 or binding & ~BOUND_KEYS:
+        return false
+    var key := binding & KEY_CODE_MASK
+    var modifiers := binding & MODIFIERS
+    if key == KEY_NONE or OS.get_keycode_string(key).is_empty() or key in [KEY_ESCAPE, KEY_CTRL, KEY_META, KEY_ALT, KEY_SHIFT]:
+        return false
+    if modifiers & KEY_MASK_META and OS.get_name() != "macOS":
+        return false
+    if OS.get_name() == "macOS" and modifiers == KEY_MASK_META and key in [KEY_SPACE, KEY_TAB, KEY_Q, KEY_H, KEY_M]:
+        return false
+    if modifiers == KEY_MASK_ALT and key in [KEY_F4, KEY_TAB, KEY_ESCAPE]:
+        return false
+    return (modifiers & (KEY_MASK_CTRL | KEY_MASK_META | KEY_MASK_ALT)) != 0 or (key >= KEY_F1 and key <= KEY_F35)

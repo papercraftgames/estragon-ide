@@ -83,6 +83,15 @@ static func popup(dialog: Window, desired: Vector2i) -> void:
     dialog.content_scale_factor = scale
     dialog.popup_centered(Vector2i(Vector2(desired) * scale).min(available).max(Vector2i.ONE))
 
+static func popup_at(menu: PopupMenu, control: Control, anchor: Vector2) -> void:
+    var window := control.get_window()
+    var position := control.get_screen_transform() * anchor
+    if window.gui_embed_subwindows and menu.force_native:
+        position = Vector2(window.position) + window.get_final_transform() * position
+    menu.reset_size()
+    menu.position = Vector2i(position.round())
+    menu.popup()
+
 static func configure_menu(menu: PopupMenu) -> void:
     if DisplayServer.get_name() == "X11":
         menu.force_native = true
@@ -224,21 +233,10 @@ func observe() -> void:
             last_diagnostics = report
             printerr("IDE window " + report)
 
-func change_zoom(step: float) -> void:
-    set_zoom(0.0 if is_zero_approx(step) else (zoom if zoom > 0.0 else 1.0) + step)
-
 func set_zoom(value: float) -> void:
     zoom = 0.0 if is_zero_approx(value) else clampf(value, MinZoom, MaxZoom)
     observe()
     preferences_changed.emit()
-
-func toggle_maximized() -> void:
-    if window.mode == Window.MODE_MAXIMIZED:
-        window.mode = Window.MODE_WINDOWED
-    elif window.mode == Window.MODE_WINDOWED:
-        observe()
-        window.mode = Window.MODE_MAXIMIZED
-    queue_update()
 
 func preferences() -> Dictionary:
     return {"scale_mode": "manual" if zoom > 0.0 else "auto", "zoom": zoom,

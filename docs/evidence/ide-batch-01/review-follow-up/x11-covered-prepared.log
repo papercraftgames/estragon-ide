@@ -1,0 +1,30 @@
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+WARNING: Could not set V-Sync mode, as changing V-Sync mode is not supported by the graphics driver.
+     at: set_use_vsync (platform/linuxbsd/x11/gl_manager_x11.cpp:372)
+OpenGL API 4.5 (Core Profile) Mesa 22.3.6 - Compatibility - Using Device: Mesa/X.org - llvmpipe (LLVM 15.0.6, 256 bits)
+
+MARK probe_ready 572245
+MARK scene_loaded 2757403
+MARK scene_instantiated 2763847
+MARK scene_added 2837205
+MARK first_draw 8327622
+LOGO frame=0 offset=(0.0, 0.0) mode=0 scale=1.0 resizes=1
+MARK shell_interactive 8333831
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+
+PREVIEW native frame=720 × 460
+PREVIEW covered=true
+COLD worker_pid=-1
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+
+TRIAL files=31 n=0 injection=55821316 key=55899882 text=55909755 options=66853419 drawn=66904651 return=66922877 edit=66995324 edit_drawn=67039535
+TRIAL files=31 n=1 injection=67160948 key=67260530 text=67269901 options=67383249 drawn=67427072 return=67444837 edit=67508446 edit_drawn=67551697
+TRIAL files=31 n=2 injection=67672892 key=67753779 text=67762360 options=67876219 drawn=67924382 return=67942812 edit=68011344 edit_drawn=68054394
+TRIAL files=31 n=3 injection=68191939 key=68278274 text=68286897 options=68419159 drawn=68463669 return=68481839 edit=68548019 edit_drawn=68591442
+TRIAL files=31 n=4 injection=68718992 key=68818446 text=68827905 options=68956188 drawn=69001614 return=69019880 edit=69086994 edit_drawn=69131363
+TRIAL files=31 n=5 injection=69253890 key=69334137 text=69342387 options=69455222 drawn=69501669 return=69520000 edit=69582405 edit_drawn=69623665
+TRIAL files=31 n=6 injection=69743773 key=69832279 text=69840443 options=69957072 drawn=70004233 return=70022832 edit=70087813 edit_drawn=70134335
+NAV files=31 caret_events=17 frames=16 duration_us=940196 start_column=0 scroll_events=1 scroll=3.000000 scroll_draw_us=78952
+TYPING files=31 keys=16 draws=5 text_complete=true latest_key_to_frame_us=[72424, 67970, 65711, 64383, 66606]

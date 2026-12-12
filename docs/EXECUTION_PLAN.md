@@ -27,7 +27,8 @@
 | IDE-UXR-FF04 | [#45](https://github.com/papercraftgames/estragon-ide/issues/45) | Owner merged [#51](https://github.com/papercraftgames/estragon-ide/pull/51). [Evidence](evidence/ide-uxr-ff04/README.md) |
 | IDE-UXR-FF05 | [#46](https://github.com/papercraftgames/estragon-ide/issues/46) | Owner merged [#52](https://github.com/papercraftgames/estragon-ide/pull/52). [Evidence](evidence/ide-uxr-ff05/README.md) |
 | IDE-UXR-06 | [#36](https://github.com/papercraftgames/estragon-ide/issues/36) | Owner merged [#53](https://github.com/papercraftgames/estragon-ide/pull/53). [Evidence](evidence/ide-uxr-06/README.md) |
-| IDE-UXR-07 | [#37](https://github.com/papercraftgames/estragon-ide/issues/37) | [Whole-product evidence](evidence/ide-uxr-07/README.md) and manual owner acceptance before release |
+| IDE-UXR-07 | [#37](https://github.com/papercraftgames/estragon-ide/issues/37) | [Whole-product evidence](evidence/ide-uxr-07/README.md) and [cumulative owner acceptance](evidence/cumulative-owner-acceptance.md) after Batch 4 |
+| IDE-BATCH-01 | [#88](https://github.com/papercraftgames/estragon-ide/issues/88) | [Native core experience evidence](evidence/ide-batch-01/README.md), [performance follow-up](evidence/ide-batch-01/review-follow-up/README.md) and [architectural follow-up](evidence/ide-batch-01/reactivity/README.md) |
 
 The [approved redesign (#31)](https://github.com/papercraftgames/estragon-ide/issues/31)
 is sequential. Start each phase only after the owner accepts its predecessor

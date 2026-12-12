@@ -13,7 +13,7 @@ const IdeTheme = preload("IdeTheme.gd")
 @bindable var logo: Texture2D
 @bindable var blocked: bool
 @bindable var can_resume: bool
-@bindable var readiness: String
+@bindable var readiness: String = "Checking local toolchain…"
 @bindable var notice: String
 @bindable var new_hint: String
 @bindable var open_hint: String
