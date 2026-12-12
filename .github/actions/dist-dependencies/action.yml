@@ -17,7 +17,7 @@ runs:
     - uses: actions/cache@v4
       with:
         path: ${{ steps.paths.outputs.path }}/native
-        key: estragon-ide-native-v1-linux-x86_64-godot-4.7-beta63-${{ hashFiles('tools/dist-pins.ts') }}
+        key: estragon-ide-native-v1-linux-x86_64-${{ hashFiles('tools/dist-pins.ts') }}
     - if: inputs.mode == 'release'
       uses: actions/cache@v4
       with:

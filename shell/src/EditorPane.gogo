@@ -159,7 +159,9 @@ var code_wrap: bool
 var code_pairs: bool
 var code_whitespace: bool
 var code_font_zoom: int
+const COMPLETION_DELAY_US := 45000
 var completion_trigger: Timer
+var completion_due_us: int
 var typed_at: int
 var pending_restoration: Dictionary
 var splitters_dragging: int
@@ -451,7 +453,6 @@ func setup() -> void:
     add_child(debounce)
     completion_trigger = Timer.new()
     completion_trigger.one_shot = true
-    completion_trigger.wait_time = 0.045
     completion_trigger.timeout.connect(complete_after_typing)
     add_child(completion_trigger)
     if language == null:
@@ -1490,6 +1491,12 @@ func parameter_info() -> void:
     request_language("signature", "", code.get_caret_line(), code.get_caret_column())
 
 func complete_after_typing() -> void:
+    # Godot can count the current frame's delta immediately after a restart.
+    # Keep the full input interval so a partial prefix cannot occupy the worker.
+    var remaining_us := completion_due_us - Time.get_ticks_usec()
+    if remaining_us > 0:
+        completion_trigger.start(remaining_us / 1000000.0)
+        return
     Timing.record("completion_trigger", typed_at)
     if code.has_focus() and not designing and not code.has_selection() and code.get_caret_count() == 1:
         var column := code.get_caret_column()
@@ -1526,7 +1533,8 @@ func edited() -> void:
     Timing.record("editor_draft", draft_start, code.get_line_count())
     if typed_at > 0 and started - typed_at < 150000:
         Timing.record("completion_text_changed", typed_at)
-        completion_trigger.start()
+        completion_due_us = started + COMPLETION_DELAY_US
+        completion_trigger.start(COMPLETION_DELAY_US / 1000000.0)
     if not draft_ok:
         message.emit("Could not write the recovery draft.")
     if before != documents.entries[active].dirty:

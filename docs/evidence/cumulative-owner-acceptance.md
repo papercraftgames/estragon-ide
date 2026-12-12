@@ -34,8 +34,10 @@ to run the checklist below. The remaining implementation disposition for
 [#37](https://github.com/papercraftgames/estragon-ide/issues/37),
 [#31](https://github.com/papercraftgames/estragon-ide/issues/31) and
 [#1](https://github.com/papercraftgames/estragon-ide/issues/1) follows the
-actual defects recorded in #100. Batch 4 delivered the approved desktop
-export matrix in #66.
+remaining usable-startup work in [#58](https://github.com/papercraftgames/estragon-ide/issues/58).
+The [beta.65 integration evidence](ide-perf-103/README.md) supports closing
+#56 and the #100 implementation tracker after owner merge. Batch 4 delivered
+the approved desktop export matrix in #66.
 
 ## Outstanding physical and platform checks
 

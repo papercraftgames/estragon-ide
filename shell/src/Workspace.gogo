@@ -411,7 +411,7 @@ func build_view() -> Element:
                       <Button id="workbench_stop" theme_type_variation="GhostButton" tooltip_text="Stop the owned process · Shift+F5"
                         accessibility_name="Stop or cancel operation" disabled={not self.running and not self.operation_cancelable} pressed={dispatch.bind("stop")} />
                       <CheckBox id="choose_live_check_box" text="Live View" theme_type_variation="CompactToggle" button_pressed={self.live_opt_in}
-                        tooltip_text="Use Live View on trusted Run or beta.64 entry Preview" disabled={not self.live_supported or self.operation_busy or self.running} />
+                        tooltip_text="Use Live View on trusted Run or entry Preview with beta.64 or later" disabled={not self.live_supported or self.operation_busy or self.running} />
                     </HBoxContainer>
                     <HBoxContainer visible={not self.operation_label.is_empty() and (self.operation_active or not (self.previewing and self.compact_project_flow))}>
                       <Label text={self.operation_label} theme_type_variation="Status" />

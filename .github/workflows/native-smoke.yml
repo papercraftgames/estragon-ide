@@ -48,6 +48,6 @@ jobs:
         run: |
           node --experimental-strip-types tools/bootstrap.ts \
             "$DEPENDENCIES/Godot_v4.7-stable_linux.x86_64" \
-            "$DEPENDENCIES/estragon-0.1.0-beta.64.zip" \
-            "$DEPENDENCIES/estragon-0.1.0-beta.64.zip.sha256" \
+            "$DEPENDENCIES/estragon-0.1.0-beta.65.zip" \
+            "$DEPENDENCIES/estragon-0.1.0-beta.65.zip.sha256" \
             "$RUNNER_TEMP/shell-proof" --build-only
