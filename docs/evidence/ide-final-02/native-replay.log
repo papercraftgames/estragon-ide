@@ -1,0 +1,87 @@
+Pinned native host build
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+
+Native build passed (67 validated)
+
+Build acknowledgement and terminal state (toolbar, keyboard, menu)
+BUILD_FEEDBACK request_gap_us=226848 key_gap_us=-1 mouse_gap_us=76169 frames=2 status=Preparing build… toolbar=
+BUILD_RESULT Build passed. key_seen=false events=36 caret_changes=0 draw_us=[] output_collapsed=true running=false
+BUILD_FEEDBACK request_gap_us=281390 key_gap_us=44268 mouse_gap_us=-1 frames=0 status=Preparing build… toolbar=
+BUILD_RESULT Build passed. key_seen=true events=36 caret_changes=7 draw_us=[4016, 10822, 5730, 7617, 5772, 5547, 5568] output_collapsed=true running=false
+BUILD_FEEDBACK request_gap_us=384240 key_gap_us=-1 mouse_gap_us=99275 frames=4 status=Preparing build… toolbar=
+BUILD_RESULT Build passed. key_seen=false events=36 caret_changes=0 draw_us=[] output_collapsed=true running=false
+
+Cold prepare supersession (each row is trial, preparing, received, correct option, elapsed us, queue delay us, owned PID)
+Counter-baseline
+SUPERSESSION [1, true, true, true, 6048099, 170, 28572]
+SUPERSESSION [2, true, true, true, 6191180, 18728, 28615]
+SUPERSESSION [3, true, true, true, 6125688, 256, 28640]
+Counter-ack
+SUPERSESSION [1, true, true, true, 4023057, 205, 28659]
+SUPERSESSION [2, true, true, true, 4151723, 345, 28685]
+SUPERSESSION [3, true, true, true, 3699856, 17090, 28704]
+Multi-baseline
+SUPERSESSION [1, true, true, true, 9510563, 123, 28730]
+SUPERSESSION [2, true, true, true, 9836473, 214, 28761]
+SUPERSESSION [3, true, true, true, 10401752, 271, 28823]
+Multi-ack
+SUPERSESSION [1, true, true, true, 9018990, 137, 28862]
+SUPERSESSION [2, true, true, true, 8503019, 262, 28893]
+SUPERSESSION [3, true, true, true, 8466869, 217, 28923]
+
+Filtered dependency replay results
+PASS missing cached SDK leaves restored text usable
+MISSING Offline · no verified cached ZIP for v0.1.0-beta.63. Choose its official local ZIP and checksum.
+PASS offline corrupt SDK rejects without running source
+CORRUPT Offline · no verified cached ZIP for v0.1.0-beta.63. Choose its official local ZIP and checksum.
+PASS exact bytes recover the original toolchain
+PASS authored source and lock unchanged
+DEPENDENCIES failures=0
+
+Selected exact SDK checks
+beta.61 PASS target SDK tag, alias imports, native property and signal, Gogo expression and Unicode definition
+beta.62 PASS target SDK tag, alias imports, native property and signal, Gogo expression and Unicode definition
+beta.63 PASS target SDK tag, alias imports, native property and signal, Gogo expression and Unicode definition
+beta.64 PASS target SDK tag, alias imports, native property and signal, Gogo expression and Unicode definition
+BUILD_RESULT Build rejected (status 1). Run withheld. key_seen=true events=36 caret_changes=2 draw_us=[301897, 5329] output_collapsed=true running=false
+FAILURE lock_preserved=true
+RETRY Build passed. running=false
+
+Arcade Preview source-only replay on the Vulkan Mobile IDE diagnostic
+PASS opened disposable project and restored exact dependencies
+PASS opening sources never starts the owned target
+PASS trusted Build passes and leaves the target stopped
+PASS trusted Run starts a project worker
+PASS owned target shows a visible native window
+PASS Stop returns to the active workbench
+PASS authored sources and exact lock are preserved
+RUNTIME failures=0 status=Project stopped.
+
+Signed Universal 2 workspace launch traces
+final-clean-forward
+window_ms 63127 pid 29720 window 7348 mode launch-services
+workspace_ms 69571
+final-reused-forward
+window_ms 79583 pid 29830 window 7393 mode direct
+workspace_ms 85177
+final-warm-forward
+window_ms 3580 pid 30118 window 7480 mode launch-services
+workspace_ms 8458
+mobile-clean
+window_ms 21577 pid 30248 window 7522 mode launch-services
+workspace_ms 27767
+mobile-reused
+window_ms 17390 pid 30330 window 7540 mode direct
+workspace_ms 21092
+mobile-warm
+window_ms 3487 pid 30375 window 7556 mode launch-services
+workspace_ms 7188
+signed_native_picker key=true sheet=true cancel=true closed=true
+
+Embedded mixed fixture and window geometry on Vulkan Mobile
+GEOMETRY maximum=[P: (0, 60), S: (3584, 2180)] usable=[P: (0, 60), S: (3584, 2180)] mode=2 backing=2.0
+GEOMETRY restored=[P: (40, 60), S: (2560, 1684)] original=[P: (40, 60), S: (2560, 1684)] mode=0
+PASS embedded native mixed-project 3D Preview 720 × 460 host=mobile
+GEOMETRY maximum=[P: (0, 60), S: (3584, 2180)] usable=[P: (0, 60), S: (3584, 2180)] mode=2 backing=2.0
+GEOMETRY restored=[P: (40, 60), S: (2560, 1684)] original=[P: (40, 60), S: (2560, 1684)] mode=0
+PASS embedded native mixed-project Preview 720 × 460 host=mobile

@@ -1,10 +1,16 @@
 # Work status
 
-**IDE-QA-01 · Candidate for owner review.** Branch `ide-qa-01-native-desktop`
-starts at owner-merged main `9e4ae1953bd7d821b592e9ee3baf20981ab911e9`.
-The [desktop QA evidence](evidence/ide-qa-01/README.md) tracks the four owner
-observations and the stock Godot native FileDialog follow-up in PR #99 and
-ADR 0032.
+**Final outstanding engineering · Owner review.** Branch `ide-final-02`
+starts at owner-merged main `17cb5e0f6c184ead60b0a7db3afded59e5efc6c0`.
+The [engineering evidence](evidence/ide-final-02/README.md) records startup,
+completion, Build feedback, editor verification and the remaining desktop
+matrix. The [owner checklist](evidence/cumulative-owner-acceptance.md) tracks
+final product acceptance.
+[Assignment #100](https://github.com/papercraftgames/estragon-ide/issues/100)
+
+**IDE-QA-01 · Merged by owner in PR #99.** The
+[desktop QA evidence](evidence/ide-qa-01/README.md) tracks the four owner
+observations and the stock Godot native FileDialog in ADR 0032.
 [Assignment #98](https://github.com/papercraftgames/estragon-ide/issues/98)
 
 **IDE Final Engineering Acceptance · Merged by owner in PR #97.** The

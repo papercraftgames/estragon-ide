@@ -141,7 +141,7 @@ try {
   for (const platform of all ? platforms : platforms.slice(0, 1)) {
     const windows = platform.key === "windows-x86_64";
     const mac = platform.key === "macos-universal";
-    const renderer = mac ? "forward_plus" : "gl_compatibility";
+    const renderer = mac ? "mobile" : "gl_compatibility";
     const project = mac ? join(build, "macOS IDE host") : host;
     const member = "templates/" + platform.template;
     let template = join(templateDir, member);

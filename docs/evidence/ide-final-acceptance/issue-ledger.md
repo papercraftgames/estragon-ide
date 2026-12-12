@@ -15,7 +15,7 @@ Use the [owner workflow checklist](../cumulative-owner-acceptance.md) for the ha
 | #64 Shared UI | **Delivered.** Native theme, menus, shared control states and secondary navigation reviewed in the gallery. Owner comparison against the immutable design remains. |
 | #69 View commands and zoom | **Delivered.** Shared command registry, Outline and completion dispatch, independent font/display zoom and compact view replay. |
 | #73 Explorer menu placement | **Delivered.** Pointer and keyboard anchors on scrolled rows were replayed. Different physical displays remain untested. |
-| #74 Repeated chooser | **Partial.** The pinned Cocoa backend can lose accepted paths. The shared IDE chooser is the supported folder and multiple-file path on macOS. See the current replay for exact coverage. |
+| #74 Repeated chooser | **PASS on Intel macOS.** PR #99 uses stock Godot native FileDialog for folders, files, multi-file selection and Save. Native Linux and Windows interaction remain pending. [Stock picker replay](../ide-qa-01/stock-picker/README.md) |
 | #75 Preference resets | **Delivered.** Section-local reset, scroll, focus and persisted values covered. |
 | #82 Shortcut editing | **Delivered.** Rebind, cancel, conflicts and persistence were replayed. Physical keyboard layouts and IME remain owner checks. |
 
