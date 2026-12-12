@@ -919,4 +919,24 @@ selection through the same guarded result path used by working system
 pickers. The pinned Cocoa backend can dismiss an accepted sheet without
 reporting selected paths. Reopening or selecting through the IDE chooser
 provides recovery without claiming that Cocoa delivered a result.
+
+## ADR 0032 · System file panels and shared desktop controls
+
+**Proposed in #98.** Supersede the file chooser decision in ADR 0031. The
+shared picker uses the platform's operating-system dialog. Godot's Windows
+and Linux routes retain their native parent window and filters. macOS uses
+the Open and Save panels in AppKit through the macOS-supplied OSA bridge.
+An accessory process runs a fixed adapter, accepts typed request data and
+emits one bounded terminal result. The result passes through the same
+request ownership and path validation as the Godot callback. The requesting
+window's input is gated until the panel returns, then focus is restored.
+The AppKit panel is process-modal. Its process cannot attach a sheet to
+Godot's window. The distribution uses its existing ad-hoc signing and
+ordinary filesystem permissions.
+
+The shared header aligns the suffix using the unmodified wordmark's
+letter baseline and the current UI font's descent. Settings and Designer
+source history use shared vector icons. Designer buttons and commands
+read availability from the active CodeEdit history.
+[Desktop QA evidence](evidence/ide-qa-01/README.md)
 [Engineering evidence](evidence/ide-final-acceptance/README.md)

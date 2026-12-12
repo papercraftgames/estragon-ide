@@ -1,0 +1,24 @@
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+
+/tmp/ide98/macos-delivery/Estragon-IDE/Estragon IDE 98 Local Candidate.app/Contents/MacOS/Estragon IDE 98 Local Candidate: Mach-O universal binary with 2 architectures: [x86_64:Mach-O 64-bit executable x86_64] [arm64]
+/tmp/ide98/macos-delivery/Estragon-IDE/Estragon IDE 98 Local Candidate.app/Contents/MacOS/Estragon IDE 98 Local Candidate (for architecture x86_64):	Mach-O 64-bit executable x86_64
+/tmp/ide98/macos-delivery/Estragon-IDE/Estragon IDE 98 Local Candidate.app/Contents/MacOS/Estragon IDE 98 Local Candidate (for architecture arm64):	Mach-O 64-bit executable arm64
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+
+Verified packaged IDE launch, Tree icon, SDK tooling and forward_plus with the default driver.
+dfd5f8caa1ada5e96db4517f9ece5704816fb59a03efbf437cde827da6c6e618  Estragon-IDE-local-macos-universal.zip
+PASS codesign --verify --deep --strict
+PASS same exported executable with --rendering-method gl_compatibility --rendering-driver opengl3 --audio-driver Dummy opened Preferences and persisted the system panel selection
+/private/tmp/ide98/Folder 二 Two
+{"count":2,"elapsed_us":25,"event":"picker_open","uptime_us":26629847}
+{"count":0,"elapsed_us":14158,"event":"picker_invocation","uptime_us":26643980}
+{"count":1,"elapsed_us":6993126,"event":"picker_callback","uptime_us":33622948}
+{"count":0,"elapsed_us":6994700,"event":"picker_focus_restored","uptime_us":33624522}
+{"count":1,"elapsed_us":6995566,"event":"picker_validated","uptime_us":33625388}
+{"count":1,"elapsed_us":7095887,"event":"picker_terminal","uptime_us":33725709}
+BLOCKED default Vulkan export-template startup in this replay. Launch Services started the process, which did not open a main window. Direct verbose replay stopped while loading Forward+ shader cache entries.
+Loading cache for shader SdfgiIntegrateShaderRD, variant 0
+Loading cache for shader SdfgiIntegrateShaderRD, variant 1
+Loading cache for shader SdfgiIntegrateShaderRD, variant 2
+Loading cache for shader SdfgiIntegrateShaderRD, variant 3
+Shader 'GiSha

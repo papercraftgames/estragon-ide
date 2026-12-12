@@ -76,11 +76,11 @@ independent interface and code font sizes. On startup, the IDE can return to
 the last managed project. Restoring a project opens its source without running it.
 Preferences save automatically. **Restore defaults** applies to the current section.
 
-File and folder selection uses the system picker where available. On macOS
-the IDE file chooser handles folder and multiple-file selection because the
-system sheet can close without returning accepted paths. The shared IDE
-chooser is also available when a system picker cannot open. Confirm a project
-folder in the chooser to open it.
+File and folder selection uses the operating system's dialog. On macOS
+the IDE opens an AppKit Open or Save panel and returns focus to the requesting
+window when it closes. On a desktop without a working system dialog, the IDE
+reports the error and lets you retry or use the absolute-path field where
+available. Confirm a project folder in the dialog to open it.
 Choosing the location in the New Project form fills the destination field.
 Missing projects can be relocated or removed from the recent list.
 

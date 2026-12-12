@@ -1,0 +1,117 @@
+extends RefCounted
+
+# A fixed adapter to AppKit via macOS's bundled OSA bridge. The request is
+# passed as a single JSON argument after "--"; it is never evaluated as code.
+const SCRIPT := """
+ObjC.import('AppKit');
+
+function run(args) {
+    const request = JSON.parse(args[0]);
+    const app = $.NSApplication.sharedApplication;
+    app.setActivationPolicy($.NSApplicationActivationPolicyAccessory);
+    app.finishLaunching;
+
+    const saving = request.mode === 'save';
+    const panel = saving ? $.NSSavePanel.savePanel : $.NSOpenPanel.openPanel;
+    panel.message = request.title;
+    panel.canCreateDirectories = saving;
+    if (request.directory) panel.directoryURL = $.NSURL.fileURLWithPath(request.directory);
+    if (request.filename) panel.nameFieldStringValue = request.filename;
+    if (!saving) {
+        panel.canChooseFiles = request.mode !== 'directory';
+        panel.canChooseDirectories = request.mode === 'directory' || request.mode === 'any';
+        panel.allowsMultipleSelection = request.mode === 'files';
+        panel.resolvesAliases = false;
+    }
+
+    if (request.extensions.length) {
+        const framework = '/System/Library/Frameworks/UniformTypeIdentifiers.framework';
+        if ($.NSFileManager.defaultManager.fileExistsAtPath(framework)) {
+            ObjC.import(framework);
+            panel.allowedContentTypes = $(request.extensions.map(function (extension) {
+                return $.UTType.typeWithFilenameExtension(extension);
+            }));
+        } else {
+            panel.allowedFileTypes = $(request.extensions);
+        }
+    }
+
+    app.activateIgnoringOtherApps(true);
+    const response = Number(panel.runModal);
+    if (response === Number($.NSModalResponseCancel)) return JSON.stringify({status: 'cancel'});
+    if (response !== Number($.NSModalResponseOK)) throw Error('Unexpected AppKit response');
+    const urls = saving ? $([panel.URL]) : panel.URLs;
+    if (urls.count < 1 || urls.count > 1000) throw Error('Invalid selection count');
+    const paths = [];
+    for (let index = 0; index < urls.count; index++) {
+        const url = urls.objectAtIndex(index);
+        if (!url.isFileURL) throw Error('Expected a file URL');
+        paths.push(ObjC.unwrap(url.path));
+    }
+    return JSON.stringify({status: 'accepted', paths: paths});
+}
+"""
+const MODES := {
+    DisplayServer.FILE_DIALOG_MODE_OPEN_FILE: "file",
+    DisplayServer.FILE_DIALOG_MODE_OPEN_FILES: "files",
+    DisplayServer.FILE_DIALOG_MODE_OPEN_DIR: "directory",
+    DisplayServer.FILE_DIALOG_MODE_OPEN_ANY: "any",
+    DisplayServer.FILE_DIALOG_MODE_SAVE_FILE: "save",
+}
+const READ_SIZE := 65536
+const MAX_RESULT := 4194304
+const FAILURE := {"status": "error"}
+
+var pipes: Dictionary
+var output: PackedByteArray
+
+func start(title: String, directory: String, filename: String, mode: int, filters: PackedStringArray) -> Error:
+    if not MODES.has(mode):
+        return ERR_INVALID_PARAMETER
+    var extensions := PackedStringArray()
+    var simple_extension := RegEx.create_from_string("^[*][.][A-Za-z0-9_+-]+$")
+    for filter in filters:
+        for pattern in filter.get_slice(";", 0).split(",", false):
+            var glob := pattern.strip_edges()
+            if simple_extension.search(glob) == null:
+                return ERR_INVALID_PARAMETER
+            var extension := glob.substr(2)
+            if not extensions.has(extension):
+                extensions.append(extension)
+    var argument := JSON.stringify({"title": title, "directory": directory, "filename": filename,
+        "mode": MODES[mode], "extensions": extensions})
+    pipes = OS.execute_with_pipe("/usr/bin/osascript", ["-l", "JavaScript", "-e", SCRIPT, "--", argument], false)
+    return OK if pipes.has("pid") else ERR_CANT_OPEN
+
+func poll() -> Dictionary:
+    var pid: int = pipes.pid
+    var running := OS.is_process_running(pid)
+    var stream: FileAccess = pipes.stdio
+    var bytes := stream.get_buffer(READ_SIZE)
+    # Drain private framework diagnostics without putting paths in IDE logs.
+    var diagnostics: FileAccess = pipes.stderr
+    diagnostics.get_buffer(READ_SIZE)
+    output.append_array(bytes)
+    if output.size() > MAX_RESULT:
+        close()
+        return FAILURE
+    if running or bytes.size() == READ_SIZE:
+        return {}
+    var success := OS.get_process_exit_code(pid) == 0
+    pipes.clear()
+    var result: Variant = JSON.parse_string(output.get_string_from_utf8()) if success else null
+    if result is Dictionary:
+        if result.get("status") == "cancel":
+            return result
+        if result.get("status") == "accepted" and result.get("paths") is Array:
+            for path in result.paths:
+                if not path is String:
+                    return FAILURE
+            result.paths = PackedStringArray(result.paths)
+            return result
+    return FAILURE
+
+func close() -> void:
+    if pipes.has("pid") and OS.is_process_running(pipes.pid):
+        OS.kill(pipes.pid)
+    pipes.clear()
