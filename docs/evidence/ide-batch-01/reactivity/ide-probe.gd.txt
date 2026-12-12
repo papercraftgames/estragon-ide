@@ -1,0 +1,461 @@
+extends SceneTree
+
+const GgxProfile = preload("res://addons/estragon/runtime/composition/profile.tres")
+
+var profile := OS.get_environment("BATCH_PROFILE")
+var mode := OS.get_environment("BATCH_MODE")
+var app
+var pane
+var key_at: int
+var changed_at: int
+var options_at: int
+var popup_at: int
+var return_at: int
+var accepted_at: int
+var acceptance_frame: int
+var record_keys := false
+var origin_frame: int
+var resize_seen: int
+var edit_keys: Array[int]
+var edit_draws: Array[int]
+var last_drawn_key: int
+var changed_key: int
+var measuring_edits := false
+
+func _initialize() -> void:
+	run.call_deferred()
+
+func input(event: InputEvent) -> void:
+	if measuring_edits and event is InputEventKey and event.pressed and event.keycode == KEY_X:
+		edit_keys.append(Time.get_ticks_usec())
+	if not record_keys or not event is InputEventKey or not event.pressed:
+		return
+	if event.keycode == KEY_I or event.keycode == KEY_X:
+		key_at = Time.get_ticks_usec()
+	if event.keycode == KEY_ENTER:
+		return_at = Time.get_ticks_usec()
+
+func send(action: String) -> void:
+	if OS.get_name() == "macOS":
+		OS.create_process(OS.get_environment("BATCH_KEYS"), [str(OS.get_process_id()), action])
+	elif action == "hei":
+		OS.create_process("/usr/bin/xdotool", ["type", "--delay", "15", "hei"])
+	else:
+		OS.create_process("/usr/bin/xdotool", ["key", {"return": "Return", "left": "Left", "right": "Right", "pagedown": "Page_Down"}.get(action, action)])
+
+func stamp(label: String) -> void:
+	print("MARK %s %d" % [label, Time.get_ticks_usec()])
+
+func run() -> void:
+	var name := str(ProjectSettings.get_setting("application/config/name", ""))
+	if not profile.is_absolute_path() or not name in ["Estragon IDE Proof", "Estragon Batch88 Followup Disposable"]:
+		printerr("Use a compiled proof host and a disposable absolute fixture directory.")
+		quit(2)
+		return
+	stamp("probe_ready")
+	var scene := load("res://src/generated/launch.tscn") as PackedScene
+	stamp("scene_loaded")
+	app = scene.instantiate()
+	stamp("scene_instantiated")
+	root.window_input.connect(input)
+	if OS.get_environment("BATCH_RAW_KEYS") == "1":
+		root.window_input.connect(func(event):
+			if event is InputEventKey and event.pressed:
+				print("KEY ", event.keycode, " unicode=", event.unicode))
+	root.size_changed.connect(func(): resize_seen += 1)
+	RenderingServer.frame_post_draw.connect(frame_drawn)
+	root.add_child(app)
+	stamp("scene_added")
+	DisplayServer.window_move_to_foreground()
+	if not await until_ready(func(): return not app.startup and app.editor.code != null, 90):
+		quit(2)
+		return
+	pane = app.editor
+	stamp("shell_interactive")
+	if mode == "scope":
+		if not app.editing:
+			quit(3)
+			return
+		await composition_scope()
+	elif mode == "navigation":
+		if not app.editing:
+			quit(3)
+			return
+		await navigation(pane.code, 31)
+	elif mode.begins_with("resume"):
+		if mode == "resume-open" and not app.editing:
+			await app.welcome.start_new.pressed
+		elif not app.editing:
+			quit(3)
+			return
+		await startup_input()
+	elif mode == "paths":
+		await picker()
+	elif mode == "path-relaunch":
+		await process_frame
+		print("PATH_RELAUNCH saved=", String(app.session.values.default_location).get_file(), " effective=", app.project_parent().get_file(), " remembers=", app.session.values.remember_location)
+	elif mode == "welcome":
+		app.queue_redraw()
+		await RenderingServer.frame_post_draw
+		stamp("welcome_drawn")
+		print("WELCOME focused=", root.gui_get_focus_owner() != null, " editing=", app.editing, " running=", app.running, " window_mode=", root.mode, " window_size=", root.size, " scale=", root.content_scale_factor, " screen_scale=", DisplayServer.screen_get_scale(), " status=", app.status)
+	else:
+		if not app.editing:
+			app.new_command()
+			app.name_input.text = "Batch 88 Counter"
+			app.parent_input.text = profile
+			app.choose_template(0)
+			app.create_project()
+			if not await until_ready(func(): return app.editing and not app.busy, 100):
+				printerr("Setup did not create the disposable Counter: ", app.status)
+				quit(2)
+				return
+		if mode.begins_with("completion"):
+			if str(app.project_path).get_base_dir() != profile:
+				printerr("Completion replay requires a Counter inside the disposable fixture directory.")
+				quit(2)
+				return
+			await completions()
+	app.close_workspace()
+
+func frame_drawn() -> void:
+	if origin_frame == 0:
+		origin_frame = Time.get_ticks_usec()
+		stamp("first_draw")
+	if is_instance_valid(app) and app.startup and is_instance_valid(app.startup_logo):
+		var rect: Rect2 = app.startup_logo.get_global_rect()
+		var offset := rect.get_center() - root.get_visible_rect().size / 2.0
+		print("LOGO frame=%d offset=%s mode=%s scale=%s resizes=%d" % [
+			Engine.get_frames_drawn(), offset, root.mode, root.content_scale_factor, resize_seen])
+	if measuring_edits and changed_key > last_drawn_key:
+		edit_draws.append(Time.get_ticks_usec() - changed_key)
+		last_drawn_key = changed_key
+	if not record_keys or not is_instance_valid(pane):
+		return
+	if popup_at == 0 and options_at > 0:
+		popup_at = Time.get_ticks_usec()
+	if acceptance_frame == 0 and accepted_at > 0:
+		acceptance_frame = Time.get_ticks_usec()
+
+func startup_input() -> void:
+	var code: CodeEdit = pane.code
+	code.text_changed.connect(func():
+		if key_at != 0 and changed_at == 0:
+			changed_at = Time.get_ticks_usec())
+	app.queue_redraw()
+	await RenderingServer.frame_post_draw
+	stamp("editor_drawn")
+	record_keys = true
+	send("x")
+	if await until_ready(func(): return changed_at != 0, 8):
+		app.queue_redraw()
+		await RenderingServer.frame_post_draw
+		print("FIRST key=%d changed=%d drawn=%d tabs=%d busy=%s locked=%s running=%s" % [
+			key_at, changed_at, Time.get_ticks_usec(), pane.tabs.size(), app.busy, pane.locked, app.running])
+		pane.undo_edit()
+	else:
+		printerr("First input was not delivered")
+	await until_ready(func(): return not app.busy, 12)
+	stamp("toolchain_settled")
+	print("SETUP ", app.status)
+
+func until_ready(test: Callable, seconds: float) -> bool:
+	var deadline := Time.get_ticks_msec() + int(seconds * 1000)
+	while not test.call() and Time.get_ticks_msec() < deadline:
+		await process_frame
+	return test.call()
+
+func completions() -> void:
+	var path: String = pane.active
+	var code: CodeEdit = pane.code
+	var row := 0
+	for line in code.get_line_count():
+		if code.get_line(line).contains("<Rect "):
+			row = line
+			break
+	if row == 0:
+		quit(3)
+		return
+	var original := code.get_line(row)
+	var column := original.find("<Rect ") + 6
+	code.text_changed.connect(func():
+		var line := code.get_line(row)
+		if line.contains("<Rect hei ") and changed_at == 0:
+			changed_at = Time.get_ticks_usec()
+		if line.contains("<Rect height ") and changed_at > 0 and accepted_at == 0:
+			accepted_at = Time.get_ticks_usec())
+	pane.language.result.connect(func(reply: Dictionary, job: Dictionary):
+		if record_keys and job.operation == "completion" and code.get_code_completion_options().any(
+			func(option): return option.get("display_text", "").begins_with("height")):
+			options_at = Time.get_ticks_usec())
+	var trials := int(OS.get_environment("BATCH_TRIALS"))
+	if mode.begins_with("completion-covered"):
+		pane.set_mode("2d")
+		if not await until_ready(func(): return pane.previewable and not app.busy, 25):
+			printerr("PREVIEW authored view unavailable: ", app.status)
+			return
+		app.preview_project()
+		if not app.trust_dialog.visible:
+			printerr("PREVIEW expected explicit trust")
+			return
+		app.trust_dialog.hide()
+		app.confirm_action()
+		if not await until_ready(func(): return pane.preview_has_frame, 50):
+			printerr("PREVIEW first frame not available: ", app.status)
+			return
+		print("PREVIEW native frame=", pane.preview_size)
+		pane.set_mode("code")
+		await create_timer(0.4).timeout
+		print("PREVIEW covered=", app.previewing and not pane.designing)
+	var conditions := [31] if mode == "completion-covered-prepared" else [1, 31]
+	for condition in conditions:
+		if condition == 31 and mode != "completion-covered-prepared":
+			for index in 30:
+				var module := "extends RefCounted\n\n"
+				for method in 30:
+					module += "func action_%d(value: int) -> int:\n\treturn value + %d\n\n" % [method, index]
+				var destination: String = "src/Probe%d.gogo" % index
+				var file := FileAccess.open(app.project_path.path_join(destination), FileAccess.WRITE)
+				file.store_string(module)
+				file.close()
+				if index < 6:
+					pane.open_path(destination)
+			pane.refresh()
+			pane.open_path(path)
+		for trial in trials + 1:
+			record_keys = false
+			code.set_line(row, original.replace("height={5.0}", ""))
+			code.set_caret_line(row, false)
+			code.set_caret_column(column)
+			code.grab_focus()
+			if trial == 0:
+				await until_ready(func(): return not pane.language.busy(), 15)
+				pane.language.stop_worker()
+				print("COLD worker_pid=", pane.language.pid)
+			else:
+				await create_timer(0.18).timeout
+			key_at = 0
+			changed_at = 0
+			options_at = 0
+			popup_at = 0
+			return_at = 0
+			accepted_at = 0
+			acceptance_frame = 0
+			record_keys = true
+			var injection := Time.get_ticks_usec()
+			var profiled := OS.get_environment("ARCH_PROFILE") == "1"
+			if profiled:
+				GgxProfile.reset()
+				GgxProfile.set_enabled(true)
+			send("hei")
+			var visible := await until_ready(func(): return popup_at != 0, 24 if trial == 0 else 7)
+			if visible:
+				send("return")
+				await until_ready(func(): return acceptance_frame != 0, 4)
+			else:
+				await until_ready(func(): return not pane.language.busy(), 12)
+			print("TRIAL files=%d n=%d injection=%d key=%d text=%d options=%d drawn=%d return=%d edit=%d edit_drawn=%d" % [
+				condition, trial, injection, key_at, changed_at, options_at, popup_at, return_at, accepted_at, acceptance_frame])
+			if profiled:
+				print("EDIT_PROFILE ", JSON.stringify({"files": condition, "trial": trial, "profile": GgxProfile.snapshot()}))
+				GgxProfile.set_enabled(false)
+			record_keys = false
+			code.set_line(row, original)
+		pane.save_current()
+		await navigation(code, condition)
+
+func navigation(code: CodeEdit, files: int) -> void:
+	var source := code.text
+	code.text += "\n# Authored navigation fixture".repeat(180)
+	code.set_caret_line(2)
+	code.set_caret_column(0)
+	code.scroll_vertical = 0
+	code.grab_focus()
+	var start := code.get_caret_column()
+	var caret_events := [0]
+	var scroll_events := [0]
+	var scroll := code.get_v_scroll_bar()
+	var observe_caret := func(): caret_events[0] += 1
+	var observe_scroll := func(_value): scroll_events[0] += 1
+	code.caret_changed.connect(observe_caret)
+	scroll.value_changed.connect(observe_scroll)
+	var then := Time.get_ticks_usec()
+	var frames := Engine.get_frames_drawn()
+	for index in 16:
+		send("right" if index % 2 == 0 else "left")
+		await create_timer(0.025).timeout
+	var duration := Time.get_ticks_usec() - then
+	code.set_caret_line(0)
+	code.scroll_vertical = 0
+	app.queue_redraw()
+	await RenderingServer.frame_post_draw
+	var scroll_start := Time.get_ticks_usec()
+	var point := Vector2(root.position) + code.get_global_rect().get_center() * root.content_scale_factor
+	if OS.get_name() == "macOS":
+		point /= DisplayServer.screen_get_max_scale()
+		OS.create_process(OS.get_environment("BATCH_KEYS"), [str(OS.get_process_id()), "scroll", str(point.x), str(point.y)])
+	else:
+		OS.create_process("/usr/bin/xdotool", ["mousemove", str(int(point.x)), str(int(point.y)), "click", "5"])
+	await until_ready(func(): return scroll.value > 0.0, 1)
+	app.queue_redraw()
+	await RenderingServer.frame_post_draw
+	print("NAV files=%d caret_events=%d frames=%d duration_us=%d start_column=%d scroll_events=%d scroll=%f scroll_draw_us=%d" % [files, caret_events[0], Engine.get_frames_drawn() - frames, duration, start, scroll_events[0], scroll.value, Time.get_ticks_usec() - scroll_start])
+	code.caret_changed.disconnect(observe_caret)
+	scroll.value_changed.disconnect(observe_scroll)
+	code.set_caret_line(2)
+	code.set_caret_column(0)
+	await typing_burst(code, files)
+	code.text = source
+	pane.sync_current_buffer()
+	pane.save_current()
+
+func typing_burst(code: CodeEdit, files: int) -> void:
+	edit_keys.clear()
+	edit_draws.clear()
+	last_drawn_key = 0
+	changed_key = 0
+	var row := code.get_caret_line()
+	if OS.get_name() == "macOS":
+		OS.create_process(OS.get_environment("BATCH_KEYS"), [str(OS.get_process_id()), "burst"])
+	else:
+		OS.create_process("/usr/bin/xdotool", ["type", "--delay", "30", "xxxxxxxxxxxxxxxx"])
+	var changed := func():
+		if not edit_keys.is_empty():
+			changed_key = edit_keys.back()
+	code.text_changed.connect(changed)
+	measuring_edits = true
+	var all_keys := await until_ready(func(): return edit_keys.size() >= 16, 4)
+	if all_keys:
+		await until_ready(func(): return last_drawn_key == edit_keys.back(), 2)
+	measuring_edits = false
+	code.text_changed.disconnect(changed)
+	print("TYPING files=%d keys=%d draws=%d text_complete=%s latest_key_to_frame_us=%s" % [
+		files, edit_keys.size(), edit_draws.size(), code.get_line(row).begins_with("x".repeat(16)), str(edit_draws)])
+
+func picker() -> void:
+	app.toggle_preferences()
+	app.preferences.show_section(3)
+	var path_a := profile.path_join("First Projects")
+	var path_b := path_a.path_join("Second Projects")
+	DirAccess.make_dir_absolute(path_a)
+	DirAccess.make_dir_absolute(path_b)
+	var sequence := ["", path_a, "", path_b, ""] if OS.get_environment("BATCH_PICK_ONCE").is_empty() else [path_a]
+	for path in sequence:
+		await create_timer(1.0).timeout
+		var field: LineEdit = app.preferences.controls.default_location
+		field.grab_focus()
+		app.choose_default_location()
+		if await until_ready(func(): return app.picker.active, 3):
+			await create_timer(0.7).timeout
+			if OS.get_environment("BATCH_INSPECT_PICKER") == "1":
+				OS.create_process(OS.get_environment("BATCH_PICKER"), [str(OS.get_process_id()), "inspect"])
+				await create_timer(1.0).timeout
+			if path.is_empty():
+				OS.create_process(OS.get_environment("BATCH_PICKER"), [str(OS.get_process_id()), "Cancel"])
+			else:
+				OS.create_process(OS.get_environment("BATCH_PICKER"), [str(OS.get_process_id()), "folder", path.get_file()])
+				await create_timer(0.7).timeout
+				if app.picker.active:
+					OS.create_process(OS.get_environment("BATCH_PICKER"), [str(OS.get_process_id()), "choose"])
+			if not await until_ready(func(): return not app.picker.active, 6):
+				print("PICK timed-out")
+				OS.create_process(OS.get_environment("BATCH_PICKER"), [str(OS.get_process_id()), "inspect"])
+				OS.create_process(OS.get_environment("BATCH_PICKER"), [str(OS.get_process_id()), "Cancel"])
+				await until_ready(func(): return not app.picker.active, 2)
+		await process_frame
+		var disk = JSON.parse_string(FileAccess.get_file_as_string("user://preferences.json"))
+		print("PICK requested=%s applied=%s field=%s saved=%s active=%s focus=%s" % [path.get_file(),
+			app.session.values.default_location.get_file(), field.text.get_file(), str(disk.get("default_location", "")).get_file(), app.picker.active, field.has_focus()])
+
+	var location: LineEdit = app.preferences.controls.default_location
+	for path in [path_a, path_b, profile.path_join("Uncreated Projects")]:
+		location.text = path
+		location.text_submitted.emit(path)
+		var saved = JSON.parse_string(FileAccess.get_file_as_string("user://preferences.json"))
+		print("PATH_TEXT requested=%s field=%s saved=%s remembered_parent=%s" % [
+			path.get_file(), location.text.get_file(), str(saved.default_location).get_file(), app.project_parent().get_file()])
+	app.change_preference("remember_location", false)
+	print("PATH_EFFECTIVE remembers=false parent=", app.project_parent().get_file())
+
+func composition_scope() -> void:
+	if not await until_ready(func(): return not app.busy and not pane.language.busy() and pane.symbol_count > 0, 35):
+		printerr("Workspace did not settle")
+		quit(3)
+		return
+	var commits := {"workspace": 0, "editor": 0}
+	app.render_complete.connect(func(): commits.workspace += 1)
+	pane.render_complete.connect(func(): commits.editor += 1)
+	for reference in ["status_strip"]:
+		var component: Variant = app.get(reference)
+		if component != null:
+			commits[reference] = 0
+			component.render_complete.connect(func(): commits[reference] += 1)
+	var quiet := 0
+	for frame in 24:
+		var previous := commits.duplicate()
+		app.queue_redraw()
+		await RenderingServer.frame_post_draw
+		await process_frame
+		quiet = quiet + 1 if previous == commits and not app.busy and not pane.language.busy() else 0
+		if quiet == 6:
+			break
+	if quiet < 6:
+		printerr("Workspace did not reach idle")
+		quit(3)
+		return
+	for host in commits:
+		commits[host] = 0
+	var cursor_label: Label
+	var draws: Array[int] = []
+	GgxProfile.set_enabled(true)
+	GgxProfile.reset()
+	for iteration in 20:
+		var expected := "Ln 1, Col %d · UTF-8 · Gogo" % (101 + iteration)
+		var start := Time.get_ticks_usec()
+		app.workbench_cursor_reported(expected)
+		await RenderingServer.frame_post_draw
+		draws.append(Time.get_ticks_usec() - start)
+		if cursor_label == null:
+			for label in app.find_children("*", "Label", true, false):
+				if label.text == expected:
+					cursor_label = label
+					break
+		if cursor_label == null or cursor_label.text != expected:
+			printerr("FAIL cursor update ", iteration)
+			quit(3)
+			return
+		await process_frame
+	print("SCOPE ", JSON.stringify({"commits": commits, "draws": draws, "profile": GgxProfile.snapshot()}))
+	GgxProfile.set_enabled(false)
+
+	var presentation: Variant = pane.get("presentation")
+	if presentation != null:
+		for host in commits:
+			commits[host] = 0
+		for name in ["source_header", "source_outline", "problem_pane"]:
+			var component: Node = pane.get(name)
+			commits[name] = 0
+			component.render_complete.connect(func(): commits[name] += 1)
+		var problem_list: ItemList = pane.problems
+		var symbol_list: ItemList = pane.symbols
+		var original_state: String = presentation.document_state
+		var original_authority: String = presentation.authority
+		GgxProfile.reset()
+		GgxProfile.set_enabled(true)
+		presentation.document_state = "Fixture state"
+		presentation.authority = "Fixture authority"
+		await RenderingServer.frame_post_draw
+		if not label_present(pane.source_header, "Fixture state") \
+				or not label_present(pane.source_outline, "Fixture state") \
+				or not label_present(pane.problem_pane, "Fixture authority") \
+				or problem_list != pane.problems or symbol_list != pane.symbols:
+			printerr("FAIL document and diagnostic presentation")
+			quit(4)
+			return
+		print("DOCUMENT_SCOPE ", JSON.stringify({"commits": commits, "profile": GgxProfile.snapshot()}))
+		GgxProfile.set_enabled(false)
+		presentation.document_state = original_state
+		presentation.authority = original_authority
+
+func label_present(container: Node, expected: String) -> bool:
+	return container.find_children("*", "Label", true, false).any(func(label): return label.text == expected)

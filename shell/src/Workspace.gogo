@@ -5,6 +5,7 @@ const Files = preload("ProjectFiles.gd")
 const Projects = preload("Projects.gd")
 const SourceTree = preload("SourceTree.gd")
 const Documents = preload("Documents.gd")
+const StatusStrip = preload("StatusStrip.gd")
 const EditorPane = preload("EditorPane.gd")
 const RunPane = preload("RunPane.gd")
 const Catalog = preload("ReleaseCatalog.gd")
@@ -36,12 +37,12 @@ const BrandDark = preload("res://assets/estragon-white.svg")
 const OUTPUT_LIMIT = Process.OUTPUT_LIMIT
 const BUILD_TIMEOUT_MS = 120000
 
-var status: String = "Create or open an Estragon project.":
+var status: String:
+    get:
+        return status_strip.message if status_strip != null else StatusStrip.INITIAL_MESSAGE
     set(value):
-        status = value
-        if status_text != null:
-            status_text.text = value
-            status_text.tooltip_text = value
+        if status_strip != null:
+            status_strip.message = value
         if project_tools_open:
             project_tools.notice = value
 @bindable var output: String = ""
@@ -58,11 +59,6 @@ var status: String = "Create or open an Estragon project.":
 @bindable var advanced_open: bool
 @bindable var compact_project_flow: bool
 @bindable var welcome_notice: String
-var readiness: String = "Checking local toolchain…":
-    set(value):
-        readiness = value
-        if welcome != null:
-            welcome.readiness = value
 @bindable var can_resume: bool
 var navigation: Callable
 var template_index := 1
@@ -419,19 +415,9 @@ func build_view() -> Element:
             </HFlowContainer>
           </MarginContainer>
           <HSeparator />
-          <PanelContainer theme_type_variation="Strip" custom_minimum_size={Vector2(0, 32)}>
-            <MarginContainer id="status_inset">
-              <HBoxContainer>
-                <Label id="status_text" theme_type_variation="Status" size_flags_horizontal={Control.SIZE_EXPAND_FILL}
-                  text_overrun_behavior={TextServer.OVERRUN_TRIM_ELLIPSIS} />
-                <VSeparator visible={self.editing and not self.preferences_open and not self.toolchains_open} custom_minimum_size={Vector2(1, 13)} size_flags_vertical={Control.SIZE_SHRINK_CENTER} />
-                <Label visible={self.editing and not self.preferences_open and not self.toolchains_open} text={self.project_label} theme_type_variation="Status" />
-                <Label id="workbench_cursor_text" visible={self.editing and not self.preferences_open and not self.toolchains_open and not self.compact_project_flow}
-                  theme_type_variation="Status" />
-                <Label text={"Estragon IDE  ·  " + self.version_label} theme_type_variation="Status" />
-              </HBoxContainer>
-            </MarginContainer>
-          </PanelContainer>
+          <StatusStrip id="status_strip" theme_type_variation="Strip" custom_minimum_size={Vector2(0, 32)}
+            show_project={self.editing and not self.preferences_open and not self.toolchains_open} show_cursor={not self.compact_project_flow}
+            project_label={self.project_label} version_label={self.version_label} />
         </VBoxContainer>
       </PanelContainer>
       <PanelContainer id="startup_overlay" theme_type_variation="Paper" anchor_right={1.0} anchor_bottom={1.0}>
@@ -495,6 +481,9 @@ func startup_controls_ready() -> void:
 
 func begin_startup() -> void:
     if desktop != null:
+        return
+    if editor.code == null:
+        editor.ready_for_workspace.connect(begin_startup, CONNECT_ONE_SHOT | CONNECT_DEFERRED)
         return
     desktop = DesktopWindow.new()
     add_child(desktop)
@@ -571,12 +560,8 @@ func fit_shell() -> void:
 
 func setup_manager() -> void:
     var manager_at := Time.get_ticks_usec()
-    status_text.text = status
-    status_text.tooltip_text = status
-    welcome.readiness = readiness
     shell_layout.add_theme_constant_override("separation", 0)
     for edge in ["left", "right"]:
-        status_inset.add_theme_constant_override("margin_" + edge, 16)
         workspace_inset.add_theme_constant_override("margin_" + edge, 12)
     for edge in ["top", "bottom"]:
         workspace_inset.add_theme_constant_override("margin_" + edge, 8)
@@ -1508,8 +1493,7 @@ func focus_workbench_problems() -> void:
     editor.focus_problems.call_deferred()
 
 func workbench_cursor_reported(value: String) -> void:
-    if workbench_cursor_text != null:
-        workbench_cursor_text.text = value
+    status_strip.cursor = value
 
 func _input(event: InputEvent) -> void:
     if not event is InputEventKey or not event.pressed or event.echo or client == null or startup:
@@ -1670,18 +1654,18 @@ func refresh_readiness(recheck: bool = false) -> void:
         return
     var pair := Catalog.recommend(Platform.key(), catalog, session.values.allow_prerelease)
     if pair.is_empty():
-        readiness = "No reviewed toolchain for this host"
+        welcome.readiness = "No reviewed toolchain for this host"
         return
     if recheck or readiness_key != pair.tag:
         readiness_key = pair.tag
         readiness_sdk = client.cached(pair.tag)
     var local: String = checked_editors.get(pair.pin.sha256, "")
     if readiness_sdk and FileAccess.file_exists(local):
-        readiness = "Toolchain ready · " + pair.tag + " · Godot " + Catalog.engine_display(pair.pin)
+        welcome.readiness = "Toolchain ready · " + pair.tag + " · Godot " + Catalog.engine_display(pair.pin)
     elif offline:
-        readiness = "Offline · setup requires verified local tools"
+        welcome.readiness = "Offline · setup requires verified local tools"
     else:
-        readiness = "Missing tools will be acquired during setup" if session.values.auto_download else "Missing tools require manual installation"
+        welcome.readiness = "Missing tools will be acquired during setup" if session.values.auto_download else "Missing tools require manual installation"
 
 func browse_parent() -> void:
     picker.choose("Choose project parent directory", parent_input.text,

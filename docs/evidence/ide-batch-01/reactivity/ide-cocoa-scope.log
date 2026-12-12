@@ -1,0 +1,14 @@
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+Vulkan 1.2.334 - Forward+ - Using Device #0: AMD - AMD Radeon Pro 5300M
+
+MARK probe_ready 2760980
+MARK scene_loaded 4712734
+MARK scene_instantiated 4712955
+MARK scene_added 4774465
+MARK first_draw 8718386
+LOGO frame=0 offset=(0.0, 0.0) mode=2 scale=2.0 resizes=24
+MARK shell_interactive 8791271
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+
+SCOPE {"commits":{"editor":0,"status_strip":20,"workspace":0},"draws":[6167,6215,10790,5868,6279,8755,5266,5642,8471,5990,6663,8173,8029,5706,8253,6087,6407,9062,6045,5551],"profile":{"counts":{"drains":20,"elements":280,"getter_reads":180,"jobs":20,"metadata_builds":80,"normalized_elements":140,"order_comparisons":120,"preflights":140,"property_writes":20,"reconciles":140,"render_cache_misses":20,"schedule_requests":20,"validations":140,"views":20},"timings_us":{"computation":[4757,4920,8671,4644,4951,6853,4145,4340,6424,4720,5288,6332,4125,4365,6353,4594,4761,7112,4334,4290],"drain":[4794,4957,8728,4681,4997,6908,4177,4371,6480,4771,5328,6385,4158,4423,6404,4628,4795,7169,4367,4321],"view":[316,267,622,282,307,363,251,258,335,290,492,358,315,258,371,250,357,408,217,237]}}}
+DOCUMENT_SCOPE {"commits":{"editor":0,"problem_pane":1,"source_header":1,"source_outline":1,"status_strip":0,"workspace":0},"profile":{"counts":{"coalesced":1,"drains":1,"elements":64,"getter_reads":33,"jobs":3,"metadata_builds":12,"normalized_elements":32,"order_comparisons":50,"preflights":32,"property_writes":5,"reconciles":32,"render_cache_misses":3,"schedule_requests":4,"validations":32,"views":3},"timings_us":{"computation":[5174,12156,3485],"drain":[21124],"view":[343,814,250]}}}

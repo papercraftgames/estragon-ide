@@ -1,0 +1,22 @@
+extends MarginContainer
+
+signal recover_requested()
+signal reload_requested()
+
+const Element = preload("../../addons/estragon/runtime/composition/element.gd")
+const SourcePresentation = preload("SourcePresentation.gd")
+
+@bindable var presentation: SourcePresentation
+
+@bindable var label: String = "Open a Gogo source"
+@bindable var has_conflict: bool
+@bindable var blocked: bool
+
+func build_view() -> Element:
+    return <HBoxContainer>
+        <Label text={self.label} size_flags_horizontal={Control.SIZE_EXPAND_FILL} theme_type_variation="Detail"
+            text_overrun_behavior={TextServer.OVERRUN_TRIM_ELLIPSIS} />
+        <Button visible={self.has_conflict} text="Recover draft" disabled={self.blocked} pressed={recover_requested.emit} />
+        <Button visible={self.has_conflict} text="Reload disk…" disabled={self.blocked} pressed={reload_requested.emit} />
+        <Label text={self.presentation.document_state if self.presentation != null else ""} theme_type_variation="Detail" />
+    </HBoxContainer>

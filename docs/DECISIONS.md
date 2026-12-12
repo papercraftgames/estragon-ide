@@ -785,8 +785,12 @@ authored inputs remain identical. The model is rebuilt when its dependency
 digest or active source changes. The mirror contains verified SDK files and
 authored text. Project-generated scripts and user code execution stay outside
 this path. Recovery journals still publish synchronously on every edit.
-Update cursor status and source diagnostics in the existing native controls
-as the buffer changes. Reconcile Designer availability when its UI is active.
+Compose status, source header, Problems and source Outline independently.
+Their views subscribe to local bindable values and the shared source
+presentation model. Native CodeEdit operations and list payloads stay in
+the actual Godot widgets. Retain the startup overlay as a native lifecycle
+transition with one visibility owner. Reconcile Designer availability when
+its UI is active. [Reactivity evidence](evidence/ide-batch-01/reactivity/README.md)
 
 The shared command registry uses stable IDs and logical keys with explicit
 platform modifiers. Native menus show their accelerator column. The workspace

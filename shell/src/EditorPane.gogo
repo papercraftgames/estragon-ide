@@ -9,6 +9,7 @@ signal preview_input(event: Array)
 signal command_requested(id: String)
 signal mode_selected(value: String)
 signal cursor_reported(value: String)
+signal ready_for_workspace
 
 const DesktopWindow = preload("DesktopWindow.gd")
 const Element = preload("../../addons/estragon/runtime/composition/element.gd")
@@ -25,6 +26,10 @@ const Design = preload("DesignProjection.gd")
 const DesignerPane = preload("DesignerPane.gd")
 const Timing = preload("Timing.gd")
 const IdeTheme = preload("IdeTheme.gd")
+const SourcePresentation = preload("SourcePresentation.gd")
+const SourceHeader = preload("SourceHeader.gd")
+const SourceOutline = preload("SourceOutline.gd")
+const ProblemsPane = preload("ProblemsPane.gd")
 const BOTTOM_TABS = ["problems", "output", "tasks"]
 const PANE_MIN = {"left": 144, "right": 158, "bottom": 83}
 const PANE_DEFAULT = {"left": 236, "right": 268, "bottom": 156}
@@ -33,7 +38,6 @@ const MAX_TABS = 50
 @bindable var active: String = ""
 @bindable var editable_source: bool = false
 @bindable var has_conflict: bool = false
-@bindable var label: String = "Open a Gogo source"
 @bindable var transaction: bool = false
 @bindable var locked: bool = false
 @bindable var log_text: String = ""
@@ -46,7 +50,7 @@ const MAX_TABS = 50
 @bindable var preview_status: String
 @bindable var preview_document: String
 var previewable: bool
-var source_authority: String
+var presentation := SourcePresentation.new()
 var design_current: bool
 @bindable var designer_previewable: bool
 @bindable var designer_authority: String
@@ -66,12 +70,19 @@ var preview_buttons: int
 @bindable var bottom_visible: bool = true
 @bindable var bottom_index: int
 @bindable var project_title: String
-var problem_count: int
-var symbol_count: int
+var problems: ItemList:
+    get:
+        return problem_pane.entries
+var symbols: ItemList:
+    get:
+        return source_outline.entries
+var problem_count: int:
+    get:
+        return problem_pane.count
+var symbol_count: int:
+    get:
+        return source_outline.count
 @bindable var document_name: String = "No document"
-@bindable var document_detail: String
-@bindable var document_language: String
-@bindable var document_indentation: String
 @bindable var find_open: bool
 var pane_intent := {"left": true, "right": true, "bottom": true}
 var pane_sizes := PANE_DEFAULT.duplicate()
@@ -186,15 +197,9 @@ func build_view() -> Element:
                             </HBoxContainer>
                         </PanelContainer>
                         <HSeparator />
-                        <MarginContainer id="source_header" visible={not self.designing} custom_minimum_size={Vector2(0, 30)}>
-                            <HBoxContainer>
-                                <Label text={self.label} size_flags_horizontal={Control.SIZE_EXPAND_FILL} theme_type_variation="Detail"
-                                    text_overrun_behavior={TextServer.OVERRUN_TRIM_ELLIPSIS} />
-                                <Button visible={self.has_conflict} text="Recover draft" disabled={self.locked or self.transaction} pressed={recover_conflict} />
-                                <Button visible={self.has_conflict} text="Reload disk…" disabled={self.locked or self.transaction} pressed={ask_reload} />
-                                <Label id="source_state" theme_type_variation="Detail" />
-                            </HBoxContainer>
-                        </MarginContainer>
+                        <SourceHeader id="source_header" visible={not self.designing} custom_minimum_size={Vector2(0, 30)}
+                            blocked={self.locked or self.transaction} has_conflict={self.has_conflict}
+                            recover_requested={recover_conflict} reload_requested={ask_reload} />
                         <HSeparator />
                         <PanelContainer visible={self.find_open and not self.designing} theme_type_variation="Strip">
                             <HBoxContainer>
@@ -251,13 +256,7 @@ func build_view() -> Element:
                         </PanelContainer>
                         <HSeparator />
                         <MarginContainer id="bottom_body" size_flags_vertical={Control.SIZE_EXPAND_FILL}>
-                            <VBoxContainer visible={self.bottom_index == 0}>
-                                <Label id="problems_title" text="No problems" theme_type_variation="SettingTitle" />
-                                <Label id="problems_detail" text="Syntax and build diagnostics appear here with links to source."
-                                    theme_type_variation="Detail" autowrap_mode={TextServer.AUTOWRAP_WORD_SMART} />
-                                <ItemList id="problems" visible={false} theme_type_variation="WorkbenchList"
-                                    size_flags_vertical={Control.SIZE_EXPAND_FILL} item_activated={navigate_problem} />
-                            </VBoxContainer>
+                            <ProblemsPane id="problem_pane" visible={self.bottom_index == 0} navigate_requested={navigate_problem} />
                             <Label visible={self.bottom_index == 1 and self.log_text.is_empty()} text="Build and Run output appears here." theme_type_variation="Detail" />
                             <TextEdit id="build_output" visible={self.bottom_index == 1 and not self.log_text.is_empty()} text={self.log_text}
                                 editable={false} wrap_mode={TextEdit.LINE_WRAPPING_BOUNDARY} />
@@ -279,33 +278,9 @@ func build_view() -> Element:
                         <HSeparator />
                         <ScrollContainer horizontal_scroll_mode={ScrollContainer.SCROLL_MODE_DISABLED} follow_focus={true} size_flags_vertical={Control.SIZE_EXPAND_FILL}>
                             <MarginContainer id="outline_body" size_flags_horizontal={Control.SIZE_EXPAND_FILL} size_flags_vertical={Control.SIZE_EXPAND_FILL}>
-                                <VBoxContainer id="outline_code" visible={not self.designing}>
-                                    <Label text="CURRENT DOCUMENT" theme_type_variation="Kicker" />
-                                    <Label text={self.document_name} theme_type_variation="SectionTitle" text_overrun_behavior={TextServer.OVERRUN_TRIM_ELLIPSIS} />
-                                    <Label text={self.document_detail} theme_type_variation="Detail" autowrap_mode={TextServer.AUTOWRAP_WORD_SMART} />
-                                    <Label text="Symbols" theme_type_variation="SettingTitle" />
-                                    <Label id="symbols_empty" text="No symbols in this document."
-                                        theme_type_variation="Detail" autowrap_mode={TextServer.AUTOWRAP_WORD_SMART} />
-                                    <ItemList id="symbols" visible={false} theme_type_variation="WorkbenchList"
-                                        item_activated={navigate_symbol} item_selected={select_symbol} />
-                                    <HSeparator />
-                                    <Label text="Document" theme_type_variation="SettingTitle" />
-                                    <GridContainer columns={2} visible={not self.active.is_empty()}>
-                                        <Label text="Language" theme_type_variation="Detail" />
-                                        <Label text={self.document_language} theme_type_variation="Detail" size_flags_horizontal={Control.SIZE_EXPAND_FILL} horizontal_alignment={HORIZONTAL_ALIGNMENT_RIGHT} />
-                                        <Label text="Encoding" theme_type_variation="Detail" />
-                                        <Label text="UTF-8" theme_type_variation="Detail" horizontal_alignment={HORIZONTAL_ALIGNMENT_RIGHT} />
-                                        <Label text="Indentation" theme_type_variation="Detail" visible={self.editable_source} />
-                                        <Label text={self.document_indentation} theme_type_variation="Detail" visible={self.editable_source} horizontal_alignment={HORIZONTAL_ALIGNMENT_RIGHT} />
-                                        <Label text="State" theme_type_variation="Detail" />
-                                        <Label id="outline_state" theme_type_variation="Detail" horizontal_alignment={HORIZONTAL_ALIGNMENT_RIGHT} />
-                                    </GridContainer>
-                                    <HSeparator />
-                                    <Label text="Actions" theme_type_variation="SettingTitle" />
-                                    <Button text="Format source" pressed={request_command.bind("format")} disabled={self.locked or not self.editable_source} />
-                                    <Button text="Open designer" pressed={toggle_designer} disabled={not self.editable_source} />
-                                    <Button text="Project settings" pressed={request_command.bind("settings")} disabled={self.locked} />
-                                </VBoxContainer>
+                                <SourceOutline id="source_outline" visible={not self.designing} locked={self.locked}
+                                    navigate_requested={navigate_symbol} selection_changed={select_symbol}
+                                    command_requested={request_command} designer_requested={toggle_designer} />
                                 <DesignerPane id="designer" visible={self.designing} blocked={self.locked or self.transaction or self.has_conflict or not self.designer_current}
                                     locate={open_designer_location} edit_requested={request_design_edit} picked={pick_design}
                                     workbench_context_changed={design_context_changed} />
@@ -328,6 +303,14 @@ func _ready() -> void:
     render_complete.connect(setup, CONNECT_ONE_SHOT)
 
 func setup() -> void:
+    # A parent render publishes child hosts before their own named controls.
+    if problem_pane.entries == null:
+        await problem_pane.render_complete
+    if source_outline.entries == null:
+        await source_outline.render_complete
+    source_header.presentation = presentation
+    problem_pane.presentation = presentation
+    source_outline.presentation = presentation
     designer.outline = design_outline
     var tools := ButtonGroup.new()
     for button in [canvas_select, canvas_navigate, canvas_interact]:
@@ -364,7 +347,6 @@ func setup() -> void:
     for inset in [explorer_tools, hierarchy_body, outline_body, bottom_body]:
         inset.add_theme_constant_override("margin_top", 10)
         inset.add_theme_constant_override("margin_bottom", 10)
-    outline_code.add_theme_constant_override("separation", 12)
     source_panel.add_theme_constant_override("separation", 0)
     bottom_panel.add_theme_constant_override("separation", 0)
     frame.add_theme_constant_override("separation", 0)
@@ -382,6 +364,7 @@ func setup() -> void:
     preview_canvas.resized.connect(send_preview_action.bind("resize"))
     fit_workbench()
     refresh_workbench_icons()
+    ready_for_workspace.emit()
 
 func make_code(source: bool) -> CodeEdit:
     var control := CodeEdit.new()
@@ -1052,8 +1035,7 @@ func select_document(path: String, sync_buffer: bool = true) -> void:
     code.hide()
     active = path
     editable_source = TreeFiles.valid(path)
-    source_authority = "Checking locked source tools…" if editable_source else ""
-    update_diagnostic_labels()
+    presentation.authority = "Checking locked source tools…" if editable_source else ""
     infer_designer_mode = false
     syntax.clear()
     var position: Dictionary = read_positions.get(path, {})
@@ -1152,13 +1134,15 @@ func update_tabs() -> void:
     var document_state := ""
     if not active.is_empty():
         document_state = "Conflict" if has_conflict else ("Unsaved" if current.get("dirty", false) else ("Saved" if editable_source else "Read only"))
-    source_state.text = document_state
-    outline_state.text = document_state
-    label = "Open a Gogo source" if active.is_empty() else active.replace("/", "  ›  ")
+    presentation.document_state = document_state
+    source_header.label = "Open a Gogo source" if active.is_empty() else active.replace("/", "  ›  ")
     document_name = active.get_file() if not active.is_empty() else "No document"
-    document_detail = ("Gogo source · " + active.get_base_dir()) if editable_source else ("Read-only project file" if not active.is_empty() else "")
-    document_language = "Gogo" if editable_source else active.get_extension().to_upper()
-    document_indentation = ("%d spaces" % code.indent_size if code.indent_use_spaces else "Tabs") if editable_source else ""
+    source_outline.path = active
+    source_outline.editable_source = editable_source
+    source_outline.document_name = document_name
+    source_outline.document_detail = ("Gogo source · " + active.get_base_dir()) if editable_source else ("Read-only project file" if not active.is_empty() else "")
+    source_outline.document_language = "Gogo" if editable_source else active.get_extension().to_upper()
+    source_outline.document_indentation = ("%d spaces" % code.indent_size if code.indent_use_spaces else "Tabs") if editable_source else ""
     update_editable()
     replacing = false
 
@@ -1219,7 +1203,7 @@ func edited() -> void:
     if not proposal.is_empty():
         proposal = {}
         code.cancel_code_completion()
-    if source_authority.is_empty() or design_current:
+    if presentation.authority.is_empty() or design_current:
         invalidate_target(false)
     var draft_start := Time.get_ticks_usec()
     var draft_ok := documents.persist(active)
@@ -1512,7 +1496,7 @@ func invalidate_target(clear_projection: bool = true) -> void:
     proposal = {}
     syntax.clear()
     target_symbols.clear()
-    source_authority = "Checking locked source tools…" if editable_source else ""
+    presentation.authority = "Checking locked source tools…" if editable_source else ""
     update_symbols()
     show_problems()
     update_designer_availability()
@@ -1520,8 +1504,7 @@ func invalidate_target(clear_projection: bool = true) -> void:
 
 func target_failed(reason: String) -> void:
     invalidate_target()
-    source_authority = reason
-    update_diagnostic_labels()
+    presentation.authority = reason
     if designing:
         refresh_design()
     message.emit(reason)
@@ -1598,7 +1581,7 @@ func refresh_design(preferred: int = -1, target: Dictionary = {}) -> void:
         populate_palette(palette_2d, types.get("2d", []))
         populate_palette(palette_3d, types.get("3d", []))
     designer.rebuild(model, active, cursor, preferred)
-    if model == null and editable_source and not source_authority.is_empty():
+    if model == null and editable_source and not presentation.authority.is_empty():
         designer.note = "Open Code to edit this source."
     if model != null and target.get("file") == active:
         designer.restore_property(str(target.get("property", "")))
@@ -1823,7 +1806,7 @@ func patch_design(reply: Dictionary, job: Dictionary) -> void:
     edited()
     var index := parsed.identity(selection.get("id", ""))
     projected = parsed
-    source_authority = ""
+    presentation.authority = ""
     refresh_design(index if index >= 0 else parsed.at(anchor))
     message.emit("Designer edit added to the source buffer. Save or refresh Preview to validate the build.")
 
@@ -1869,24 +1852,13 @@ func show_problems() -> void:
             problems.set_item_metadata(problems.item_count - 1, item)
             var tone := "danger" if level == "error" else "number"
             problems.set_item_custom_fg_color(problems.item_count - 1, Color(palette.get(tone, IdeTheme.LIGHT[tone])))
-    problem_count = problems.item_count
-    update_diagnostic_labels()
+    problem_pane.count = problems.item_count
     if bottom_tabs.tab_count > 0:
         bottom_tabs.set_tab_title(0, "Problems" if problem_count == 0 else "Problems  " + str(problem_count))
 
-func update_diagnostic_labels() -> void:
-    problems.visible = problem_count > 0
-    problems_title.visible = problem_count == 0
-    problems_detail.visible = problem_count == 0
-    problems_title.text = "No problems" if source_authority.is_empty() else "Source diagnostics"
-    problems_detail.text = "Syntax and build diagnostics appear here with links to source." if source_authority.is_empty() else source_authority
-    symbols.visible = symbol_count > 0
-    symbols_empty.visible = symbol_count == 0
-    symbols_empty.text = "No symbols in this document." if source_authority.is_empty() else source_authority
-
 func update_designer_availability() -> void:
     if designing:
-        designer_authority = source_authority
+        designer_authority = presentation.authority
         designer_current = design_current
         designer_previewable = previewable
 
@@ -1917,8 +1889,7 @@ func update_symbols() -> void:
         symbols.set_item_metadata(index, item)
         if item.name == symbol_target:
             selected = index
-    symbol_count = rows.size()
-    update_diagnostic_labels()
+    source_outline.count = rows.size()
     symbols.custom_minimum_size.y = minf(228.0, symbol_count * 26.0)
     if selected >= 0:
         symbols.select(selected)
@@ -2038,7 +2009,7 @@ func language_result(reply: Dictionary, job: Dictionary) -> void:
         return
     match job.operation:
         "analyze":
-            source_authority = ""
+            presentation.authority = ""
             syntax = reply.get("diagnostics", [])
             target_symbols = reply.get("symbols", [])
             if reply.has("design"):

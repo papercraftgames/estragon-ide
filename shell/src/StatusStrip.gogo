@@ -1,0 +1,32 @@
+extends PanelContainer
+
+const Element = preload("../../addons/estragon/runtime/composition/element.gd")
+
+const INITIAL_MESSAGE = "Create or open an Estragon project."
+
+@bindable var message: String = INITIAL_MESSAGE
+@bindable var cursor: String
+@bindable var project_label: String
+@bindable var version_label: String
+@bindable var show_project: bool
+@bindable var show_cursor: bool
+
+func _ready() -> void:
+    render_complete.connect(apply_layout, CONNECT_ONE_SHOT)
+
+func apply_layout() -> void:
+    status_inset.add_theme_constant_override("margin_left", 16)
+    status_inset.add_theme_constant_override("margin_right", 16)
+
+func build_view() -> Element:
+    return <MarginContainer id="status_inset">
+        <HBoxContainer>
+          <Label text={self.message} tooltip_text={self.message} theme_type_variation="Status" size_flags_horizontal={Control.SIZE_EXPAND_FILL}
+            text_overrun_behavior={TextServer.OVERRUN_TRIM_ELLIPSIS} />
+          <VSeparator visible={self.show_project} custom_minimum_size={Vector2(1, 13)} size_flags_vertical={Control.SIZE_SHRINK_CENTER} />
+          <Label visible={self.show_project} text={self.project_label} theme_type_variation="Status" />
+          <Label text={self.cursor} visible={self.show_project and self.show_cursor}
+            theme_type_variation="Status" />
+          <Label text={"Estragon IDE  ·  " + self.version_label} theme_type_variation="Status" />
+        </HBoxContainer>
+    </MarginContainer>

@@ -7,6 +7,9 @@ Branch `ide-batch-01-core-experience` · Implementation `c624e6df72431e54f5b429d
 The [PR #92 review follow-up](review-follow-up/README.md) reports the later
 Linux and native Intel Retina results for #56, #57, #58 and #74. The measurements
 and statuses below record the original review submission.
+The [architectural follow-up](reactivity/README.md) records the subsequent
+component-boundary comparison. The [owner verification policy](../cumulative-owner-acceptance.md)
+carries outstanding hands-on checks to the end of Batch 4.
 
 ## Environment and procedure
 
