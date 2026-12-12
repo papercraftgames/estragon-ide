@@ -22,3 +22,7 @@ Loading cache for shader SdfgiIntegrateShaderRD, variant 1
 Loading cache for shader SdfgiIntegrateShaderRD, variant 2
 Loading cache for shader SdfgiIntegrateShaderRD, variant 3
 Shader 'GiSha
+
+PASS default renderer retry. Preserved the initial shader cache from the disposable profile, then launched the same signed bundle with open -n and no renderer flags.
+AppKit returned the selected directory and the packaged profile persisted it:
+/private/tmp/ide98/Folder É One

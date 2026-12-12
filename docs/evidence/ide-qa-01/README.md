@@ -156,12 +156,14 @@ ESTRAGON_IDE_PROFILE=1 "$app/Contents/MacOS/Estragon IDE 98 Local Candidate" \
   --rendering-method gl_compatibility --rendering-driver opengl3 --audio-driver Dummy
 ```
 
-**BLOCKED** default packaged Vulkan startup on this machine. The Launch
-Services process did not produce a main window, and a direct verbose start
-stopped during Forward+ shader initialization. The staged native Gogo host
-completed the full dialog and Designer replays on the pinned editor with
-Forward+. The package keeps the existing renderer configuration. Default
-package startup remains part of the existing owner acceptance gate.
+**PASS** default Forward+ bundle launch and native path selection on retry.
+The initial Launch Services process did not produce a main window, and a
+direct verbose start stopped during Forward+ shader initialization. After
+preserving the first shader cache from the disposable package profile,
+`open -n "$app"` drew the default window without renderer flags. The AppKit
+panel then accepted `Folder É One`, and the packaged profile saved that
+exact value. Startup reliability and latency remain part of the existing
+owner acceptance gate.
 
 ```text
 /private/tmp/ide98/macos-delivery/Estragon-IDE-local-macos-universal.zip
