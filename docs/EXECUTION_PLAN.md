@@ -32,6 +32,7 @@
 | IDE-BATCH-02 | [#89](https://github.com/papercraftgames/estragon-ide/issues/89) | [Professional tools evidence](evidence/ide-batch-02/README.md), [beta.63 semantic follow-up](evidence/ide-batch-02/beta63/README.md) and [member-rename review](evidence/ide-batch-02/focused-review/README.md) |
 | IDE-BATCH-03 | [#90](https://github.com/papercraftgames/estragon-ide/issues/90) | [Visual authoring and execution evidence](evidence/ide-batch-03/README.md) |
 | IDE-BATCH-04 | [#91](https://github.com/papercraftgames/estragon-ide/issues/91) | [Project management, desktop artifacts and final engineering review](evidence/ide-batch-04/README.md) |
+| Final engineering acceptance | [#96](https://github.com/papercraftgames/estragon-ide/issues/96) | Exact released beta.64, Preview provenance, guarded application rename and cumulative native candidate evidence. [Engineering ledger](evidence/ide-final-acceptance/README.md) |
 
 The [approved redesign (#31)](https://github.com/papercraftgames/estragon-ide/issues/31)
 is sequential. Start each phase only after the owner accepts its predecessor

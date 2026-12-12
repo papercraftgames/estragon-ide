@@ -3,6 +3,7 @@ extends RefCounted
 const Files = preload("ProjectFiles.gd")
 const Tree = preload("SourceTree.gd")
 const Projects = preload("Projects.gd")
+const Application = preload("ApplicationInventory.gd")
 const Lease = preload("RunLease.gd")
 const Catalog = preload("ReleaseCatalog.gd")
 const DRAFT_LIMIT = Tree.MAX_SOURCE * 8
@@ -372,6 +373,8 @@ func publish_workspace_drafts(edits: Dictionary, guard: Dictionary) -> String:
         var record := Projects.manifest(root)
         if inventory.get("sources") != guard.sources or record.get("sdk") != guard.tool_identity.sdk or record.get("engine") != guard.tool_identity.engine:
             failure = "The project source or toolchain changed. Prepare the edit again."
+        elif guard.has("application") and Application.capture(root, record, inventory, guard.application.scope_sha256) != guard.application:
+            failure = "The managed launcher, configuration or caller inventory changed. Prepare the edit again."
     if failure.is_empty() and Files.rename(staging, published, false) != OK:
         failure = "Could not publish workspace recovery drafts. Buffers were kept."
     if not failure.is_empty():

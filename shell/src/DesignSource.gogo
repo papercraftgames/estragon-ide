@@ -575,3 +575,12 @@ func preview_sites(path: String, limit: int) -> Dictionary:
         var point := source.position(row.start)
         sites["%s:%d:%d" % [path, point.line, point.column]] = {"id": "@%d" % row.start, "fields": transform_fields(row)}
     return sites
+
+func preview_provenance(limit: int) -> Dictionary:
+    var spans := {}
+    for row in rows:
+        if spans.size() >= limit:
+            break
+        if row.has("tag"):
+            spans["@%d" % row.start] = {"end": row.end, "id": row.id, "fields": transform_fields(row)}
+    return spans

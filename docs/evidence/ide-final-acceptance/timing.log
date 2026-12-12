@@ -1,0 +1,175 @@
+
+bench-resume-baseline-1.log
+MARK probe_ready 2603394
+MARK scene_loaded 4850356
+MARK scene_instantiated 4850512
+MARK scene_added 4900713
+MARK first_draw 8821559
+MARK shell_interactive 8873757
+MARK editor_drawn 8886869
+FIRST key=10310980 changed=10325479 drawn=10342853 tabs=1 busy=true locked=false running=false
+MARK toolchain_settled 12074259
+
+bench-resume-baseline-2.log
+MARK probe_ready 2911618
+MARK scene_loaded 5518618
+MARK scene_instantiated 5518842
+MARK scene_added 5589948
+MARK first_draw 10322682
+MARK shell_interactive 10385382
+MARK editor_drawn 10394196
+FIRST key=12035705 changed=12052808 drawn=12070950 tabs=1 busy=true locked=false running=false
+MARK toolchain_settled 14043845
+
+bench-resume-baseline-3.log
+MARK probe_ready 2903974
+MARK scene_loaded 5803519
+MARK scene_instantiated 5803720
+MARK scene_added 5864324
+MARK first_draw 10907879
+MARK shell_interactive 10967809
+MARK editor_drawn 10976615
+FIRST key=12634111 changed=12650616 drawn=12666253 tabs=1 busy=true locked=false running=false
+MARK toolchain_settled 14506063
+
+bench-resume-candidate-1.log
+MARK probe_ready 2770833
+MARK scene_loaded 5633286
+MARK scene_instantiated 5633497
+MARK scene_added 5692549
+MARK first_draw 10588567
+MARK shell_interactive 10649662
+MARK editor_drawn 10659072
+FIRST key=12357582 changed=12374186 drawn=12390551 tabs=1 busy=true locked=false running=false
+MARK toolchain_settled 14360202
+
+bench-resume-candidate-2.log
+MARK probe_ready 2786436
+MARK scene_loaded 5727573
+MARK scene_instantiated 5727784
+MARK scene_added 5792721
+MARK first_draw 10717671
+MARK shell_interactive 10749624
+MARK editor_drawn 10751803
+FIRST key=12416793 changed=12446989 drawn=12468997 tabs=1 busy=true locked=false running=false
+MARK toolchain_settled 14289152
+
+bench-resume-candidate-3.log
+MARK probe_ready 2835062
+MARK scene_loaded 5781507
+MARK scene_instantiated 5781720
+MARK scene_added 5844412
+MARK first_draw 10818191
+MARK shell_interactive 10886906
+MARK editor_drawn 10901486
+FIRST key=12619113 changed=12636011 drawn=12652904 tabs=1 busy=true locked=false running=false
+MARK toolchain_settled 14663188
+
+bench-completion-baseline-1.log
+MARK probe_ready 2395320
+MARK scene_loaded 5221995
+MARK scene_instantiated 5222201
+MARK scene_added 5283310
+MARK first_draw 10501907
+MARK shell_interactive 10561840
+COLD worker_pid=-1
+TRIAL files=1 n=0 injection=10562209 key=12338533 text=12347569 options=17531896 drawn=17534727 return=17732905 edit=17759027 edit_drawn=17764662
+TRIAL files=1 n=1 injection=17931129 key=18166439 text=18179573 options=19064702 drawn=19066460 return=19265671 edit=19291547 edit_drawn=19296883
+TRIAL files=1 n=2 injection=19464992 key=19682927 text=19692407 options=19781933 drawn=19783633 return=19982502 edit=20041723 edit_drawn=20047487
+TRIAL files=1 n=3 injection=20215092 key=20432952 text=20442047 options=20515209 drawn=20516991 return=20715814 edit=20741103 edit_drawn=20746632
+TRIAL files=1 n=4 injection=20915038 key=21133145 text=21142329 options=21214538 drawn=21216242 return=21415640 edit=21441724 edit_drawn=21447194
+TRIAL files=1 n=5 injection=21614984 key=21832126 text=21842339 options=21931098 drawn=21932912 return=22131903 edit=22191603 edit_drawn=22197122
+TRIAL files=1 n=6 injection=22364663 key=22582934 text=22592199 options=22665235 drawn=22667019 return=22831838 edit=22857834 edit_drawn=22863218
+TRIAL files=1 n=7 injection=23031775 key=23249328 text=23259355 options=23348641 drawn=23350456 return=23531819 edit=23558241 edit_drawn=23563925
+TRIAL files=1 n=8 injection=23731604 key=23948837 text=23957929 options=24065318 drawn=24067175 return=24265820 edit=24308109 edit_drawn=24313454
+TRIAL files=1 n=9 injection=24481733 key=24699675 text=24708689 options=24798661 drawn=24800416 return=24982539 edit=25007781 edit_drawn=25013160
+TRIAL files=1 n=10 injection=25181732 key=25399607 text=25409268 options=25498588 drawn=25500304 return=25682425 edit=25708360 edit_drawn=25713812
+TRIAL files=1 n=11 injection=25898341 key=26116276 text=26125749 options=26215279 drawn=26217025 return=26415639 edit=26475046 edit_drawn=26480797
+TRIAL files=1 n=12 injection=26648342 key=26866222 text=26875507 options=26965208 drawn=26966939 return=27165604 edit=27241159 edit_drawn=27246402
+TRIAL files=1 n=13 injection=27414953 key=27632924 text=27642334 options=27731127 drawn=27732947 return=27932476 edit=28024512 edit_drawn=28029967
+TRIAL files=1 n=14 injection=28197471 key=28415944 text=28425769 options=28514604 drawn=28516397 return=28682484 edit=28708429 edit_drawn=28713959
+TRIAL files=1 n=15 injection=28881563 key=29099306 text=29108532 options=29197689 drawn=29199497 return=29382382 edit=29407889 edit_drawn=29413329
+TRIAL files=1 n=16 injection=29581084 key=29798996 text=29808531 options=29897521 drawn=29899239 return=30082375 edit=30108500 edit_drawn=30113912
+NAV files=1 caret_events=3 frames=5 duration_us=525221 start_column=0 scroll_events=0 scroll=0.000000 scroll_draw_us=1029735
+TYPING files=1 keys=16 draws=15 text_complete=true latest_key_to_frame_us=[36225, 21552, 22114, 21259, 21493, 20807, 21033, 21073, 20940, 21102, 21444, 20960, 20712, 20342, 21122]
+COLD worker_pid=-1
+TRIAL files=31 n=0 injection=33090069 key=33292240 text=33301779 options=44290397 drawn=44293192 return=44457910 edit=44500333 edit_drawn=44505824
+TRIAL files=31 n=1 injection=44673943 key=44875096 text=44883923 options=45024201 drawn=45025983 return=45191200 edit=45283462 edit_drawn=45288930
+TRIAL files=31 n=2 injection=45457234 key=45658545 text=45667512 options=45807471 drawn=45809236 return=45957129 edit=46000042 edit_drawn=46005510
+TRIAL files=31 n=3 injection=46173873 key=46374990 text=46384024 options=46524119 drawn=46525832 return=46673781 edit=46716452 edit_drawn=46721893
+TRIAL files=31 n=4 injection=46890520 key=47091658 text=47101237 options=47223210 drawn=47225018 return=47374448 edit=47433774 edit_drawn=47439416
+TRIAL files=31 n=5 injection=47606404 key=47808520 text=47817462 options=47939833 drawn=47941536 return=48091089 edit=48150617 edit_drawn=48156304
+TRIAL files=31 n=6 injection=48323563 key=48524637 text=48533916 options=48673757 drawn=48675541 return=48824259 edit=48866769 edit_drawn=48872266
+TRIAL files=31 n=7 injection=49040435 key=49241568 text=49250811 options=49390676 drawn=49392424 return=49541018 edit=49582779 edit_drawn=49588925
+TRIAL files=31 n=8 injection=49756977 key=49958301 text=49967460 options=50107325 drawn=50109095 return=50257692 edit=50300135 edit_drawn=50305561
+TRIAL files=31 n=9 injection=50473689 key=50674907 text=50684049 options=50806461 drawn=50808250 return=50957091 edit=51016765 edit_drawn=51022623
+TRIAL files=31 n=10 injection=51189373 key=51391527 text=51400499 options=51523906 drawn=51525806 return=51674262 edit=51733802 edit_drawn=51739235
+TRIAL files=31 n=11 injection=51906975 key=52108142 text=52117409 options=52257239 drawn=52259011 return=52407587 edit=52450189 edit_drawn=52455780
+TRIAL files=31 n=12 injection=52623190 key=52824066 text=52833203 options=52973826 drawn=52975598 return=53124211 edit=53166920 edit_drawn=53172383
+TRIAL files=31 n=13 injection=53340261 key=53541389 text=53550139 options=53672932 drawn=53674750 return=53824044 edit=53883441 edit_drawn=53888919
+TRIAL files=31 n=14 injection=54056607 key=54258106 text=54267429 options=54407083 drawn=54408841 return=54556918 edit=54599689 edit_drawn=54605198
+TRIAL files=31 n=15 injection=54772590 key=54974757 text=54984055 options=55123776 drawn=55125597 return=55274219 edit=55316491 edit_drawn=55322404
+TRIAL files=31 n=16 injection=55489262 key=55708094 text=55717784 options=55840456 drawn=55842192 return=56007507 edit=56049397 edit_drawn=56055381
+NAV files=31 caret_events=5 frames=6 duration_us=545807 start_column=0 scroll_events=0 scroll=0.000000 scroll_draw_us=1021438
+TYPING files=31 keys=16 draws=16 text_complete=true latest_key_to_frame_us=[34287, 21144, 21608, 21524, 21118, 20640, 20784, 20800, 21049, 20981, 20836, 20223, 20400, 21049, 20667, 20074]
+
+bench-completion-candidate-1.log
+MARK probe_ready 2825024
+MARK scene_loaded 5642819
+MARK scene_instantiated 5643019
+MARK scene_added 5701024
+MARK first_draw 10342295
+MARK shell_interactive 10394455
+COLD worker_pid=-1
+TRIAL files=1 n=0 injection=10394819 key=11989556 text=11997844 options=16757373 drawn=16760341 return=16925516 edit=16967418 edit_drawn=16983640
+TRIAL files=1 n=1 injection=17140667 key=17340862 text=17350063 options=17456900 drawn=17458513 return=17606920 edit=17636045 edit_drawn=17641323
+TRIAL files=1 n=2 injection=17807317 key=18008378 text=18017039 options=18107075 drawn=18108649 return=18258014 edit=18282819 edit_drawn=18288548
+TRIAL files=1 n=3 injection=18457299 key=18658143 text=18666822 options=18757332 drawn=18758951 return=18908555 edit=18933034 edit_drawn=18938153
+TRIAL files=1 n=4 injection=19106486 key=19308511 text=19316964 options=19391044 drawn=19393437 return=19541327 edit=19566616 edit_drawn=19571846
+TRIAL files=1 n=5 injection=19740554 key=19941980 text=19950367 options=20041017 drawn=20043415 return=20190608 edit=20216836 edit_drawn=20221717
+TRIAL files=1 n=6 injection=20390556 key=20591965 text=20601077 options=20691018 drawn=20693490 return=20841144 edit=20865742 edit_drawn=20870836
+TRIAL files=1 n=7 injection=21040538 key=21225186 text=21234831 options=21340798 drawn=21342950 return=21490425 edit=21514906 edit_drawn=21519883
+TRIAL files=1 n=8 injection=21690515 key=21891626 text=21899995 options=22007347 drawn=22008968 return=22157882 edit=22182737 edit_drawn=22187701
+TRIAL files=1 n=9 injection=22357200 key=22558361 text=22566379 options=22656616 drawn=22658190 return=22807731 edit=22832805 edit_drawn=22838281
+TRIAL files=1 n=10 injection=23007081 key=23207753 text=23216087 options=23307355 drawn=23309159 return=23456914 edit=23483093 edit_drawn=23488265
+TRIAL files=1 n=11 injection=23656152 key=23841366 text=23849560 options=23940842 drawn=23943257 return=24090418 edit=24115352 edit_drawn=24120429
+TRIAL files=1 n=12 injection=24289515 key=24491669 text=24500221 options=24606647 drawn=24608132 return=24757042 edit=24783615 edit_drawn=24788906
+TRIAL files=1 n=13 injection=24956918 key=25141704 text=25151714 options=25240818 drawn=25243323 return=25375402 edit=25399488 edit_drawn=25404667
+TRIAL files=1 n=14 injection=25573718 key=25756996 text=25764949 options=25857234 drawn=25859178 return=26006740 edit=26032834 edit_drawn=26037997
+TRIAL files=1 n=15 injection=26206174 key=26408241 text=26416448 options=26489598 drawn=26491116 return=26641148 edit=26664629 edit_drawn=26669716
+TRIAL files=1 n=16 injection=26840280 key=27024003 text=27033342 options=27107154 drawn=27108836 return=27256675 edit=27284638 edit_drawn=27289572
+NAV files=1 caret_events=10 frames=9 duration_us=660004 start_column=0 scroll_events=0 scroll=0.000000 scroll_draw_us=1023415
+TYPING files=1 keys=16 draws=16 text_complete=true latest_key_to_frame_us=[30257, 18282, 20149, 18551, 19844, 18836, 73001, 33003, 18720, 18124, 18309, 19860, 19183, 19471, 18235, 19983]
+COLD worker_pid=-1
+TRIAL files=31 n=0 injection=29899192 key=30323085 text=30330750 options=38019234 drawn=38021621 return=38169687 edit=38262667 edit_drawn=38267717
+TRIAL files=31 n=1 injection=38436266 key=38620433 text=38629035 options=38752358 drawn=38754041 return=38903201 edit=38945459 edit_drawn=38950230
+TRIAL files=31 n=2 injection=39118618 key=39304245 text=39313227 options=39435893 drawn=39437511 return=39586904 edit=39628363 edit_drawn=39633434
+TRIAL files=31 n=3 injection=39802013 key=39986680 text=39994811 options=40119754 drawn=40121652 return=40253400 edit=40297348 edit_drawn=40302203
+TRIAL files=31 n=4 injection=40469537 key=40653459 text=40661415 options=40769943 drawn=40772441 return=40903375 edit=40944545 edit_drawn=40949256
+TRIAL files=31 n=5 injection=41119504 key=41319911 text=41327437 options=41452743 drawn=41455267 return=41586759 edit=41629407 edit_drawn=41634324
+TRIAL files=31 n=6 injection=41802438 key=41987164 text=41995008 options=42102947 drawn=42104504 return=42236685 edit=42278075 edit_drawn=42282927
+TRIAL files=31 n=7 injection=42452769 key=42653471 text=42661082 options=42769635 drawn=42771166 return=42903357 edit=42943677 edit_drawn=42948403
+TRIAL files=31 n=8 injection=43118518 key=43319486 text=43327244 options=43452173 drawn=43454328 return=43586593 edit=43629580 edit_drawn=43634626
+TRIAL files=31 n=9 injection=43802737 key=44003265 text=44010876 options=44101987 drawn=44103606 return=44236247 edit=44278070 edit_drawn=44282883
+TRIAL files=31 n=10 injection=44452725 key=44637063 text=44645663 options=44752512 drawn=44754129 return=44886555 edit=44930382 edit_drawn=44935500
+TRIAL files=31 n=11 injection=45102672 key=45286528 text=45294726 options=45402846 drawn=45404396 return=45536163 edit=45560233 edit_drawn=45564882
+TRIAL files=31 n=12 injection=45735994 key=45919490 text=45928231 options=46052505 drawn=46054084 return=46185507 edit=46210589 edit_drawn=46215143
+TRIAL files=31 n=13 injection=46385051 key=46585999 text=46593353 options=46736175 drawn=46737823 return=46869025 edit=46894021 edit_drawn=46898574
+TRIAL files=31 n=14 injection=47068269 key=47269939 text=47277172 options=47369381 drawn=47370947 return=47502197 edit=47526710 edit_drawn=47531397
+TRIAL files=31 n=15 injection=47701847 key=47886593 text=47895635 options=48018820 drawn=48020312 return=48152968 edit=48195174 edit_drawn=48199802
+TRIAL files=31 n=16 injection=48368325 key=48569723 text=48577111 options=48719105 drawn=48721600 return=48852367 edit=48876991 edit_drawn=48881574
+NAV files=31 caret_events=6 frames=7 duration_us=529585 start_column=0 scroll_events=0 scroll=0.000000 scroll_draw_us=1024204
+TYPING files=31 keys=16 draws=16 text_complete=true latest_key_to_frame_us=[36856, 20309, 29233, 17980, 17615, 18609, 18324, 18107, 17451, 18045, 17127, 17440, 19237, 17005, 18135, 17375]
+
+trusted 31-file Build baseline
+BUILD_CONTROL fallback to command dispatcher
+BUILD_FEEDBACK request_gap_us=1574945 key_gap_us=-1 frames=0
+BUILD_RESULT Build passed. key_seen=false events=36 caret_changes=8 draw_us=[5189, 5340, 5025, 5072, 5005, 4972, 5007, 5096] output_collapsed=true running=false
+
+trusted 31-file Build candidate
+BUILD_CONTROL fallback to command dispatcher
+BUILD_FEEDBACK request_gap_us=1644132 key_gap_us=-1 frames=0
+BUILD_RESULT Build passed. key_seen=false events=36 caret_changes=5 draw_us=[5515, 2053, 5271, 5292, 5244] output_collapsed=true running=false
+{"count":0,"elapsed_us":16472,"event":"task_authorized","uptime_us":15050024}
+{"count":0,"elapsed_us":1625999,"event":"task_feedback_drawn","uptime_us":16659551}
+{"count":0,"elapsed_us":1646459,"event":"task_preflight_started","uptime_us":16680011}

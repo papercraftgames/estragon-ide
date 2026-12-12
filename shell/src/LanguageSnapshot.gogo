@@ -5,6 +5,7 @@ const Tree = preload("SourceTree.gd")
 const Projects = preload("Projects.gd")
 const Archive = preload("SdkArchive.gd")
 const Library = preload("RuntimeLibrary.gd")
+const Application = preload("ApplicationInventory.gd")
 
 var workspace: String
 var mirror: String
@@ -20,6 +21,7 @@ var class_index_key: Array
 var class_index_output: PackedByteArray
 var files_written: int
 var library_sources: Dictionary
+var staged_application: Dictionary
 
 func _init(project: String, bootstrap: String, sdk_cache: String, engine: String) -> void:
     workspace = project
@@ -36,8 +38,9 @@ func remove() -> void:
     class_index_output.clear()
     mirror_lock = {}
     library_sources.clear()
+    staged_application.clear()
 
-func prepare(record: Dictionary) -> bool:
+func prepare(record: Dictionary, application: Dictionary = {}) -> bool:
     var verified := Projects.locked_contents(record.sdk, cache)
     if verified.has("error"):
         return false
@@ -53,14 +56,21 @@ func prepare(record: Dictionary) -> bool:
     mirror = location
     if not Files.private_directory(mirror) or not Archive.extract(verified.data, mirror.path_join(Projects.LAYOUT)) \
             or not Archive.audit(mirror.path_join(Projects.LAYOUT), verified.hashes) \
-            or not Files.write_bytes(mirror.path_join("project.godot"), "config_version=5\n[application]\nconfig/name=\"Estragon Source Analysis\"\n".to_utf8_buffer()) \
+            or not Files.write_bytes(mirror.path_join("project.godot"), str(application.get("config",
+                "config_version=5\n[application]\nconfig/name=\"Estragon Source Analysis\"\n")).to_utf8_buffer()) \
             or DirAccess.copy_absolute(payload.path_join("gogo.config.json"), mirror.path_join("gogo.config.json")) != OK:
         remove()
         return false
+    if application.has("launcher"):
+        var launch := mirror.path_join(Application.LAUNCH)
+        if DirAccess.make_dir_recursive_absolute(launch.get_base_dir()) != OK or not Files.write_bytes(launch, application.launcher.text.to_utf8_buffer()):
+            remove()
+            return false
     mirror_tag = record.sdk.tag
     mirror_engine = record.engine.version
     mirror_lock = tool_identity(record)
     engine_stamp = binary_stamp()
+    staged_application = application.duplicate(true)
     return true
 
 func tool_identity(record: Dictionary) -> Dictionary:
@@ -82,17 +92,26 @@ func collect(job: Dictionary, documents: Dictionary, worker_running: bool) -> Di
     var stamp := binary_stamp()
     if worker_running and (tool_identity(record) != mirror_lock or stamp != engine_stamp):
         return {"restart": true}
-    if not worker_running and not Projects.verify_engine(binary, record.engine):
+    # Validate the executable bytes before launching it. The actual worker
+    # reports its engine version with the revision-checked reply.
+    if not worker_running and not Projects.editor_digest_matches(binary, record.engine.sha256):
         return {"error": "Source tools could not verify the locked editor."}
     if not worker_running and not mirror.is_empty() and tool_identity(record) != mirror_lock:
         remove()
-    if mirror.is_empty() and not prepare(record):
-        return {"error": "Source tools could not stage the verified SDK."}
-    engine_stamp = stamp
     var collected := Time.get_ticks_usec()
     var state := Tree.inventory(workspace)
     if state.has("error") or not state.sources.has(job.source):
         return {"error": "Language request refused because the source inventory changed."}
+    var application := {}
+    if job.operation == "prepare_rename" and Projects.Catalog.exact(record.sdk.tag, record.engine).get("application_rename") == 1:
+        application = Application.capture(workspace, record, state, FileAccess.get_sha256(payload.path_join("gogo.config.json")))
+        if not application.has("reason") and application != staged_application and not mirror.is_empty():
+            if worker_running:
+                return {"restart": true}
+            remove()
+    if mirror.is_empty() and not prepare(record, {} if application.has("reason") else application):
+        return {"error": "Source tools could not stage the verified SDK."}
+    engine_stamp = stamp
     var disk: Dictionary = state.sources.duplicate()
     var folder := workspace.path_join(Library.ROOT)
     if record.has("runtime_library") and (DirAccess.dir_exists_absolute(folder) or FileAccess.file_exists(folder) or not Files.safe_path(folder)) \
@@ -122,10 +141,14 @@ func collect(job: Dictionary, documents: Dictionary, worker_running: bool) -> Di
             revisions[path] = staged_sources[path]
         wire.semantic_revisions = revisions
         wire.semantic_snapshot = JSON.stringify(revisions).sha256_text()
+    if not application.is_empty():
+        wire.application_inventory = application.duplicate()
+        wire.application_inventory.erase("config")
     var dependencies := staged_sources.duplicate()
     dependencies.erase(job.source)
     wire.dependency_revision = JSON.stringify(dependencies).sha256_text()
     return {"wire": wire, "tool_identity": tool_identity(record), "sources": disk, "bytes": state.bytes,
+        "application_context": application if not application.has("reason") else {},
         "staged": files_written, "verified_us": collected - started}
 
 func current(job: Dictionary) -> bool:
@@ -134,6 +157,9 @@ func current(job: Dictionary) -> bool:
             or mirror_lock != tool_identity(record) or binary_stamp() != engine_stamp or not cache_current(record):
         return false
     var inventory := Tree.inventory(workspace)
+    var application: Dictionary = job.get("application_context", {})
+    if not application.is_empty() and Application.capture(workspace, record, inventory, application.scope_sha256) != application:
+        return false
     return not inventory.has("error") and inventory.sources == job.get("disk_sources")
 
 func stage_sources(sources: Dictionary, documents: Dictionary) -> bool:

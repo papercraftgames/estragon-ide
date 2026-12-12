@@ -13,7 +13,7 @@ const evidence = join(work, "live-evidence");
 mkdirSync(evidence);
 const payload = join(work, "bootstrap");
 if (mode === "--stale-probe") {
-  const adapter = join(payload, "live-game.gd");
+  const adapter = join(payload, "live-target.gd");
   const source = readFileSync(adapter, "utf8");
   const send = '\tpipe.send(["ack", key, serial, result])';
   assert(source.includes(send) && !source.includes("wrong fixture ack"));

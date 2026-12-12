@@ -1,0 +1,240 @@
+Intel macOS 26.7.3, Godot 4.7.stable.official.5b4e0cb0f, Forward+ and Dummy audio.
+
+paths-native
+PASS preferences opens · Project opened with its existing lock. Build or Run requires trust.
+PASS Paths preferences visible · Checking for the exact reviewed Godot editor…
+PASS explicit shared IDE chooser opened Folder A · Checking for the exact reviewed Godot editor…
+PASS actual directory row exists Folder A · Exact locked toolchain ready. Build or Run requires trust.
+PASS picker releases ownership after Folder A · Exact locked toolchain ready. Build or Run requires trust.
+PASS actual preference and displayed path after Folder A · Exact locked toolchain ready. Build or Run requires trust.
+PASS explicit shared IDE chooser opened Folder B · Exact locked toolchain ready. Build or Run requires trust.
+PASS actual directory row exists Folder B · Exact locked toolchain ready. Build or Run requires trust.
+PASS picker releases ownership after Folder B · Exact locked toolchain ready. Build or Run requires trust.
+PASS actual preference and displayed path after Folder B · Exact locked toolchain ready. Build or Run requires trust.
+PASS explicit shared IDE chooser opened cancel · Exact locked toolchain ready. Build or Run requires trust.
+PASS picker releases ownership after cancel · Exact locked toolchain ready. Build or Run requires trust.
+PASS actual preference and displayed path after cancel · Exact locked toolchain ready. Build or Run requires trust.
+REPLAY failures=0
+
+assets-final
+PASS offline project opened with exact tools · Project ready with the verified v0.1.0-beta.64 SDK. Build or Run requires trust.
+PASS managed project explicitly chose beta.64 · Project ready with the verified v0.1.0-beta.64 SDK. Build or Run requires trust.
+PASS shipped Counter source unchanged · Project ready with the verified v0.1.0-beta.64 SDK. Build or Run requires trust.
+PASS Assets opens shared multiple-file chooser · Project ready with the verified v0.1.0-beta.64 SDK. Build or Run requires trust.
+PASS two externally owned raster files are listed · Project ready with the verified v0.1.0-beta.64 SDK. Build or Run requires trust.
+PASS actual pointer selection includes both raster rows · Project ready with the verified v0.1.0-beta.64 SDK. Build or Run requires trust.
+PASS actual multi-file acceptance copied both assets · Copying selected project assets…
+PASS pinned Godot imported both accepted PNGs · Import in progress…
+REPLAY failures=0
+
+geometry-final
+PASS offline project opened with exact tools · Project ready with the verified v0.1.0-beta.64 SDK. Build or Run requires trust.
+PASS managed project explicitly chose beta.64 · Project ready with the verified v0.1.0-beta.64 SDK. Build or Run requires trust.
+PASS shipped Counter source unchanged · Project ready with the verified v0.1.0-beta.64 SDK. Build or Run requires trust.
+PASS locked analysis enables mixed 2d · Project ready with the verified v0.1.0-beta.64 SDK. Build or Run requires trust.
+PASS mixed native 2d frame delivered · Native 2D Preview is ready.
+PASS real click navigates nested declaring source and counts two occurrences · Preview selected native occurrence 96854871048 of 2 for the shared authored site.
+PASS two repeated native instances have different exact identities · Preview selected native occurrence 97156860537 of 2 for the shared authored site.
+PASS overlap selects the top authored layer · Preview selected the authored element.
+PASS point outside a clip cannot select the rotated hidden child · There is no verified authored element at this point.
+PASS visible portion of rotated clipped child resolves · Preview selected the authored element.
+PASS locked analysis enables mixed 3d · Project stopped.
+PASS mixed native 3d frame delivered · Native 3D Preview is ready.
+PASS real mixed 3D hit maps ID-less mesh · Preview selected the authored element.
+REPLAY failures=0
+
+preview-native
+PASS offline project opened with exact tools · Project opened with its existing lock. Build or Run requires trust.
+PASS managed project explicitly chose beta.64 · Project opened with its existing lock. Build or Run requires trust.
+PASS shipped Counter source unchanged · Project opened with its existing lock. Build or Run requires trust.
+PASS stock Counter is previewable through locked design analysis · Exact locked toolchain ready. Build or Run requires trust.
+PASS native Preview presents unchanged Counter · Native 2D Preview is ready.
+PASS system coordinate selected stock accent · Preview selected the authored element.
+HIT accent target=(120.0, 30.0) host=(215.5, 27.0) latency_us=114573 selected=Rect
+PASS system coordinate selected stock title · Preview selected the authored element.
+HIT title target=(80.0, 115.0) host=(179.0, 104.5) latency_us=106075 selected=Text
+PASS system coordinate selected stock Increment · Preview selected the authored element.
+HIT Increment target=(100.0, 227.0) host=(197.5, 207.0) latency_us=117072 selected=Button
+PASS system coordinate selected stock Reset · Preview selected the authored element.
+HIT Reset target=(470.0, 227.0) host=(535.0, 207.0) latency_us=106141 selected=Button
+PASS hierarchy reciprocates selected source span · Preview selected the authored element.
+PASS native Interact increment changed the count pixels · Preview selected the authored element.
+PASS native Interact reset restored initial count pixels · Preview selected the authored element.
+PASS blank native canvas click clears the outline · There is no verified authored element at this point.
+PASS selection supplies the Inspector title row · Preview selected the authored element.
+PASS native selected Inspector applies exact literal source edit · Designer edit added to the source buffer. Save or refresh Preview to validate the build.
+PASS owned Preview Live View accepts a saved literal revision without restart · Saved Gogo sources. Refresh Preview to render the saved revision.
+PASS new committed literal maps back to same authored tag · Preview selected the authored element.
+PASS invalid Live View revision keeps last mounted publication · Saved Gogo sources. Refresh Preview to render the saved revision.
+PASS retained native site cannot navigate different disk revision · Preview source differs from the current authored revision: src/Counter.gogo
+REPLAY failures=0
+
+rename-retry
+PASS offline project opened with exact tools · Project opened with its existing lock. Build or Run requires trust.
+PASS managed project explicitly chose beta.64 · Project opened with its existing lock. Build or Run requires trust.
+PASS shipped Counter source unchanged · Project opened with its existing lock. Build or Run requires trust.
+PASS trusted Build confirms validation with Output collapsed and no Run · Build passed.
+F2_FALLBACK engine Input.parse_input_event
+PASS native F2 selected bindable count · Build passed.
+PASS beta.64 produced a managed rename preview for count · Build passed.
+PASS group applied to declaration, GGX, and handlers · Build passed.
+F2_FALLBACK engine Input.parse_input_event
+PASS native F2 selected pressed handler increment · Build passed.
+PASS beta.64 produced a managed rename preview for increment · Build passed.
+PASS handler rename updated authored declaration and GGX pressed callback · Build passed.
+PASS trusted Build confirms validation with Output collapsed and no Run · Build passed.
+PASS grouped revert after saving and building restored handler · Reverted the last workspace edit.
+REPLAY failures=0
+
+meaning-second
+PASS offline project opened with exact tools · Project ready with the verified v0.1.0-beta.64 SDK. Build or Run requires trust.
+PASS managed project explicitly chose beta.64 · Project ready with the verified v0.1.0-beta.64 SDK. Build or Run requires trust.
+PASS shipped Counter source unchanged · Project ready with the verified v0.1.0-beta.64 SDK. Build or Run requires trust.
+PASS trusted Build confirms validation with Output collapsed and no Run · Build passed.
+F2_FALLBACK engine Input.parse_input_event
+PASS F2 dispatch reaches qualified two-file rename · Build passed.
+PASS Unicode/CRLF unopened dependency and dirty caller have verified edits · Build passed.
+PASS cross-file edits preserve self-contained shadow · Build passed.
+PASS trusted Build confirms validation with Output collapsed and no Run · Build passed.
+PASS renamed caller builds with CRLF retained · Build passed.
+PASS grouped restore returns both files · Reverted the last workspace edit.
+F2_FALLBACK engine Input.parse_input_event
+PASS exact AnimationPlayer NodePath counterexample is refused · Reverted the last workspace edit.
+REFUSAL Rename unavailable for this identity. Animation or NodePath property references require a manual rename. src/Counter.gogo
+REPLAY failures=0
+
+paths-shipping
+PASS preferences opens · Project opened with its existing lock. Build or Run requires trust.
+PASS Paths preferences visible · Checking for the exact reviewed Godot editor…
+PASS explicit shared IDE chooser opened Folder A · Checking for the exact reviewed Godot editor…
+PASS initial directory remembers the last accepted path · Checking for the exact reviewed Godot editor…
+PASS actual directory row exists Folder A · Exact locked toolchain ready. Build or Run requires trust.
+PASS picker releases ownership after Folder A · Exact locked toolchain ready. Build or Run requires trust.
+PASS actual preference and displayed path after Folder A · Exact locked toolchain ready. Build or Run requires trust.
+PASS explicit shared IDE chooser opened Folder B · Exact locked toolchain ready. Build or Run requires trust.
+PASS initial directory remembers the last accepted path · Exact locked toolchain ready. Build or Run requires trust.
+PASS actual directory row exists Folder B · Exact locked toolchain ready. Build or Run requires trust.
+PASS picker releases ownership after Folder B · Exact locked toolchain ready. Build or Run requires trust.
+PASS actual preference and displayed path after Folder B · Exact locked toolchain ready. Build or Run requires trust.
+PASS explicit shared IDE chooser opened cancel · Exact locked toolchain ready. Build or Run requires trust.
+PASS initial directory remembers the last accepted path · Exact locked toolchain ready. Build or Run requires trust.
+PASS picker releases ownership after cancel · Exact locked toolchain ready. Build or Run requires trust.
+PASS actual preference and displayed path after cancel · Exact locked toolchain ready. Build or Run requires trust.
+
+preview-shipping
+PASS offline project opened with exact tools · Project opened with its existing lock. Build or Run requires trust.
+PASS managed project explicitly chose beta.64 · Project opened with its existing lock. Build or Run requires trust.
+PASS shipped Counter source unchanged · Project opened with its existing lock. Build or Run requires trust.
+PASS stock Counter is previewable through locked design analysis · Exact locked toolchain ready. Build or Run requires trust.
+PASS native Preview presents unchanged Counter · Native 2D Preview is ready.
+PASS system coordinate selected stock accent · Preview selected the authored element.
+HIT accent target=(120.0, 30.0) host=(200.0, 46.0) latency_us=165700 selected=Rect
+PASS system coordinate selected stock title · Preview selected the authored element.
+HIT title target=(80.0, 115.0) host=(160.0, 131.0) latency_us=150987 selected=Text
+PASS system coordinate selected stock Increment · Preview selected the authored element.
+HIT Increment target=(100.0, 227.0) host=(180.0, 243.0) latency_us=155172 selected=Button
+PASS system coordinate selected stock Reset · Preview selected the authored element.
+HIT Reset target=(470.0, 227.0) host=(550.0, 243.0) latency_us=153333 selected=Button
+PASS hierarchy reciprocates selected source span · Preview selected the authored element.
+PASS native Interact increment changed the count pixels · Preview selected the authored element.
+PASS native Interact reset restored initial count pixels · Preview selected the authored element.
+PASS blank native canvas click clears the outline · There is no verified authored element at this point.
+PASS selection supplies the Inspector title row · Preview selected the authored element.
+PASS native selected Inspector applies exact literal source edit · Designer edit added to the source buffer. Save or refresh Preview to validate the build.
+PASS owned Preview Live View accepts a saved literal revision without restart · Saved Gogo sources.
+PASS new committed literal maps back to same authored tag · Preview selected the authored element.
+PASS invalid Live View revision keeps last mounted publication · Saved Gogo sources.
+PASS retained native site cannot navigate different disk revision · Preview source differs from the current authored revision: src/Counter.gogo
+
+rename-shipping
+PASS offline project opened with exact tools · Project opened with its existing lock. Build or Run requires trust.
+PASS managed project explicitly chose beta.64 · Project opened with its existing lock. Build or Run requires trust.
+PASS shipped Counter source unchanged · Project opened with its existing lock. Build or Run requires trust.
+PASS trusted Build confirms validation with Output collapsed and no Run · Build passed.
+F2_FALLBACK engine Input.parse_input_event
+PASS native F2 selected bindable count · Build passed.
+PASS beta.64 produced a managed rename preview for count · Build passed.
+PASS group applied to declaration, GGX, and handlers · Build passed.
+PASS native F2 selected pressed handler increment · Build passed.
+PASS beta.64 produced a managed rename preview for increment · Build passed.
+PASS handler rename updated authored declaration and GGX pressed callback · Build passed.
+PASS trusted Build confirms validation with Output collapsed and no Run · Build passed.
+PASS renamed program launched through ordinary trusted Run · Project is running.
+PASS owned process presented its actual native game window · Project is running.
+PASS native Run rendered Count: 0 · Project is running.
+PASS native Run rendered Count: 1 · Project is running.
+PASS native Run rendered Count: 0 · Project is running.
+PASS grouped revert after saving and building restored handler · Reverted the last workspace edit.
+F2_FALLBACK engine Input.parse_input_event
+PASS managed rename refuses external-source.txt · Saved Gogo sources.
+INVENTORY_REFUSAL Rename unavailable for this identity. An external caller or dependency may refer to this name. external-source.txt The project can have callers or serialized references outside the authored inventory.
+
+Four official SDK archives through tools/prove-language.ts
+beta.61 PASS target SDK tag, alias imports, native property and signal, Gogo expression and Unicode definition
+beta.62 PASS target SDK tag, alias imports, native property and signal, Gogo expression and Unicode definition
+beta.63 PASS target SDK tag, alias imports, native property and signal, Gogo expression and Unicode definition
+beta.64 PASS target SDK tag, alias imports, native property and signal, Gogo expression and Unicode definition
+
+arcade-shipping
+PASS offline project opened with exact tools · Project opened with its existing lock. Build or Run requires trust.
+PASS offline source-only representative fixture retained its beta.63 lock · Project opened with its existing lock. Build or Run requires trust.
+PASS trusted Build confirms validation with Output collapsed and no Run · Build passed.
+PASS the exact older lock and its runtime library restored from local cache · Build passed.
+PASS compiled representative fixture paused at authored file in owned Debug · Project is running.
+PASS live native monitor samples arrived · Project is running.
+PASS running fixture loaded real resources and runtime library · Project is running.
+PASS Stop released owned Debug target · Project stopped.
+PASS older beta.63 lock reaches ordinary owned Run with Live View · Project is running.
+REPLAY failures=0
+
+geometry-acceptance
+PASS offline project opened with exact tools · Project opened with its existing lock. Build or Run requires trust.
+PASS managed project explicitly chose beta.64 · Project opened with its existing lock. Build or Run requires trust.
+PASS shipped Counter source unchanged · Project opened with its existing lock. Build or Run requires trust.
+PASS locked analysis enables mixed 2d · Exact locked toolchain ready. Build or Run requires trust.
+PASS mixed native 2d frame delivered · Native 2D Preview is ready.
+PASS real click navigates nested declaring source and counts two occurrences · Preview selected native occurrence 96854871048 of 2 for the shared authored site.
+PASS two repeated native instances have different exact identities · Preview selected native occurrence 97156860537 of 2 for the shared authored site.
+PASS overlap selects the top authored layer · Preview selected the authored element.
+PASS point outside a clip cannot select the rotated hidden child · There is no verified authored element at this point.
+PASS visible portion of rotated clipped child resolves · Preview selected the authored element.
+PASS locked analysis enables mixed 3d · Project stopped.
+PASS mixed native 3d frame delivered · Native 3D Preview is ready.
+PASS real mixed 3D hit maps ID-less mesh · Preview selected the authored element.
+PASS rendered 3D axis endpoint is visible · Preview selected the authored element.
+PASS native v1 axis drag changed an authored transform literal · Designer edit added to the source buffer. Save or refresh Preview to validate the build.
+PASS CodeEdit undo restores exact transform source · Designer edit added to the source buffer. Save or refresh Preview to validate the build.
+REPLAY failures=0
+
+Actual managed inventory in a separate project copy
+managed baseline true
+mismatched scope unsupported_project_configuration
+serialized inventory { "reason": "serialized_scene_or_resource", "input": "assets/" }
+
+Resized macOS viewport at 200% after the compact fix
+PASS offline project opened with exact tools · Project opened with its existing lock. Build or Run requires trust.
+PASS managed project explicitly chose beta.64 · Project opened with its existing lock. Build or Run requires trust.
+PASS shipped Counter source unchanged · Project opened with its existing lock. Build or Run requires trust.
+PASS 200 percent frame keeps visible native viewport space · Native 2D Preview is ready.
+COMPACT root=(440.0, 320.0) native=(1760, 1280) content_scale=4.0 canvas=[P: (0.0, 229.0), S: (440.0, 72.0)] visible=[P: (0.0, 229.0), S: (440.0, 72.0)]
+REPLAY failures=0
+
+Exact delivery-stage workspace
+PASS offline project opened with exact tools · Project opened with its existing lock. Build or Run requires trust.
+PASS managed project explicitly chose beta.64 · Project opened with its existing lock. Build or Run requires trust.
+PASS shipped Counter source unchanged · Project opened with its existing lock. Build or Run requires trust.
+PASS managed rename refuses serialized resources with an actionable path · Exact locked toolchain ready. Build or Run requires trust.
+INVENTORY_REFUSAL Rename unavailable for this identity. A serialized scene or resource may refer to this name. assets/ The project can have callers or serialized references outside the authored inventory.
+REPLAY failures=0
+
+Local universal macOS archive
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+
+/private/tmp/ide96/macos-delivery/Estragon-IDE/Estragon IDE 96 Local Candidate.app/Contents/MacOS/Estragon IDE 96 Local Candidate: Mach-O universal binary with 2 architectures: [x86_64:Mach-O 64-bit executable x86_64] [arm64]
+/private/tmp/ide96/macos-delivery/Estragon-IDE/Estragon IDE 96 Local Candidate.app/Contents/MacOS/Estragon IDE 96 Local Candidate (for architecture x86_64):	Mach-O 64-bit executable x86_64
+/private/tmp/ide96/macos-delivery/Estragon-IDE/Estragon IDE 96 Local Candidate.app/Contents/MacOS/Estragon IDE 96 Local Candidate (for architecture arm64):	Mach-O 64-bit executable arm64
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+
+Verified packaged IDE launch, Tree icon, SDK tooling and forward_plus with the default driver.
+ce19f6f7a5d5227e340f69289011d14ad5bf3db6664645d76d98b2d5637cb3ec  Estragon-IDE-local-macos-universal.zip
+No errors detected in compressed data of /private/tmp/ide96/macos-delivery/Estragon-IDE-local-macos-universal.zip.

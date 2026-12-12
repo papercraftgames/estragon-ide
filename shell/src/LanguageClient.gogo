@@ -7,6 +7,7 @@ signal completion_checked(option: Dictionary, request: Dictionary, replace: bool
 const Files = preload("ProjectFiles.gd")
 const Snapshot = preload("LanguageSnapshot.gd")
 const Timing = preload("Timing.gd")
+const IDLE_WORKER_MS := 90000
 const CAPABILITIES = ["completion", "imports", "definition", "diagnostics", "symbols", "format", "design", "design_edit"]
 
 var workspace: String
@@ -188,6 +189,7 @@ func send_request(prepared: Dictionary) -> void:
     request = wire.duplicate()
     request.tool_identity = prepared.tool_identity
     request.disk_sources = prepared.sources
+    request.application_context = prepared.application_context
     if active.job.has("overlay_revisions"):
         request.overlay_revisions = active.job.overlay_revisions
     var input := snapshot.mirror.path_join("request.json")
@@ -222,7 +224,7 @@ func poll_reply() -> void:
             stop_worker()
             reject("The locked language worker stopped without returning a reply.")
         return
-    idle_deadline = Time.get_ticks_msec() + 30000
+    idle_deadline = Time.get_ticks_msec() + IDLE_WORKER_MS
     if active.serial != serial:
         phase = ""
         return
@@ -233,7 +235,7 @@ func poll_reply() -> void:
 func read_reply(tools: Snapshot, job: Dictionary, output: String) -> Dictionary:
     var reply: Variant = Files.read_json(output, 4194304)
     if not reply is Dictionary or reply.get("protocol") != 2 or reply.get("sdk") != tools.mirror_tag.trim_prefix("v") \
-            or reply.get("engine") != tools.mirror_engine.get_slice(".official.", 1) or reply.get("capabilities") != CAPABILITIES \
+            or reply.get("engine_version") != tools.mirror_engine or reply.get("capabilities") != CAPABILITIES \
             or not matches_reply(reply, job):
         return {"error": "The target language worker did not return the required result.", "stop": true}
     if job.operation in ["references", "prepare_rename"]:

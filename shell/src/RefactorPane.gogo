@@ -166,18 +166,27 @@ static func explain(result: Dictionary) -> String:
     var labels := PackedStringArray()
     var reasons: Array = result.get("limitations", []).duplicate()
     if result.has("reason"):
-        reasons.append({"reason": result.reason})
+        reasons.push_front(result)
     for item in reasons:
         var reason := str(item.get("reason", ""))
         var label: String = {
             "open_source_inventory": "The project can have callers or serialized references outside the authored inventory.",
+            "unsupported_animation_or_node_path": "Animation or NodePath property references require a manual rename.",
+            "unsupported_project_configuration": "The project configuration is outside the managed rename profile.",
+            "external_caller_or_dependency": "An external caller or dependency may refer to this name.",
+            "serialized_scene_or_resource": "A serialized scene or resource may refer to this name.",
+            "missing_managed_launcher": "Build the managed application to generate a current launcher, then retry.",
+            "missing_verified_addon": "Restore the exact locked SDK in Toolchains, then retry.",
             "native_declaration": "The declaration belongs to Godot.",
             "dynamic_index": "A dynamic access cannot be resolved safely.",
             "read_only_or_global_declaration": "The declaration is read-only or has a global class name.",
             "no_authored_symbol": "Place the caret on an authored symbol.",
             "invalid_authored_source": "The authored source must parse before querying.",
         }.get(reason, reason.replace("_", " ").capitalize() + ".")
-        if not str(label).is_empty() and not label in labels:
+        var input: String = str(item.get("input", item.get("path", ""))).trim_prefix("res://")
+        if not input.is_empty():
+            label += " " + input.left(160)
+        if not label.is_empty() and not label in labels:
             labels.append(label)
         if labels.size() == 3:
             break

@@ -2,6 +2,7 @@ extends Node
 
 const Files = preload("ProjectFiles.gd")
 const Timing = preload("Timing.gd")
+const DesktopWindow = preload("DesktopWindow.gd")
 
 var active: bool
 var sequence: int
@@ -12,7 +13,7 @@ static func available() -> bool:
 
 func choose(title: String, initial: String, mode: int, filters: PackedStringArray, owner: Control, selected: Callable, unavailable: Callable) -> void:
     if active:
-        unavailable.call("A system file chooser is already open.")
+        unavailable.call("A file chooser is already open.")
         return
     if not is_instance_valid(owner) or not owner.is_visible_in_tree():
         return
@@ -38,30 +39,70 @@ func choose(title: String, initial: String, mode: int, filters: PackedStringArra
     parent.tree_exiting.connect(exited, CONNECT_ONE_SHOT)
     request = {"id": sequence, "owner": weakref(owner), "window": weakref(window), "parent": weakref(parent), "exited": exited,
         "focus": weakref(focus) if focus != null else weakref(owner), "selected": selected,
-        "unavailable": unavailable, "started": started}
-    if DisplayServer.get_name() == "macOS":
+        "unavailable": unavailable, "started": started, "mode": mode, "title": title, "directory": directory,
+        "filename": filename, "filters": filters}
+    active = true
+    Timing.record("picker_open", started, mode)
+    # Cocoa can dismiss an accepted folder or multi-file sheet without paths.
+    if OS.get_name() == "macOS" and mode in [DisplayServer.FILE_DIALOG_MODE_OPEN_DIR, DisplayServer.FILE_DIALOG_MODE_OPEN_FILES]:
+        open_filesystem(sequence)
+        return
+    if OS.get_name() == "macOS":
         request.focus_left = parent_focus_left.bind(sequence)
         request.focus_returned = parent_focus_returned.bind(sequence)
         parent.focus_exited.connect(request.focus_left)
         parent.focus_entered.connect(request.focus_returned)
-    active = true
-    Timing.record("picker_open", started, mode)
     var error := ERR_UNAVAILABLE
     if available():
         error = DisplayServer.file_dialog_show(title, directory, filename, false, mode, filters,
             receive.bind(sequence), parent.get_window_id())
     Timing.record("picker_invocation", started, error)
     if error != OK:
-        if not request.is_empty():
-            clear_request()
-        unavailable.call("Could not open the system file chooser. Enter an absolute path or check the desktop file chooser service.")
+        open_filesystem(sequence)
+
+func open_filesystem(id: int) -> void:
+    if not active or request.id != id or request.has("filesystem"):
+        return
+    var owner: Control = request.owner.get_ref()
+    if owner == null or not owner.is_visible_in_tree():
+        clear_request()
+        return
+    var dialog := FileDialog.new()
+    dialog.access = FileDialog.ACCESS_FILESYSTEM
+    dialog.use_native_dialog = false
+    dialog.file_mode = request.mode
+    dialog.title = request.title + " · IDE file chooser"
+    dialog.filters = request.filters
+    request.filesystem = dialog
+    dialog.tree_exiting.connect(filesystem_exiting.bind(id), CONNECT_ONE_SHOT)
+    dialog.file_selected.connect(filesystem_path.bind(id))
+    dialog.dir_selected.connect(filesystem_path.bind(id))
+    dialog.files_selected.connect(filesystem_paths.bind(id))
+    dialog.canceled.connect(finish.bind(false, PackedStringArray(), id), CONNECT_DEFERRED)
+    owner.add_child(dialog)
+    if not request.directory.is_empty():
+        dialog.current_dir = request.directory
+    dialog.current_file = request.filename
+    DesktopWindow.popup(dialog, Vector2i(690, 470))
+
+func filesystem_exiting(id: int) -> void:
+    if active and request.id == id:
+        request.erase("filesystem")
+        clear_request()
+
+func filesystem_path(path: String, id: int) -> void:
+    filesystem_paths(PackedStringArray([path]), id)
+
+func filesystem_paths(paths: PackedStringArray, id: int) -> void:
+    if active and request.id == id and request.has("filesystem"):
+        finish.call_deferred(true, paths, id)
 
 func receive(accepted: Variant, paths: Variant, _filter: Variant, id: int) -> void:
     # Cocoa invokes the callback while ending its native sheet.
-    if active and request.id == id:
+    if active and request.id == id and not request.has("filesystem"):
         request.received = true
         Timing.record("picker_callback", request.started, 1 if accepted == true else 0)
-    finish.call_deferred(accepted, paths, id)
+        finish.call_deferred(accepted, paths, id)
 
 func parent_focus_left(id: int) -> void:
     if active and request.id == id:
@@ -78,12 +119,12 @@ func parent_focus_returned(id: int) -> void:
     recover_unreported.call_deferred(id)
 
 func recover_unreported(id: int) -> void:
-    if not active or request.id != id or request.get("received", false):
+    if not active or request.id != id or request.get("received", false) or request.has("filesystem"):
         return
     var parent: Window = request.parent.get_ref()
     if parent != null and parent.has_focus():
         Timing.record("picker_callback_missing", request.started)
-        finish(false, PackedStringArray(), id, "The system chooser closed without returning a path. Try again or enter an absolute path.")
+        open_filesystem(id)
 
 func parent_exiting(id: int) -> void:
     if active and request.id == id:
@@ -91,6 +132,8 @@ func parent_exiting(id: int) -> void:
         active = false
 
 func clear_request() -> void:
+    if is_instance_valid(request.get("filesystem")):
+        request.filesystem.queue_free()
     var parent: Window = request.parent.get_ref() if not request.is_empty() else null
     if parent != null:
         if parent.tree_exiting.is_connected(request.exited):
@@ -101,7 +144,7 @@ func clear_request() -> void:
     request = {}
     active = false
 
-func finish(accepted: Variant, paths: Variant, id: int, reason: String = "") -> void:
+func finish(accepted: Variant, paths: Variant, id: int) -> void:
     if not active or request.id != id:
         return
     var completed := request
@@ -111,17 +154,35 @@ func finish(accepted: Variant, paths: Variant, id: int, reason: String = "") -> 
     var window: Window = completed.window.get_ref()
     if owner == null or not owner.is_visible_in_tree() or window == null or not window.visible:
         return
-    if not reason.is_empty() and completed.unavailable.is_valid():
-        completed.unavailable.call(reason)
-    elif accepted == true:
-        if paths is PackedStringArray and not paths.is_empty() and not paths.has("") and completed.selected.is_valid():
-            completed.selected.call(paths)
+    if accepted == true:
+        var valid := validated_paths(paths, completed.mode)
+        if not valid.is_empty() and completed.selected.is_valid():
+            completed.selected.call(valid)
         elif completed.unavailable.is_valid():
-            completed.unavailable.call("The system chooser returned no usable path. Choose again or enter an absolute path.")
+            completed.unavailable.call("The file chooser returned no usable path. Choose again or enter an absolute path.")
     var focus: Control = completed.focus.get_ref()
     if focus != null and focus.is_visible_in_tree():
         focus.grab_focus.call_deferred()
         Timing.record("picker_focus_queued", completed.started)
+
+static func validated_paths(paths: Variant, mode: int) -> PackedStringArray:
+    var result := PackedStringArray()
+    if not paths is PackedStringArray or paths.is_empty() or paths.size() > 1000 \
+            or (mode != DisplayServer.FILE_DIALOG_MODE_OPEN_FILES and paths.size() != 1):
+        return result
+    for name in paths:
+        var path := Files.location(name)
+        if not Files.safe_path(path):
+            return PackedStringArray()
+        if mode == DisplayServer.FILE_DIALOG_MODE_OPEN_DIR and not DirAccess.dir_exists_absolute(path):
+            return PackedStringArray()
+        if mode in [DisplayServer.FILE_DIALOG_MODE_OPEN_FILE, DisplayServer.FILE_DIALOG_MODE_OPEN_FILES] and not FileAccess.file_exists(path):
+            return PackedStringArray()
+        if mode == DisplayServer.FILE_DIALOG_MODE_OPEN_ANY and not (FileAccess.file_exists(path) or DirAccess.dir_exists_absolute(path)):
+            return PackedStringArray()
+        if not result.has(path):
+            result.append(path)
+    return result
 
 static func reveal(path: String) -> bool:
     if not Files.safe_path(path) or not (DirAccess.dir_exists_absolute(path) or FileAccess.file_exists(path)):

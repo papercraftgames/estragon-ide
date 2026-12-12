@@ -153,6 +153,7 @@ var debugger_revision: int
 var preview_after_build: bool
 var preview: Preview
 var preview_source: String
+var pending_preview_site: Dictionary
 var toolchain: NativeTools
 var setup: Setup
 var setup_kind: String
@@ -380,7 +381,7 @@ func build_view() -> Element:
                         tooltip_text="3D source Designer" pressed={dispatch.bind("mode_3d")} />
                     </HBoxContainer>
                     <Control visible={not self.compact_project_flow} size_flags_horizontal={Control.SIZE_EXPAND_FILL} />
-                    <HBoxContainer id="workbench_run">
+                    <HBoxContainer id="workbench_run" visible={not (self.previewing and self.compact_project_flow)}>
                       <Button id="workbench_build" text="Build" theme_type_variation="CompactButton" tooltip_text="Validate the project in its locked toolchain"
                         disabled={self.busy or self.running} pressed={dispatch.bind("build")} />
                       <Button id="workbench_run_button" text={"Restart" if self.running else "Run"} theme_type_variation="CompactButton"
@@ -388,14 +389,14 @@ func build_view() -> Element:
                       <Button id="workbench_stop" theme_type_variation="GhostButton" tooltip_text="Stop the owned process · Shift+F5"
                         accessibility_name="Stop or cancel operation" disabled={not self.running and not self.operation_cancelable} pressed={dispatch.bind("stop")} />
                       <CheckBox text="Live View" theme_type_variation="CompactToggle" button_pressed={self.live_opt_in} toggled={choose_live}
-                        tooltip_text="Use SDK-owned Live View on the next trusted Run" disabled={not self.live_supported or self.busy or self.running} />
+                        tooltip_text="Use Live View on trusted Run or beta.64 entry Preview" disabled={not self.live_supported or self.busy or self.running} />
                     </HBoxContainer>
-                    <HBoxContainer visible={not self.operation_label.is_empty()}>
+                    <HBoxContainer visible={not self.operation_label.is_empty() and (self.operation_active or not (self.previewing and self.compact_project_flow))}>
                       <Label text={self.operation_label} theme_type_variation="Status" />
                       <Button text="Output" visible={not self.operation_active} theme_type_variation="GhostButton" pressed={open_build_output} />
                       <Button text="Problems" visible={not self.operation_active} theme_type_variation="GhostButton" pressed={focus_workbench_problems} />
                     </HBoxContainer>
-                    <HBoxContainer id="workbench_tools">
+                    <HBoxContainer id="workbench_tools" visible={not (self.previewing and self.compact_project_flow)}>
                       <Button id="workbench_assets" theme_type_variation="GhostButton" tooltip_text="Project assets"
                         accessibility_name="Project assets" disabled={self.busy or self.running} pressed={dispatch.bind("assets")} />
                       <Button id="workbench_settings" theme_type_variation="GhostButton" tooltip_text="Project settings"
@@ -532,6 +533,7 @@ func begin_startup() -> void:
     Timing.record("host_geometry", geometry_at)
     desktop.preferences_changed.connect(save_preferences)
     fit_shell()
+    get_viewport().size_changed.connect(fit_shell, CONNECT_DEFERRED)
     setup_manager()
     if DisplayServer.get_name() == "headless":
         finish_startup_presentation()
@@ -1679,7 +1681,7 @@ func _input(event: InputEvent) -> void:
     if not event is InputEventKey or not event.pressed or event.echo or client == null or startup:
         return
     if trust_dialog.visible or navigation_dialog.visible or open_dialog.visible or picker.active or editor.assets_pane.folder_dialog.visible \
-            or editor.assets_pane.local_files.visible or editor.dialog.visible or editor.git_pane.commit_dialog.visible \
+            or editor.dialog.visible or editor.git_pane.commit_dialog.visible \
             or editor.navigation_picker.visible or toolchains_view.details.visible \
             or project_tools.library_dialog.visible or project_tools.export_view.remove_dialog.visible \
             or project_tools.input_map.delete_dialog.visible or project_tools.input_map.manual_dialog.visible:
@@ -1716,7 +1718,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
     if not event is InputEventKey or not event.pressed or event.echo or event.keycode != KEY_ESCAPE or busy or startup:
         return
     if trust_dialog.visible or navigation_dialog.visible or open_dialog.visible or picker.active or editor.assets_pane.folder_dialog.visible \
-            or editor.assets_pane.local_files.visible or toolchains_view.details.visible or project_tools.input_map.delete_dialog.visible or project_tools.library_dialog.visible \
+            or toolchains_view.details.visible or project_tools.input_map.delete_dialog.visible or project_tools.library_dialog.visible \
             or project_tools.export_view.remove_dialog.visible or project_tools.input_map.manual_dialog.visible:
         return
     if not secondary_surface().is_empty():
@@ -2032,7 +2034,7 @@ func prepare_opened_tools(location: String, pair: Dictionary) -> void:
         begin_setup("open", pair, locked_paths(pair))
 
 func editor_message(text: String) -> void:
-    if previewing and text == "Saved Gogo sources.":
+    if previewing and (live == null or live_retired) and text == "Saved Gogo sources.":
         status = text + " Refresh Preview to render the saved revision."
     else:
         status = text + " Restart to apply saved changes." if running and live == null and text == "Saved Gogo sources." else text
@@ -2833,6 +2835,7 @@ func run_debug() -> void:
 func preview_project() -> void:
     if editor.designing and editor.previewable:
         preview_source = editor.active
+        pending_preview_site.clear()
         preview_mode = editor.mode.to_upper()
         ask_trust("refresh preview" if previewing else "preview")
 
@@ -2910,6 +2913,7 @@ func cancel_confirmation() -> void:
 func confirm_action() -> void:
     if busy or pending_action.is_empty() or not Files.same_location(pending_root, project_path):
         return
+    var authorization_started := Time.get_ticks_usec()
     var identity := Trust.identity(pending_root)
     if identity.is_empty() or identity != pending_identity:
         reset_operation("The project directory changed. Review the current project before execution.")
@@ -2952,11 +2956,15 @@ func confirm_action() -> void:
         operation_label = "Preparing " + pending_action + "…"
         operation_cancelable = true
         busy = true
-        await get_tree().process_frame
+        Timing.record("task_authorized", authorization_started)
+        if DisplayServer.get_name() != "headless" and get_window().mode != Window.MODE_MINIMIZED:
+            await RenderingServer.frame_post_draw
+            Timing.record("task_feedback_drawn", authorization_started)
         await get_tree().process_frame
         if not operation_active or operation_requested_at != request_time:
             return
         operation_cancelable = false
+        Timing.record("task_preflight_started", authorization_started)
         if not execution_allowed(pending_root):
             reset_operation("Project trust or directory identity changed. Execution withheld.")
             return
@@ -3121,7 +3129,10 @@ func start_worker() -> void:
     if not execution_allowed(root):
         finish_build(false, "Project trust or directory identity changed. Build withheld.")
         return
-    if play_after_build and not preview_after_build and not debug_after_build and live_opt_in and Catalog.exact(record.sdk.tag, record.engine).get("live", 0) == 1 and replacement.is_empty():
+    var pair := Catalog.exact(record.sdk.tag, record.engine)
+    var live_preview: bool = preview_after_build and preview_source == record.entry and pair.get("source_provenance", 0) == 1
+    if play_after_build and not debug_after_build and live_opt_in and pair.get("live", 0) == 1 \
+            and replacement.is_empty() and (not preview_after_build or live_preview):
         live = Live.new()
         if not live.open(engine, root, payload, request_dir, record.entry):
             fail_live("Could not start the Live View worker.", true)
@@ -3468,6 +3479,10 @@ func start_run() -> void:
             "--script", payload.path_join("preview-game.gd"), "--", request_dir.path_join("preview.json"),
             "res://" + SourceTree.generated_path(preview_source), preview_mode])
         environment = preview.environment()
+        if live != null:
+            environment.merge(live.environment("game", root), true)
+            live_phase = "game"
+            live_deadline = Time.get_ticks_msec() + 15000
     elif debug_after_build:
         debugger_session = Debug.new()
         if not debugger_session.open(run_diagnostics, editor.debug_breakpoints(root, accepted_sources)):
@@ -3500,7 +3515,7 @@ func start_run() -> void:
     if previewing:
         timer.wait_time = 0.025
         preview_detail = "Connecting the native Preview renderer…"
-        live_status = ""
+        live_status = "Live View: connecting Preview…" if live != null else ""
     elif debugger_session != null:
         timer.wait_time = 0.03
         run_pid = game.pid
@@ -3645,8 +3660,16 @@ func current_target_authorized() -> bool:
     return sources.get("sources") == accepted_sources
 
 func preview_pick(path: String, id: String) -> void:
-    if preview != null and editor.matches_preview(path, accepted_sources.get(path, "")):
-        preview.send_selection(path, id)
+    if preview != null and editor.matches_preview(path, preview.mapping.get(path, "")):
+        if id.begins_with("@"):
+            if preview.provenance_supported:
+                id = editor.raw_preview_key(id)
+            else:
+                var row: Dictionary = editor.designer.current()
+                if not row.get("native", false) or row.get("dynamic", true):
+                    return
+        if not id.is_empty():
+            preview.send_selection(path, id)
 
 func control_preview(action: String) -> void:
     if preview == null:
@@ -3665,10 +3688,21 @@ func preview_input(event: Array) -> void:
 
 func check_preview() -> void:
     preview.update_demand(editor.is_visible_in_tree() and editor.designing)
+    if not pending_preview_site.is_empty():
+        if pending_preview_site.session != preview or pending_preview_site.deadline < Time.get_ticks_msec() \
+                or pending_preview_site.intent != preview.selection_intent \
+                or pending_preview_site.site.path != editor.active or not editor.designing:
+            pending_preview_site.clear()
+        elif editor.design_current:
+            var pending := pending_preview_site
+            pending_preview_site = {}
+            if editor.select_committed_site(pending.site):
+                describe_preview_selection(pending.site, pending.count)
     for event in preview.poll(current_target_authorized):
         if event.size() == 2 and event[0] == "unavailable" and not preview.ready:
             preview.fault = str(event[1]).left(300)
-        elif event.size() == 2 and event[0] == "ready" and event[1] == preview_mode and not preview.ready:
+        elif event.size() in [2, 3] and event[0] == "ready" and event[1] == preview_mode and not preview.ready:
+            preview.provenance_supported = event.size() == 3 and event[2] == 1
             preview.ready = true
             preview.frame_deadline = Time.get_ticks_msec() + 9000
             preview.resize(editor.canvas_size())
@@ -3683,18 +3717,39 @@ func check_preview() -> void:
         elif event.size() == 3 and event[0] == "audio" and event[1] is bool and event[2] is bool:
             preview_audio_available = event[1]
             preview_listening = event[2]
-        elif preview.ready and event.size() == 2 and event[0] == "selection_unavailable" and event[1] is String:
+        elif preview.ready and event.size() in [2, 3] and event[0] == "selection_unavailable" and event[1] is String:
+            if preview.provenance_supported and (event.size() != 3 or event[2] != preview.selection_intent):
+                continue
+            pending_preview_site.clear()
             status = event[1].left(200)
         elif preview.ready and event[0] == "frame":
             var image := preview.read_frame(event)
             if image == null:
                 preview.fault = "Invalid viewport frame from Preview."
             else:
-                editor.preview_document = preview_source
+                if not preview_connected:
+                    editor.preview_document = preview_source
                 editor.present_preview(image)
                 preview_connected = true
         elif preview.ready and event.size() == 2 and event[0] == "view":
             editor.save_preview_view(preview_source, event[1], preview_mode)
+        elif preview.ready and event.size() == 4 and event[0] in ["provenance_pick", "provenance_selection", "provenance_transform"]:
+            if not event[3] is int or event[3] != preview.selection_intent:
+                continue
+            var site := preview.committed_site(event[1])
+            if site.is_empty():
+                status = "Preview returned a stale or unverified authored site."
+            elif event[0] == "provenance_transform":
+                if preview_transform_valid(event[2]) and editor.select_committed_site(site):
+                    editor.transform_preview_handle(event[2])
+            elif event[2] is int and event[2] > 0 and event[2] <= 4096:
+                pending_preview_site.clear()
+                if editor.select_committed_site(site):
+                    describe_preview_selection(site, event[2])
+                elif event[0] == "provenance_pick" and site.path != editor.active and editor.open_preview_source(site):
+                    pending_preview_site = {"session": preview, "deadline": Time.get_ticks_msec() + 10000, "site": site, "count": event[2], "intent": event[3]}
+                else:
+                    status = "Preview source differs from the current authored revision: " + site.path
         elif preview.ready and event.size() == 4 and event[1] is String and event[2] is String \
                 and preview.mapping.has(event[1]) and event[2].length() <= 128:
             if event[0] in ["pick", "selection"] and event[3] is int:
@@ -3723,6 +3778,11 @@ func check_preview() -> void:
         finish_run(preview.fault, "Error", false, true)
         editor.set_preview_problem(true)
 
+func describe_preview_selection(site: Dictionary, count: int) -> void:
+    status = "Preview selected the authored element."
+    if count > 1:
+        status = "Preview selected native occurrence %d of %d for the shared authored site." % [site.occurrence.instance_id, count]
+
 func preview_transform_valid(value: Variant) -> bool:
     return value is Array and value.size() == 3 and value[0] in ["move", "rotate", "size"] \
         and value[1] is int and value[1] in [0, 1, 2] and value[2] is float and is_finite(value[2]) and absf(value[2]) <= 360.0
@@ -3730,7 +3790,7 @@ func preview_transform_valid(value: Variant) -> bool:
 func choose_live(value: bool) -> void:
     if not running and not busy and live_supported:
         live_opt_in = value
-        live_status = "Live View will start with the next trusted Run." if value else ""
+        live_status = "Live View will start with the next trusted Run or supported entry Preview." if value else ""
 
 func schedule_live() -> void:
     if live == null or not running or live_retired:
@@ -3851,7 +3911,8 @@ func live_message(role: String, message: Array) -> bool:
                 return send_live_build()
             if role == "game" and live_phase == "game":
                 live_phase = "idle"
-                run_state = "Running"
+                if not previewing:
+                    run_state = "Running"
                 live_status = "Live View connected. Save Gogo to reload."
                 return execution_allowed(root) and live.send("game", ["mount"])
         "built":
@@ -3887,6 +3948,8 @@ func live_message(role: String, message: Array) -> bool:
                 live_ack = message[5]
                 if message[2] == "applied":
                     live_applied = live_serial
+                    if preview != null:
+                        preview.publish_sources(source_digests)
                 record_live_result(message[2], message[3])
                 finish_candidate(message[2] != "rejected", str(message[4]))
                 return true
@@ -3959,7 +4022,7 @@ func end_live(message: String) -> bool:
     live_ack = {}
     live_receipt = {}
     live_publishing = false
-    timer.wait_time = 0.15
+    timer.wait_time = 0.025 if preview != null else 0.15
     if running and owns_lock and has_snapshot:
         if rollback():
             release_lock()

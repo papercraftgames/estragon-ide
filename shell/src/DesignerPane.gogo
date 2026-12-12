@@ -145,7 +145,7 @@ func choose_outline() -> void:
     var id: String = current().get("id", "")
     if not id.is_empty() and design.identity(id) == selected:
         picked.emit(id)
-    elif current().get("native", false) and not current().get("dynamic", true):
+    elif current().has("tag"):
         picked.emit("@%d" % current().start)
 
 func locate_tag() -> void:

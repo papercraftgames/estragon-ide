@@ -6,10 +6,10 @@ signal import_assets()
 signal cancel_operation()
 
 const Element = preload("../../addons/estragon/runtime/composition/element.gd")
+const DesktopWindow = preload("DesktopWindow.gd")
 const Assets = preload("ProjectAssets.gd")
 const Picker = preload("NativePicker.gd")
 const State = preload("SessionState.gd")
-const DesktopWindow = preload("DesktopWindow.gd")
 const THUMBNAIL_LIMIT := 72
 
 @bindable var blocked: bool
@@ -51,7 +51,6 @@ func build_view() -> Element:
                         <Button visible={self.blocked} text="Cancel operation" pressed={cancel_operation.emit} />
                     </HFlowContainer>
                     <HFlowContainer id="manual_assets" visible={false}>
-                        <Button text="Choose files in IDE…" disabled={self.blocked} pressed={choose_local_files} />
                         <LineEdit id="asset_path" placeholder_text="Absolute asset path" accessibility_name="Absolute asset path" size_flags_horizontal={Control.SIZE_EXPAND_FILL} />
                         <Button text="Copy file" disabled={self.blocked} pressed={copy_asset} />
                     </HFlowContainer>
@@ -73,8 +72,6 @@ func build_view() -> Element:
                 <LineEdit id="folder_name" accessibility_name="Asset folder name" />
             </VBoxContainer>
         </ConfirmationDialog>
-        <FileDialog id="local_files" title="Import project assets" access={FileDialog.ACCESS_FILESYSTEM}
-            file_mode={FileDialog.FILE_MODE_OPEN_FILES} use_native_dialog={false} files_selected={assets_selected} />
     </Control>
 
 func _ready() -> void:
@@ -90,7 +87,6 @@ func initialize() -> void:
     preference_writer.wait_time = 0.28
     preference_writer.timeout.connect(remember)
     add_child(preference_writer)
-    local_files.filters = asset_filters()
     visibility_changed.connect(update_visibility)
     resized.connect(fit_page)
     fit_page()
@@ -270,10 +266,6 @@ func asset_filters() -> PackedStringArray:
     for extension in Assets.TYPES:
         extensions.append("*." + extension)
     return [",".join(extensions) + ";Supported media and resources"]
-
-func choose_local_files() -> void:
-    local_files.current_dir = project.path_join(asset_folder)
-    DesktopWindow.popup(local_files, Vector2i(690, 470))
 
 func assets_selected(paths: PackedStringArray) -> void:
     if is_visible_in_tree() and not blocked:

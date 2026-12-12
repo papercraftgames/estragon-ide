@@ -1,6 +1,5 @@
 extends SceneTree
-## Development-only adapter. The project is mounted through its normal built
-## launch scene. SDK records are read only to disambiguate authored GGX IDs.
+## Development-only adapter for native rendering and committed source selection.
 const State = preload("res://addons/estragon/runtime/composition/state.tres")
 const Component2D = preload("res://addons/estragon/runtime/node/component_2d.gd")
 const Scope = preload("res://addons/estragon/compiler/project_sources.gd")
@@ -8,6 +7,9 @@ const NODE_BUDGET := 4096
 const ACCENT := Color("#80ddc1")
 var pipe: RefCounted
 var authored: Dictionary
+var provenance: Script
+var provenance_selection: Dictionary
+var selection_intent: int
 var application: Node
 var canvas: SubViewport
 var viewport: SubViewport
@@ -30,6 +32,9 @@ var handle_mode := "move"
 var drag_origin := 0.0
 var delta_units := 0.0
 var mounting := false
+var preview_authorized := false
+var live_target: RefCounted
+var source_adapter: Script
 var target: String
 var frame_number: int
 var awaiting_frame := false
@@ -57,10 +62,26 @@ func _initialize() -> void:
 	if pipe == null or not value is Dictionary:
 		quit(2)
 		return
-	var adapter := load(get_script().resource_path.get_base_dir().path_join("design-source.gd")) as Script
-	if adapter == null or not map_authored(value, adapter):
+	var provenance_path := "res://addons/estragon/runtime/composition/source_provenance.gd"
+	if FileAccess.file_exists(provenance_path):
+		var candidate := load(provenance_path) as Script
+		var capabilities: Dictionary = candidate.capabilities() if candidate != null else {}
+		if capabilities.get("version") == 1 and capabilities.get("coordinates") == "utf32" \
+				and capabilities.get("debug_runtime", false) and candidate.enable():
+			provenance = candidate
+	source_adapter = load(get_script().resource_path.get_base_dir().path_join("design-source.gd")) as Script
+	if source_adapter == null or not map_authored(value, source_adapter):
 		quit(2)
 		return
+	if provenance != null and not OS.get_environment("ESTRAGON_IDE_LIVE").is_empty():
+		var live := load(get_script().resource_path.get_base_dir().path_join("live-target.gd")) as Script
+		if live == null:
+			quit(2)
+			return
+		live_target = live.new()
+		if not live_target.open():
+			quit(2)
+			return
 	target = args[1]
 	mode = args[2]
 	pipe.send(["hello", 1, address[1]])
@@ -80,18 +101,20 @@ func map_authored(sources: Dictionary, adapter: Script) -> bool:
 		var file := FileAccess.open("res://" + str(path), FileAccess.READ)
 		if file == null or file.get_length() > 524288:
 			return false
-		if file.get_length() > budget or remaining == 0:
+		if file.get_length() > budget or remaining <= 0:
 			break
 		budget -= file.get_length()
 		var text := file.get_as_text()
 		if text.sha256_text() != sources[path]:
 			return false
 		var model = adapter.new(text, path)
-		var ids: Dictionary = model.preview_ids(remaining)
-		var leaves: Dictionary = model.preview_sites(path, remaining - ids.size())
-		if not ids.is_empty() or not leaves.is_empty():
-			remaining -= ids.size() + leaves.size()
-			authored["res://" + Scope.output_for(path)] = {"path": path, "ids": ids, "leaves": leaves}
+		var ids: Dictionary = model.preview_ids(remaining) if provenance == null else {}
+		var leaves: Dictionary = model.preview_sites(path, remaining - ids.size()) if provenance == null else {}
+		var spans: Dictionary = model.preview_provenance(remaining) if provenance != null else {}
+		if not ids.is_empty() or not leaves.is_empty() or not spans.is_empty():
+			remaining -= maxi(spans.size(), ids.size() + leaves.size())
+			authored["res://" + Scope.output_for(path)] = {"path": path, "ids": ids, "leaves": leaves,
+				"revision": sources[path], "spans": spans}
 	return scope.errors.is_empty()
 
 func mount() -> void:
@@ -169,22 +192,26 @@ func mount() -> void:
 		fit_camera()
 	view_changed = false
 	toggle_inspect(true)
-	pipe.send(["ready", mode])
+	pipe.send(["ready", mode, 1] if provenance != null else ["ready", mode])
 	pipe.send(["audio", audio_available, false])
 
 func contains_3d(node: Node) -> bool:
 	return preview_nodes(node).any(func(child): return child is Node3D)
 
 func preview_nodes(node: Node) -> Array[Node]:
-	var queue: Array[Node] = [node]
-	var cursor := 0
-	while cursor < queue.size():
-		for child in queue[cursor].get_children():
-			if queue.size() >= NODE_BUDGET:
-				return []
-			queue.append(child)
-		cursor += 1
-	return queue
+	var visited: Array[Node] = []
+	var pending: Array[Node] = [node]
+	while not pending.is_empty():
+		if visited.size() >= NODE_BUDGET:
+			return []
+		var next: Node = pending.pop_back()
+		visited.append(next)
+		var child_count := next.get_child_count()
+		if visited.size() + pending.size() + child_count > NODE_BUDGET:
+			return []
+		for index in range(child_count - 1, -1, -1):
+			pending.append(next.get_child(index))
+	return visited
 
 func toggle_inspect(enabled: bool) -> void:
 	if inspection_configured and inspecting == enabled:
@@ -221,14 +248,28 @@ func update_camera() -> void:
 	surface.queue_redraw()
 
 func exchange() -> void:
+	if live_target != null:
+		live_target.poll()
+		if live_target.failed and not live_target.suspended:
+			quit(3)
+			return
 	for message in pipe.poll():
 		if message == ["mount"] and not mounting:
-			mounting = true
-			mount.call_deferred()
-		elif is_instance_valid(surface) and message.size() == 3 and message[0] == "select" and message[1] is String and message[2] is String:
+			preview_authorized = true
+		elif message.size() == 2 and message[0] == "sources" and live_target != null and message[1] is Dictionary:
+			map_authored(message[1], source_adapter)
+		elif is_instance_valid(surface) and message.size() == (3 if provenance == null else 4) \
+				and message[0] == "select" and message[1] is String and message[2] is String:
+			if provenance != null:
+				if not message[3] is int or message[3] <= selection_intent:
+					continue
+				selection_intent = message[3]
 			select_source(message[1], message[2])
 		elif is_instance_valid(surface):
 			read_view_command(message)
+	if preview_authorized and not mounting and (live_target == null or live_target.mounted):
+		mounting = true
+		mount.call_deferred()
 	if pipe.failed:
 		quit()
 	elif is_instance_valid(surface) and not awaiting_frame and Time.get_ticks_msec() >= next_frame:
@@ -285,7 +326,7 @@ func read_view_command(message: Array) -> void:
 			"zoom_out": zoom_at(Vector2(canvas.size) * 0.5, 1.0 / 1.12)
 	elif message.size() == 2 and message[0] == "view" and message[1] is Array:
 		restore_camera(message[1])
-	elif message.size() == 4 and message[0] == "pointer" and message[1] is Vector2 and message[1].is_finite():
+	elif message.size() in [4, 5] and message[0] == "pointer" and message[1] is Vector2 and message[1].is_finite():
 		var event: InputEventMouse
 		if message[2] is Vector2 and message[2].is_finite() and message[3] is int and message[3] in [0, 1, 2, 3]:
 			event = InputEventMouseMotion.new()
@@ -298,6 +339,10 @@ func read_view_command(message: Array) -> void:
 			if message[3] and message[2] in [1, 2]:
 				event.button_mask = 1 << (message[2] - 1)
 		if event != null:
+			if provenance != null and event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+				if message.size() != 5 or not message[4] is int or message[4] <= selection_intent:
+					return
+				selection_intent = message[4]
 			event.position = message[1]
 			event.global_position = message[1]
 			if inspecting:
@@ -349,6 +394,8 @@ func fit_camera() -> void:
 # The released generated ID is scoped to the declaring host. The reconciliation
 # records distinguish a single source site from multiple mounted occurrences.
 func sites(path := "", id := "") -> Array:
+	if provenance != null:
+		return committed_sites(path, id)
 	var result := []
 	var budget := [NODE_BUDGET]
 	for computation in State.records.values():
@@ -367,6 +414,25 @@ func sites(path := "", id := "") -> Array:
 			script = script.get_base_script()
 	# A partial traversal cannot prove uniqueness.
 	return result if budget[0] > 0 else []
+
+func committed_sites(path: String, id: String) -> Array:
+	var result := []
+	for node in preview_nodes(application):
+		var query: Dictionary = provenance.lookup(node)
+		if query.status != "ok":
+			continue
+		var site: Dictionary = query.site
+		var declared: String = site.path.trim_prefix("res://")
+		if not path.is_empty() and declared != path:
+			continue
+		var file: Dictionary = authored.get("res://" + Scope.output_for(declared), {})
+		var key := "@%d" % site.range.start.offset
+		var span: Dictionary = file.get("spans", {}).get(key, {})
+		var verified: bool = file.get("revision") == site.revision and span.get("end") == site.range.end.offset
+		if not id.is_empty() and id != key and (not verified or id != span.id):
+			continue
+		result.append([declared, key, node, span.fields if verified else {}, verified, query])
+	return result
 
 func collect(record, owner: Node, file: Dictionary, wanted: String, result: Array, budget: Array) -> void:
 	if record == null or budget[0] <= 0:
@@ -390,6 +456,21 @@ func collect(record, owner: Node, file: Dictionary, wanted: String, result: Arra
 
 func select_source(path: String, id: String) -> void:
 	var found := sites(path, id)
+	if provenance != null:
+		if found.size() > 1 and is_instance_valid(selected):
+			for site in found:
+				if site[2] == selected:
+					site[3] = {}
+					select_runtime(site)
+					pipe.send(["provenance_selection", site[5], found.size(), selection_intent])
+					return
+		if found.size() == 1:
+			select_runtime(found[0])
+			pipe.send(["provenance_selection", found[0][5], 1, selection_intent])
+		else:
+			select_runtime([])
+			report_no_selection("Several live instances share this source site. Click an occurrence in Preview." if found.size() > 1 else "No corresponding committed native instance.")
+		return
 	if found.size() == 1 and found[0][4]:
 		select_runtime(found[0])
 		caption.text = "Selected authored element"
@@ -398,10 +479,14 @@ func select_source(path: String, id: String) -> void:
 		caption.text = "Multiple instances · read only" if found.size() > 1 else "No corresponding native instance"
 	pipe.send(["selection", path, id, found.size()])
 
+func report_no_selection(message: String) -> void:
+	pipe.send(["selection_unavailable", message, selection_intent] if provenance != null else ["selection_unavailable", message])
+
 func select_runtime(site: Array) -> void:
 	cancel_handle()
 	selected_site = site
 	selected = site[2] if not site.is_empty() else null
+	provenance_selection = site[5] if site.size() > 5 else {}
 	surface.queue_redraw()
 
 func gesture(event: InputEvent) -> void:
@@ -457,7 +542,11 @@ func apply_handle() -> void:
 	if absf(delta_units) >= 0.01 and not selected_site.is_empty() and is_instance_valid(selected):
 		var current := sites(selected_site[0], selected_site[1])
 		if current.size() == 1 and current[0][2] == selected and current[0][4] and current[0][3].has(handle_mode):
-			pipe.send(["transform", selected_site[0], selected_site[1], [handle_mode, index, delta_units]])
+			var edit := [handle_mode, index, delta_units]
+			if provenance == null:
+				pipe.send(["transform", selected_site[0], selected_site[1], edit])
+			elif provenance.lookup(selected, provenance_selection.generation, provenance_selection.site.revision).status == "ok":
+				pipe.send(["provenance_transform", provenance_selection, edit, selection_intent])
 			caption.text = "Handle edit sent · refresh Preview after reviewing source"
 	delta_units = 0.0
 	surface.queue_redraw()
@@ -490,24 +579,58 @@ func screen_bounds(node: Node) -> Rect2:
 func pick(point: Vector2) -> void:
 	var best: Array = []
 	var score := INF
+	var best_layer := Vector2i.ZERO
+	var best_priority := -1
 	for site in sites():
 		var node: Node = site[2]
-		if str(site[1]).begins_with("@") and not (node is Control or node is Sprite2D or node is MeshInstance3D):
+		if provenance == null and str(site[1]).begins_with("@") and not (node is Control or node is Sprite2D or node is MeshInstance3D):
 			continue
 		var size := hit(node, point)
-		if size >= 0.0 and size < score:
+		if size < 0.0:
+			continue
+		var layer := Vector2i.ZERO
+		var priority := 0
+		if provenance != null:
+			if camera == null and node is CanvasItem:
+				layer = canvas_order(node)
+				priority = 1 if node is Control or node is Sprite2D or node is Component2D else 0
+			elif camera != null and node is MeshInstance3D:
+				priority = 1
+		if best.is_empty() or priority > best_priority or (priority == best_priority \
+				and (layer > best_layer or (layer == best_layer and (size < score or (camera == null and provenance != null))))):
 			score = size
 			best = site
+			best_layer = layer
+			best_priority = priority
 	if best.is_empty():
 		select_runtime([])
 		caption.text = "No verified authored element at this point"
-		pipe.send(["selection_unavailable", "There is no verified authored element at this point."])
+		report_no_selection("There is no verified authored element at this point.")
 		return
 	var matches := sites(best[0], best[1])
+	if provenance != null:
+		if matches.size() != 1:
+			best[3] = {}
+		select_runtime(best)
+		pipe.send(["provenance_pick", best[5], matches.size(), selection_intent])
+		return
 	var unique: bool = matches.size() == 1 and best[4]
 	select_runtime(best if unique else [])
 	caption.text = "Selected authored element" if unique else "Multiple instances · read only"
 	pipe.send(["pick", best[0], best[1], matches.size()])
+
+func canvas_order(node: CanvasItem) -> Vector2i:
+	var index := 0
+	var parent: Node = node
+	var inherits := true
+	while parent != null and parent != viewport:
+		if parent is CanvasLayer:
+			return Vector2i(parent.layer, index)
+		if parent is CanvasItem and inherits:
+			index += parent.z_index
+			inherits = parent.z_as_relative and not parent.is_set_as_top_level()
+		parent = parent.get_parent()
+	return Vector2i(0, index)
 
 func hit(node: Node, point: Vector2) -> float:
 	if camera == null:
@@ -522,6 +645,8 @@ func hit(node: Node, point: Vector2) -> float:
 			if node is Control and not Rect2(Vector2.ZERO, node.size).has_point(local):
 				return -1.0
 			if node is Sprite2D and not node.get_rect().has_point(local):
+				return -1.0
+			if node is Component2D and not Rect2(Vector2.ZERO, node.layout_size).has_point(local):
 				return -1.0
 		var parent := node.get_parent()
 		while parent != null and parent != viewport:
@@ -630,6 +755,8 @@ func axis_at(point: Vector2) -> int:
 
 func draw_selection() -> void:
 	if not inspecting or not is_instance_valid(selected):
+		return
+	if not provenance_selection.is_empty() and provenance.lookup(selected, provenance_selection.generation, provenance_selection.site.revision).status != "ok":
 		return
 	var bounds := screen_bounds(selected)
 	if bounds.has_area():

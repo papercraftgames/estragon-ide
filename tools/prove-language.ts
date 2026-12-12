@@ -8,7 +8,7 @@ import { isAbsolute, join } from "node:path";
 const [engine, bootstrap, fixture, archive, version = sdkName.slice("estragon-".length, -".zip".length)] = process.argv.slice(2);
 assert([engine, bootstrap, fixture].every(path => path && isAbsolute(path)),
   "Usage: prove-language.ts ABSOLUTE_ENGINE ABSOLUTE_BOOTSTRAP NEW_FIXTURE [TARGET_ZIP SDK_VERSION]");
-assert(!archive || (isAbsolute(archive) && ["0.1.0-beta.61", "0.1.0-beta.62", "0.1.0-beta.63"].includes(version)));
+assert(!archive || (isAbsolute(archive) && ["0.1.0-beta.61", "0.1.0-beta.62", "0.1.0-beta.63", "0.1.0-beta.64"].includes(version)));
 mkdirSync(fixture);
 mkdirSync(join(fixture, "src"));
 writeFileSync(join(fixture, "project.godot"), "config_version=5\n[application]\nconfig/name=\"Language proof\"\n");

@@ -9,11 +9,15 @@ const Parser = preload("res://addons/estragon/compiler/parser.gd")
 const Formatter = preload("res://addons/estragon/editor/formatter.gd")
 const CAPABILITIES = ["completion", "imports", "definition", "diagnostics", "symbols", "format", "design", "design_edit"]
 const MAX_REPLY = 4194304
+# The IDE retires idle workers at 90 seconds. This also bounds orphan lifetime.
+const IDLE_LIMIT_MS := 92000
 
 var completion_model: RefCounted
 var completion_context: Array
 var source_queries: RefCounted
 var source_query_snapshot: String
+var source_query_documents: Dictionary
+var application_rename := false
 
 func _initialize() -> void:
 	var args := OS.get_cmdline_user_args()
@@ -31,13 +35,13 @@ func serve(args: PackedStringArray) -> void:
 		return
 	OS.low_processor_usage_mode = true
 	OS.low_processor_usage_mode_sleep_usec = 10000
-	var deadline := Time.get_ticks_msec() + 32000
+	var deadline := Time.get_ticks_msec() + IDLE_LIMIT_MS
 	while Time.get_ticks_msec() < deadline:
 		if FileAccess.file_exists(args[0]):
 			if not handle(args[0], args[1], true):
 				quit(2)
 				return
-			deadline = Time.get_ticks_msec() + 32000
+			deadline = Time.get_ticks_msec() + IDLE_LIMIT_MS
 		await create_timer(0.012).timeout
 	quit()
 
@@ -59,8 +63,14 @@ func handle(input_path: String, output_path: String, serving: bool) -> bool:
 	var plugin := ConfigFile.new()
 	if plugin.load("res://addons/estragon/editor/plugin.cfg") != OK:
 		return false
+	var engine := Engine.get_version_info()
+	var release := "%d.%d" % [engine.major, engine.minor]
+	if engine.patch > 0:
+		release += ".%d" % engine.patch
+	var revision: String = engine.hash.substr(0, 9)
 	var reply := {"protocol": 2, "sdk": plugin.get_value("plugin", "version", ""),
-		"engine": Engine.get_version_info().hash.substr(0, 9), "capabilities": CAPABILITIES,
+		"engine": revision, "engine_version": "%s.%s.%s.%s" % [release, engine.status, engine.build, revision],
+		"capabilities": CAPABILITIES,
 		"request_id": request.get("request_id"), "source": request.source, "digest": text.sha256_text(),
 		"operation": request.get("operation"), "global_classes": ProjectSettings.get_global_class_list().size()}
 	match request.get("operation"):
@@ -226,10 +236,12 @@ func source_query(request: Dictionary, reply: Dictionary, scope) -> bool:
 			reply.semantic = {"status": "capability_unavailable"}
 			return true
 		var capabilities: Dictionary = sdk.capabilities()
-		if capabilities != {"version": 1, "coordinates": "utf32", "operations": ["references", "prepare_rename"]}:
+		if capabilities.get("version") != 1 or capabilities.get("coordinates") != "utf32" \
+				or capabilities.get("operations") != ["references", "prepare_rename"]:
 			reply.semantic = {"status": "capability_unavailable"}
 			return true
 		source_queries = sdk.new()
+		application_rename = capabilities.get("application_rename") == 1
 	var snapshot: String = request.get("semantic_snapshot", "")
 	var staged: Dictionary = request.get("semantic_revisions", {})
 	if snapshot.is_empty() or staged.size() != scope.sources.size() or staged.size() > 512:
@@ -256,13 +268,31 @@ func source_query(request: Dictionary, reply: Dictionary, scope) -> bool:
 			reply.semantic = indexed
 			return true
 		source_query_snapshot = snapshot
+		source_query_documents = documents
 	var source: String = "res://" + request.source
 	var row := int(request.get("row", -1))
 	var column := int(request.get("column", -1))
 	if request.operation == "references":
 		reply.semantic = source_queries.references(snapshot, source, row, column)
 	else:
-		reply.semantic = source_queries.prepare_rename(snapshot, source, row, column, str(request.get("replacement", "")))
+		var replacement: String = request.get("replacement", "")
+		reply.semantic = source_queries.prepare_rename(snapshot, source, row, column, replacement)
+		if application_rename and reply.semantic.get("status") == "incomplete" and reply.semantic.get("limitations", []).any(
+				func(limit): return limit.get("reason") == "open_source_inventory"):
+			var inventory: Dictionary = request.get("application_inventory", {}).duplicate(true)
+			if inventory.has("reason"):
+				reply.semantic.reason = inventory.reason
+				reply.semantic.input = inventory.get("input", "")
+			elif not inventory.is_empty():
+				inventory.merge({"managed": true, "external": [], "serialized": [], "documents": {}})
+				for authored in source_query_documents:
+					var document: Dictionary = source_query_documents[authored]
+					inventory.documents[authored] = {"revision": document.revision, "sha256": document.text.sha256_text()}
+				var proof: Dictionary = source_queries.qualify_application(snapshot, inventory)
+				if proof.get("status") == "ok":
+					reply.semantic = source_queries.prepare_application_rename(snapshot, proof.witness, source, row, column, replacement)
+				else:
+					reply.semantic = proof
 	if JSON.stringify(reply.semantic).length() > 900000:
 		reply.semantic = {"status": "result_limit", "version": 1, "snapshot": snapshot, "coordinates": "utf32", "project": reply.semantic.get("project", "")}
 	return true
