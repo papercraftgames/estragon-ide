@@ -533,6 +533,7 @@ func begin_startup() -> void:
     Timing.record("host_geometry", geometry_at)
     desktop.preferences_changed.connect(save_preferences)
     fit_shell()
+    get_viewport().size_changed.connect(fit_shell, CONNECT_DEFERRED)
     setup_manager()
     if DisplayServer.get_name() == "headless":
         finish_startup_presentation()
