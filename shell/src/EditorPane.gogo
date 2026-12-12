@@ -4,6 +4,7 @@ signal message(text: String)
 signal sources_saved()
 signal preview_requested()
 signal preview_picked(path: String, id: String)
+signal debugger_breakpoints_changed(path: String, lines: Array)
 signal preview_action(action: String)
 signal preview_input(event: Array)
 signal command_requested(id: String)
@@ -56,6 +57,15 @@ const MAX_TABS = 50
 @bindable var preview_open: bool = false
 @bindable var preview_size: String
 @bindable var preview_status: String
+@bindable var preview_failure: String
+@bindable var preview_failure_path: String
+@bindable var preview_audio_available: bool
+@bindable var preview_listening: bool
+@bindable var preview_problem_text: String
+@bindable var designer_syntax_text: String
+var preview_problem: Dictionary
+var preview_problem_hashes: Dictionary
+var breakpoints: Dictionary
 @bindable var preview_document: String
 var previewable: bool
 var presentation := SourcePresentation.new()
@@ -69,6 +79,7 @@ var pending_inspector: Dictionary
 var palette_types: Dictionary
 var infer_designer_mode: bool
 @bindable var canvas_tool: String = "select"
+@bindable var preview_handle: String = "move"
 @bindable var preview_has_frame: bool
 var preview_texture: ImageTexture
 var preview_buttons: int
@@ -237,6 +248,15 @@ func build_view() -> Element:
                                     <Button id="open_preview_button" text={self.preview_label} theme_type_variation="CompactButton" disabled={self.locked or self.preview_blocked or not self.designer_previewable or self.has_conflict} pressed={request_preview} />
                                     <Button id="canvas_interact" text="Interact" theme_type_variation="CompactButton" toggle_mode={true} button_pressed={self.canvas_tool == "project_input"}
                                         tooltip_text="Send input to the running preview" disabled={not self.preview_ready} pressed={set_canvas_tool.bind("project_input")} />
+                                    <Button text="Move" toggle_mode={true} button_pressed={self.preview_handle == "move"}
+                                        visible={self.canvas_tool == "select" and self.preview_ready} pressed={choose_preview_handle.bind("move")} />
+                                    <Button text="Rotate" toggle_mode={true} button_pressed={self.preview_handle == "rotate"}
+                                        visible={self.canvas_tool == "select" and self.preview_ready} pressed={choose_preview_handle.bind("rotate")} />
+                                    <Button text={"Resize" if self.mode == "2d" else "Scale"} toggle_mode={true} button_pressed={self.preview_handle == "size"}
+                                        visible={self.canvas_tool == "select" and self.preview_ready} pressed={choose_preview_handle.bind("size")} />
+                                    <Button text={"Mute Preview" if self.preview_listening else "Listen"} theme_type_variation="CompactButton"
+                                        tooltip_text="Toggle audio for this Preview only" disabled={not self.preview_ready or not self.preview_audio_available}
+                                        pressed={send_preview_action.bind("toggle_audio")} />
                                     <Button text="Close" theme_type_variation="GhostButton" tooltip_text="Close the owned Preview process" disabled={not self.preview_open} pressed={send_preview_action.bind("close")} />
                                 </HFlowContainer>
                             </PanelContainer>
@@ -247,6 +267,21 @@ func build_view() -> Element:
                                             text_overrun_behavior={TextServer.OVERRUN_TRIM_ELLIPSIS} />
                                         <Label text={self.preview_size} visible={self.preview_has_frame and self.active == self.preview_document} theme_type_variation="Detail" />
                                     </HBoxContainer>
+                                    <VBoxContainer visible={not self.preview_failure.is_empty() and self.active == self.preview_failure_path}>
+                                        <Label text={self.preview_problem_text if not self.preview_problem_text.is_empty() else self.preview_failure}
+                                            theme_type_variation="Detail" autowrap_mode={TextServer.AUTOWRAP_WORD_SMART} />
+                                        <HBoxContainer>
+                                            <Button text="Go to error" visible={not self.preview_problem_text.is_empty()}
+                                                theme_type_variation="GhostButton" pressed={navigate_preview_problem} />
+                                            <Button text="Show Problems" theme_type_variation="GhostButton" pressed={focus_problems} />
+                                            <Button text="Show Output" theme_type_variation="GhostButton" pressed={reveal_bottom.bind(1)} />
+                                        </HBoxContainer>
+                                    </VBoxContainer>
+                                    <VBoxContainer visible={not self.designer_syntax_text.is_empty() and self.preview_failure.is_empty()}>
+                                        <Label text={self.designer_syntax_text} theme_type_variation="Detail"
+                                            autowrap_mode={TextServer.AUTOWRAP_WORD_SMART} />
+                                        <Button text="Go to source error" theme_type_variation="GhostButton" pressed={navigate_designer_syntax} />
+                                    </VBoxContainer>
                                     <PanelContainer id="preview_canvas" size_flags_vertical={Control.SIZE_EXPAND_FILL}>
                                         <TextureRect id="canvas_texture" visible={self.preview_has_frame and self.active == self.preview_document} expand_mode={TextureRect.EXPAND_IGNORE_SIZE}
                                             stretch_mode={TextureRect.STRETCH_KEEP_CENTERED} size_flags_vertical={Control.SIZE_EXPAND_FILL}
@@ -442,6 +477,10 @@ func make_code(source: bool) -> CodeEdit:
     control.get_v_scroll_bar().value_changed.connect(scroll_from.bind(control))
     control.get_h_scroll_bar().value_changed.connect(scroll_from.bind(control))
     code_slot.add_child(control)
+    if source:
+        control.gutters_draw_breakpoints_gutter = true
+        control.gutters_draw_executing_lines = true
+        control.breakpoint_toggled.connect(breakpoint_toggled.bind(control))
     return control
 
 func edited_from(control: CodeEdit) -> void:
@@ -558,6 +597,7 @@ func configure(root: String, payload: String, cache: String, engine: String, rec
     design_context.clear()
     preview_views.clear()
     canvas_tool = "select"
+    preview_handle = "move"
     compact_side = ""
     compact_bottom = false
     editor_only = false
@@ -578,6 +618,18 @@ func configure(root: String, payload: String, cache: String, engine: String, rec
     project_title = record.get("name", root.get_file())
     select_document("")
     var saved := Session.project_state(root)
+    breakpoints = {}
+    for path in saved.breakpoints.keys().slice(0, 100):
+        var value: Variant = saved.breakpoints[path]
+        if not TreeFiles.valid(path) or not value is Dictionary or not value.get("lines") is Array \
+                or not Projects.Catalog.matches(value.get("digest"), "^[a-f0-9]{64}$"):
+            continue
+        var rows := []
+        for row in value.lines.slice(0, 100):
+            if (row is int or row is float) and row >= 0 and row <= TreeFiles.MAX_SOURCE and int(row) == row:
+                rows.append(int(row))
+        if not rows.is_empty():
+            breakpoints[path] = {"lines": rows, "digest": value.digest}
     if restore_documents:
         back_locations = restore_locations(saved.get("back_locations", []))
         forward_locations = restore_locations(saved.get("forward_locations", []))
@@ -611,6 +663,8 @@ func save_documents_state() -> bool:
     state_writer.stop()
     remember_caret()
     var saved := Session.project_state(documents.root)
+    remember_breakpoints()
+    saved.breakpoints = breakpoints.duplicate(true)
     var positions := {}
     for path in tabs:
         if pending_restoration.has(path):
@@ -838,7 +892,7 @@ func toggle_pane(pane: String) -> void:
 
 func focus_outline() -> void:
     if designing:
-        designer.property_picker.grab_focus()
+        designer.property_filter.grab_focus()
     elif symbol_count > 0:
         symbols.grab_focus()
     else:
@@ -1105,6 +1159,7 @@ func select_document(path: String, sync_buffer: bool = true) -> void:
             restore_source_position(path, restored)
     if sync_buffer:
         sync_current_buffer()
+    remember_breakpoints()
     remember_caret()
     if path != active:
         refactor.stale(false)
@@ -1157,6 +1212,12 @@ func select_document(path: String, sync_buffer: bool = true) -> void:
 
 func load_code(text: String, position: Dictionary) -> void:
     code.text = text
+    code.clear_breakpointed_lines()
+    var stored: Dictionary = breakpoints.get(active, {})
+    if stored.get("digest") == code.text.sha256_text():
+        for line in stored.lines:
+            if line < code.get_line_count():
+                code.set_line_as_breakpoint(line, true)
     code.deselect()
     code.remove_secondary_carets()
     var row := clampi(int(position.get("row", 0)), 0, code.get_line_count() - 1)
@@ -1285,6 +1346,39 @@ func lexical_at_caret() -> Dictionary:
     var highlight = code.syntax_highlighter
     highlight.update_document(code.text, code.get_version())
     return highlight.lexical.context(code.get_caret_line(), code.get_caret_column())
+
+func remember_breakpoints() -> void:
+    if code == null or not TreeFiles.valid(active):
+        return
+    var lines := Array(code.get_breakpointed_lines())
+    if not lines.is_empty():
+        if not breakpoints.has(active) and breakpoints.size() >= 100:
+            return
+        breakpoints[active] = {"lines": lines.slice(0, 100), "digest": code.text.sha256_text()}
+
+func breakpoint_toggled(_line: int, control: CodeEdit) -> void:
+    if replacing or code != control or not TreeFiles.valid(active):
+        return
+    breakpoints.erase(active)
+    remember_breakpoints()
+    debugger_breakpoints_changed.emit(active, Array(code.get_breakpointed_lines()))
+    queue_workspace_save()
+
+func toggle_breakpoint() -> void:
+    var line := code.get_caret_line()
+    code.set_line_as_breakpoint(line, not code.is_line_breakpointed(line))
+
+func debug_breakpoints(root: String, sources: Dictionary) -> Dictionary:
+    remember_breakpoints()
+    var result := {}
+    for path in breakpoints:
+        var marked: Dictionary = breakpoints[path]
+        if not sources.has(path):
+            continue
+        var text := Files.read_bytes(root.path_join(path), TreeFiles.MAX_SOURCE).get_string_from_utf8()
+        var exact: bool = Documents.editor_text(text).sha256_text() == marked.digest
+        result[path] = {"lines": marked.lines, "digest": sources[path] if exact else ""}
+    return result
 
 func pairing_context() -> bool:
     if code.get_caret_count() != 1 or code.has_selection():
@@ -1659,6 +1753,7 @@ func invalidate_target(clear_projection: bool = true) -> void:
     previewable = false
     proposal = {}
     syntax.clear()
+    designer_syntax_text = ""
     target_symbols.clear()
     presentation.authority = "Checking locked source tools…" if editable_source else ""
     update_symbols()
@@ -1799,6 +1894,11 @@ func set_canvas_tool(tool: String) -> void:
 func send_preview_action(action: String) -> void:
     preview_action.emit(action)
 
+func choose_preview_handle(value: String) -> void:
+    preview_handle = value
+    preview_action.emit("handle_" + value)
+    canvas_texture.grab_focus()
+
 func valid_view(view: Variant) -> bool:
     return view is Array and view.size() == 9 and view.all(func(value):
         return (value is float or value is int) and is_finite(float(value)) and absf(float(value)) <= 100000.0)
@@ -1869,6 +1969,10 @@ func canvas_input(event: InputEvent) -> void:
         preview_input.emit(["key", event.keycode, event.unicode, event.pressed])
         canvas_texture.accept_event()
         return
+    if event is InputEventKey and event.pressed and event.keycode == KEY_ESCAPE:
+        preview_action.emit("cancel_handle")
+        canvas_texture.accept_event()
+        return
     if not event is InputEventMouse:
         return
     var frame_size := preview_texture.get_size()
@@ -1901,7 +2005,16 @@ func select_from_preview(path: String, id: String, digest: String) -> bool:
     if model == null or model.source.text != code.text:
         refresh_design()
         model = designer.design
-    var index := model.identity(id) if model != null else -1
+    var index := -1
+    if model != null:
+        if id.begins_with("@") and id.substr(1).is_valid_int():
+            var offset := id.substr(1).to_int()
+            for row in model.rows:
+                if row.has("tag") and row.native and not row.dynamic and row.start == offset:
+                    index = row.index
+                    break
+        else:
+            index = model.identity(id)
     if index < 0:
         return false
     designer.select_index(index)
@@ -1948,6 +2061,13 @@ func patch_design(reply: Dictionary, job: Dictionary) -> void:
             anchor += str(edit[2]).length() - (edit[1] - edit[0])
     if candidate == code.text or candidate.sha256_text() != reply.get("result_digest") or not reply.get("design", {}).get("valid", false):
         return
+    var entry: Dictionary = documents.entries[active]
+    var change := {active: {"before": code.text, "after": candidate, "digest": entry.content_digest, "disk": entry.disk}}
+    var error := documents.apply_workspace_edit(change, {"sources": job.disk_sources, "tool_identity": job.tool_identity})
+    if not error.is_empty():
+        designer.note = error
+        message.emit(error)
+        return
     var parsed := Design.new(candidate, active, reply.design)
     var caret := model.offset(code.get_caret_line(), code.get_caret_column())
     var origin := caret
@@ -1973,7 +2093,7 @@ func patch_design(reply: Dictionary, job: Dictionary) -> void:
     code.scroll_horizontal = int(viewport.x)
     code.scroll_vertical = viewport.y
     replacing = false
-    edited()
+    workspace_buffers_changed()
     var index := parsed.identity(selection.get("id", ""))
     projected = parsed
     presentation.authority = ""
@@ -1992,10 +2112,37 @@ func shift_design_position(offset: int, edits: Array) -> int:
 func move_preview_handle(axis: int, delta: float) -> void:
     request_design_edit({"kind": "translate", "node": designer.selected, "axis": axis, "delta": delta})
 
+func transform_preview_handle(value: Array) -> void:
+    request_design_edit({"kind": "transform", "node": designer.selected, "mode": value[0], "axis": value[1], "delta": value[2]})
+
 func build_report(report: Dictionary, source_hashes: Dictionary) -> void:
     builds = report.get("source_diagnostics", [])
     build_sources = source_hashes
     show_problems()
+
+func set_preview_problem(runtime: bool) -> void:
+    preview_problem = {}
+    preview_problem_text = ""
+    preview_problem_hashes = runtime_sources if runtime else build_sources
+    var issues := runtime_problems if runtime else builds
+    for item in issues:
+        var path := str(item.source).trim_prefix("res://")
+        if path.is_empty() or str(item.get("severity", "error")).to_lower() != "error" or str(item.message).begins_with("WARNING:"):
+            continue
+        if preview_problem.is_empty():
+            preview_problem = item
+            var more := " · %d more diagnostics" % (issues.size() - 1) if issues.size() > 1 else ""
+            preview_problem_text = "%s:%d:%d · %s%s" % [path, item.line, item.column, item.message, more]
+
+func navigate_preview_problem() -> void:
+    if documents == null or preview_problem.is_empty():
+        return
+    var path := str(preview_problem.source).trim_prefix("res://")
+    if documents.entries.get(path, {}).get("dirty", false) or documents.disk_hash(path) != preview_problem_hashes.get(path):
+        message.emit("This diagnostic is from an earlier revision. Refresh Preview for a current location.")
+        return
+    set_mode("code")
+    navigate(path, int(preview_problem.line) - 1, int(preview_problem.column) - 1)
 
 func run_report(items: Array, source_hashes: Dictionary) -> void:
     if runtime_problems != items or runtime_sources != source_hashes:
@@ -2036,6 +2183,15 @@ func navigate_problem(index: int) -> void:
     var item: Variant = problems.get_item_metadata(index)
     if not item is Dictionary:
         return
+    if designing:
+        set_mode("code")
+    navigate(str(item.source).trim_prefix("res://"), int(item.line) - 1, int(item.column) - 1)
+
+func navigate_designer_syntax() -> void:
+    if syntax.is_empty():
+        return
+    var item: Dictionary = syntax[0]
+    set_mode("code")
     navigate(str(item.source).trim_prefix("res://"), int(item.line) - 1, int(item.column) - 1)
 
 func navigate(path: String, row: int, column: int) -> void:
@@ -2456,6 +2612,10 @@ func apply_workspace_buffers(edits: Dictionary, guard: Dictionary = {}) -> bool:
         control.end_complex_operation()
         place_code_position(control, position)
     replacing = false
+    workspace_buffers_changed()
+    return true
+
+func workspace_buffers_changed() -> void:
     generation += 1
     language.cancel()
     invalidate_target()
@@ -2466,7 +2626,6 @@ func apply_workspace_buffers(edits: Dictionary, guard: Dictionary = {}) -> bool:
     update_git_drafts()
     debounce.start()
     queue_workspace_save()
-    return true
 
 func capture_code_position(control: CodeEdit) -> Dictionary:
     var position := {"row": control.get_caret_line(), "column": control.get_caret_column(),
@@ -2556,6 +2715,8 @@ func language_result(reply: Dictionary, job: Dictionary) -> void:
         "analyze":
             presentation.authority = ""
             syntax = reply.get("diagnostics", [])
+            designer_syntax_text = "" if syntax.is_empty() else "%s:%d:%d · %s" % [
+                active, syntax[0].line, syntax[0].column, syntax[0].message]
             target_symbols = reply.get("symbols", [])
             if reply.has("design"):
                 projected = Design.new(code.text, active, reply.design)

@@ -20,6 +20,9 @@ const Design = preload("DesignProjection.gd")
 @bindable var visible_property: bool
 @bindable var transform_available: bool
 @bindable var transform_3d: bool
+@bindable var property_editor: String
+@bindable var property_state: String
+@bindable var can_reset: bool
 var design: Design
 var path: String
 var items: Array[TreeItem]
@@ -28,6 +31,7 @@ var selected: int = -1
 var updating: bool
 var outline: Tree
 var transform_field: Dictionary
+var property_index: int = -1
 
 func build_view() -> Element:
     return <VBoxContainer size_flags_vertical={Control.SIZE_EXPAND_FILL}>
@@ -36,8 +40,16 @@ func build_view() -> Element:
         <Label text={self.note} autowrap_mode={TextServer.AUTOWRAP_WORD_SMART} />
         <HSeparator />
         <Label text="Properties" theme_type_variation="SettingTitle" />
-        <OptionButton id="property_picker" fit_to_longest_item={false} item_selected={choose_property} />
-        <LineEdit id="property_value" text_submitted={submit_property} />
+        <LineEdit id="property_filter" placeholder_text="Filter properties" text_changed={filter_properties} />
+        <Tree id="property_tree" hide_root={true} theme_type_variation="WorkbenchTree"
+            custom_minimum_size={Vector2(0, 112)} item_selected={property_selected} />
+        <Label text={self.property_state} theme_type_variation="Detail" autowrap_mode={TextServer.AUTOWRAP_WORD_SMART} />
+        <LineEdit id="property_value" visible={self.property_editor == "literal"} text_submitted={submit_property} />
+        <CheckBox id="property_boolean" text="Enabled" visible={self.property_editor == "boolean"} disabled={self.blocked} />
+        <SpinBox id="property_number" visible={self.property_editor == "number"} editable={not self.blocked}
+            min_value={-1000000.0} max_value={1000000.0} allow_greater={true} allow_lesser={true} />
+        <ColorPickerButton id="property_color" visible={self.property_editor == "color"} disabled={self.blocked} />
+        <OptionButton id="property_enum" visible={self.property_editor == "enum"} disabled={self.blocked} />
         <CheckBox id="visibility_input" visible={self.visible_property} text="Visible" toggled={apply_visibility} disabled={self.blocked} />
         <VBoxContainer visible={self.transform_available}>
             <HSeparator />
@@ -56,6 +68,7 @@ func build_view() -> Element:
         <HSeparator />
         <Label text="Source editing" theme_type_variation="SettingTitle" />
         <Button text="Apply to source" theme_type_variation="PrimaryButton" pressed={apply_property} disabled={self.blocked or not self.can_apply} />
+        <Button text="Reset override" theme_type_variation="GhostButton" pressed={reset_override} disabled={self.blocked or not self.can_reset} />
         <Button text="Locate in code" theme_type_variation="GhostButton" pressed={locate_tag} disabled={self.node_type == "No node selected"} />
         <ConfirmationDialog id="child_dialog" title="Add a GGX child" ok_button_text="Add child" confirmed={add_child_tag}>
             <VBoxContainer>
@@ -71,7 +84,7 @@ func _ready() -> void:
     render_complete.connect(configure_native_menu, CONNECT_ONE_SHOT)
 
 func configure_native_menu() -> void:
-    DesktopWindow.configure_menu(property_picker.get_popup())
+    DesktopWindow.configure_menu(property_enum.get_popup())
     DesktopWindow.configure_menu(component_picker.get_popup())
     DesktopWindow.configure_menu(transform_picker.get_popup())
     add_theme_constant_override("separation", 10)
@@ -80,9 +93,7 @@ func rebuild(model: Design, file: String, cursor: int, preferred: int = -1) -> v
     var previous := current()
     var id: String = previous.get("id", "") if file == path else ""
     var anchor: int = previous.get("start", -1) if file == path else -1
-    var property_name := ""
-    if property_picker.selected >= 0 and property_picker.selected < properties.size():
-        property_name = str(properties[property_picker.selected].name)
+    var property_name := property_name()
     design = model
     path = file
     updating = true
@@ -134,6 +145,8 @@ func choose_outline() -> void:
     var id: String = current().get("id", "")
     if not id.is_empty() and design.identity(id) == selected:
         picked.emit(id)
+    elif current().get("native", false) and not current().get("dynamic", true):
+        picked.emit("@%d" % current().start)
 
 func locate_tag() -> void:
     var row := current()
@@ -148,18 +161,7 @@ func update_properties(previous_name: String = "") -> void:
     can_insert = row.get("insert", false)
     can_move_up = row.get("up", false)
     can_move_down = row.get("down", false)
-    property_picker.clear()
     properties = row.get("fields", [])
-    var chosen := -1
-    for info in properties:
-        if info.name == previous_name or chosen < 0 and info.spec.present:
-            chosen = property_picker.item_count
-        property_picker.add_item(str(info.name) + " · " + ("Length" if info.type == Design.LENGTH_TYPE else type_string(info.type)))
-    if chosen < 0 and not properties.is_empty():
-        chosen = 0
-    if chosen >= 0:
-        property_picker.select(chosen)
-    property_picker.disabled = properties.is_empty()
     if design == null:
         note = "Open a Gogo source to inspect its structure."
     elif not design.valid:
@@ -173,28 +175,115 @@ func update_properties(previous_name: String = "") -> void:
     else:
         note = "Select a GGX tag to inspect it."
     configure_transform()
-    choose_property(chosen)
+    rebuild_properties(previous_name)
 
 func property_name() -> String:
-    if property_picker == null or property_picker.selected < 0 or property_picker.selected >= properties.size():
-        return ""
-    return str(properties[property_picker.selected].name)
+    return str(properties[property_index].name) if property_index >= 0 and property_index < properties.size() else ""
 
 func restore_property(name: String) -> void:
+    rebuild_properties(name)
+
+func filter_properties(_filter: String) -> void:
+    rebuild_properties(property_name())
+
+func rebuild_properties(preferred: String) -> void:
+    property_tree.clear()
+    var root := property_tree.create_item()
+    var groups := {}
+    var filter := property_filter.text.strip_edges()
+    var first: TreeItem
+    var chosen: TreeItem
+    var first_explicit: TreeItem
     for index in properties.size():
-        if properties[index].name == name:
-            property_picker.select(index)
-            choose_property(index)
-            return
+        var field: Dictionary = properties[index]
+        if not filter.is_empty() and not str(field.name).containsn(filter):
+            continue
+        var category := property_category(field)
+        if not groups.has(category):
+            var group := property_tree.create_item(root)
+            group.set_text(0, category)
+            group.set_selectable(0, false)
+            groups[category] = group
+        var item := property_tree.create_item(groups[category])
+        item.set_text(0, field.name + (" · Read only" if not field.spec.editable else ""))
+        item.set_metadata(0, index)
+        if first == null:
+            first = item
+        if first_explicit == null and field.spec.present:
+            first_explicit = item
+        if field.name == preferred:
+            chosen = item
+    if chosen == null:
+        chosen = first_explicit if first_explicit != null else first
+    if chosen != null:
+        chosen.select(0)
+    choose_property(int(chosen.get_metadata(0)) if chosen != null else -1)
+
+func property_category(field: Dictionary) -> String:
+    if field.name in ["position", "rotation", "rotation_degrees", "scale", "size", "skew"]:
+        return "Transform"
+    if field.type == Design.LENGTH_TYPE:
+        return "Layout"
+    if field.type in [TYPE_COLOR, TYPE_STRING, TYPE_STRING_NAME, TYPE_OBJECT] or field.name == "visible":
+        return "Appearance and resources"
+    return "Other properties"
+
+func property_selected() -> void:
+    var item := property_tree.get_selected()
+    if item != null and item.get_metadata(0) is int:
+        choose_property(item.get_metadata(0))
 
 func choose_property(index: int) -> void:
     workbench_context_changed.emit()
     var enabled := index >= 0 and index < properties.size()
-    var spec: Dictionary = properties[index].spec if enabled else {}
+    property_index = index
+    var field: Dictionary = properties[index] if enabled else {}
+    var spec: Dictionary = field.get("spec", {})
     property_value.text = spec.get("value", "")
     can_apply = spec.get("editable", false)
+    can_reset = can_apply and spec.get("present", false)
     property_value.editable = can_apply
     property_value.placeholder_text = "Literal value" if property_value.editable else "Read only"
+    var default_value: String = field.get("default_text", "")
+    property_state = ""
+    if not enabled:
+        property_editor = ""
+        return
+    var field_type: int = field.type
+    var current: String = str(spec.get("value", default_value))
+    if current.is_empty():
+        current = default_value
+    var raw := current.trim_prefix("{").trim_suffix("}").strip_edges()
+    property_editor = "literal"
+    if not can_apply:
+        property_state = "Bound expression · read only" if spec.get("bound", false) else "Read only"
+    elif spec.get("present", false):
+        property_state = "Authored override" + (" · Default " + default_value if not default_value.is_empty() else "")
+    else:
+        property_state = "Native default " + default_value if not default_value.is_empty() else "No authored override"
+    if not can_apply:
+        return
+    if field.has("choices") and not field.choices.is_empty():
+        property_editor = "enum"
+        property_enum.clear()
+        var current_choice := -1
+        for option in field.choices:
+            property_enum.add_item(option.label)
+            property_enum.set_item_metadata(property_enum.item_count - 1, option.value)
+            if raw.is_valid_int() and raw.to_int() == option.value:
+                current_choice = property_enum.item_count - 1
+        property_enum.select(current_choice)
+    elif field_type == TYPE_BOOL:
+        property_editor = "boolean"
+        property_boolean.set_pressed_no_signal(raw == "true")
+    elif field_type in [TYPE_INT, TYPE_FLOAT] and not raw.is_empty() and absf(raw.to_float()) < 9007199254740992.0:
+        property_editor = "number"
+        property_number.step = 1.0 if field_type == TYPE_INT else 0.0
+        property_number.set_value_no_signal(raw.to_float())
+    elif field_type == TYPE_COLOR:
+        property_editor = "color"
+        var html := raw.trim_prefix('Color("').trim_suffix('")')
+        property_color.color = Color.html(html) if Color.html_is_valid(html) else Color.WHITE
 
 func configure_transform() -> void:
     var visibility := field_named("visible")
@@ -250,10 +339,26 @@ func submit_property(_text: String) -> void:
     apply_property()
 
 func apply_property() -> void:
-    var index := property_picker.selected
-    if blocked or index < 0 or index >= properties.size():
+    if blocked or not can_apply or property_index < 0 or property_index >= properties.size():
         return
-    apply_field(properties[index], property_value.text)
+    var field: Dictionary = properties[property_index]
+    var value := property_value.text
+    match property_editor:
+        "boolean":
+            value = "true" if property_boolean.button_pressed else "false"
+        "number":
+            value = str(int(property_number.value)) if field.type == TYPE_INT else str(property_number.value)
+        "color":
+            value = 'Color("#%s")' % property_color.color.to_html()
+        "enum":
+            if property_enum.selected < 0:
+                return
+            value = str(property_enum.get_item_metadata(property_enum.selected))
+    apply_field(field, value)
+
+func reset_override() -> void:
+    if not blocked and can_reset and property_index >= 0 and property_index < properties.size():
+        edit_requested.emit({"kind": "reset_property", "node": selected, "field": properties[property_index].name})
 
 func apply_field(field: Dictionary, value: String) -> void:
     if not blocked and field.get("spec", {}).get("editable", false):

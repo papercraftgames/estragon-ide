@@ -1,0 +1,32 @@
+extends RefCounted
+
+const Files = preload("ProjectFiles.gd")
+const Projects = preload("Projects.gd")
+const SourceTree = preload("SourceTree.gd")
+const Assets = preload("ProjectAssets.gd")
+
+static func capture(root: String) -> Dictionary:
+    var state := SourceTree.inventory(root)
+    if state.has("error"):
+        return {}
+    var bytes: Variant = SourceTree.capture(root, state.artifacts)
+    if bytes == null:
+        return {}
+    var retired := []
+    for path in state.artifacts:
+        if not state.artifacts[path].is_empty() and not state.sources.has(state.artifacts[path]):
+            retired.append(path)
+    return {"snapshot": bytes, "sources": state.sources, "retired": retired}
+
+static func prepare(root: String, record: Dictionary, payload: String, cache: String, request: String, action: String) -> Dictionary:
+    if DirAccess.make_dir_recursive_absolute(request) != OK:
+        return {"error": "Could not create a project request directory."}
+    var error := Projects.prepare(root, record, payload, cache)
+    if not error.is_empty():
+        return {"error": error}
+    var captured := {} if action == "import assets" else capture(root)
+    if action != "import assets" and captured.is_empty():
+        return {"error": "Could not snapshot generated artifacts."}
+    return {"capture": captured, "import": action in ["export", "import assets"]
+        or not Assets.scan(root).assets.is_empty()
+        or not FileAccess.file_exists(root.path_join(".godot/global_script_class_cache.cfg"))}

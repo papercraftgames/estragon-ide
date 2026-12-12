@@ -369,7 +369,7 @@ func publish_workspace_drafts(edits: Dictionary, guard: Dictionary) -> String:
         var inventory := Tree.inventory(root)
         var record := Projects.manifest(root)
         if inventory.get("sources") != guard.sources or record.get("sdk") != guard.tool_identity.sdk or record.get("engine") != guard.tool_identity.engine:
-            failure = "The project source or toolchain changed. Preview the rename again."
+            failure = "The project source or toolchain changed. Prepare the edit again."
     if failure.is_empty() and Files.rename(staging, published, false) != OK:
         failure = "Could not publish workspace recovery drafts. Buffers were kept."
     if not failure.is_empty():

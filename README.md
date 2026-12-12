@@ -59,8 +59,11 @@ the project lock. If the local catalog does not recognize the lock, refresh in
 **Project → Change toolchain** shows the old and candidate versions and
 validates the candidate against the project before saving the new lock. Projects
 with an IDE-01 or foreign manifest are reported as legacy or unmanaged.
-Select **Build** or **Run** and confirm trust. The project runs with your user
-permissions. **Stop** ends the process started by this workspace. You can
+Select **Build** or **Run**. The first explicit execution request asks for
+local project trust. The grant covers later execution requests and stays
+on this computer. Use **Project → Project trust** to revoke it. The project
+runs with your user permissions. **Stop** ends the process started by this
+workspace and returns to the editor. You can
 continue editing and saving Gogo while it runs. **Restart** saves edits and
 validates a fresh build before launching a new session. Beta.61 applies
 saved changes through Restart.
@@ -70,7 +73,7 @@ saved changes through Restart.
 Open **Preferences** from the header, or use **Ctrl+,** on Linux and Windows
 and **Command+,** on macOS. Appearance offers Light, Dark and System, plus
 independent interface and code font sizes. On startup, the IDE can return to
-the last managed project. Build, Run and Preview still require explicit trust.
+the last managed project. Restoring a project opens its source without running it.
 Preferences save automatically. **Restore defaults** applies to the current section.
 
 File and folder selection uses the operating system's native picker. On a
@@ -89,11 +92,23 @@ window controls.
 ## Live View
 
 For a beta.62 or beta.63 project, enable **Live View** in the editor, then choose
-**Run** and confirm trust. Live View is off by default and resets when you
+**Run**. Live View is off by default and resets when you
 open a project. The choice applies to the next Run or Restart. A compatible
 Gogo edit updates the running game after Save. The status shows the SDK’s
 result. Changes to the retained contract require Restart. Invalid source and
 save conflicts leave the last accepted running view in place.
+
+## Debug and monitor a project
+
+Set a breakpoint in the Code gutter or use **Project → Toggle breakpoint at caret**.
+Choose **Project → Run Debug** to debug the validated source revision.
+Continue and step from the Run session, inspect the native stack and values,
+or activate a mapped frame to open its source. Use **Start monitors** for
+target performance and **Capture script profile** for native script timing.
+Debug runs use their own local connection and keep Live View off.
+
+Interactive Run uses the engine's configured audio driver. Preview starts
+muted and **Listen** enables audio for that owned Preview session.
 
 ## Edit a project
 

@@ -3,6 +3,7 @@ extends Node
 signal save_failed
 
 const Files = preload("ProjectFiles.gd")
+const Trust = preload("ProjectTrust.gd")
 const SCHEMA = 1
 const KEYMAP_SCHEMA = 1
 const SECTION_KEYS = [
@@ -26,7 +27,7 @@ const PROJECT_DEFAULTS = {
     "tabs": [], "active": "", "documents": {}, "expanded": ["src"], "panels": {},
     "visibility": {}, "tree_selection": "", "filter": "", "search": "", "find_open": false,
     "mode": "code", "inspector": {}, "bottom_tab": "problems", "drafts": [],
-    "back_locations": [], "forward_locations": [], "recent_locations": [], "last_edit": {},
+    "back_locations": [], "forward_locations": [], "recent_locations": [], "last_edit": {}, "breakpoints": {},
     "asset_grid": true, "asset_filter": "", "export_destinations": {}, "export_debug": false,
 }
 
@@ -45,6 +46,7 @@ func load_state() -> void:
     writable = schema == null or schema == SCHEMA
     values = DEFAULTS.duplicate(true)
     values.engine_paths = {}
+    values.project_trust = {"schema": Trust.SCHEMA, "grants": Trust.validated(saved.get("project_trust")) if writable else {}}
     if writable:
         for key in DEFAULTS:
             var value: Variant = saved.get(key)

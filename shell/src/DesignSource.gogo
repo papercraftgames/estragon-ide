@@ -230,15 +230,16 @@ func native_fields(row: Dictionary) -> Array:
     var seen := {}
     for info in metadata:
         var name: String = info.name
-        if not seen.has(name) and (info.type in LITERAL_TYPES or info.type == LENGTH_TYPE) \
-                and int(info.hint) not in [PROPERTY_HINT_ENUM, PROPERTY_HINT_FLAGS] \
+        if not seen.has(name) and (info.type in LITERAL_TYPES or info.type == LENGTH_TYPE or info.hint == PROPERTY_HINT_RESOURCE_TYPE) \
+                and int(info.hint) != PROPERTY_HINT_FLAGS \
                 and name not in ["id", "key", "name", "unique_name_in_owner", "top_level"] and Native.writable(base, script, name, info):
             fields.append(info)
             seen[name] = true
     return fields
 
 func property(row: Dictionary, info: Dictionary) -> Dictionary:
-    var editable: bool = not row.dynamic and not row.spread and not (info.name == "text" and row.get("text_body", false))
+    var editable: bool = not row.dynamic and not row.spread and info.type != TYPE_OBJECT \
+        and not (info.name == "text" and row.get("text_body", false))
     var spec := {"editable": editable, "value": "", "from": row.name_end, "to": row.name_end, "present": false}
     for attr in row.attrs:
         if attr.name == info.name or attr.name == "bind:" + str(info.name):
@@ -249,6 +250,7 @@ func property(row: Dictionary, info: Dictionary) -> Dictionary:
             spec.value = source.text.substr(spec.from, spec.to - spec.from)
             spec.present = true
             spec.editable = editable and attr.kind == "property" and not encoded(info, spec.value).is_empty()
+            spec.bound = attr.kind == "binding"
             break
     return spec
 
@@ -286,11 +288,44 @@ func property_edit(row: Dictionary, info: Dictionary, value: String) -> Array:
     var patch := " " + str(info.name) + "=" + next if not spec.present else next
     return [[spec.from, spec.to, patch]]
 
+func reset_property(row: Dictionary, info: Dictionary) -> Array:
+    var spec := property(row, info)
+    if not spec.present or not spec.editable:
+        return []
+    for attr in row.attrs:
+        if attr.name == info.name and attr.kind == "property":
+            var start: int = attr.span.start.index
+            while start > row.name_end and source.text[start - 1] in [" ", "\t"]:
+                start -= 1
+            return [[start, attr.span.end.index, ""]]
+    return []
+
+static func enum_choices(info: Dictionary) -> Array:
+    var choices := []
+    if info.hint != PROPERTY_HINT_ENUM or info.type != TYPE_INT:
+        return choices
+    var value := 0
+    for entry in str(info.hint_string).split(",", false):
+        var parts := entry.split(":", true, 1)
+        if parts.size() == 2 and not parts[1].is_valid_int():
+            return []
+        if parts.size() == 2:
+            value = parts[1].to_int()
+        choices.append({"label": parts[0], "value": value})
+        value += 1
+    return choices
+
 static func vector3_parts(value: String) -> PackedStringArray:
     var opening := value.find("(") + 1
     return value.substr(opening, value.rfind(")") - opening).split(",")
 
 static func encoded(info: Dictionary, value: String) -> String:
+    if info.hint == PROPERTY_HINT_ENUM:
+        var result := literal(info.type, value)
+        if result.is_empty():
+            return ""
+        var raw := result.substr(1, result.length() - 2).to_int()
+        return result if enum_choices(info).any(func(choice): return choice.value == raw) else ""
     if info.type != LENGTH_TYPE:
         return literal(info.type, value)
     var string_value := literal(TYPE_STRING, value)
@@ -376,8 +411,12 @@ func projection() -> Dictionary:
                 if not spec.present and (not spec.editable or row.dynamic):
                     continue
                 var field := {"name": str(info.name), "type": info.type, "spec": spec}
-                if row.native and not spec.present and info.name in ["visible", "position", "rotation", "rotation_degrees", "scale"]:
+                if info.hint == PROPERTY_HINT_ENUM:
+                    field.choices = enum_choices(info)
+                if row.native and info.type in LITERAL_TYPES:
                     var value: Variant = ClassDB.class_get_property_default_value(row.tag, info.name)
+                    if typeof(value) == int(info.type):
+                        field.default_text = 'Color("#%s")' % value.to_html() if value is Color else var_to_str(value)
                     if value is bool:
                         field.default_visible = value
                     elif value is Vector3:
@@ -417,18 +456,22 @@ func propose(command: Dictionary, scoped_sources: Dictionary, path: String) -> A
     if not row.has("tag") or row.dynamic:
         return []
     match command.get("kind"):
-        "property":
+        "property", "reset_property":
             for field in native_fields(row):
-                if field.name == command.get("field") and command.get("value") is String and command.value.length() <= 65536:
-                    return property_edit(row, field, command.value)
+                if field.name == command.get("field"):
+                    if command.kind == "reset_property":
+                        return reset_property(row, field)
+                    if command.get("value") is String and command.value.length() <= 65536:
+                        return property_edit(row, field, command.value)
         "reorder":
             var step := int(command.get("step", 0))
             if absi(step) == 1:
                 return move_sibling(row, step)
         "insert":
             return insert_proposal(row, str(command.get("tag", "")), str(command.get("target", "")), scoped_sources, path)
-        "translate":
-            return translate_proposal(row, int(command.get("axis", -1)), float(command.get("delta", 0)))
+        "translate", "transform":
+            var mode := "move" if command.kind == "translate" else str(command.get("mode", ""))
+            return transform_proposal(row, mode, int(command.get("axis", -1)), float(command.get("delta", 0)))
     return []
 
 func insert_proposal(row: Dictionary, name: String, target: String, scoped_sources: Dictionary, path: String) -> Array:
@@ -459,22 +502,56 @@ func constructible_source(path: String) -> bool:
     var authored = get_script().new(text, path)
     return authored.valid and native_child(authored.native_base) and not authored.identifiers.has("_init") and not text.contains("@abstract")
 
-func translate_proposal(row: Dictionary, axis: int, delta: float) -> Array:
-    if axis < 0 or axis > 2 or not is_finite(delta) or absf(delta) > 25.0 or not row.native or not ClassDB.is_parent_class(row.tag, &"Node3D"):
+func transform_fields(row: Dictionary) -> Dictionary:
+    var result := {}
+    if not row.native or row.dynamic or row.spread:
+        return result
+    var world := ClassDB.is_parent_class(row.tag, &"Node3D")
+    var control := ClassDB.is_parent_class(row.tag, &"Control")
+    if not world:
+        if not control and not ClassDB.is_parent_class(row.tag, &"Node2D"):
+            return result
+        var parent: Dictionary = rows[row.parent] if row.parent >= 0 else {}
+        var base: String = parent.get("tag", native_base)
+        if not ClassDB.class_exists(base) or ClassDB.is_parent_class(base, &"Container") \
+                or not (ClassDB.is_parent_class(base, &"Node2D") or ClassDB.is_parent_class(base, &"Control")):
+            return result
+    var values := {"move": "position", "rotate": "rotation_degrees", "size": "size" if control else "scale"}
+    for field in native_fields(row):
+        for mode in values:
+            if values[mode] != field.name:
+                continue
+            var spec := property(row, field)
+            var expected := TYPE_VECTOR3 if world else (TYPE_FLOAT if mode == "rotate" else TYPE_VECTOR2)
+            if field.type == expected and spec.present and spec.editable:
+                result[mode] = field.name
+    return result
+
+func transform_proposal(row: Dictionary, mode: String, axis: int, delta: float) -> Array:
+    var fields := transform_fields(row)
+    if not fields.has(mode) or axis < 0 or axis > 2 or not is_finite(delta) or absf(delta) > 360.0:
         return []
     for field in native_fields(row):
-        if field.name == "position" and field.type == TYPE_VECTOR3:
-            var spec := property(row, field)
-            if not spec.present or not spec.editable:
-                return []
-            var parts := vector3_parts(spec.value)
-            var value := snappedf(clampf(parts[axis].to_float() + delta, -10000.0, 10000.0), 0.01)
-            var component := parts[axis].strip_edges()
-            var start: int = spec.from + spec.value.find("(") + 1
-            for prior in axis:
-                start += parts[prior].length() + 1
-            start += parts[axis].find(component)
-            return [[start, start + component.length(), str(value)]]
+        if field.name != fields[mode]:
+            continue
+        var spec := property(row, field)
+        if field.type == TYPE_FLOAT:
+            var angle := str(spec.value).trim_prefix("{").trim_suffix("}").to_float() + delta
+            return property_edit(row, field, str(snappedf(angle, 1.0))) if axis == 0 else []
+        var parts := vector3_parts(spec.value)
+        if axis >= parts.size():
+            return []
+        var original := parts[axis].to_float()
+        var step := 1.0 if mode == "rotate" else 0.01
+        var next := snappedf(clampf(original + delta, -10000.0, 10000.0), step)
+        if mode == "size" and (next <= 0.0 or original <= 0.0):
+            return []
+        var component := parts[axis].strip_edges()
+        var start: int = spec.from + spec.value.find("(") + 1
+        for prior in axis:
+            start += parts[prior].length() + 1
+        start += parts[axis].find(component)
+        return [[start, start + component.length(), str(next)]]
     return []
 
 func preview_ids(limit: int) -> Dictionary:
@@ -485,12 +562,16 @@ func preview_ids(limit: int) -> Dictionary:
             break
         if id.is_empty() or id.length() > 128 or ids[id] != 1:
             continue
-        var movable := false
-        if row.native and not row.dynamic and ClassDB.is_parent_class(row.tag, &"Node3D"):
-            for field in native_fields(row):
-                if field.name == "position":
-                    var spec := property(row, field)
-                    movable = spec.present and spec.editable and field.type == TYPE_VECTOR3
-                    break
-        mapped[id] = movable
+        mapped[id] = transform_fields(row)
     return mapped
+
+func preview_sites(path: String, limit: int) -> Dictionary:
+    var sites := {}
+    for row in rows:
+        if sites.size() >= limit:
+            break
+        if not row.get("native", false) or row.dynamic or row.spread or not row.id.is_empty():
+            continue
+        var point := source.position(row.start)
+        sites["%s:%d:%d" % [path, point.line, point.column]] = {"id": "@%d" % row.start, "fields": transform_fields(row)}
+    return sites
