@@ -59,6 +59,8 @@ func build_view() -> Element:
         <Button text="Locate in code" theme_type_variation="GhostButton" pressed={locate_tag} disabled={self.node_type == "No node selected"} />
         <ConfirmationDialog id="child_dialog" title="Add a GGX child" ok_button_text="Add child" confirmed={add_child_tag}>
             <VBoxContainer>
+                <OptionButton id="component_picker" accessibility_name="Reusable project components" fit_to_longest_item={false}
+                    item_selected={choose_component} />
                 <LineEdit id="tag_input" placeholder_text="Native tag or component alias" />
                 <LineEdit id="source_input" placeholder_text="Source for a new alias (optional src/…)" />
             </VBoxContainer>
@@ -70,6 +72,7 @@ func _ready() -> void:
 
 func configure_native_menu() -> void:
     DesktopWindow.configure_menu(property_picker.get_popup())
+    DesktopWindow.configure_menu(component_picker.get_popup())
     DesktopWindow.configure_menu(transform_picker.get_popup())
     add_theme_constant_override("separation", 10)
 
@@ -271,8 +274,24 @@ func ask_child() -> void:
         return
     tag_input.clear()
     source_input.clear()
-    DesktopWindow.popup(child_dialog, Vector2i(455, 165))
+    show_components([], "Looking for compatible components…")
+    DesktopWindow.popup(child_dialog, Vector2i(455, 205))
     tag_input.grab_focus()
+
+func show_components(rows: Array, empty: String = "No compatible reusable components") -> void:
+    component_picker.clear()
+    component_picker.add_item("Select a reusable component…" if not rows.is_empty() else empty)
+    component_picker.set_item_disabled(0, true)
+    for row in rows:
+        component_picker.add_item(row.path + " · " + row.base)
+        component_picker.set_item_metadata(component_picker.item_count - 1, row)
+    component_picker.select(0)
+
+func choose_component(index: int) -> void:
+    if index > 0:
+        var row: Dictionary = component_picker.get_item_metadata(index)
+        tag_input.text = row.alias
+        source_input.text = row.path
 
 func move_up() -> void:
     move(-1)

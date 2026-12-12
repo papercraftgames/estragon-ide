@@ -1,0 +1,143 @@
+extends PanelContainer
+
+signal closed()
+signal query_changed()
+signal replace_requested(all: bool)
+
+const Element = preload("../../addons/estragon/runtime/composition/element.gd")
+const Matches = preload("TextMatches.gd")
+
+@bindable var opened: bool
+@bindable var in_code: bool = true
+@bindable var replacing: bool
+@bindable var writable: bool
+@bindable var summary: String
+@bindable var has_matches: bool
+
+var code: CodeEdit
+var flags: int
+var origin: Vector2i
+var offsets := PackedInt32Array()
+var starts := PackedInt32Array()
+var current := -1
+var highlighted := false
+
+func build_view() -> Element:
+    return <VBoxContainer>
+        <HBoxContainer visible={self.opened and self.in_code}>
+            <LineEdit id="input" placeholder_text="Find in current document" accessibility_name="Find in current document"
+                max_length={200} size_flags_horizontal={Control.SIZE_EXPAND_FILL} text_changed={typed}
+                gui_input={find_key} />
+            <Label text={self.summary} theme_type_variation="Detail" />
+            <Button text="↑" tooltip_text="Previous match" disabled={not self.has_matches} pressed={step.bind(-1)} />
+            <Button text="↓" tooltip_text="Next match" disabled={not self.has_matches} pressed={step.bind(1)} />
+            <Button text="×" tooltip_text="Close find" pressed={closed.emit} />
+        </HBoxContainer>
+        <HFlowContainer visible={self.opened and self.in_code}>
+            <CheckButton text="Match case" toggled={option.bind(TextEdit.SEARCH_MATCH_CASE)} />
+            <CheckButton text="Whole word" toggled={option.bind(TextEdit.SEARCH_WHOLE_WORDS)} />
+            <CheckButton text="Replace" toggled={toggle_replace} />
+        </HFlowContainer>
+        <HFlowContainer visible={self.opened and self.in_code and self.replacing}>
+            <LineEdit id="replacement" placeholder_text="Replace with" accessibility_name="Replacement text" max_length={4096} size_flags_horizontal={Control.SIZE_EXPAND_FILL} />
+            <Button text="Replace current" disabled={not self.has_matches or not self.writable} pressed={replace_requested.emit.bind(false)} />
+            <Button text="Replace all" disabled={not self.has_matches or not self.writable} pressed={replace_requested.emit.bind(true)} />
+        </HFlowContainer>
+    </VBoxContainer>
+
+func toggle_replace(value: bool) -> void:
+    replacing = value
+
+func toggle(value: bool, replace_mode: bool = false) -> void:
+    if not value:
+        opened = false
+        clear_highlights()
+        return
+    if not opened:
+        remember_origin()
+        if input.text.is_empty() and code.has_selection():
+            var selected := code.get_selected_text()
+            if not selected.contains("\n") and selected.length() <= input.max_length:
+                input.text = selected
+    opened = true
+    replacing = replace_mode or replacing
+    refresh(true)
+    input.grab_focus.call_deferred()
+    input.select_all.call_deferred()
+
+func attach(control: CodeEdit, editable: bool) -> void:
+    clear_highlights()
+    code = control
+    writable = editable
+    remember_origin()
+    refresh(false)
+
+func remember_origin() -> void:
+    if code != null:
+        origin = Vector2i(code.get_caret_column(), code.get_caret_line())
+
+func clear_highlights() -> void:
+    if code != null:
+        code.set_search_text("")
+        if highlighted:
+            code.highlight_all_occurrences = true
+    highlighted = false
+
+func typed(_value: String) -> void:
+    refresh(true)
+    query_changed.emit()
+
+func option(enabled: bool, flag: int) -> void:
+    flags = (flags | flag) if enabled else (flags & ~flag)
+    refresh(true)
+
+func find_key(event: InputEvent) -> void:
+    if event is InputEventKey and event.pressed and event.keycode in [KEY_ENTER, KEY_KP_ENTER]:
+        step(-1 if event.shift_pressed else 1)
+        input.accept_event()
+
+func refresh(reveal: bool) -> void:
+    if code == null or not opened or not in_code:
+        return
+    var query: String = input.text
+    code.set_search_flags(flags)
+    code.set_search_text(query)
+    if query.is_empty():
+        clear_highlights()
+    else:
+        code.highlight_all_occurrences = false
+        highlighted = true
+    var text := code.text
+    offsets = Matches.scan(text, query, flags)
+    has_matches = not offsets.is_empty()
+    current = -1
+    if has_matches:
+        starts = Matches.line_starts(text)
+        var row := mini(origin.y, starts.size() - 1)
+        var anchor := starts[row] + mini(origin.x, code.get_line(row).length())
+        current = offsets.bsearch(anchor)
+        if current == offsets.size():
+            current = 0
+        if reveal:
+            select_match()
+    update_summary()
+
+func step(direction: int) -> void:
+    if not has_matches:
+        return
+    current = posmod(current + direction, offsets.size())
+    select_match()
+    update_summary()
+
+func select_match() -> void:
+    var location := Matches.point(starts, offsets[current])
+    var end := location.x + input.text.length()
+    code.remove_secondary_carets()
+    code.unfold_line(location.y)
+    code.set_caret_line(location.y)
+    code.set_caret_column(end)
+    code.select(location.y, location.x, location.y, end)
+    code.center_viewport_to_caret()
+
+func update_summary() -> void:
+    summary = "" if input.text.is_empty() else ("%d of %d" % [current + 1, offsets.size()] if has_matches else "No matches")

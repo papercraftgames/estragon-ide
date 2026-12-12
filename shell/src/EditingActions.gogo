@@ -1,0 +1,61 @@
+extends RefCounted
+
+static func toggle_comment(code: CodeEdit, lexical: RefCounted) -> String:
+    if code.get_caret_count() != 1:
+        return "Select one range to toggle its comment."
+    var first := code.get_selection_from_line() if code.has_selection() else code.get_caret_line()
+    var last := code.get_selection_to_line() if code.has_selection() else first
+    if last > first and code.get_selection_to_column() == 0:
+        last -= 1
+    var indentation := code.get_first_non_whitespace_column(first)
+    var start: Dictionary = lexical.context(first, indentation)
+    var end: Dictionary = lexical.context(last, code.get_line(last).length())
+    if start.mode == "body" and end.mode == "body" and start.tags == end.tags and start.frames == end.frames \
+            and not start.comment and not end.comment and start.quote.is_empty() and end.quote.is_empty():
+        return ggx_comment(code, first, last, indentation)
+    if start.mode != "gd" or not start.frames.is_empty() or not start.quote.is_empty():
+        return "Select complete Gogo code lines or complete GGX children."
+    var lines := []
+    var remove := true
+    for row in range(first, last + 1):
+        var line := code.get_line(row)
+        if line.strip_edges().is_empty():
+            continue
+        var column := code.get_first_non_whitespace_column(row)
+        var before: Dictionary = lexical.context(row, column)
+        var after: Dictionary = lexical.line(row).state
+        if before.mode != "gd" or after.mode != "gd" or not before.frames.is_empty() or not after.frames.is_empty() \
+                or not before.quote.is_empty() or not after.quote.is_empty() or before.depth != 0 or after.depth != 0:
+            return "Select complete Gogo code lines or complete GGX children."
+        remove = remove and line[column] == "#"
+        lines.append(Vector2i(column, row))
+    if lines.is_empty():
+        return ""
+    code.begin_complex_operation()
+    for point in lines:
+        if remove:
+            var count := 2 if code.get_line(point.y).substr(point.x, 2) == "# " else 1
+            code.remove_text(point.y, point.x, point.y, point.x + count)
+        else:
+            code.insert_text("# ", point.y, point.x)
+    code.end_complex_operation()
+    return ""
+
+static func ggx_comment(code: CodeEdit, first: int, last: int, indentation: int) -> String:
+    var lines := PackedStringArray()
+    for row in range(first, last + 1):
+        lines.append(code.get_line(row))
+    var selected := "\n".join(lines).substr(indentation).strip_edges(false, true)
+    var end := code.get_line(last).strip_edges(false, true).length()
+    var uncomment := selected.begins_with("<!-- ") and selected.ends_with(" -->") and selected.count("-->") == 1
+    if not uncomment and (not selected.begins_with("<") or not selected.ends_with(">") or selected.contains("-->")):
+        return "Select complete GGX children before commenting."
+    code.begin_complex_operation()
+    if uncomment:
+        code.remove_text(last, end - 4, last, end)
+        code.remove_text(first, indentation, first, indentation + 5)
+    else:
+        code.insert_text(" -->", last, end)
+        code.insert_text("<!-- ", first, indentation)
+    code.end_complex_operation()
+    return ""

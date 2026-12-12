@@ -1,0 +1,110 @@
+extends Window
+
+signal picked(target: Dictionary)
+
+const Element = preload("../../addons/estragon/runtime/composition/element.gd")
+const Desktop = preload("DesktopWindow.gd")
+
+@bindable var prompt: String
+@bindable var status: String
+var choices: Array
+var pending: bool
+var kind: String
+var previous_focus: WeakRef
+
+func _ready() -> void:
+    close_requested.connect(cancel)
+
+func build_view() -> Element:
+    return <MarginContainer anchor_right={1.0} anchor_bottom={1.0}>
+        <VBoxContainer>
+            <LineEdit id="search" placeholder_text={self.prompt} accessibility_name={self.prompt}
+                max_length={200} text_changed={filter} gui_input={key} />
+            <Label text={self.status} theme_type_variation="Detail" />
+            <ItemList id="options" theme_type_variation="WorkbenchList" size_flags_vertical={Control.SIZE_EXPAND_FILL}
+                item_activated={choose} />
+        </VBoxContainer>
+    </MarginContainer>
+
+func open_picker(mode: String, label: String, hint: String, source: Array, focus: Control) -> void:
+    kind = mode
+    title = label
+    prompt = hint
+    previous_focus = weakref(focus) if focus != null else null
+    pending = false
+    choices = source
+    search.clear()
+    filter("")
+    var width := clampi(int(get_parent().get_viewport().get_visible_rect().size.x) - 40, 250, 560)
+    Desktop.popup(self, Vector2i(width, 145 if kind == "line" else 300))
+    search.grab_focus()
+
+func supply(source: Array, note: String = "") -> void:
+    choices = source
+    pending = false
+    if visible:
+        filter(search.text)
+        if not note.is_empty():
+            status = note
+
+func filter(value: String) -> void:
+    options.clear()
+    if kind == "line":
+        status = "Use line or line:column (starting at 1)."
+        return
+    for row in choices:
+        if not value.is_empty() and str(row.label).findn(value.strip_edges()) < 0:
+            continue
+        var index: int = options.add_item(row.label)
+        options.set_item_metadata(index, row)
+        if options.item_count >= 150:
+            break
+    if options.item_count > 0:
+        options.select(0)
+    status = "Reading locked SDK declarations…" if pending else (
+        "No matches" if options.item_count == 0 else "%d shown" % options.item_count)
+
+func key(event: InputEvent) -> void:
+    if not event is InputEventKey or not event.pressed:
+        return
+    match event.keycode:
+        KEY_ESCAPE:
+            cancel()
+        KEY_DOWN, KEY_UP:
+            if options.item_count > 0:
+                var selected := options.get_selected_items()
+                var base := selected[0] if not selected.is_empty() else 0
+                var index := clampi(base + (1 if event.keycode == KEY_DOWN else -1), 0, options.item_count - 1)
+                options.select(index)
+                options.ensure_current_is_visible()
+        KEY_ENTER, KEY_KP_ENTER:
+            if kind == "line":
+                choose_line()
+            else:
+                var selected := options.get_selected_items()
+                if not selected.is_empty():
+                    choose(selected[0])
+        _:
+            return
+    search.accept_event()
+
+func choose_line() -> void:
+    var parts := search.text.strip_edges().split(":")
+    if parts.size() > 2 or not parts[0].is_valid_int() or int(parts[0]) < 1 \
+            or (parts.size() == 2 and (not parts[1].is_valid_int() or int(parts[1]) < 1)):
+        status = "Enter a positive line and optional positive column."
+        return
+    hide()
+    picked.emit({"row": mini(int(parts[0]), 2147483647) - 1, "column": mini(int(parts[1]), 2147483647) - 1 if parts.size() == 2 else 0})
+
+func choose(index: int) -> void:
+    if index >= 0 and index < options.item_count:
+        var target: Dictionary = options.get_item_metadata(index)
+        hide()
+        picked.emit(target)
+
+func cancel() -> void:
+    hide()
+    var focus: Control = previous_focus.get_ref() if previous_focus != null else null
+    if focus != null and focus.is_visible_in_tree():
+        focus.grab_focus.call_deferred()

@@ -1,0 +1,184 @@
+extends VBoxContainer
+
+signal preview_requested(value: String)
+signal navigate_requested(hit: Dictionary)
+signal apply_requested()
+signal revert_requested()
+
+const Element = preload("../../addons/estragon/runtime/composition/element.gd")
+const Import = preload("SemanticEdits.gd")
+
+@bindable var renaming: bool
+@bindable var pending: bool
+@bindable var can_apply: bool
+@bindable var can_revert: bool
+@bindable var writable: bool
+@bindable var summary: String = "Choose Find Usages or Rename Symbol from Edit."
+var anchor: Dictionary
+var preview: Dictionary
+var ticket: int
+var has_results: bool
+
+func build_view() -> Element:
+    return <VBoxContainer size_flags_vertical={Control.SIZE_EXPAND_FILL}>
+        <HFlowContainer visible={self.renaming}>
+            <LineEdit id="name_input" placeholder_text="New identifier" accessibility_name="New identifier" max_length={128}
+                size_flags_horizontal={Control.SIZE_EXPAND_FILL} text_changed={name_changed} text_submitted={submit} />
+            <Button text="Preview rename" disabled={self.pending or not self.writable} pressed={request_preview} />
+            <Button text="Apply rename" disabled={not self.can_apply or not self.writable} pressed={apply_requested.emit} />
+            <Button text="Revert workspace edit" disabled={not self.can_revert or not self.writable} pressed={revert_requested.emit} />
+        </HFlowContainer>
+        <Label text={self.summary} autowrap_mode={TextServer.AUTOWRAP_WORD_SMART} theme_type_variation="Detail" />
+        <Tree id="results" hide_root={true} size_flags_vertical={Control.SIZE_EXPAND_FILL}
+            theme_type_variation="WorkbenchTree" item_activated={navigate_result} />
+    </VBoxContainer>
+
+func begin(mode: String, origin: Dictionary) -> void:
+    reset()
+    anchor = origin
+    renaming = mode == "prepare_rename"
+    if renaming:
+        summary = "Enter the new identifier and preview the affected source ranges."
+        name_input.grab_focus.call_deferred()
+    else:
+        checking()
+
+func reset() -> void:
+    ticket += 1
+    anchor = {}
+    preview = {}
+    pending = false
+    can_apply = false
+    summary = "Choose Find Usages or Rename Symbol from Edit."
+    name_input.clear()
+    results.clear()
+    has_results = false
+
+func checking() -> void:
+    ticket += 1
+    pending = true
+    can_apply = false
+    preview = {}
+    results.clear()
+    has_results = false
+    summary = "Querying the locked SDK…"
+
+func name_changed(_value: String) -> void:
+    if pending or can_apply:
+        ticket += 1
+        pending = false
+        can_apply = false
+        preview = {}
+        results.clear()
+        summary = "Preview the new identifier before applying."
+
+func request_preview() -> void:
+    submit(name_input.text)
+
+func submit(value: String) -> void:
+    if pending or not renaming or not writable:
+        return
+    if value.strip_edges().is_empty():
+        summary = "Enter a new identifier."
+        return
+    preview_requested.emit(value)
+
+func fail(reason: String) -> void:
+    pending = false
+    can_apply = false
+    preview = {}
+    summary = reason
+
+func stale(clear_references: bool = true) -> void:
+    if pending or can_apply or (clear_references and has_results):
+        ticket += 1
+        fail("The source changed. Query the symbol again from Code.")
+        has_results = false
+        results.clear()
+
+func show_query(result: Dictionary, disks: Dictionary) -> void:
+    pending = false
+    var status: String = result.get("status", "")
+    if status != "resolved":
+        fail(describe(result))
+        return
+    var hits := []
+    var symbol: Dictionary = result.get("symbol", {})
+    var declaration: Dictionary = symbol.get("declaration", {})
+    if not declaration.is_empty():
+        add_location(hits, declaration, disks)
+    var declarations := hits.size()
+    for reference in result.get("references", []):
+        if reference is Dictionary:
+            add_location(hits, reference, disks)
+    show_rows(hits)
+    summary = "%s · %d verified usages" % [symbol.get("name", "Symbol"), hits.size() - declarations]
+    if not result.get("complete", false):
+        summary += " · Incomplete. " + explain(result)
+
+func add_location(hits: Array, row: Dictionary, disks: Dictionary) -> void:
+    var hit := Import.location(row, str(row.get("text", "")))
+    if not hit.is_empty() and disks.has(hit.path):
+        hit.role = str(row.get("role", "usage"))
+        hit.disk = disks[hit.path]
+        hits.append(hit)
+
+func show_preview(prepared: Dictionary, name: String) -> void:
+    pending = false
+    preview = prepared
+    can_apply = true
+    show_rows(prepared.rows)
+    summary = "Rename %s · %d changes in %d files · applies as unsaved drafts" % [name, prepared.rows.size(), prepared.edits.size()]
+
+func show_rows(hits: Array) -> void:
+    results.clear()
+    has_results = not hits.is_empty()
+    var root := results.create_item()
+    var groups := {}
+    for hit in hits:
+        if not groups.has(hit.path):
+            var group := results.create_item(root)
+            group.set_text(0, hit.path)
+            group.set_selectable(0, false)
+            groups[hit.path] = group
+        var item := results.create_item(groups[hit.path])
+        var detail: String = "%s → %s" % [hit.expected, hit.replacement] if hit.has("replacement") else hit.role + " · " + hit.expected
+        item.set_text(0, "%d:%d   %s" % [hit.row + 1, hit.column + 1, detail])
+        item.set_metadata(0, hit)
+
+func navigate_result() -> void:
+    var item := results.get_selected()
+    if item != null and item.get_metadata(0) is Dictionary:
+        navigate_requested.emit(item.get_metadata(0))
+
+static func describe(result: Dictionary) -> String:
+    match result.get("status", ""):
+        "capability_unavailable": return "This locked SDK lacks source queries. Use Change toolchain to choose a reviewed newer SDK."
+        "invalid_identifier": return "The locked SDK rejected this replacement identifier."
+        "collision": return "The replacement would collide with another name."
+        "ambiguous": return "The locked SDK found more than one possible identity. " + explain(result)
+        "incomplete": return "Rename unavailable for this identity. " + explain(result)
+        "unsupported": return "The locked SDK cannot refactor this position. " + explain(result)
+        "result_limit": return "The verified result exceeds the display limit."
+    return "The locked SDK could not complete this query. " + explain(result)
+
+static func explain(result: Dictionary) -> String:
+    var labels := PackedStringArray()
+    var reasons: Array = result.get("limitations", []).duplicate()
+    if result.has("reason"):
+        reasons.append({"reason": result.reason})
+    for item in reasons:
+        var reason := str(item.get("reason", ""))
+        var label: String = {
+            "open_source_inventory": "The project can have callers or serialized references outside the authored inventory.",
+            "native_declaration": "The declaration belongs to Godot.",
+            "dynamic_index": "A dynamic access cannot be resolved safely.",
+            "read_only_or_global_declaration": "The declaration is read-only or has a global class name.",
+            "no_authored_symbol": "Place the caret on an authored symbol.",
+            "invalid_authored_source": "The authored source must parse before querying.",
+        }.get(reason, reason.replace("_", " ").capitalize() + ".")
+        if not str(label).is_empty() and not label in labels:
+            labels.append(label)
+        if labels.size() == 3:
+            break
+    return " ".join(labels)

@@ -1,0 +1,3 @@
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+
+{ "version": 1, "coordinates": "utf32", "snapshot": "scope", "project": "/private/tmp/ide-beta63.3WIISx/sdk-proof", "status": "ambiguous", "reason": "ambiguous_component", "selection": { "path": "res://src/View.gogo", "revision": "view", "range": { "start": { "line": 2, "column": 12, "offset": 57 }, "end": { "line": 2, "column": 18, "offset": 63 } }, "role": "opening_tag", "text": "Device", "provenance": "authored" } }

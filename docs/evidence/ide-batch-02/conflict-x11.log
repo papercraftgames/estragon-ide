@@ -1,0 +1,25 @@
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+WARNING: Could not set V-Sync mode, as changing V-Sync mode is not supported by the graphics driver.
+     at: set_use_vsync (platform/linuxbsd/x11/gl_manager_x11.cpp:372)
+OpenGL API 4.5 (Core Profile) Mesa 22.3.6 - Compatibility - Using Device: Mesa/X.org - llvmpipe (LLVM 15.0.6, 256 bits)
+
+INPUT_SOURCE X11 xdotool
+PASS native Find shortcut focuses the input
+PASS typing preload reveals a selected match before Return
+TIMING preload input dispatch to observed draw (ms)=490.366 matches=7
+SEARCH_SCOPE commits_workspace_editor_find=[0, 0, 1] {"counts":{"coalesced":1,"drains":3,"elements":58,"getter_reads":32,"jobs":3,"metadata_builds":15,"normalized_elements":29,"order_comparisons":24,"preflights":29,"property_writes":7,"reconciles":29,"render_cache_misses":3,"schedule_requests":4,"subscription_connects":1,"validations":29,"views":3},"timings_us":{"computation":[50619,9753,11017],"drain":[50764,9861,11184],"view":[3374,1140,635]}}
+PASS Find keeps native focus and source revision
+PASS native Return advances
+PASS native Shift+Return returns to first selected match
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+
+PASS Escape closes Find and restores CodeEdit focus
+PASS Escape clears native highlight and Find never edits
+PASS native folding enabled
+PASS create nested source with CRLF
+PASS create second nested source with the same name
+PASS Back restores document and precise caret
+PASS Forward restores second document
+PASS project results include dirty and unopened nested sources
+PASS external revision rejects the entire previewed edit
+BATCH2 failures=0

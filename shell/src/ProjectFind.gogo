@@ -1,0 +1,271 @@
+extends VBoxContainer
+
+signal refresh_requested()
+signal navigate_requested(hit: Dictionary)
+signal apply_requested(edits: Dictionary)
+signal revert_requested()
+
+const Element = preload("../../addons/estragon/runtime/composition/element.gd")
+const Matches = preload("TextMatches.gd")
+const SourceTree = preload("SourceTree.gd")
+const LIMIT = 400
+
+@bindable var replacing: bool
+@bindable var scanning: bool
+@bindable var can_apply: bool
+@bindable var can_revert: bool
+@bindable var summary: String = "Search authored Gogo files."
+var documents: RefCounted
+var paths: PackedStringArray
+var inventory_warning: String
+var timer: Timer
+var serial: int
+var flags: int
+var records: Dictionary
+var sources: Dictionary
+var rows: Array[TreeItem]
+var stale: bool
+var capped: bool
+var skipped: int
+
+func build_view() -> Element:
+    return <VBoxContainer size_flags_vertical={Control.SIZE_EXPAND_FILL}>
+        <HFlowContainer>
+            <LineEdit id="query" placeholder_text="Find in Gogo files" accessibility_name="Project search query"
+                max_length={200} size_flags_horizontal={Control.SIZE_EXPAND_FILL} text_changed={schedule} text_submitted={submit_query} />
+            <LineEdit id="filter" placeholder_text="Path contains…" accessibility_name="Filter results by path"
+                max_length={180} custom_minimum_size={Vector2(142, 0)} text_changed={schedule} />
+            <CheckButton text="Match case" toggled={set_option.bind(TextEdit.SEARCH_MATCH_CASE)} />
+            <CheckButton text="Whole word" toggled={set_option.bind(TextEdit.SEARCH_WHOLE_WORDS)} />
+            <Button text="Refresh" pressed={refresh_requested.emit} />
+            <Button text={"Cancel" if self.scanning else "Clear"} pressed={cancel_or_clear} />
+        </HFlowContainer>
+        <HFlowContainer visible={self.replacing}>
+            <LineEdit id="replacement" placeholder_text="Replace with" accessibility_name="Project replacement"
+                max_length={200} size_flags_horizontal={Control.SIZE_EXPAND_FILL} text_changed={preview_changed} />
+            <Button text="Replace checked" disabled={not self.can_apply} pressed={apply_checked} />
+            <Button text="Revert last replacement" disabled={not self.can_revert} pressed={revert_requested.emit} />
+        </HFlowContainer>
+        <Label text={self.summary} theme_type_variation="Detail" text_overrun_behavior={TextServer.OVERRUN_TRIM_ELLIPSIS} />
+        <Tree id="results" theme_type_variation="WorkbenchTree" hide_root={true} size_flags_vertical={Control.SIZE_EXPAND_FILL}
+            item_activated={activate} item_edited={selection_changed} />
+    </VBoxContainer>
+
+func _ready() -> void:
+    timer = Timer.new()
+    timer.one_shot = true
+    timer.wait_time = 0.10
+    timer.timeout.connect(search)
+    add_child(timer)
+
+func configure(store: RefCounted) -> void:
+    documents = store
+    query.clear()
+    filter.clear()
+    replacement.clear()
+    replacing = false
+    can_revert = false
+    paths.clear()
+    inventory_warning = ""
+    cancel_or_clear()
+
+func inventory(next_paths: PackedStringArray, warning: String) -> void:
+    paths = next_paths
+    inventory_warning = warning
+    if not query.text.is_empty() and is_visible_in_tree():
+        schedule("")
+    elif not query.text.is_empty():
+        invalidate()
+
+func show_search(with_replace: bool) -> void:
+    replacing = with_replace
+    if stale:
+        schedule("")
+    else:
+        refresh_rows()
+    query.grab_focus.call_deferred()
+    query.select_all.call_deferred()
+
+func set_option(enabled: bool, mask: int) -> void:
+    flags = (flags | mask) if enabled else (flags & ~mask)
+    schedule("")
+
+func schedule(_value: String) -> void:
+    serial += 1
+    timer.stop()
+    reset_results()
+    scanning = not query.text.is_empty()
+    if scanning:
+        summary = "Searching authored Gogo files…"
+        timer.start()
+    else:
+        summary = empty_summary()
+
+func submit_query(_value: String) -> void:
+    if not rows.is_empty() and not scanning and not stale:
+        rows[0].select(0)
+        results.grab_focus()
+    elif not query.text.is_empty():
+        timer.stop()
+        search()
+
+func invalidate() -> void:
+    if query.text.is_empty() or stale:
+        return
+    serial += 1
+    timer.stop()
+    scanning = false
+    stale = true
+    can_apply = false
+    summary = "Source changed. Refresh to update the results."
+
+func cancel_or_clear() -> void:
+    serial += 1
+    timer.stop()
+    if not scanning:
+        query.clear()
+    scanning = false
+    reset_results()
+    summary = empty_summary() if query.text.is_empty() else "Search canceled. Press Enter to search again."
+
+func empty_summary() -> String:
+    return "Search authored Gogo files." if inventory_warning.is_empty() else inventory_warning
+
+func reset_results() -> void:
+    records.clear()
+    sources.clear()
+    rows.clear()
+    results.clear()
+    can_apply = false
+    capped = false
+    stale = false
+    skipped = 0
+
+func search() -> void:
+    if documents == null or query.text.is_empty():
+        return
+    serial += 1
+    var token := serial
+    reset_results()
+    scanning = true
+    var needle: String = query.text
+    var scope: String = filter.text.strip_edges()
+    var found := 0
+    var bytes := 0
+    var slice_started := Time.get_ticks_usec()
+    for path in paths:
+        if not scope.is_empty() and path.findn(scope) < 0:
+            continue
+        var snapshot: Dictionary = documents.search_snapshot(path)
+        if snapshot.is_empty():
+            skipped += 1
+        else:
+            var text: String = snapshot.text
+            bytes += text.to_utf8_buffer().size()
+            if bytes > SourceTree.MAX_BYTES:
+                capped = true
+                break
+            var hits := Matches.scan(text, needle, flags, LIMIT - found + 1)
+            if not hits.is_empty():
+                sources[path] = snapshot
+                if found + hits.size() > LIMIT:
+                    capped = true
+                    hits = hits.slice(0, LIMIT - found)
+                if not hits.is_empty():
+                    records[path] = hits
+                found += hits.size()
+                if capped:
+                    break
+        if Time.get_ticks_usec() - slice_started >= 4000:
+            await get_tree().process_frame
+            if token != serial:
+                return
+            slice_started = Time.get_ticks_usec()
+    scanning = false
+    refresh_rows()
+
+func refresh_rows() -> void:
+    if scanning or stale or results == null:
+        return
+    var unchecked := {}
+    for item in rows:
+        if item.get_cell_mode(0) == TreeItem.CELL_MODE_CHECK and not item.is_checked(0):
+            var hit: Dictionary = item.get_metadata(0)
+            unchecked[[hit.path, hit.offset]] = true
+    rows.clear()
+    results.clear()
+    var root: TreeItem = results.create_item()
+    for path in records:
+        var text: String = sources[path].text
+        var starts := Matches.line_starts(text)
+        var group: TreeItem = results.create_item(root)
+        group.set_text(0, "%s  ·  %d" % [path, records[path].size()])
+        group.set_selectable(0, false)
+        for offset in records[path]:
+            var point := Matches.point(starts, offset)
+            var child: TreeItem = results.create_item(group)
+            if replacing:
+                child.set_cell_mode(0, TreeItem.CELL_MODE_CHECK)
+                child.set_editable(0, true)
+                child.set_checked(0, not unchecked.has([path, offset]))
+            var length: int = query.text.length()
+            var before := text.substr(maxi(starts[point.y], offset - 30), mini(point.x, 30))
+            var match_text := text.substr(offset, length)
+            var line_end := starts[point.y + 1] - 1 if point.y + 1 < starts.size() else text.length()
+            var after := text.substr(offset + length, mini(50, line_end - offset - length))
+            var change := ("  →  " + before + replacement.text + after) if replacing else ""
+            child.set_text(0, "%d:%d   %s%s%s%s" % [point.y + 1, point.x + 1, before, match_text, after, change])
+            child.set_tooltip_text(0, path + "\n" + child.get_text(0))
+            child.set_metadata(0, {"path": path, "row": point.y, "column": point.x,
+                "offset": offset, "digest": sources[path].digest, "disk": sources[path].disk})
+            rows.append(child)
+    selection_changed()
+
+func preview_changed(_value: String) -> void:
+    refresh_rows()
+
+func selection_changed() -> void:
+    var checked := 0
+    for item in rows:
+        if replacing and item.is_checked(0):
+            checked += 1
+    can_apply = replacing and checked > 0 and not capped and not scanning and not stale
+    if scanning or stale or query.text.is_empty():
+        return
+    summary = "%d matches in %d files" % [rows.size(), records.size()] if not rows.is_empty() else "No matches"
+    if capped:
+        summary += " · search limit reached"
+    if skipped > 0:
+        summary += " · %d unreadable or unsupported" % skipped
+    if not inventory_warning.is_empty():
+        summary += " · " + inventory_warning
+    if replacing and not rows.is_empty():
+        summary += " · %d checked" % checked
+
+func activate() -> void:
+    var item: TreeItem = results.get_selected()
+    if item != null and not stale:
+        var hit: Variant = item.get_metadata(0)
+        if hit is Dictionary:
+            navigate_requested.emit(hit)
+
+func apply_checked() -> void:
+    if not can_apply:
+        return
+    var selected := {}
+    for item in rows:
+        if item.is_checked(0):
+            var hit: Dictionary = item.get_metadata(0)
+            if not selected.has(hit.path):
+                selected[hit.path] = PackedInt32Array()
+            var offsets: PackedInt32Array = selected[hit.path]
+            offsets.append(hit.offset)
+            selected[hit.path] = offsets
+    var edits := {}
+    for path in selected:
+        var source: Dictionary = sources[path]
+        var after := Matches.replace(source.text, selected[path], query.text.length(), replacement.text)
+        if after != source.text:
+            edits[path] = {"before": source.text, "after": after, "digest": source.digest, "disk": source.disk}
+    if not edits.is_empty():
+        apply_requested.emit(edits)

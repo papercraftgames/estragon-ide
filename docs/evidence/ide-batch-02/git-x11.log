@@ -1,0 +1,35 @@
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+WARNING: Could not set V-Sync mode, as changing V-Sync mode is not supported by the graphics driver.
+     at: set_use_vsync (platform/linuxbsd/x11/gl_manager_x11.cpp:372)
+OpenGL API 4.5 (Core Profile) Mesa 22.3.6 - Compatibility - Using Device: Mesa/X.org - llvmpipe (LLVM 15.0.6, 256 bits)
+
+INPUT_SOURCE X11 xdotool
+PASS disposable Git setup init
+PASS disposable Git setup config
+PASS disposable Git setup config
+PASS native Git status completes
+GIT UI master · 245 changed paths
+PASS native Git status parsed actual untracked paths
+PASS create opt-in ignore file
+PASS untracked source can be previewed
+PASS stage selected .gitignore
+PASS stage selected estragon.ide.json
+PASS stage selected src/Counter.gogo
+PASS actual initial commit preview and identity
+PASS commit reviewed index snapshot
+PASS actual Git history contains the reviewed local commit
+PASS active hooks refuse IDE commit
+PASS tracked unstaged diff shows the actual disk change
+PASS stage a reviewed disk change
+PASS stage was reflected in the real index
+PASS unstage preserves the working file
+PASS git archive contains the reviewed source-only commit
+PASS checkout excludes generated configuration and addons
+PASS IDE opens the source-only checkout
+PASS trusted build regenerates native project artifacts
+COLD BUILD Build passed.
+BATCH2 failures=0
+ERROR: Unable to start the timer because it's not inside the scene tree. Either add it or set autostart to true.
+   at: start (scene/main/timer.cpp:120)
+   GDScript backtrace (most recent call first):
+       [0] queue_update (res://src/generated/DesktopWindow.gd:176)

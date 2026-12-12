@@ -31,3 +31,33 @@ and the [whole-product acceptance #37](https://github.com/papercraftgames/estrag
 - Platform or hardware checks absent from the replays remain untested. The
   [Batch 1 matrix](ide-batch-01/README.md#acceptance) records the detailed
   native scope and the earlier evidence.
+
+## Batch 2 hands-on follow-up
+
+- On the Intel Retina Mac and each available desktop, open the same
+  multi-file project. In Light and Dark, type an incremental search into
+  Counter without submitting. Verify selected and secondary highlights,
+  wrap, focus return and readability at workbench and code zoom. Exercise
+  native folds, paired brackets, comment edits, selection and undo in code
+  and nested GGX.
+- Open two same-named authored files with Quick Open. Jump by declaration
+  and line/column, then confirm Back and Forward restore location,
+  selection and scroll. Preview a multi-file replacement across an unsaved
+  tab and an unopened file, exclude one result, apply, check the drafts,
+  revert and repeat with an external conflict.
+- Create a reusable 2D component, a 3D component and a code-only model from
+  the source form. Insert a compatible component through the Designer and
+  check trusted native run and source-only reopening with the same lock.
+- In a disposable repository, inspect status/diff/history. Confirm the
+  draft marker is separate from the Git disk/index diff. Stage and unstage
+  a reviewed managed file, inspect the exact staged index and commit locally.
+  Refer to the Batch 2 evidence for unavailable configurations and platform
+  coverage.
+- On a beta.63 lock, use Shift+F12 (Find Usages) on a bindable and its GGX handler.
+  Open a usage from a dirty file. Preview and revert a local rename.
+  Confirm that external changes invalidate the preview and that
+  open-world member rename explains the unresolved external callers.
+  Confirm F2 opens Rename Symbol and previously assigned custom chords take
+  precedence. Confirm older locks retain completion and definition.
+  [Beta.63 follow-up](ide-batch-02/beta63/README.md)
+  [Member-rename blocker and keymap evidence](ide-batch-02/focused-review/README.md)

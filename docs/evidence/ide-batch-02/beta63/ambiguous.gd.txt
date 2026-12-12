@@ -1,0 +1,12 @@
+extends SceneTree
+const Queries = preload("res://addons/estragon/compiler/source_queries.gd")
+func _initialize() -> void:
+	var api := Queries.new()
+	var files := {
+		"res://src/View.gogo": {"text": "extends Node2D\nfunc build_view() -> Element:\n    return <Device />\n", "revision": "view"},
+		"res://src/left/Device.gogo": {"text": "extends Node2D\n", "revision": "left"},
+		"res://src/right/Device.gogo": {"text": "extends Node2D\n", "revision": "right"}}
+	var staged := api.update("scope", files, "res://", false)
+	var query := api.references("scope", "res://src/View.gogo", 2, 13)
+	print(query)
+	quit(0 if staged.status == "ok" and query.status == "ambiguous" else 1)

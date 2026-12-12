@@ -13,6 +13,14 @@ signal ready_for_workspace
 
 const DesktopWindow = preload("DesktopWindow.gd")
 const Element = preload("../../addons/estragon/runtime/composition/element.gd")
+const NavigationPicker = preload("NavigationPicker.gd")
+const GitPane = preload("GitPane.gd")
+const RefactorPane = preload("RefactorPane.gd")
+const SemanticEdits = preload("SemanticEdits.gd")
+const ProjectFind = preload("ProjectFind.gd")
+const DocumentFind = preload("DocumentFind.gd")
+const TextMatches = preload("TextMatches.gd")
+const EditingActions = preload("EditingActions.gd")
 const FormatEdit = preload("../../addons/estragon/editor/format_edit.gd")
 const Acceptance = preload("../../addons/estragon/editor/completion_edit.gd")
 const Documents = preload("Documents.gd")
@@ -30,9 +38,9 @@ const SourcePresentation = preload("SourcePresentation.gd")
 const SourceHeader = preload("SourceHeader.gd")
 const SourceOutline = preload("SourceOutline.gd")
 const ProblemsPane = preload("ProblemsPane.gd")
-const BOTTOM_TABS = ["problems", "output", "tasks"]
-const PANE_MIN = {"left": 144, "right": 158, "bottom": 83}
-const PANE_DEFAULT = {"left": 236, "right": 268, "bottom": 156}
+const BOTTOM_TABS = ["problems", "output", "tasks", "search", "git", "refactor"]
+const PANE_MIN = {"left": 144, "right": 158, "bottom": 83, "search": 130, "git": 130, "refactor": 130}
+const PANE_DEFAULT = {"left": 236, "right": 268, "bottom": 156, "search": 275, "git": 275, "refactor": 275}
 const MAX_TABS = 50
 
 @bindable var active: String = ""
@@ -83,7 +91,9 @@ var symbol_count: int:
     get:
         return source_outline.count
 @bindable var document_name: String = "No document"
-@bindable var find_open: bool
+var find_open: bool:
+    get:
+        return document_find != null and document_find.opened
 var pane_intent := {"left": true, "right": true, "bottom": true}
 var pane_sizes := PANE_DEFAULT.duplicate()
 var expanded := {"src": true}
@@ -126,11 +136,21 @@ var file_rows: Dictionary
 var palette: Dictionary
 var editor_only: bool
 var code_font_base := 14
+var code_wrap: bool
+var code_pairs: bool
+var code_whitespace: bool
 var code_font_zoom: int
 var completion_trigger: Timer
 var typed_at: int
 var pending_restoration: Dictionary
 var splitters_dragging: int
+var workspace_revert: Dictionary
+var back_locations: Array
+var forward_locations: Array
+var recent_locations: Array
+var last_edit: Dictionary
+var navigating: bool
+var authored_paths := PackedStringArray()
 
 func build_view() -> Element:
     return <VBoxContainer anchor_right={1.0} anchor_bottom={1.0} id="frame">
@@ -201,15 +221,8 @@ func build_view() -> Element:
                             blocked={self.locked or self.transaction} has_conflict={self.has_conflict}
                             recover_requested={recover_conflict} reload_requested={ask_reload} />
                         <HSeparator />
-                        <PanelContainer visible={self.find_open and not self.designing} theme_type_variation="Strip">
-                            <HBoxContainer>
-                                <LineEdit id="find_input" placeholder_text="Find in current document" accessibility_name="Find in current document"
-                                    size_flags_horizontal={Control.SIZE_EXPAND_FILL} text_submitted={find_submitted} text_changed={find_text_changed} />
-                                <Button text="↑" tooltip_text="Previous match" pressed={find_match.bind(true)} />
-                                <Button text="↓" tooltip_text="Next match" pressed={find_match.bind(false)} />
-                                <Button text="×" tooltip_text="Close find" pressed={close_find} />
-                            </HBoxContainer>
-                        </PanelContainer>
+                        <DocumentFind id="document_find" in_code={not self.designing} theme_type_variation="Strip"
+                            closed={close_find} query_changed={queue_workspace_save} replace_requested={replace_document} />
                         <VBoxContainer id="code_slot" visible={not self.designing} size_flags_vertical={Control.SIZE_EXPAND_FILL} />
                         <VBoxContainer visible={self.designing} size_flags_vertical={Control.SIZE_EXPAND_FILL}>
                             <PanelContainer theme_type_variation="Strip">
@@ -256,6 +269,14 @@ func build_view() -> Element:
                         </PanelContainer>
                         <HSeparator />
                         <MarginContainer id="bottom_body" size_flags_vertical={Control.SIZE_EXPAND_FILL}>
+                            <GitPane id="git_pane" visible={self.bottom_index == 4} writable={not self.locked and not self.transaction}
+                                open_requested={open_path} />
+                            <RefactorPane id="refactor" visible={self.bottom_index == 5} writable={not self.locked and not self.transaction}
+                                preview_requested={preview_rename} navigate_requested={open_semantic_hit}
+                                apply_requested={apply_rename} revert_requested={revert_search_edits} />
+                            <ProjectFind id="project_find" visible={self.bottom_index == 3}
+                                refresh_requested={refresh} navigate_requested={open_search_hit}
+                                apply_requested={apply_search_edits} revert_requested={revert_search_edits} />
                             <ProblemsPane id="problem_pane" visible={self.bottom_index == 0} navigate_requested={navigate_problem} />
                             <Label visible={self.bottom_index == 1 and self.log_text.is_empty()} text="Build and Run output appears here." theme_type_variation="Detail" />
                             <TextEdit id="build_output" visible={self.bottom_index == 1 and not self.log_text.is_empty()} text={self.log_text}
@@ -290,9 +311,11 @@ func build_view() -> Element:
                 </PanelContainer>
             </HSplitContainer>
         </HSplitContainer>
+        <NavigationPicker id="navigation_picker" visible={false} transient={true} exclusive={true} picked={pick_location} />
         <ConfirmationDialog id="dialog" dialog_autowrap={true} dialog_hide_on_ok={false} confirmed={confirm_action} canceled={cancel_source_dialog}>
             <VBoxContainer id="path_form">
                 <Label id="path_label" theme_type_variation="SettingTitle" />
+                <OptionButton id="source_template" accessibility_name="Gogo starter template" />
                 <LineEdit id="path_input" accessibility_name="Source path" text_submitted={submit_path} />
                 <Label id="path_help" theme_type_variation="Detail" autowrap_mode={TextServer.AUTOWRAP_WORD_SMART} max_lines_visible={3} />
             </VBoxContainer>
@@ -308,6 +331,16 @@ func setup() -> void:
         await problem_pane.render_complete
     if source_outline.entries == null:
         await source_outline.render_complete
+    if refactor.results == null:
+        await refactor.render_complete
+    if git_pane.changes == null:
+        await git_pane.render_complete
+    if navigation_picker.search == null:
+        await navigation_picker.render_complete
+    if document_find.input == null:
+        await document_find.render_complete
+    if project_find.query == null:
+        await project_find.render_complete
     source_header.presentation = presentation
     problem_pane.presentation = presentation
     source_outline.presentation = presentation
@@ -339,7 +372,7 @@ func setup() -> void:
     language.completion_checked.connect(apply_completion)
     language.failed.connect(target_failed)
     add_child(language)
-    for title in ["Problems", "Output", "Tasks"]:
+    for title in ["Problems", "Output", "Tasks", "Search", "Git", "Refactor"]:
         bottom_tabs.add_tab(title)
     for inset in [explorer_header, explorer_tools, hierarchy_body, outline_header, outline_body, source_header, bottom_body]:
         inset.add_theme_constant_override("margin_left", 10)
@@ -350,6 +383,9 @@ func setup() -> void:
     source_panel.add_theme_constant_override("separation", 0)
     bottom_panel.add_theme_constant_override("separation", 0)
     frame.add_theme_constant_override("separation", 0)
+    for starter in ["2D component", "3D component", "Code-only model"]:
+        source_template.add_item(starter)
+    DesktopWindow.configure_menu(source_template.get_popup())
     DesktopWindow.configure_menu(explorer_menu)
     explorer_menu.index_pressed.connect(explorer_action)
     state_writer = Timer.new()
@@ -376,6 +412,16 @@ func make_code(source: bool) -> CodeEdit:
     control.highlight_current_line = true
     control.indent_use_spaces = true
     control.indent_size = 4
+    control.indent_automatic = source
+    control.line_folding = source
+    control.auto_brace_completion_highlight_matching = source
+    if source:
+        control.auto_brace_completion_pairs = {"(": ")", "[": "]", "{": "}"}
+    apply_code_options(control)
+    if source:
+        control.add_comment_delimiter("#", "", true)
+        control.add_string_delimiter("\"\"\"", "\"\"\"")
+        control.add_string_delimiter("'''", "'''")
     control.deselect_on_focus_loss_enabled = false
     if source:
         control.add_theme_font_size_override("font_size", source_font_size())
@@ -446,7 +492,10 @@ func design_context_changed() -> void:
 
 func designer_action(action: String) -> void:
     match action:
-        "add": designer.ask_child()
+        "add":
+            designer.ask_child()
+            if designer.child_dialog.visible:
+                request_target("components", {"designer_mode": mode})
         "up": designer.move_up()
         "down": designer.move_down()
 
@@ -485,6 +534,15 @@ func configure(root: String, payload: String, cache: String, engine: String, rec
     save_document_context = restore_documents
     save_layout_context = restore_layout
     documents = Documents.new(root)
+    project_find.configure(documents)
+    git_pane.configure(root)
+    workspace_revert.clear()
+    refactor.reset()
+    refactor.can_revert = false
+    back_locations.clear()
+    forward_locations.clear()
+    recent_locations.clear()
+    last_edit.clear()
     language.setup(root, payload, cache, engine)
     pending_inspector = {}
     invalidate_target()
@@ -510,8 +568,8 @@ func configure(root: String, payload: String, cache: String, engine: String, rec
     pane_sizes = PANE_DEFAULT.duplicate()
     expanded = {"src": true}
     file_filter.clear()
-    find_input.clear()
-    find_open = false
+    document_find.input.clear()
+    document_find.toggle(false)
     bottom_tabs.current_tab = 0
     bottom_index = 0
     task_list.clear()
@@ -520,6 +578,11 @@ func configure(root: String, payload: String, cache: String, engine: String, rec
     project_title = record.get("name", root.get_file())
     select_document("")
     var saved := Session.project_state(root)
+    if restore_documents:
+        back_locations = restore_locations(saved.get("back_locations", []))
+        forward_locations = restore_locations(saved.get("forward_locations", []))
+        recent_locations = restore_locations(saved.get("recent_locations", []))
+        last_edit = restore_location(saved.get("last_edit", {}))
     if restore_layout:
         restore_layout_state(saved)
     refresh_tree()
@@ -569,12 +632,14 @@ func save_documents_state() -> bool:
     target.symbol = symbol_target
     target.views = preview_views.duplicate(true)
     if save_document_context:
-        saved.merge({"tabs": tabs.duplicate(), "active": active, "documents": positions}, true)
+        saved.merge({"tabs": tabs.duplicate(), "active": active, "documents": positions,
+            "back_locations": back_locations, "forward_locations": forward_locations,
+            "recent_locations": recent_locations, "last_edit": last_edit}, true)
     if save_layout_context:
         saved.merge({"expanded": expanded.keys(), "tree_selection": tree_selection,
             "panels": pane_sizes.duplicate(), "visibility": pane_intent.duplicate(),
             "mode": mode, "inspector": target, "bottom_tab": BOTTOM_TABS[bottom_index],
-            "filter": file_filter.text, "search": find_input.text, "find_open": find_open}, true)
+            "filter": file_filter.text, "search": document_find.input.text, "find_open": find_open}, true)
     return Session.save_project_state(documents.root, saved)
 
 func queue_workspace_save() -> void:
@@ -654,7 +719,7 @@ func bounded_number(value: Variant, low: int, high: int, fallback: int) -> int:
 func restore_layout_state(saved: Dictionary) -> void:
     for pane in pane_sizes:
         pane_sizes[pane] = bounded_number(saved.panels.get(pane), int(PANE_MIN[pane]), 900, int(pane_sizes[pane]))
-        if saved.visibility.get(pane) is bool:
+        if pane_intent.has(pane) and saved.visibility.get(pane) is bool:
             pane_intent[pane] = saved.visibility[pane]
     expanded.clear()
     for folder in saved.expanded.slice(0, 512):
@@ -669,8 +734,8 @@ func restore_layout_state(saved: Dictionary) -> void:
             if TreeFiles.valid(path) and valid_view(views[path]):
                 preview_views[path] = views[path]
     file_filter.text = saved.filter.left(200)
-    find_input.text = saved.search.left(200)
-    find_open = saved.find_open
+    document_find.input.text = saved.search.left(200)
+    document_find.opened = saved.find_open
     var tab := BOTTOM_TABS.find(saved.bottom_tab)
     select_bottom(tab if tab >= 0 else 0)
     bottom_tabs.current_tab = bottom_index
@@ -696,7 +761,7 @@ func fit_workbench() -> void:
     # Godot 4.7 places the zero offset at the edge of the expanded child.
     explorer_split.split_offsets = PackedInt32Array([mini(pane_sizes.left, left_limit)])
     outline_split.split_offsets = PackedInt32Array([-mini(pane_sizes.right, right_limit)])
-    bottom_split.split_offsets = PackedInt32Array([-mini(pane_sizes.bottom, maxi(83, int(height) - (240 if designing else 145)))])
+    bottom_split.split_offsets = PackedInt32Array([-mini(pane_sizes[bottom_size_slot()], maxi(83, int(height) - (240 if designing else 145)))])
 
 func toggle_hierarchy_actions(opened: bool) -> void:
     hierarchy_actions.visible = opened
@@ -779,19 +844,27 @@ func focus_outline() -> void:
     else:
         code.grab_focus()
 
+func bottom_size_slot() -> String:
+    return BOTTOM_TABS[bottom_index] if bottom_index >= 3 else "bottom"
+
 func split_dragged(offset: int, pane: String) -> void:
-    pane_sizes[pane] = clampi(absi(offset), PANE_MIN[pane], 900)
+    var slot := bottom_size_slot() if pane == "bottom" else pane
+    pane_sizes[slot] = clampi(absi(offset), PANE_MIN[slot], 900)
     queue_workspace_save()
 
 func resize_pane(pane: String, amount: int) -> void:
     if editor_only or not pane_intent[pane]:
         toggle_pane(pane)
-    pane_sizes[pane] = clampi(int(pane_sizes[pane]) + amount, PANE_MIN[pane], 900)
+    var slot := bottom_size_slot() if pane == "bottom" else pane
+    pane_sizes[slot] = clampi(int(pane_sizes[slot]) + amount, PANE_MIN[slot], 900)
     fit_workbench()
     queue_workspace_save()
 
 func select_bottom(index: int) -> void:
     bottom_index = clampi(index, 0, BOTTOM_TABS.size() - 1)
+    if bottom_index == 4 and documents != null:
+        update_git_drafts()
+    fit_workbench.call_deferred()
     queue_workspace_save()
 
 func set_mode(value: String, target: Dictionary = {}) -> void:
@@ -822,7 +895,7 @@ func remember_designer() -> void:
 func refresh_tree() -> void:
     if documents == null:
         return
-    var inventory := TreeFiles.inventory(documents.root, false)
+    var inventory := TreeFiles.inventory(documents.root, false, true)
     tree_paths = {"src": "folder"}
     var record := Projects.manifest(documents.root)
     entry_path = record.get("entry", "")
@@ -835,6 +908,14 @@ func refresh_tree() -> void:
         message.emit(inventory.error)
     for recovered in documents.recovery_paths():
         tree_paths[recovered] = "source"
+    authored_paths.clear()
+    for path in tree_paths:
+        if tree_paths[path] == "source":
+            authored_paths.append(path)
+    authored_paths.sort()
+    var skipped: int = inventory.get("skipped", 0)
+    var warning := str(inventory.get("error", "")) if skipped == 0 else "%d paths skipped" % skipped
+    project_find.inventory(authored_paths.duplicate(), warning)
     for relative in ["estragon.ide.json", "project.godot", "gogo.config.json"]:
         if checked_read_path(relative):
             tree_paths[relative] = "metadata"
@@ -1025,6 +1106,10 @@ func select_document(path: String, sync_buffer: bool = true) -> void:
     if sync_buffer:
         sync_current_buffer()
     remember_caret()
+    if path != active:
+        refactor.stale(false)
+        if not restoring and not navigating:
+            record_jump()
     language.cancel()
     invalidate_target()
     replacing = true
@@ -1054,8 +1139,10 @@ func select_document(path: String, sync_buffer: bool = true) -> void:
         load_code(text, position)
     code.show()
     update_editable()
-    code.set_search_text(find_input.text if find_open else "")
+    document_find.attach(code, code.editable)
     replacing = false
+    if not restoring:
+        remember_recent()
     update_tabs()
     update_cursor_status()
     if file_rows.has(path):
@@ -1149,6 +1236,7 @@ func update_tabs() -> void:
 func update_editable() -> void:
     if code != null:
         code.editable = editable_source and not locked
+        document_find.writable = code.editable and not transaction
 
 func update_cursor_status() -> void:
     var cursor_status := ""
@@ -1168,6 +1256,8 @@ func _input(event: InputEvent) -> void:
     if designing and (event is InputEventKey or event is InputEventMouseButton):
         sync_designer_caret.call_deferred()
     if not designing and event is InputEventKey and event.pressed and not event.ctrl_pressed and not event.meta_pressed and not event.alt_pressed:
+        if code_pairs and code.editable and (event.keycode in [KEY_ENTER, KEY_KP_ENTER, KEY_BACKSPACE] or event.unicode > 0 and "()[]{}".contains(String.chr(event.unicode))):
+            code.auto_brace_completion_enabled = pairing_context()
         if event.unicode > 0 and String.chr(event.unicode).is_valid_identifier():
             typed_at = Time.get_ticks_usec()
             Timing.record("completion_native_key", typed_at)
@@ -1175,6 +1265,55 @@ func _input(event: InputEvent) -> void:
             typed_at = Time.get_ticks_usec()
         else:
             completion_trigger.stop()
+
+func configure_code_options(settings: Dictionary) -> void:
+    code_wrap = settings.code_wrap
+    code_pairs = settings.code_pairs
+    code_whitespace = settings.code_whitespace
+    for control in source_editors.values():
+        apply_code_options(control)
+    if read_only_code != null:
+        apply_code_options(read_only_code)
+
+func apply_code_options(control: CodeEdit) -> void:
+    control.wrap_mode = TextEdit.LINE_WRAPPING_BOUNDARY if code_wrap else TextEdit.LINE_WRAPPING_NONE
+    control.draw_spaces = code_whitespace
+    control.draw_tabs = code_whitespace
+    control.auto_brace_completion_enabled = false
+
+func lexical_at_caret() -> Dictionary:
+    var highlight = code.syntax_highlighter
+    highlight.update_document(code.text, code.get_version())
+    return highlight.lexical.context(code.get_caret_line(), code.get_caret_column())
+
+func pairing_context() -> bool:
+    if code.get_caret_count() != 1 or code.has_selection():
+        return false
+    var context := lexical_at_caret()
+    return context.mode == "gd" and not context.suppressed and context.frames.is_empty()
+
+func editing_command(operation: String) -> void:
+    if not editable_source or not code.editable or transaction or designing:
+        return
+    match operation:
+        "duplicate": code.duplicate_lines()
+        "up": code.move_lines_up()
+        "down": code.move_lines_down()
+        "delete": code.delete_lines()
+        "comment":
+            var highlight = code.syntax_highlighter
+            highlight.update_document(code.text, code.get_version())
+            var error := EditingActions.toggle_comment(code, highlight.lexical)
+            if not error.is_empty():
+                message.emit(error)
+        "indent": code.indent_lines()
+        "dedent": code.unindent_lines()
+        "fold": code.toggle_foldable_line(code.get_caret_line())
+    edited()
+    code.grab_focus()
+
+func parameter_info() -> void:
+    request_language("signature", "", code.get_caret_line(), code.get_caret_column())
 
 func complete_after_typing() -> void:
     Timing.record("completion_trigger", typed_at)
@@ -1197,7 +1336,10 @@ func edited() -> void:
     var started := Time.get_ticks_usec()
     var before: bool = documents.entries[active].dirty
     documents.edit(active, text, code.get_caret_line(), code.get_caret_column())
+    if git_pane.consented:
+        update_git_drafts()
     remember_caret()
+    last_edit = current_location()
     generation += 1
     language.cancel()
     if not proposal.is_empty():
@@ -1217,6 +1359,9 @@ func edited() -> void:
         update_tabs()
     debounce.start()
     queue_workspace_save()
+    document_find.refresh(false)
+    project_find.invalidate()
+    refactor.stale()
     Timing.record("editor_edit", started, code.get_line_count())
 
 func sync_current_buffer() -> void:
@@ -1240,6 +1385,8 @@ func refresh() -> void:
         return
     sync_current_buffer()
     var changed := documents.refresh()
+    if not changed.is_empty():
+        refactor.stale()
     if active in changed:
         select_document(active, false)
     else:
@@ -1283,6 +1430,8 @@ func save(paths: Array) -> void:
     update_tabs()
     message.emit("Saved Gogo sources." if error.is_empty() else error)
     if error.is_empty() and not paths.is_empty():
+        update_git_drafts()
+        project_find.invalidate()
         sources_saved.emit()
 
 func complete_transaction() -> void:
@@ -1291,6 +1440,13 @@ func complete_transaction() -> void:
         var paths := pending_saves.keys()
         pending_saves.clear()
         save(paths)
+
+func cycle_tab(direction: int) -> void:
+    if tabs.size() > 1:
+        var index := posmod(tabs.find(active) + direction, tabs.size())
+        select_document(tabs[index])
+        if not designing:
+            code.grab_focus()
 
 func close_tab() -> void:
     close_tab_at(tabs.find(active))
@@ -1322,6 +1478,12 @@ func can_mutate_selection() -> bool:
 
 func new_file() -> void:
     ask("new", "New Gogo file", "Enter a path under src.", selected_folder().path_join("NewFile.gogo"))
+
+func starter_source(kind: int) -> String:
+    if kind == 2:
+        return "extends RefCounted\n"
+    var base := "Node3D" if kind == 1 else "Node2D"
+    return 'extends %s\n\nconst Element = preload("res://addons/estragon/runtime/composition/element.gd")\n\nfunc build_view() -> Element:\n    return <%s />\n' % [base, base]
 
 func new_folder() -> void:
     ask("new_folder", "New source folder", "Enter a folder path under src.", selected_folder().path_join("NewFolder"))
@@ -1365,6 +1527,8 @@ func ask(kind: String, title: String, description: String, value: String) -> voi
     dialog.dialog_text = "" if path_form.visible else description
     dialog.ok_button_text = {"delete": "Delete", "delete_folder": "Delete", "reload": "Reload disk",
         "move": "Move", "move_folder": "Move", "recover": "Recover"}.get(kind, "Create")
+    source_template.visible = kind == "new"
+    source_template.select(0)
     path_label.text = "Folder path" if kind in ["new_folder", "move_folder"] else "File path"
     path_help.text = description
     path_help.tooltip_text = description
@@ -1395,7 +1559,7 @@ func confirm_action() -> void:
     var error := ""
     match requested:
         "new":
-            error = documents.new_file(path, "extends Node2D\n")
+            error = documents.new_file(path, starter_source(source_template.selected))
         "new_folder", "move_folder", "delete_folder":
             error = documents.change_folder(operation_path, path, requested)
         "reload":
@@ -1503,6 +1667,12 @@ func invalidate_target(clear_projection: bool = true) -> void:
     design_context_changed()
 
 func target_failed(reason: String) -> void:
+    if refactor.pending:
+        refactor.fail(reason)
+    if designer.child_dialog.visible:
+        designer.show_components([], "Component discovery unavailable")
+    if navigation_picker.visible and navigation_picker.pending:
+        navigation_picker.supply([], "Locked SDK declarations unavailable.")
     invalidate_target()
     presentation.authority = reason
     if designing:
@@ -1869,15 +2039,156 @@ func navigate_problem(index: int) -> void:
     navigate(str(item.source).trim_prefix("res://"), int(item.line) - 1, int(item.column) - 1)
 
 func navigate(path: String, row: int, column: int) -> void:
-    if not TreeFiles.valid(path):
+    if not TreeFiles.valid(path) or not can_open(path):
         return
+    record_jump()
+    navigating = true
     if active != path:
         open_path(path)
+    navigating = false
     if active == path:
-        code.grab_focus()
-        code.set_caret_line(clampi(row, 0, code.get_line_count() - 1))
-        code.set_caret_column(clampi(column, 0, code.get_line(code.get_caret_line()).length()))
+        var line := clampi(row, 0, code.get_line_count() - 1)
+        var col := clampi(column, 0, code.get_line(line).length())
+        code.unfold_line(line)
+        place_code_position(code, {"row": line, "column": col, "vertical": code.scroll_vertical, "horizontal": code.scroll_horizontal})
         code.center_viewport_to_caret()
+        code.grab_focus()
+
+func current_location() -> Dictionary:
+    if not TreeFiles.valid(active):
+        return {}
+    var target := capture_code_position(code)
+    if target.has("selection"):
+        target.anchor = [target.selection.x, target.selection.y]
+        target.erase("selection")
+    target.path = active
+    return target
+
+func restore_location(value: Variant) -> Dictionary:
+    if not value is Dictionary or not TreeFiles.valid(value.get("path")):
+        return {}
+    var result := {"path": value.path}
+    for key in ["row", "column", "vertical", "horizontal"]:
+        result[key] = bounded_number(value.get(key), 0, TreeFiles.MAX_SOURCE, 0)
+    if value.get("anchor") is Array and value.anchor.size() == 2:
+        result.anchor = [bounded_number(value.anchor[0], 0, TreeFiles.MAX_SOURCE, 0),
+            bounded_number(value.anchor[1], 0, TreeFiles.MAX_SOURCE, 0)]
+    return result
+
+func restore_locations(values: Array) -> Array:
+    var result := []
+    for value in values.slice(0, 40):
+        var target := restore_location(value)
+        if not target.is_empty():
+            result.append(target)
+    return result
+
+func append_location(stack: Array, target: Dictionary) -> void:
+    if not target.is_empty() and (stack.is_empty() or stack[-1] != target):
+        stack.append(target)
+        if stack.size() > 40:
+            stack.pop_front()
+
+func record_jump() -> void:
+    append_location(back_locations, current_location())
+    forward_locations.clear()
+    queue_workspace_save()
+
+func remember_recent() -> void:
+    var target := current_location()
+    if target.is_empty():
+        return
+    for index in range(recent_locations.size() - 1, -1, -1):
+        if recent_locations[index].path == target.path:
+            recent_locations.remove_at(index)
+    append_location(recent_locations, target)
+
+func history_jump(backwards: bool) -> void:
+    var from := back_locations if backwards else forward_locations
+    var to := forward_locations if backwards else back_locations
+    while not from.is_empty():
+        var target: Dictionary = from.pop_back()
+        if can_open(target.path):
+            append_location(to, current_location())
+            restore_jump(target)
+            return
+    message.emit("No available navigation history.")
+
+func restore_jump(target: Dictionary) -> void:
+    navigating = true
+    if active != target.path:
+        open_path(target.path)
+    navigating = false
+    if active == target.path:
+        var position := target.duplicate()
+        if position.has("anchor"):
+            position.selection = Vector2i(position.anchor[0], position.anchor[1])
+        place_code_position(code, position)
+        code.grab_focus()
+        queue_workspace_save()
+
+func navigate_last_edit() -> void:
+    if not last_edit.is_empty() and can_open(last_edit.path):
+        record_jump()
+        restore_jump(last_edit)
+    else:
+        message.emit("No available edit location.")
+
+func open_navigator(kind: String) -> void:
+    if documents == null:
+        return
+    var focus := get_window().gui_get_focus_owner()
+    match kind:
+        "file":
+            var choices := []
+            var ordered := PackedStringArray()
+            for index in range(recent_locations.size() - 1, -1, -1):
+                var path: String = recent_locations[index].path
+                if path in authored_paths:
+                    ordered.append(path)
+            for path in authored_paths:
+                if not path in ordered:
+                    ordered.append(path)
+            for path in ordered:
+                choices.append({"path": path, "label": path.get_file() + "  ·  " + path})
+            navigation_picker.open_picker(kind, "Quick Open", "File name or path", choices, focus)
+        "line":
+            navigation_picker.open_picker(kind, "Go to Line", "Line or line:column", [], focus)
+        "document", "project":
+            var choices := symbol_choices(active, target_symbols, documents.entries.get(active, {}).get("content_digest", "")) if kind == "document" else []
+            navigation_picker.open_picker(kind, "Document Symbols" if kind == "document" else "Project Symbols", "Symbol name or path", choices, focus)
+            if kind == "project" or not presentation.authority.is_empty():
+                navigation_picker.pending = true
+                navigation_picker.filter("")
+                request_target("project_symbols" if kind == "project" else "analyze")
+
+func symbol_choices(path: String, symbols_at_path: Array, digest: String = "") -> Array:
+    var choices := []
+    for symbol in symbols_at_path:
+        choices.append({"path": path, "label": "%s  ·  %s:%d" % [symbol.name, path, int(symbol.row) + 1],
+            "row": int(symbol.row), "column": int(symbol.column), "digest": digest})
+    return choices
+
+func pick_location(target: Dictionary) -> void:
+    var path: String = target.get("path", active)
+    if path.is_empty() or not can_open(path):
+        message.emit("The source is no longer available.")
+        return
+    if not str(target.get("digest", "")).is_empty() and documents.search_snapshot(path).get("digest") != target.digest:
+        message.emit("The source changed. Open the symbol picker again.")
+        return
+    if designing:
+        set_mode("code")
+    if target.has("row") and not TreeFiles.valid(path) and path == active:
+        var line := clampi(target.row, 0, code.get_line_count() - 1)
+        code.set_caret_line(line)
+        code.set_caret_column(clampi(target.column, 0, code.get_line(line).length()))
+        code.center_viewport_to_caret()
+        code.grab_focus()
+    elif target.has("row"):
+        navigate(path, target.row, target.column)
+    else:
+        open_path(path)
 
 func update_symbols() -> void:
     var rows: Array = target_symbols if editable_source else []
@@ -1902,50 +2213,281 @@ func navigate_symbol(index: int) -> void:
     var item: Dictionary = symbols.get_item_metadata(index)
     navigate(active, item.row, item.column)
 
-func open_find() -> void:
+func open_find(replace_mode: bool = false) -> void:
     if active.is_empty():
         return
     if designing:
         open_designer_source()
-    find_open = true
-    code.set_search_text(find_input.text)
-    find_input.grab_focus.call_deferred()
-    find_input.select_all.call_deferred()
+    document_find.toggle(true, replace_mode)
     queue_workspace_save()
 
 func close_find() -> void:
-    find_open = false
-    code.set_search_text("")
+    document_find.toggle(false)
     code.grab_focus()
     queue_workspace_save()
 
-func find_text_changed(value: String) -> void:
-    code.set_search_text(value)
-    queue_workspace_save()
-
-func find_submitted(_text: String) -> void:
-    find_match(false)
-
-func find_match(backwards: bool) -> void:
-    var pattern := find_input.text
-    if pattern.is_empty() or active.is_empty():
+func replace_document(all: bool) -> void:
+    if not code.editable or transaction or not TreeFiles.valid(active):
         return
+    sync_current_buffer()
+    var entry: Dictionary = documents.entries[active]
+    if not document_find.has_matches:
+        return
+    var offsets := document_find.offsets if all else PackedInt32Array([document_find.offsets[document_find.current]])
+    var length: int = document_find.input.text.length()
+    var replacement: String = document_find.replacement.text
+    var before := code.text
+    var replacement_bytes := replacement.to_utf8_buffer().size()
+    if offsets.size() * replacement_bytes > TreeFiles.MAX_SOURCE * 2:
+        message.emit("The replacement exceeds the managed source size limit.")
+        return
+    var after := TextMatches.replace(before, offsets, length, replacement)
+    var validation := documents.validate_text_edit(active, entry, after)
+    if not validation.is_empty():
+        message.emit(validation)
+        return
+    if before == after:
+        return
+    var start := TextMatches.point(document_find.starts, offsets[0])
+    var end := TextMatches.point(document_find.starts, offsets[-1] + length)
+    var span := after.substr(offsets[0], offsets[-1] + length - offsets[0] + after.length() - before.length())
+    code.remove_secondary_carets()
+    code.begin_complex_operation()
+    code.select(start.y, start.x, end.y, end.x)
+    code.insert_text_at_caret(span)
+    code.end_complex_operation()
+    document_find.remember_origin()
+    edited()
+    document_find.refresh(true)
+    message.emit("Replaced %d match%s in the document." % [offsets.size(), "" if offsets.size() == 1 else "es"])
+
+func open_git() -> void:
+    if documents == null:
+        return
+    sync_current_buffer()
+    update_git_drafts()
+    reveal_bottom(4)
+
+func update_git_drafts() -> void:
+    var dirty := {}
+    for path in documents.entries:
+        if documents.entries[path].dirty:
+            dirty[path] = true
+    git_pane.dirty_paths = dirty
+
+func reveal_bottom(index: int) -> void:
+    if designing:
+        set_mode("code")
+    editor_only = false
+    pane_intent.bottom = true
+    compact_bottom = true
+    select_bottom(index)
+    bottom_tabs.current_tab = index
+    fit_workbench()
+
+func open_project_find(with_replace: bool = false) -> void:
+    if documents == null:
+        return
+    sync_current_buffer()
+    reveal_bottom(3)
+    project_find.show_search(with_replace)
+
+func open_refactor(operation: String) -> void:
+    if documents == null or not editable_source or locked or transaction:
+        return
+    sync_current_buffer()
+    reveal_bottom(5)
     var row := code.get_caret_line()
     var column := code.get_caret_column()
-    if code.has_selection() and code.get_selected_text().nocasecmp_to(pattern) == 0:
-        row = code.get_selection_from_line() if backwards else code.get_selection_to_line()
-        column = code.get_selection_from_column() - 1 if backwards else code.get_selection_to_column()
-        if column < 0:
-            row = posmod(row - 1, code.get_line_count())
-            column = code.get_line(row).length()
-    var found := code.search(pattern, TextEdit.SEARCH_BACKWARDS if backwards else 0, row, column)
-    if found.y >= 0:
-        code.set_caret_line(found.y)
-        code.set_caret_column(found.x + pattern.length())
-        code.select(found.y, found.x, found.y, found.x + pattern.length())
-        code.center_viewport_to_caret()
+    if code.has_selection() and code.get_selection_from_line() == code.get_selection_to_line():
+        row = code.get_selection_from_line()
+        column = code.get_selection_from_column()
+    var origin := {"source": active, "generation": generation, "version": code.get_version(), "row": row, "column": column}
+    refactor.begin(operation, origin)
+    if operation == "references":
+        request_semantic(operation, "")
+
+func preview_rename(value: String) -> void:
+    refactor.checking()
+    request_semantic("prepare_rename", value)
+
+func semantic_origin_current(origin: Dictionary) -> bool:
+    return not origin.is_empty() and origin.source == active and origin.generation == generation and origin.version == code.get_version()
+
+func semantic_buffers() -> Dictionary:
+    var buffers := {}
+    for path in documents.entries:
+        if documents.entries[path].dirty:
+            buffers[path] = {"text": documents.entries[path].text, "digest": documents.entries[path].content_digest}
+    for path in documents.recovery_paths():
+        var source := documents.search_snapshot(path)
+        if not source.is_empty() and not buffers.has(path):
+            buffers[path] = {"text": source.text, "digest": source.digest}
+    return buffers
+
+func overlay_fingerprints(buffers: Dictionary) -> Dictionary:
+    var revisions := {}
+    for path in buffers:
+        revisions[path] = buffers[path].digest
+    return revisions
+
+func request_semantic(operation: String, value: String) -> void:
+    sync_current_buffer()
+    if locked or transaction or not semantic_origin_current(refactor.anchor):
+        refactor.fail("The symbol position changed. Query it again from Code.")
+        return
+    var buffers := semantic_buffers()
+    var job: Dictionary = refactor.anchor.duplicate()
+    job.operation = operation
+    job.replacement = value
+    job.overlay_revisions = overlay_fingerprints(buffers)
+    job.refactor_ticket = refactor.ticket
+    buffers[active] = documents.entries[active]
+    language.analyze(job, buffers)
+
+func show_semantic_result(result: Dictionary, job: Dictionary) -> void:
+    if refactor.ticket != job.refactor_ticket or not refactor.pending:
+        return
+    if result.get("status") == "capability_unavailable":
+        refactor.fail(RefactorPane.describe(result))
+        return
+    if result.get("version") != 1 or result.get("coordinates") != "utf32" or result.get("snapshot") != job.get("semantic_snapshot") \
+            or overlay_fingerprints(semantic_buffers()) != job.overlay_revisions:
+        refactor.fail("The authored snapshot changed or could not be verified. Query the symbol again.")
+        return
+    if job.operation == "references":
+        refactor.show_query(result, job.disk_sources)
+        return
+    if result.get("status") != "ok":
+        refactor.fail(RefactorPane.describe(result))
+        return
+    var edits: Array = result.get("edits", [])
+    if edits.is_empty():
+        refactor.fail("The identifier is unchanged.")
+        return
+    var prepared := SemanticEdits.prepare(documents, edits, job.disk_sources, job.replacement)
+    if prepared.is_empty():
+        refactor.fail("The rename ranges changed or exceed the workspace edit limits.")
+        return
+    prepared.guard = {"sources": job.disk_sources, "tool_identity": job.tool_identity}
+    prepared.overlay_revisions = job.overlay_revisions
+    refactor.show_preview(prepared, str(result.get("symbol", {}).get("name", "symbol")))
+
+func apply_rename() -> void:
+    sync_current_buffer()
+    if not refactor.can_apply:
+        return
+    var prepared: Dictionary = refactor.preview
+    if not semantic_origin_current(refactor.anchor) or overlay_fingerprints(semantic_buffers()) != prepared.overlay_revisions:
+        refactor.stale()
+        return
+    if apply_workspace_buffers(prepared.edits, prepared.guard):
+        remember_workspace_revert(prepared.edits)
+        refactor.fail("Rename applied to %d unsaved Gogo files." % prepared.edits.size())
+        refactor.results.clear()
     else:
-        message.emit("No match in the current document.")
+        refactor.stale()
+
+func open_semantic_hit(hit: Dictionary) -> void:
+    sync_current_buffer()
+    var source := documents.search_snapshot(hit.path)
+    if source.get("digest") != hit.revision or source.get("disk") != hit.disk \
+            or not SemanticEdits.matches(source.text, TextMatches.line_starts(source.text), hit):
+        refactor.fail("This location changed. Query the symbol again.")
+        refactor.results.clear()
+        return
+    if documents.entries.has(hit.path) and not documents.entries[hit.path].dirty and documents.entries[hit.path].disk != hit.disk:
+        refresh()
+        return
+    navigate(hit.path, hit.row, hit.column)
+
+func open_search_hit(hit: Dictionary) -> void:
+    sync_current_buffer()
+    var current := documents.search_snapshot(hit.path)
+    if current.get("digest") != hit.digest or current.get("disk") != hit.disk:
+        project_find.invalidate()
+        return
+    if documents.entries.has(hit.path) and not documents.entries[hit.path].dirty \
+            and documents.entries[hit.path].disk != hit.disk:
+        refresh()
+        return
+    navigate(hit.path, hit.row, hit.column)
+
+func apply_search_edits(edits: Dictionary) -> void:
+    if not apply_workspace_buffers(edits):
+        return
+    remember_workspace_revert(edits)
+    message.emit("Replacement applied to %d unsaved Gogo files." % edits.size())
+
+func remember_workspace_revert(edits: Dictionary) -> void:
+    workspace_revert.clear()
+    for path in edits:
+        var edit: Dictionary = edits[path]
+        workspace_revert[path] = {"before": edit.after, "after": edit.before, "digest": edit.after.sha256_text(), "disk": edit.disk}
+    project_find.can_revert = true
+    refactor.can_revert = true
+
+func revert_search_edits() -> void:
+    if not workspace_revert.is_empty() and apply_workspace_buffers(workspace_revert):
+        workspace_revert.clear()
+        project_find.can_revert = false
+        refactor.can_revert = false
+        message.emit("Reverted the last workspace edit.")
+
+func apply_workspace_buffers(edits: Dictionary, guard: Dictionary = {}) -> bool:
+    if documents == null or locked or transaction:
+        message.emit("Wait for the active project operation before editing.")
+        return false
+    sync_current_buffer()
+    remember_caret()
+    var error := documents.apply_workspace_edit(edits, guard)
+    if not error.is_empty():
+        message.emit(error)
+        return false
+    replacing = true
+    for path in edits:
+        var control: CodeEdit = source_editors.get(path)
+        if control == null:
+            continue
+        var position := capture_code_position(control)
+        control.begin_complex_operation()
+        control.select_all()
+        control.insert_text_at_caret(edits[path].after)
+        control.end_complex_operation()
+        place_code_position(control, position)
+    replacing = false
+    generation += 1
+    language.cancel()
+    invalidate_target()
+    update_tabs()
+    update_cursor_status()
+    document_find.refresh(false)
+    project_find.invalidate()
+    update_git_drafts()
+    debounce.start()
+    queue_workspace_save()
+    return true
+
+func capture_code_position(control: CodeEdit) -> Dictionary:
+    var position := {"row": control.get_caret_line(), "column": control.get_caret_column(),
+        "vertical": control.scroll_vertical, "horizontal": control.scroll_horizontal}
+    if control.has_selection(0):
+        position.selection = Vector2i(control.get_selection_origin_column(0), control.get_selection_origin_line(0))
+    return position
+
+func place_code_position(control: CodeEdit, position: Dictionary) -> void:
+    control.remove_secondary_carets()
+    control.deselect()
+    var row := clampi(position.row, 0, control.get_line_count() - 1)
+    var col := clampi(position.column, 0, control.get_line(row).length())
+    control.set_caret_line(row, false)
+    control.set_caret_column(col, false)
+    if position.has("selection"):
+        var anchor: Vector2i = position.selection
+        var origin := clampi(anchor.y, 0, control.get_line_count() - 1)
+        control.select(origin, clampi(anchor.x, 0, control.get_line(origin).length()), row, col)
+    control.scroll_vertical = position.vertical
+    control.scroll_horizontal = position.horizontal
 
 func undo_edit() -> void:
     if editable_source and not locked and code.has_undo():
@@ -2008,6 +2550,9 @@ func language_result(reply: Dictionary, job: Dictionary) -> void:
             message.emit(reply.error)
         return
     match job.operation:
+        "references", "prepare_rename":
+            show_semantic_result(reply.get("semantic", {}), job)
+            return
         "analyze":
             presentation.authority = ""
             syntax = reply.get("diagnostics", [])
@@ -2020,7 +2565,20 @@ func language_result(reply: Dictionary, job: Dictionary) -> void:
                 else:
                     refresh_design(-1, pending_inspector)
             update_symbols()
+            if navigation_picker.visible and navigation_picker.kind == "document":
+                navigation_picker.supply(symbol_choices(active, target_symbols, job.digest))
             show_problems()
+            return
+        "project_symbols":
+            if navigation_picker.visible and navigation_picker.kind == "project":
+                var choices := []
+                for file in reply.get("declarations", []):
+                    choices.append_array(symbol_choices(file.path, file.symbols, file.digest))
+                navigation_picker.supply(choices, "Declaration limit reached. Results are partial." if reply.get("partial", false) else "")
+            return
+        "components":
+            if designer.child_dialog.visible:
+                designer.show_components(reply.get("components", []))
             return
         "format":
             apply_target_format(reply.get("format", {}))
@@ -2028,6 +2586,12 @@ func language_result(reply: Dictionary, job: Dictionary) -> void:
         "design_edit":
             patch_design(reply, job)
             return
+    if job.operation == "signature":
+        if job.row == code.get_caret_line() and job.column == code.get_caret_column():
+            code.set_code_hint(reply.get("hint", ""))
+            if str(reply.get("hint", "")).is_empty():
+                message.emit("The locked SDK has no signature at this position.")
+        return
     if job.operation == "definition":
         var definition: Dictionary = reply.get("location", {})
         if not definition.is_empty():

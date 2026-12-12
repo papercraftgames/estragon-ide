@@ -14,7 +14,7 @@ tracks the remaining IDE work.
 
 Use a Linux x86-64 desktop, Node 24 with Corepack/Yarn for contributor setup,
 and `unzip`. Obtain the
-[beta.61 ZIP and matching checksum](https://github.com/papercraftgames/Estragon/releases/tag/v0.1.0-beta.61)
+[beta.63 ZIP and matching checksum](https://github.com/papercraftgames/Estragon/releases/tag/v0.1.0-beta.63)
 and extract the editor binary from the
 [official Godot 4.7 Linux x86-64 archive](https://github.com/godotengine/godot-builds/releases/tag/4.7-stable).
 Supply the executable and archives explicitly. Bootstrap verifies the published
@@ -23,8 +23,8 @@ checksum and the exact upstream engine pin.
 ```sh
 corepack yarn@1.22.22 node --experimental-strip-types tools/bootstrap.ts \
   /absolute/Godot_v4.7-stable_linux.x86_64 \
-  /absolute/estragon-0.1.0-beta.61.zip \
-  /absolute/estragon-0.1.0-beta.61.zip.sha256 \
+  /absolute/estragon-0.1.0-beta.63.zip \
+  /absolute/estragon-0.1.0-beta.63.zip.sha256 \
   /absolute/new-proof-directory
 ```
 
@@ -88,7 +88,7 @@ window controls.
 
 ## Live View
 
-For a beta.62 project, enable **Live View** in the editor, then choose
+For a beta.62 or beta.63 project, enable **Live View** in the editor, then choose
 **Run** and confirm trust. Live View is off by default and resets when you
 open a project. The choice applies to the next Run or Restart. A compatible
 Gogo edit updates the running game after Save. The status shows the SDK’s
@@ -106,7 +106,7 @@ Double-click **Code** to toggle an editor-only view and double-click again
 to restore pane visibility and dimensions.
 
 Use **Ctrl + S** to save, **Ctrl + Shift + S** to save all, **Ctrl + W** to
-close the current tab, **Ctrl + Shift + F** to format, **Ctrl + F** to search
+close the current tab, **Ctrl + Alt + F** to format, **Ctrl + F** to search
 the document and **Ctrl + B** to build. On macOS use Command for these
 shortcuts. **F5** runs on all desktop platforms. **Ctrl + Space** requests
 completion on every platform. On macOS, the operating system may reserve
@@ -139,6 +139,63 @@ tab or the IDE keeps recovery drafts in IDE user data. Concurrent IDEs keep
 separate draft journals. Rename and delete can be refused when the workspace
 detects a possible source dependency. Delete requires confirmation and keeps
 a recovery copy.
+
+### Search and navigation
+
+**Find in document** highlights literal matches as you type. Use Enter and
+Shift+Enter to move through the results, and Esc to return to Code. The bar
+also has case and whole-word options and document replacement. Replace All
+is a single undo action. The default for **Find in Files** is
+Cmd/Ctrl+Shift+F. Existing keyboard overrides are kept.
+
+The Search tab checks managed Gogo source under `src/`, including unsaved
+buffers and recovery drafts, with an optional path filter. Generated files,
+dependencies, links and binary assets are outside its scope. **Replace in
+Files** previews old and new text by match. Uncheck matches to exclude them,
+then apply the checked changes. The IDE publishes one recoverable group of
+drafts and leaves Save to you. **Revert last replacement** requires the
+affected buffers and disk revisions to still match the operation. Refresh the
+preview after a file changes. Queries and replacements are single line.
+Project search shows up to 400 matches and a workspace replacement can affect
+up to 32 files and 4 MiB of draft source.
+
+Use **Quick Open** (Cmd/Ctrl+P) to find Gogo files by name or path. **Go to
+Line** (Cmd/Ctrl+L) accepts a one-based line or `line:column`. The Navigate
+menu also includes document and project declarations, Back and Forward,
+and the last edit location. Declarations use the locked source tools.
+On a beta.63 project, use **Edit → Find Usages** or **Edit → Rename
+Symbol**. Find Usages identifies verified results and flags incomplete
+reference sets. Rename previews supported local and parameter changes
+before applying them as unsaved drafts. The SDK refuses member and handler
+rename in open projects because other callers or serialized resources may
+reference those names. Older project locks retain completion and definition.
+Use **Project → Change toolchain** to adopt a reviewed SDK explicitly.
+
+**New Gogo file** offers native 2D and 3D components and a code-only
+RefCounted model. Choose a path under `src/`. The Designer's **Insert
+another type…** lists compatible authored components when the locked
+tooling is available. Use **Preferences → Appearance** for wrapping,
+whitespace marks and native bracket pairing in ordinary Gogo code. The
+editor and formatter use four spaces.
+
+### Local Git
+
+Open the Git tab and choose **Inspect repository**. It uses the installed
+system Git on Linux or macOS for a repository rooted at the managed project.
+Git reads working files and the index from disk. The IDE marks unsaved
+buffers separately. Review a diff before staging or unstaging a managed
+path. **Review commit…** previews the entire eligible staging index and
+Git identity before an explicit local commit. Repositories with configuration
+includes, filters, redirected storage, or commit hooks may require your Git
+client. Setup and ordinary editing work without Git.
+
+Version the authored Gogo, assets, and `estragon.ide.json`. Use **Create
+.gitignore** explicitly for a repository that has no ignore file. It excludes
+generated project settings, the installed SDK, generated scripts and maps,
+local locks and import metadata. Use the managed project settings in the
+lock to persist settings through a clean checkout. Reopen a source-only
+checkout with the same reviewed toolchain available and trigger a trusted
+Build to regenerate the native artifacts. Drafts live in IDE user data.
 
 ## Designer and Preview
 
@@ -211,8 +268,8 @@ bootstrap, plus the official matching template TPZ.
 ```sh
 corepack yarn@1.22.22 node --experimental-strip-types tools/package-linux.ts \
   /absolute/Godot_v4.7-stable_linux.x86_64 \
-  /absolute/estragon-0.1.0-beta.61.zip \
-  /absolute/estragon-0.1.0-beta.61.zip.sha256 \
+  /absolute/estragon-0.1.0-beta.63.zip \
+  /absolute/estragon-0.1.0-beta.63.zip.sha256 \
   /absolute/Godot_v4.7-stable_export_templates.tpz \
   /absolute/new-package-output
 ```

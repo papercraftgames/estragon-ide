@@ -154,7 +154,7 @@ static func exact(tag: String, pin: Dictionary) -> Dictionary:
 static func enriched(row: Dictionary) -> Dictionary:
     var editor: Dictionary = current().engines[engine_key(row.host, row.engine)]
     return {"tag": row.sdk, "sdk": sdk(row.sdk), "pin": engine_pin(editor), "editor": editor,
-        "language": row.language, "live": row.live, "verification": row.verification}
+        "language": row.language, "live": row.live, "source_queries": row.source_queries, "verification": row.verification}
 
 static func pairs_for(host: String) -> Array:
     var result := []
@@ -218,10 +218,10 @@ static func validate(source: Variant) -> Dictionary:
         var key := pair_key(row.sdk, row.host, row.engine)
         if not result.sdks.has(row.sdk) or not result.engines.has(engine_key(row.host, row.engine)) or result.pairs.has(key) \
                 or row.get("worker") != 1 or not whole(row.get("language"), 0, 1) or not whole(row.get("live"), 0, 1) \
-                or row.get("verification") not in ["native", "archive"]:
+                or not whole(row.get("source_queries", 0), 0, 1) or row.get("verification") not in ["native", "archive"]:
             return {}
         result.pairs[key] = {"sdk": row.sdk, "host": row.host, "engine": row.engine, "worker": 1,
-            "language": int(row.language), "live": int(row.live), "verification": row.verification}
+            "language": int(row.language), "live": int(row.live), "source_queries": int(row.get("source_queries", 0)), "verification": row.verification}
     var exports: Variant = source.get("exports", [])
     if not exports is Array or exports.size() > 512:
         return {}

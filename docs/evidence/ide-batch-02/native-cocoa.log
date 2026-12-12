@@ -1,0 +1,51 @@
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+Vulkan 1.2.334 - Forward+ - Using Device #0: AMD - AMD Radeon Pro 5300M
+
+INPUT_SOURCE Cocoa renderer with Godot input injection
+PASS native Find shortcut focuses the input
+PASS typing preload reveals a selected match before Return
+TIMING preload input dispatch to observed draw (ms)=368.812 matches=7
+SEARCH_SCOPE commits_workspace_editor_find=[0, 0, 2] {"counts":{"coalesced":1,"drains":7,"elements":144,"getter_reads":82,"jobs":8,"metadata_builds":38,"normalized_elements":72,"order_comparisons":60,"preflights":72,"property_writes":12,"reconciles":72,"render_cache_misses":8,"schedule_requests":9,"subscription_connects":1,"validations":72,"views":8},"timings_us":{"computation":[29067,5593,7297,5814,31737,5749,5859,5151],"drain":[29136,5653,7345,37679,5798,5907,5195],"view":[1002,287,411,291,497,297,537,293]}}
+PASS Find keeps native focus and source revision
+PASS native Return advances
+PASS native Shift+Return returns to first selected match
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+
+PASS Escape closes Find and restores CodeEdit focus
+PASS Escape clears native highlight and Find never edits
+PASS native folding enabled
+PASS create nested source with CRLF
+PASS create second nested source with the same name
+PASS Back restores document and precise caret
+PASS Forward restores second document
+PASS project results include dirty and unopened nested sources
+PASS workspace edit appears in unsaved active buffer
+PASS workspace edit includes unopened file and leaves authored disk intact
+PASS workspace edit recovery sees the whole published group
+PASS group revert preserves unrelated draft and CRLF disk
+PASS document Replace All applies every match once
+PASS document Replace All is one native undo
+PASS CodeEdit can fold the authored function
+PASS native fold hides the authored function body
+PASS lexical comment toggle removes the Gogo line prefix
+PASS comment toggle has native undo
+PASS Quick Open shows full disambiguating paths
+PASS two duplicate names in Quick Open
+PASS Go to Line accepts 1-based column
+PASS project declarations use locked analysis and include nested symbols
+PASS save preserves CRLF
+PASS native template form writes Panel2D
+PASS native template form writes Panel3D
+PASS native template form writes State
+PASS starter creation leaves the project entry and execution state
+PASS Build requests project trust
+PASS actual locked project build finishes
+PASS real compiler produced all reused component outputs
+BUILD Build passed.
+PASS the combined 2D, 3D and model project runs in an owned target
+PASS the owned target stops
+BATCH2 failures=0
+ERROR: Unable to start the timer because it's not inside the scene tree. Either add it or set autostart to true.
+   at: start (scene/main/timer.cpp:120)
+   GDScript backtrace (most recent call first):
+       [0] queue_update (res://src/generated/DesktopWindow.gd:176)

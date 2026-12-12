@@ -801,3 +801,51 @@ configured Code font size. Editor-only mode is a temporary Code visibility
 override. Ordinary workspace persistence stores each panel's chosen dimensions
 and visibility. Preference resets use section-owned keys and the existing
 atomic profile write. [Batch 1](https://github.com/papercraftgames/estragon-ide/issues/88)
+
+## ADR 0028 · Native search, navigation, and workspace drafts
+
+**Proposed in Batch 2.** Document Find owns its local presentation in an
+independent GGX host and uses retained CodeEdit highlighting. Document and
+project search share literal matching and UTF-32 code-point coordinates with
+the pinned native whole-word boundary semantics. The Explorer and Quick Open
+share a bounded Gogo path inventory. Search reads authoritative drafts or
+authored disk source in cooperative batches. A navigation or replace action
+checks the applicable source and disk revision. The persistent language
+worker supplies declarations from the exact SDK's lexical context.
+
+Workspace replacement validates every candidate and stages a recovery
+directory under IDE user data. One directory publication makes the whole
+group recoverable before live buffers change. Individual native buffers keep
+their undo stack. Group revert uses the same revision checks. Ordinary Save
+continues to own disk publication and conflict handling. Format and New
+Source keep their existing authorities. Refactoring uses an explicit
+unavailable state on the current pins. The proposed SDK references and
+prepare-rename contract is tracked in
+[Estragon #291](https://github.com/papercraftgames/Estragon/issues/291).
+
+The optional Git pane requires explicit local repository inspection. Use
+bounded argument-array invocations of system Git with helpers disabled.
+Verify the Git metadata and configuration in scope before operating.
+Stage and unstage require the reviewed selected path. A local commit uses
+the previewed index snapshot and verified branch parent. Repositories with
+commit hooks or mandatory signing use the user's Git client for those
+operations. A managed ignore file is created only by explicit action and
+preserves any existing file. [Batch 2 evidence](evidence/ide-batch-02/README.md)
+
+The beta.63 continuation keeps Refactor in an independent GGX view and
+extends the existing persistent language worker with source-query v1.
+Apply checks the captured disk inventory, exact toolchain, dirty overlays
+and expected source slices before publishing the existing grouped draft
+transaction. IDE projects always use the SDK's open-world scope. Catalog
+revision 4 adds beta.63. The independent host pin moves to the reviewed
+beta.63 release and existing project locks keep their identities.
+[Follow-up evidence](evidence/ide-batch-02/beta63/README.md)
+
+The managed application inventory proves which files the IDE can read and
+edit. A native Animation assembled from authored Gogo can still bind to a
+member through a runtime property path. The released SDK prepared a rename
+that left that caller unchanged when the proof supplied closed-world scope.
+Keep the worker open-world pending compiler-owned coverage of those callers
+or a compiler-enforced application profile that excludes them. Approved F2
+and Shift+F12 defaults yield to saved platform shortcuts.
+[PR #93 focused review](evidence/ide-batch-02/focused-review/README.md)

@@ -91,9 +91,21 @@ func collect(job: Dictionary, documents: Dictionary, worker_running: bool) -> Di
     if worker_running and class_index_output != previous_index:
         return {"restart": true}
     var wire := job.duplicate()
+    wire.erase("overlay_revisions")
     wire.protocol = 2
     wire.request_id = Files.nonce()
     wire.digest = staged_sources[job.source]
+    if job.operation in ["references", "prepare_rename"]:
+        for path in documents:
+            if not state.sources.has(path):
+                return {"error": "Resolve recovery drafts outside the current source tree before querying symbols."}
+        var paths := staged_sources.keys()
+        paths.sort()
+        var revisions := {}
+        for path in paths:
+            revisions[path] = staged_sources[path]
+        wire.semantic_revisions = revisions
+        wire.semantic_snapshot = JSON.stringify(revisions).sha256_text()
     var dependencies := staged_sources.duplicate()
     dependencies.erase(job.source)
     wire.dependency_revision = JSON.stringify(dependencies).sha256_text()

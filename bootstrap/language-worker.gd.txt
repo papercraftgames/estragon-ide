@@ -12,6 +12,8 @@ const MAX_REPLY = 4194304
 
 var completion_model: RefCounted
 var completion_context: Array
+var source_queries: RefCounted
+var source_query_snapshot: String
 
 func _initialize() -> void:
 	var args := OS.get_cmdline_user_args()
@@ -62,12 +64,17 @@ func handle(input_path: String, output_path: String, serving: bool) -> bool:
 		"request_id": request.get("request_id"), "source": request.source, "digest": text.sha256_text(),
 		"operation": request.get("operation"), "global_classes": ProjectSettings.get_global_class_list().size()}
 	match request.get("operation"):
-		"completion", "definition":
+		"completion", "definition", "signature", "components":
 			if not complete(request, reply, scope, source, text):
 				return false
 		"format":
 			var report := Formatter.new().format_source(text, source, true, 4)
 			reply.format = {"ok": report.ok, "edits": report.edits}
+		"references", "prepare_rename":
+			if not source_query(request, reply, scope):
+				return false
+		"project_symbols":
+			project_symbols(reply, scope)
 		"analyze", "design_edit":
 			analyze(request, reply, scope, text)
 		_:
@@ -117,6 +124,22 @@ func analyze(request: Dictionary, reply: Dictionary, scope, text: String) -> voi
 			"column": diagnostic.span.start.column, "message": diagnostic.message.left(1000)})
 	reply.symbols = symbols(text)
 
+func project_symbols(reply: Dictionary, scope) -> void:
+	reply.declarations = []
+	var files: Array = scope.sources.keys()
+	files.sort()
+	var count := 0
+	for path in files:
+		var text := FileAccess.get_file_as_string("res://" + path)
+		var declarations := symbols(text)
+		if declarations.is_empty():
+			continue
+		if count + declarations.size() > 2500:
+			reply.partial = true
+			return
+		count += declarations.size()
+		reply.declarations.append({"path": path, "digest": text.sha256_text(), "symbols": declarations})
+
 func symbols(text: String) -> Array:
 	var result := []
 	var lexical := Lexical.new()
@@ -156,7 +179,22 @@ func complete(request: Dictionary, reply: Dictionary, scope, source: String, tex
 			completion_model.metadata[Catalog.path(item)] = item.script
 	var model := completion_model
 	model.sources = {source: text}
-	if request.operation == "definition":
+	if request.operation == "components":
+		model._index(text, source)
+		var declared := {}
+		for candidate in model._project_items():
+			declared[candidate.path] = candidate
+		reply.components = []
+		for offered in model._project_options("", row).values():
+			var entry: Dictionary = declared.get(offered.import.path, {})
+			var native: String = entry.get("native", "")
+			var mode: String = request.get("designer_mode", "")
+			var base := "Node3D" if mode == "3d" else "CanvasItem"
+			if ClassDB.class_exists(native) and ClassDB.is_parent_class(native, base):
+				reply.components.append({"path": entry.source.trim_prefix("res://"), "alias": offered.insert, "base": native})
+			if reply.components.size() >= 150:
+				break
+	elif request.operation == "definition":
 		var symbol := str(request.get("symbol", ""))
 		var location: Dictionary = model.definition_location(text, source, symbol, row)
 		if location.is_empty():
@@ -166,6 +204,8 @@ func complete(request: Dictionary, reply: Dictionary, scope, source: String, tex
 					location = {"source": "res://" + authored, "row": 0, "column": 0}
 					break
 		reply.location = location
+	elif request.operation == "signature":
+		reply.hint = model.call_hint(text, source, lexical, row, col)
 	else:
 		var options: Array = model.candidates(text, source, lexical, row, col)
 		reply.options = options.slice(0, 180)
@@ -173,4 +213,56 @@ func complete(request: Dictionary, reply: Dictionary, scope, source: String, tex
 			if not option.get("imports", []).is_empty():
 				option.plan = model.import_plan(text, source, option.imports, row)
 		reply.hint = model.call_hint(text, source, lexical, row, col)
+	return true
+
+func source_query(request: Dictionary, reply: Dictionary, scope) -> bool:
+	var path := "res://addons/estragon/compiler/source_queries.gd"
+	if not FileAccess.file_exists(path):
+		reply.semantic = {"status": "capability_unavailable"}
+		return true
+	if source_queries == null:
+		var sdk: Script = load(path)
+		if sdk == null or sdk.get_script_constant_map().get("CAPABILITY_VERSION") != 1:
+			reply.semantic = {"status": "capability_unavailable"}
+			return true
+		var capabilities: Dictionary = sdk.capabilities()
+		if capabilities != {"version": 1, "coordinates": "utf32", "operations": ["references", "prepare_rename"]}:
+			reply.semantic = {"status": "capability_unavailable"}
+			return true
+		source_queries = sdk.new()
+	var snapshot: String = request.get("semantic_snapshot", "")
+	var staged: Dictionary = request.get("semantic_revisions", {})
+	if snapshot.is_empty() or staged.size() != scope.sources.size() or staged.size() > 512:
+		return false
+	if snapshot != source_query_snapshot:
+		var documents := {}
+		var bytes := 0
+		for authored in scope.sources:
+			var file := FileAccess.open("res://" + authored, FileAccess.READ)
+			if file == null or file.get_length() > 524288:
+				return false
+			bytes += file.get_length()
+			if bytes > 33554432:
+				return false
+			var raw := file.get_as_text()
+			if raw.sha256_text() != staged.get(authored):
+				return false
+			# Match CodeEdit's LF-normalized snapshot. The IDE retains the
+			# separate byte revision for validation and CRLF publication.
+			var text := raw.replace("\r", "")
+			documents["res://" + authored] = {"text": text, "revision": text.sha256_text()}
+		var indexed: Dictionary = source_queries.update(snapshot, documents, "res://", false)
+		if indexed.get("status") != "ok":
+			reply.semantic = indexed
+			return true
+		source_query_snapshot = snapshot
+	var source: String = "res://" + request.source
+	var row := int(request.get("row", -1))
+	var column := int(request.get("column", -1))
+	if request.operation == "references":
+		reply.semantic = source_queries.references(snapshot, source, row, column)
+	else:
+		reply.semantic = source_queries.prepare_rename(snapshot, source, row, column, str(request.get("replacement", "")))
+	if JSON.stringify(reply.semantic).length() > 900000:
+		reply.semantic = {"status": "result_limit", "version": 1, "snapshot": snapshot, "coordinates": "utf32", "project": reply.semantic.get("project", "")}
 	return true

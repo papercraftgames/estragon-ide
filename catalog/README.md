@@ -67,3 +67,8 @@ an existing reviewed identity remains invalid. Downloaded SDKs and executable
 files must match the reviewed digests before they are published to the shared
 cache. Concurrent acquisition uses private per-operation stages and can reuse
 a verified winner for the same identity.
+
+Revision 4 records beta.63 and the optional `source_queries` protocol.
+Older rows default to zero. The isolated worker still negotiates the
+installed SDK's version and coordinate contract.
+[Beta.63 evidence](../docs/evidence/ide-batch-02/beta63/README.md)

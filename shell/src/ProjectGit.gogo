@@ -1,0 +1,262 @@
+extends RefCounted
+
+const Files = preload("ProjectFiles.gd")
+const Sources = preload("SourceTree.gd")
+const LIMIT = 262144
+const IGNORE = "/.godot/\n/.estragon-ide-lock/\n/addons/estragon/\n/project.godot\n/gogo.config.json\n/export_presets.cfg\n/src/**/generated/\n*.import\n*.uid\n"
+
+var root: String
+
+func _init(project: String) -> void:
+    root = project
+
+func check() -> String:
+    if OS.get_name() not in ["Linux", "macOS"] or not FileAccess.file_exists("/usr/bin/git"):
+        return "Git integration requires the local system Git on Linux or macOS."
+    if not Files.safe_path(root.path_join(".git")) or not DirAccess.dir_exists_absolute(root.path_join(".git")):
+        return "Git inspection requires a repository rooted at this project. Linked worktrees are unavailable."
+    for path in [".git/config", ".git/index", ".git/HEAD", ".git/objects", ".git/refs"]:
+        if not Files.safe_path(root.path_join(path)):
+            return "A Git metadata path redirects outside the repository."
+    for path in [".git/objects/info/alternates", ".git/objects/info/http-alternates", ".git/commondir", ".git/config.worktree"]:
+        if FileAccess.file_exists(root.path_join(path)):
+            return "This repository redirects Git storage or configuration."
+    var config := run(["config", "--no-includes", "--null", "--name-only", "--list"])
+    if config.code != 0:
+        return "Could not read Git configuration."
+    for key in fields(config.bytes):
+        if key.begins_with("include.") or key.begins_with("includeif.") or key.begins_with("filter.") \
+                or key.begins_with("extensions.") or key.ends_with(".promisor") or key.begins_with("core.ssh") \
+                or key in ["core.worktree", "core.hookspath", "core.alternaterefscommand", "core.attributesfile"]:
+            return "Git integration is unavailable with includes, external filters, or redirected repository configuration."
+    return ""
+
+func run(command: Array, index_path: String = "") -> Dictionary:
+    var arguments := PackedStringArray(["-i", "HOME=" + OS.get_environment("HOME"), "PATH=/usr/bin:/bin",
+        "LC_ALL=C", "GIT_TERMINAL_PROMPT=0", "GIT_NO_LAZY_FETCH=1", "GIT_CONFIG_NOSYSTEM=1",
+        "GIT_ATTR_NOSYSTEM=1", "GIT_PAGER=cat",
+        "GIT_DIR=" + root.path_join(".git"), "GIT_WORK_TREE=" + root])
+    if OS.get_environment("XDG_CONFIG_HOME").is_absolute_path():
+        arguments.append("XDG_CONFIG_HOME=" + OS.get_environment("XDG_CONFIG_HOME"))
+    if not index_path.is_empty():
+        arguments.append("GIT_INDEX_FILE=" + index_path)
+    arguments.append_array(PackedStringArray(["/usr/bin/git", "--no-pager", "--no-optional-locks", "--literal-pathspecs"]))
+    if command[0] != "config":
+        arguments.append_array(PackedStringArray(["-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null",
+            "-c", "core.untrackedCache=false", "-c", "gc.auto=0", "-c", "maintenance.auto=false", "-c", "core.quotePath=false"]))
+    arguments.append_array(PackedStringArray(["-C", root]))
+    arguments.append_array(PackedStringArray(command))
+    var pipes := OS.execute_with_pipe("/usr/bin/env", arguments, false)
+    if pipes.is_empty():
+        return {"code": -1, "bytes": PackedByteArray(), "error": "Could not launch system Git."}
+    var output := PackedByteArray()
+    var error := PackedByteArray()
+    var deadline := Time.get_ticks_msec() + 6000
+    var exited := false
+    while true:
+        var chunk: PackedByteArray = pipes.stdio.get_buffer(8192)
+        var err: PackedByteArray = pipes.stderr.get_buffer(4096)
+        output.append_array(chunk)
+        error.append_array(err)
+        if output.size() + error.size() > LIMIT or Time.get_ticks_msec() >= deadline:
+            if OS.is_process_running(pipes.pid):
+                OS.kill(pipes.pid)
+            return {"code": -1, "bytes": PackedByteArray(), "error": "Git exceeded its output or time limit. Refresh to check repository state."}
+        if chunk.is_empty() and err.is_empty():
+            if exited:
+                break
+            # The child may exit between a pipe read and the status check.
+            # Continue draining the same bounded buffers after exit.
+            exited = not OS.is_process_running(pipes.pid)
+            if not exited:
+                OS.delay_msec(4)
+    return {"code": OS.get_process_exit_code(pipes.pid), "bytes": output, "error": error.get_string_from_utf8().strip_edges()}
+
+static func fields(bytes: PackedByteArray) -> Array:
+    var values := []
+    var start := 0
+    for i in bytes.size():
+        if bytes[i] == 0:
+            var part := bytes.slice(start, i)
+            var field := part.get_string_from_utf8()
+            values.append(field if field.to_utf8_buffer() == part else "")
+            start = i + 1
+    return values
+
+static func text(reply: Dictionary) -> String:
+    return reply.bytes.get_string_from_utf8() if reply.code == 0 else reply.error
+
+func status() -> Dictionary:
+    var failure := check()
+    if not failure.is_empty():
+        return {"error": failure}
+    var response := run(["status", "--porcelain=v2", "-z", "--branch", "--untracked-files=all", "--ignore-submodules=all"])
+    if response.code != 0:
+        return {"error": response.error}
+    var rows := []
+    var branch := ""
+    var head := ""
+    var values := fields(response.bytes)
+    var next_rename := false
+    for field in values:
+        if next_rename:
+            if not field.is_empty():
+                rows[-1].previous = field
+            next_rename = false
+            continue
+        if field.begins_with("# branch.head "):
+            branch = field.trim_prefix("# branch.head ")
+        elif field.begins_with("# branch.oid "):
+            head = field.trim_prefix("# branch.oid ")
+        elif field.begins_with("? "):
+            rows.append({"path": field.substr(2), "state": "??"})
+        elif not field.is_empty() and field[0] in ["1", "2", "u"]:
+            var parts: PackedStringArray = field.split(" ", true, {"1": 8, "2": 9, "u": 10}[field[0]])
+            if parts.size() > 2:
+                rows.append({"path": parts[-1], "state": parts[1]})
+                next_rename = field[0] == "2"
+    var history := run(["log", "-12", "--format=%h%x09%s", "HEAD", "--"]) if head != "(initial)" else {}
+    return {"rows": rows, "branch": branch, "head": head, "history": text(history) if not history.is_empty() else ""}
+
+func managed(path: String) -> bool:
+    if path.is_empty() or path != path.simplify_path() or path.is_absolute_path() or not Files.safe_path(root.path_join(path)):
+        return false
+    if path in [".gitignore", "estragon.ide.json"] or Sources.valid(path):
+        return true
+    if not path.begins_with("assets/") or path.ends_with(".uid") or path.ends_with(".import"):
+        return false
+    for part in path.split("/"):
+        if part.begins_with(".") or part == "generated":
+            return false
+    return true
+
+func diff(path: String, staged: bool, untracked: bool = false) -> Dictionary:
+    var failure := check()
+    if not failure.is_empty():
+        return {"error": failure}
+    if not path.is_empty() and not managed(path):
+        return {"error": "This path is outside the managed Git scope."}
+    var args := ["diff", "--no-ext-diff", "--no-textconv", "--no-color", "--full-index", "--no-renames"]
+    if untracked:
+        var data := Files.read_bytes(root.path_join(path), LIMIT / 2)
+        var visible := data.get_string_from_utf8()
+        var message := visible if not data.has(0) and visible.to_utf8_buffer() == data else "Binary content"
+        var size := FileAccess.get_size(root.path_join(path))
+        if size < 0 or size > LIMIT / 2:
+            return {"error": "The untracked file is unavailable or exceeds the preview limit."}
+        return {"display": "Untracked · %s\n%s" % [path, message], "fingerprint": Files.sha(data)}
+    if staged:
+        args.append("--cached")
+    args.append("--")
+    if not path.is_empty():
+        args.append(path)
+    var response := run(args)
+    return {"display": text(response), "fingerprint": Files.sha(response.bytes)} if response.code == 0 else {"error": response.error}
+
+func create_ignore() -> Dictionary:
+    var failure := check()
+    if not failure.is_empty():
+        return {"error": failure}
+    var target := root.path_join(".gitignore")
+    var stage := root.path_join(".git").path_join("estragon-ignore-" + Files.nonce())
+    if not Files.write_bytes(stage, IGNORE.to_utf8_buffer()):
+        return {"error": "Could not stage the ignore file."}
+    var written := Files.publish_new_file(stage, target)
+    DirAccess.remove_absolute(stage)
+    return {"notice": "Created .gitignore."} if written else {"error": "Could not create .gitignore. Any existing file was kept."}
+
+func update_index(command: String, selection: Dictionary) -> Dictionary:
+    var failure := check()
+    if not failure.is_empty():
+        return {"error": failure}
+    var path: String = selection.path
+    var staged := command == "unstage"
+    var current := diff(path, staged, selection.state == "??")
+    if current.has("error") or current.get("fingerprint") != selection.preview:
+        return {"error": "The selected change differs from its preview. Refresh and review it again."}
+    var args := ["add", "--", path]
+    if staged:
+        var head := run(["rev-parse", "--verify", "HEAD"])
+        args = ["restore", "--staged", "--", path] if head.code == 0 else ["rm", "--cached", "--", path]
+    var result := run(args)
+    return {"notice": "%s %s" % ["Unstaged" if staged else "Staged", path]} if result.code == 0 else {"error": result.error}
+
+func commit_preview() -> Dictionary:
+    var failure := check()
+    if not failure.is_empty():
+        return {"error": failure}
+    for name in ["MERGE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD", "rebase-merge", "rebase-apply", "sequencer"]:
+        var path := root.path_join(".git").path_join(name)
+        if FileAccess.file_exists(path) or DirAccess.dir_exists_absolute(path):
+            return {"error": "Finish the existing Git operation in your Git client before committing here."}
+    for name in ["pre-commit", "prepare-commit-msg", "commit-msg", "post-commit", "reference-transaction"]:
+        var path := root.path_join(".git/hooks").path_join(name)
+        if not Files.safe_path(path) or FileAccess.file_exists(path):
+            return {"error": "This repository has a commit hook. Use your Git client so the hook can run."}
+    var signing := run(["config", "--bool", "--get", "commit.gpgsign"])
+    if signing.code == 0 and text(signing).strip_edges() == "true":
+        return {"error": "This repository requires commit signing. Use your Git client."}
+    var branch := run(["symbolic-ref", "--quiet", "HEAD"])
+    var ref := text(branch).strip_edges()
+    if branch.code != 0 or not ref.begins_with("refs/heads/"):
+        return {"error": "Open a local branch before committing in the IDE."}
+    var head := run(["rev-parse", "--verify", "HEAD"])
+    var parent := text(head).strip_edges() if head.code == 0 else ""
+    var index := root.path_join(".git/index")
+    var fingerprint := FileAccess.get_sha256(index)
+    if fingerprint.is_empty() or FileAccess.get_size(index) > 4194304:
+        return {"error": "The Git index is empty, unavailable, or exceeds the preview limit."}
+    var paths := run(["diff", "--cached", "--no-ext-diff", "--no-textconv", "--name-only", "--no-renames", "-z", "--"])
+    if paths.code != 0:
+        return {"error": paths.error}
+    var staged := fields(paths.bytes)
+    if staged.is_empty():
+        return {"error": "Stage at least one managed file before committing."}
+    for path in staged:
+        if not managed(path):
+            return {"error": "The index includes a path outside the managed project scope. Commit that index in your Git client."}
+    var unmerged := run(["ls-files", "--unmerged", "-z"])
+    if unmerged.code != 0 or not unmerged.bytes.is_empty():
+        return {"error": "Resolve index conflicts before committing."}
+    var preview := diff("", true)
+    var identity := run(["var", "GIT_AUTHOR_IDENT"])
+    var committer := run(["var", "GIT_COMMITTER_IDENT"])
+    if identity.code != 0 or committer.code != 0:
+        return {"error": "Git could not resolve the existing author and committer identity."}
+    if preview.has("error") or FileAccess.get_sha256(index) != fingerprint:
+        return {"error": "The index changed or could not be previewed. Refresh and try again."}
+    return {"display": preview.display, "preview": preview.fingerprint, "index": fingerprint, "ref": ref,
+        "parent": parent, "count": staged.size(), "author": identity_name(text(identity)), "committer": identity_name(text(committer))}
+
+static func identity_name(value: String) -> String:
+    return value.left(value.rfind(">") + 1)
+
+func commit(approved: Dictionary, message: String) -> Dictionary:
+    if message.strip_edges().is_empty() or message.length() > 200:
+        return {"error": "Enter a local commit message of 1 to 200 characters."}
+    var current := commit_preview()
+    if current != approved or current.has("error"):
+        return {"error": current.get("error", "The index, branch, or identity changed. Review a new commit preview.")}
+    var index := root.path_join(".git/index")
+    var scratch := root.path_join(".git").path_join("estragon-index-" + Files.nonce())
+    if DirAccess.copy_absolute(index, scratch) != OK:
+        return {"error": "Could not stage the reviewed index."}
+    var tree := {"code": -1, "error": "The staging index changed during the copy."}
+    if FileAccess.get_sha256(scratch) == current.index:
+        tree = run(["write-tree"], scratch)
+    DirAccess.remove_absolute(scratch)
+    if tree.code != 0:
+        return {"error": tree.error}
+    var args := ["commit-tree", text(tree).strip_edges(), "--no-gpg-sign", "-m", message]
+    if not current.parent.is_empty():
+        args.append_array(["-p", current.parent])
+    var created := run(args)
+    if created.code != 0:
+        return {"error": created.error}
+    var commit_id := text(created).strip_edges()
+    var parent: String = current.parent if not current.parent.is_empty() else "0".repeat(commit_id.length())
+    var branch := run(["symbolic-ref", "--quiet", "HEAD"])
+    if branch.code != 0 or text(branch).strip_edges() != current.ref or FileAccess.get_sha256(index) != current.index:
+        return {"error": "The branch or index changed. No branch was updated."}
+    var updated := run(["update-ref", "-m", "commit: " + message, current.ref, commit_id, parent])
+    return {"notice": "Created local commit " + commit_id.left(12)} if updated.code == 0 else {"error": updated.error}

@@ -134,9 +134,9 @@ try {
   const manifest = read<{ sdk: { tag: string; sha256: string } }>(join(project, "estragon.ide.json"));
   assert.equal(manifest.sdk.tag, "v0.1.0-beta.62");
   assert.equal(manifest.sdk.sha256, digest(archive));
-  assert.match(readFileSync(join(work, "IDE host/addons/estragon/editor/plugin.cfg"), "utf8"), /0\.1\.0-beta\.61/);
+  assert.match(readFileSync(join(work, "IDE host/addons/estragon/editor/plugin.cfg"), "utf8"), /0\.1\.0-beta\.63/);
   assert(!readFileSync(join(project, "project.godot"), "utf8").includes("editor_plugins"));
-  console.log("PASS explicit beta.62 acquisition with independent beta.61 host and disabled editor plugin");
+  console.log("PASS explicit beta.62 acquisition with independent beta.63 host and disabled editor plugin");
 
   // Instrument only the disposable authored fixture. Production bootstrap
   // and SDK remain byte-for-byte those used by the IDE.

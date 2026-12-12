@@ -1,0 +1,56 @@
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+Vulkan 1.2.334 - Forward+ - Using Device #0: AMD - AMD Radeon Pro 5300M
+
+PASS create nested CRLF model
+PASS create independent same-name member
+PASS locate CRLF model member
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+
+QUERY typed reference from another dirty document 3524.778 ms total · 1 verified usages · Incomplete. The project can have callers or serialized references outside the authored inventory.
+PASS typed reference from another dirty document completed
+PASS native result uses the dirty Counter overlay
+PASS cross-file result is navigable
+PASS reference activates the exact dirty source location
+PASS locate authored GGX handler
+QUERY GGX handler references 426.318 ms increment · 1 verified usages · Incomplete. The project can have callers or serialized references outside the authored inventory.
+PASS GGX handler references completed
+PASS native GGX handler usage is reported
+QUERY open-world handler refusal 115.002 ms Rename unavailable for this identity. The project can have callers or serialized references outside the authored inventory.
+PASS open-world handler refusal completed
+PASS member rename refuses external caller uncertainty
+PASS locate bindable
+QUERY bindable read and write references 105.485 ms count · 4 verified usages · Incomplete. The project can have callers or serialized references outside the authored inventory.
+PASS bindable read and write references completed
+PASS bindable has multiple verified usages
+PASS locate local
+QUERY collision refusal 99.033 ms The replacement would collide with another name.
+PASS collision refusal completed
+PASS collision has no applicable edits
+QUERY local rename preview 93.52 ms Rename delta · 2 changes in 1 files · applies as unsaved drafts
+PASS local rename preview completed
+PASS preview is revisioned and source is untouched
+PASS external revision elsewhere rejects the preview
+QUERY fresh local rename 133.488 ms Rename delta · 2 changes in 1 files · applies as unsaved drafts
+PASS fresh local rename completed
+PASS verified rename affects only the intended local and usage
+PASS rename publishes a recoverable draft
+PASS group undo restores the original dirty revision
+QUERY preview before dirty edit 157.937 ms Rename delta · 2 changes in 1 files · applies as unsaved drafts
+PASS preview before dirty edit completed
+PASS dirty edit invalidates the preview
+PASS a late semantic reply cannot restore an invalid preview
+PASS locate the refreshed local
+QUERY final local rename 102.397 ms Rename delta · 2 changes in 1 files · applies as unsaved drafts
+PASS final local rename completed
+PASS locate a local in the CRLF model
+QUERY CRLF local rename 470.429 ms Rename offset · 2 changes in 1 files · applies as unsaved drafts
+PASS CRLF local rename completed
+PASS semantic rename preserves CRLF through Save
+PASS trusted renamed Counter builds under beta.63
+PASS actual renamed Counter runs
+PASS owned target stopped
+SEMANTIC_REPLAY failures=0
+ERROR: Unable to start the timer because it's not inside the scene tree. Either add it or set autostart to true.
+   at: start (scene/main/timer.cpp:120)
+   GDScript backtrace (most recent call first):
+       [0] queue_update (res://src/generated/DesktopWindow.gd:176)

@@ -155,7 +155,7 @@ async function runInstallProof(shell: string, first: string, pinned: string) {
   auditSDK(first);
   assert(!existsSync(join(first, ".godot")), "Installing a project must not execute its sources");
   assert(!existsSync(requests));
-  console.log("PASS public paginated catalog, exact beta.61 download and verified independent install");
+  console.log("PASS public paginated catalog, exact SDK download and verified independent install");
 
   await accept(shell, "Run", "trust");
   const counter = await counterWindow();

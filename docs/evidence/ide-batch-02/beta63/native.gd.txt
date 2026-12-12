@@ -1,0 +1,348 @@
+extends SceneTree
+
+const Files = preload("res://src/generated/ProjectFiles.gd")
+const Projects = preload("res://src/generated/Projects.gd")
+const Platform = preload("res://src/generated/HostPlatform.gd")
+
+var app
+var pane
+var fixture := OS.get_environment("BATCH63_FIXTURE")
+var failures := 0
+
+func _initialize() -> void:
+	run.call_deferred()
+
+func check(title: String, passed: bool) -> void:
+	print("PASS " if passed else "FAIL ", title)
+	if not passed:
+		failures += 1
+
+func wait_for(predicate: Callable, timeout := 18.0) -> bool:
+	var until := Time.get_ticks_msec() + int(timeout * 1000)
+	while Time.get_ticks_msec() < until:
+		if predicate.call():
+			return true
+		await process_frame
+	return false
+
+func choose(token: String, line_prefix: String) -> bool:
+	for row in pane.code.get_line_count():
+		var line: String = pane.code.get_line(row)
+		if line.begins_with(line_prefix) and line.contains(token):
+			pane.code.deselect()
+			pane.code.set_caret_line(row)
+			pane.code.set_caret_column(line.find(token))
+			return true
+	return false
+
+func query(command: String, label: String, replacement := "") -> bool:
+	var started := Time.get_ticks_usec()
+	if not app.dispatch(command):
+		check(label + " command available", false)
+		return false
+	if not replacement.is_empty():
+		pane.refactor.name_input.text = replacement
+		pane.refactor.request_preview()
+	var replied := await wait_for(func(): return not pane.refactor.pending)
+	print("QUERY ", label, " ", (Time.get_ticks_usec() - started) / 1000.0, " ms ", pane.refactor.summary)
+	check(label + " completed", replied)
+	return replied
+
+func run() -> void:
+	if not fixture.is_absolute_path() or not fixture.get_file().begins_with("batch63-"):
+		quit(2)
+		return
+	app = load("res://src/generated/launch.tscn").instantiate()
+	root.add_child(app)
+	if not await wait_for(func(): return app.client != null and not app.startup, 90):
+		quit(2)
+		return
+	app.client.cache = fixture.path_join("cache")
+	app.new_command()
+	app.name_input.text = "Semantic Counter"
+	app.parent_input.text = fixture
+	app.choose_template(0)
+	app.create_project()
+	if not await wait_for(func(): return app.editing and not app.busy, 90):
+		printerr(app.status)
+		quit(2)
+		return
+	pane = app.editor
+	if OS.get_environment("BATCH63_MODE") == "refactor-shortcuts":
+		await refactor_shortcuts()
+		print("REFACTOR_SHORTCUT_REPLAY failures=", failures)
+		if failures == 0:
+			app.close_workspace()
+		else:
+			quit(1)
+		return
+	if OS.get_environment("BATCH63_MODE") == "live":
+		await live_compatibility()
+		print("LIVE_REPLAY failures=", failures)
+		app.close_workspace()
+		return
+	if OS.get_environment("BATCH63_MODE") == "completion":
+		await warm_completion()
+		print("COMPLETION_REPLAY failures=", failures)
+		app.close_workspace()
+		return
+	var store = pane.documents
+	var project: String = app.project_path
+	var source: String = pane.active
+	var source_file := project.path_join(source)
+	if project.get_base_dir() != fixture or Projects.manifest(project).sdk.tag != "v0.1.0-beta.63":
+		printerr("Expected exact beta.63 lock in the disposable Counter fixture.")
+		quit(2)
+		return
+	var file_revision := FileAccess.get_sha256(source_file)
+	var model := "src/nested/Model.gogo"
+	var other := "src/nested/Other.gogo"
+	var crlf := String.chr(13) + String.chr(10)
+	var model_text := crlf.join(["extends RefCounted", "", "var total: int = 1", "", "func adjusted() -> int:",
+		"    var offset := 3", "    return offset", ""])
+	check("create nested CRLF model", store.new_file(model, model_text).is_empty())
+	check("create independent same-name member", store.new_file(other,
+		String.chr(10).join(["extends RefCounted", "var total: int = 2", ""])).is_empty())
+	pane.refresh()
+	var original: String = pane.code.text
+	var overlay := original.replace("const Element", 'const Model = preload("../nested/generated/Model.gd")
+const Element')
+	overlay = overlay.replace("@bindable var count", "var model: Model = Model.new()
+
+@bindable var count")
+	overlay = overlay.replace('text="Increment"', 'id="proof_button" name="ProofIncrement" text="Increment"')
+	overlay = overlay.replace('text={"Count: %d" % self.count}', 'id="proof_count" name="ProofCount" text={"Count: %d" % self.count}')
+	overlay = overlay.replace("    count += 1", '    var delta := 1
+    count += delta
+    print("delta 😀") # delta')
+	overlay += "
+func independent(delta: int) -> int:
+    return delta + model.total
+"
+	pane.code.text = overlay
+	pane.sync_current_buffer()
+	pane.open_path(model)
+	check("locate CRLF model member", choose("total", "var total"))
+	await query("find_usages", "typed reference from another dirty document")
+	check("native result uses the dirty Counter overlay", pane.refactor.summary.contains("1 verified usages")
+		and pane.refactor.summary.contains("Incomplete"))
+	await screenshot("usages")
+	var tree_root: TreeItem = pane.refactor.results.get_root()
+	var group: TreeItem = tree_root.get_first_child() if tree_root != null else null
+	while group != null and group.get_text(0) != source:
+		group = group.get_next()
+	check("cross-file result is navigable", group != null and group.get_first_child() != null)
+	if group != null and group.get_first_child() != null:
+		group.get_first_child().select(0)
+		pane.refactor.navigate_result()
+	check("reference activates the exact dirty source location", pane.active == source and pane.code.get_line(pane.code.get_caret_line()).contains("model.total"))
+	check("locate authored GGX handler", choose("increment", "func increment"))
+	await query("find_usages", "GGX handler references")
+	check("native GGX handler usage is reported", pane.refactor.summary.contains("1 verified usages"))
+	await query("rename_symbol", "open-world handler refusal", "increase")
+	check("member rename refuses external caller uncertainty", not pane.refactor.can_apply
+		and pane.refactor.summary.contains("outside the authored inventory"))
+	check("locate bindable", choose("count", "@bindable var"))
+	await query("find_usages", "bindable read and write references")
+	check("bindable has multiple verified usages", pane.refactor.summary.contains("verified usages") and not pane.refactor.summary.contains("0 verified"))
+	check("locate local", choose("delta", "    var delta"))
+	await query("rename_symbol", "collision refusal", "count")
+	check("collision has no applicable edits", not pane.refactor.can_apply and pane.refactor.summary.contains("collide"))
+	await query("rename_symbol", "local rename preview", "step")
+	check("preview is revisioned and source is untouched", pane.refactor.can_apply and pane.code.text == overlay
+		and FileAccess.get_sha256(source_file) == file_revision)
+	await screenshot("rename")
+	var unrelated := project.path_join(other)
+	var other_bytes := FileAccess.get_file_as_bytes(unrelated)
+	Files.write_bytes(unrelated, other_bytes + "# external revision
+".to_utf8_buffer())
+	pane.apply_rename()
+	check("external revision elsewhere rejects the preview", pane.code.text == overlay and pane.workspace_revert.is_empty())
+	Files.write_bytes(unrelated, other_bytes)
+	await query("rename_symbol", "fresh local rename", "step")
+	pane.apply_rename()
+	check("verified rename affects only the intended local and usage", pane.code.text.contains("var step := 1")
+		and pane.code.text.contains("count += step") and pane.code.text.contains('print("delta 😀") # delta')
+		and pane.code.text.contains("func independent(delta: int)") and FileAccess.get_sha256(source_file) == file_revision)
+	var reopened = load("res://src/generated/Documents.gd").new(project)
+	check("rename publishes a recoverable draft", reopened.open_file(source).get("text", "").contains("count += step"))
+	pane.revert_search_edits()
+	check("group undo restores the original dirty revision", pane.code.text == overlay)
+	await query("rename_symbol", "preview before dirty edit", "step")
+	pane.code.insert_text("\n# newer unsaved edit", pane.code.get_line_count() - 1, 0)
+	pane.sync_current_buffer()
+	pane.apply_rename()
+	check("dirty edit invalidates the preview", not pane.refactor.can_apply and not pane.code.text.contains("var step"))
+	pane.code.text = overlay
+	pane.sync_current_buffer()
+	choose("delta", "    var delta")
+	app.dispatch("rename_symbol")
+	pane.refactor.name_input.text = "step"
+	pane.refactor.request_preview()
+	pane.code.insert_text("\n# invalidate an in-flight reply", pane.code.get_line_count() - 1, 0)
+	pane.sync_current_buffer()
+	await wait_for(func(): return not pane.language.busy())
+	check("a late semantic reply cannot restore an invalid preview", not pane.refactor.pending and not pane.refactor.can_apply)
+	pane.code.text = overlay
+	pane.sync_current_buffer()
+	check("locate the refreshed local", choose("delta", "    var delta"))
+	await query("rename_symbol", "final local rename", "step")
+	pane.apply_rename()
+	pane.open_path(model)
+	check("locate a local in the CRLF model", choose("offset", "    var offset"))
+	await query("rename_symbol", "CRLF local rename", "adjustment")
+	pane.apply_rename()
+	pane.save_current()
+	var saved_model := FileAccess.get_file_as_string(project.path_join(model))
+	check("semantic rename preserves CRLF through Save", saved_model.contains("return adjustment\r\n")
+		and not saved_model.replace("\r\n", "").contains("\n"))
+	pane.open_path(source)
+	app.build_project()
+	if await wait_for(func(): return app.trust_dialog.visible):
+		app.confirm_action()
+	check("trusted renamed Counter builds under beta.63", await wait_for(func(): return not app.busy and app.status == "Build passed.", 95))
+	app.run_project()
+	if await wait_for(func(): return app.trust_dialog.visible):
+		app.confirm_action()
+	check("actual renamed Counter runs", await wait_for(func(): return app.running, 60))
+	app.stop_project()
+	check("owned target stopped", await wait_for(func(): return not app.running))
+	print("SEMANTIC_REPLAY failures=", failures)
+	if failures == 0:
+		app.close_workspace()
+	else:
+		quit(1)
+
+func screenshot(name: String) -> void:
+	if DisplayServer.get_name() == "headless":
+		return
+	await process_frame
+	app.queue_redraw()
+	await RenderingServer.frame_post_draw
+	root.get_texture().get_image().save_png(fixture.path_join(name + ".png"))
+
+func refactor_shortcut(key: Key, shifted: bool = false) -> void:
+	pane.code.grab_focus()
+	if not await wait_for(func(): return pane.code.has_focus(), 5):
+		check("native CodeEdit regained focus", false)
+		return
+	for pressed in [true, false]:
+		var event := InputEventKey.new()
+		event.keycode = key
+		event.shift_pressed = shifted
+		event.pressed = pressed
+		Input.parse_input_event(event)
+	await process_frame
+
+func refactor_shortcuts() -> void:
+	var usages := KEY_F12 | KEY_MASK_SHIFT
+	check("fresh profile has F2 Rename Symbol and Shift+F12 Find Usages",
+		app.commands.rename_symbol.chord == KEY_F2 and app.commands.find_usages.chord == usages)
+	check("both defaults pass command and native Control conflict checks",
+		app.binding_conflict("rename_symbol", KEY_F2).is_empty() and app.binding_conflict("find_usages", usages).is_empty())
+	check("select native Counter handler declaration", choose("increment", "func increment"))
+	await refactor_shortcut(KEY_F12, true)
+	check("Shift+F12 finds the authored pressed handler",
+		await wait_for(func(): return pane.refactor.summary.contains("1 verified usages")))
+	await refactor_shortcut(KEY_F2)
+	check("F2 opens and focuses the native rename identifier input",
+		pane.refactor.renaming and pane.refactor.name_input.has_focus())
+	pane.refactor.name_input.text = "increase"
+	pane.refactor.request_preview()
+	await wait_for(func(): return not pane.refactor.pending)
+	check("keyboard-started rename retains the open-world member refusal",
+		not pane.refactor.can_apply and pane.refactor.summary.contains("outside the authored inventory"))
+	var platform := Platform.key()
+	check("save explicit semantic override and unbind",
+		app.session.commit({"keymap": {platform: {"rename_symbol": KEY_F9, "find_usages": KEY_NONE}}}))
+	app.load_keymap()
+	check("explicit semantic shortcut and unbind survive reload",
+		app.commands.rename_symbol.chord == KEY_F9 and app.commands.find_usages.chord == KEY_NONE)
+	var ticket: int = pane.refactor.ticket
+	await refactor_shortcut(KEY_F9)
+	check("the restored custom rename chord reaches the native input",
+		await wait_for(func(): return pane.refactor.ticket > ticket and pane.refactor.name_input.has_focus(), 5))
+	check("save prior platform overrides in the disposable profile",
+		app.session.commit({"keymap": {platform: {"quick_open": KEY_F2, "refresh_files": usages}}}))
+	app.load_keymap()
+	check("new defaults yield to both previous custom commands",
+		app.commands.quick_open.chord == KEY_F2 and app.commands.refresh_files.chord == usages
+		and app.commands.rename_symbol.chord == KEY_NONE and app.commands.find_usages.chord == KEY_NONE)
+	await refactor_shortcut(KEY_F2)
+	check("F2 dispatches the restored Quick Open shortcut", pane.navigation_picker.visible)
+	pane.navigation_picker.cancel()
+	app.change_binding("quick_open", KEY_NONE)
+	check("releasing the custom chord restores the available F2 default", app.commands.rename_symbol.chord == KEY_F2)
+
+func completion_key(key: Key, unicode: int = 0) -> void:
+	for pressed in [true, false]:
+		var event := InputEventKey.new()
+		event.keycode = key
+		event.unicode = unicode
+		event.pressed = pressed
+		Input.parse_input_event(event)
+
+func warm_completion() -> void:
+	var store = pane.documents
+	var code: CodeEdit = pane.code
+	var row := -1
+	for index in code.get_line_count():
+		if code.get_line(index).contains("<Rect height="):
+			row = index
+			break
+	if row < 0:
+		check("found the Counter GGX completion site", false)
+		return
+	var original := code.get_line(row)
+	var column := original.find("height")
+	for count in [1, 31]:
+		if count == 31:
+			for i in range(30):
+				store.new_file("src/modules/Model%02d.gogo" % i, "extends RefCounted\nvar score: int = 1\n")
+			pane.refresh()
+		for trial in range(6):
+			code.set_line(row, original.replace("height={5.0}", ""))
+			code.set_caret_line(row)
+			code.set_caret_column(column)
+			code.grab_focus()
+			await wait_for(func(): return not pane.language.busy())
+			if trial == 0:
+				pane.language.stop_worker()
+			completion_key(KEY_H, 104)
+			completion_key(KEY_E, 101)
+			var started := Time.get_ticks_usec()
+			completion_key(KEY_I, 105)
+			var offered := await wait_for(func(): return not pane.proposal.is_empty() and code.get_code_completion_options().any(
+				func(item): return str(item.get("display_text", "")).begins_with("height")), 16)
+			app.queue_redraw()
+			await RenderingServer.frame_post_draw
+			var shown := Time.get_ticks_usec()
+			if offered:
+				completion_key(KEY_ENTER)
+			var accepted := offered and await wait_for(func(): return code.get_line(row).contains("height"), 4)
+			print("WARM files=", count, " trial=", trial, " key_to_draw_ms=", (shown - started) / 1000.0, " offered=", offered, " accepted=", accepted)
+			check("authoritative completion was accepted", accepted)
+		code.set_line(row, original)
+		pane.sync_current_buffer()
+
+func live_compatibility() -> void:
+	app.choose_live(true)
+	check("beta.63 pair advertises Live View", app.live_opt_in)
+	app.run_project()
+	if await wait_for(func(): return app.trust_dialog.visible):
+		app.confirm_action()
+	var running := await wait_for(func(): return app.running and app.live != null and app.live_phase == "idle", 75)
+	check("beta.63 native Live View worker and game both connected", running)
+	if not running:
+		print("LIVE ", app.status, " ", app.live_status)
+		return
+	var pid: int = app.game.pid
+	app.leave_run_session()
+	pane.code.text = pane.code.text.replace('text="Counter"', 'text="Counter updated"')
+	pane.sync_current_buffer()
+	pane.save_current()
+	var applied := await wait_for(func(): return app.live_applied > 0 and not app.live_publishing, 45)
+	check("beta.63 saved edit applied and retained the running target", applied and app.running and app.game.pid == pid)
+	print("LIVE ", app.live_status)
+	app.stop_project()
+	check("Live View session stopped", await wait_for(func(): return not app.running))

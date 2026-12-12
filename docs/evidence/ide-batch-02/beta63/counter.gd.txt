@@ -1,0 +1,25 @@
+extends SceneTree
+
+func _initialize() -> void:
+	run.call_deferred()
+
+func run() -> void:
+	var expected := OS.get_environment("BATCH63_FIXTURE").path_join("Semantic Counter")
+	if not expected.is_absolute_path() or ProjectSettings.globalize_path("res://").trim_suffix("/") != expected:
+		quit(2)
+		return
+	var counter: Node = load("res://src/generated/launch.tscn").instantiate()
+	root.add_child(counter)
+	await process_frame
+	await process_frame
+	var button := counter.find_child("ProofIncrement", true, false)
+	var count := counter.find_child("ProofCount", true, false)
+	if button == null or count == null or str(count.get("text")) != "Count: 0":
+		quit(1)
+		return
+	button.emit_signal("pressed")
+	await process_frame
+	await process_frame
+	var passed: bool = str(count.get("text")) == "Count: 1" and counter.get("count") == 1
+	print("PASS native retained Counter increment through renamed local" if passed else "FAIL renamed Counter")
+	quit(0 if passed else 1)

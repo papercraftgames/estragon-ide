@@ -134,6 +134,10 @@ func show_section(index: int) -> void:
             choices("Code font size", "The editor uses the system monospace stack.", "code_size", State.SIZES)
             choices("Display scale", "Follow the operating system by default.", "zoom",
                 ["Automatic", "75%", "100%", "125%", "150%", "175%", "200%", "225%", "250%"])
+            heading("Source editor")
+            flag("Wrap long lines", "Wrap at the editor boundary.", "code_wrap")
+            flag("Show spaces and tabs", "Display whitespace marks in Code.", "code_whitespace")
+            flag("Pair code brackets", "Pair parentheses, square brackets and braces in ordinary Gogo code.", "code_pairs")
         2:
             heading("Version selection")
             row("New project versions", "Prefer the newest reviewed stable SDK, then its newest compatible Godot. Use a reviewed beta when no stable SDK is eligible.", label("Automatic", "Detail"))
