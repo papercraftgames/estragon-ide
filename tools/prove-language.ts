@@ -8,7 +8,7 @@ import { isAbsolute, join } from "node:path";
 const [engine, bootstrap, fixture, archive, version = sdkName.slice("estragon-".length, -".zip".length)] = process.argv.slice(2);
 assert([engine, bootstrap, fixture].every(path => path && isAbsolute(path)),
   "Usage: prove-language.ts ABSOLUTE_ENGINE ABSOLUTE_BOOTSTRAP NEW_FIXTURE [TARGET_ZIP SDK_VERSION]");
-assert(!archive || (isAbsolute(archive) && ["0.1.0-beta.61", "0.1.0-beta.62", "0.1.0-beta.63", "0.1.0-beta.64", "0.1.0-beta.65"].includes(version)));
+assert(!archive || (isAbsolute(archive) && ["0.1.0-beta.61", "0.1.0-beta.62", "0.1.0-beta.63", "0.1.0-beta.64", "0.1.0-beta.65", "0.1.0-beta.66"].includes(version)));
 mkdirSync(fixture);
 mkdirSync(join(fixture, "src"));
 writeFileSync(join(fixture, "project.godot"), "config_version=5\n[application]\nconfig/name=\"Language proof\"\n");
@@ -58,6 +58,20 @@ assert(signals.options.some(option => option.insert === "pressed"));
 
 const expressions = ask("expression", "extends Node2D\nvar rendered_value: int\nfunc update() -> void:\n    self.rendered_\n", "self.rendered_");
 assert(expressions.options.some(option => option.insert === "rendered_value"));
+
+if (version === "0.1.0-beta.66") {
+  for (const [receiver, declaration] of [
+    ["inferred", "var material := StandardMaterial3D.new()"],
+    ["explicit", "var material: StandardMaterial3D = StandardMaterial3D.new()"],
+  ]) {
+    const authored = `extends Node\nfunc update() -> void:\n    ${declaration}\n    material.`;
+    const unfiltered = ask(receiver + "-all-members", authored, "material.").options;
+    assert(unfiltered.length > 180);
+    assert(unfiltered.findIndex(option => option.insert === "roughness") >= 180);
+    const prefixed = ask(receiver + "-prefixed", authored + "rough", "material.rough").options;
+    assert(prefixed.some(option => option.insert === "roughness"));
+  }
+}
 
 const source = "extends Control\n" + element +
   'func build_view() -> Element:\n    return <Label text="café ☕" id="score_label" />\nfunc update() -> void:\n    var value = score_label\n';

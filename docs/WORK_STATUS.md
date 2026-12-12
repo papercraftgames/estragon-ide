@@ -326,3 +326,12 @@ at `b2ccb55fa5dc24680ee33c67bac1a160f41a125d`. Merged-main CI passed.
 ADR 0001 is accepted. [Native launch evidence](evidence/ide-01/README.md)
 
 The independently updateable compatibility catalog [#11](https://github.com/papercraftgames/estragon-ide/issues/11) remains queued.
+
+## IDE-QA-02 · Consolidated native QA
+
+[#106](https://github.com/papercraftgames/estragon-ide/issues/106) adopts the
+released beta.66 SDK and addresses the reopened startup branding, 3D
+transform and editor layout reports in one branch. The
+[evidence ledger](evidence/ide-qa-02/README.md) records pins, native checks
+and discretionary platform follow-ups. Owner review controls merge and
+issue disposition.

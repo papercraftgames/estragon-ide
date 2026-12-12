@@ -773,6 +773,10 @@ func setup_manager() -> void:
     supplied_engine = args[1] if args.size() == 2 else ""
     var preferred: String = session.values.get("engine_path", "")
     Timing.record("host_manager", manager_at)
+    if DisplayServer.get_name() != "headless":
+        # Present the live, laid-out overlay before loading the restored workbench.
+        await RenderingServer.frame_post_draw
+        Timing.record("host_startup_brand_draw", 0)
     await restore_workspace()
     if editing:
         return
@@ -2974,7 +2978,7 @@ func setup_ready(pair: Dictionary, path: String, sdk: Dictionary, data: Dictiona
         if engine_input != null:
             engine_input.text = path
         engine_status = "Reviewed Godot " + Catalog.engine_display(pair.pin) + " editor ready."
-        if editor.language != null and editor.documents != null:
+        if editor != null and editor.language != null and editor.documents != null:
             var active := Projects.manifest(editor.documents.root)
             if not active.is_empty() and active.engine == pair.pin:
                 editor.target_tools_changed(path)
@@ -4131,7 +4135,7 @@ func control_preview(action: String) -> void:
     elif action == "resize":
         if editor.designing:
             preview.resize(editor.canvas_size())
-    elif action in ["select", "navigate", "project_input", "fit", "zoom_in", "zoom_out", "toggle_audio", "handle_move", "handle_rotate", "handle_size", "cancel_handle"]:
+    elif action in ["select", "navigate", "project_input", "fit", "zoom_in", "zoom_out", "toggle_audio", "handle_move", "handle_rotate", "handle_size", "cancel_handle", "invalidate_handles"]:
         preview.action(action)
 
 func preview_input(event: Array) -> void:
@@ -4169,6 +4173,11 @@ func check_preview() -> void:
         elif event.size() == 3 and event[0] == "audio" and event[1] is bool and event[2] is bool:
             preview_audio_available = event[1]
             preview_listening = event[2]
+        elif preview.ready and event.size() == 3 and event[0] == "handle_status" and event[1] is String and event[2] == preview.selection_intent:
+            if not event[1].is_empty():
+                status = event[1].left(200)
+            elif not status.begins_with("Preview source differs"):
+                status = "Drag a transform handle to edit the authored source."
         elif preview.ready and event.size() in [2, 3] and event[0] == "selection_unavailable" and event[1] is String:
             if preview.provenance_supported and (event.size() != 3 or event[2] != preview.selection_intent):
                 continue
@@ -4194,6 +4203,9 @@ func check_preview() -> void:
             elif event[0] == "provenance_transform":
                 if preview_transform_valid(event[2]) and editor.select_committed_site(site):
                     editor.transform_preview_handle(event[2])
+                else:
+                    preview.action("invalidate_handles")
+                    status = "Refresh Preview before transforming a changed source tag."
             elif event[2] is int and event[2] > 0 and event[2] <= 4096:
                 pending_preview_site.clear()
                 if editor.select_committed_site(site):
@@ -4201,6 +4213,7 @@ func check_preview() -> void:
                 elif event[0] == "provenance_pick" and site.path != editor.active and editor.open_preview_source(site):
                     pending_preview_site = {"session": preview, "deadline": Time.get_ticks_msec() + 10000, "site": site, "count": event[2], "intent": event[3]}
                 else:
+                    preview.action("invalidate_handles")
                     status = "Preview source differs from the current authored revision: " + site.path
         elif preview.ready and event.size() == 4 and event[1] is String and event[2] is String \
                 and preview.mapping.has(event[1]) and event[2].length() <= 128:

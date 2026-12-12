@@ -32,11 +32,9 @@ copy(join(repo, "catalog/toolchains.json"), join(host, "toolchains.json"));
 for (const name of ["estragon-black.svg", "estragon-white.svg"]) {
   copy(join(repo, "docs/design/approved-ux/assets", name), join(host, "assets", name));
 }
-copy(join(repo, "shell/assets/estragon-boot.png"), join(host, "assets/estragon-boot.png"));
 copy(join(repo, "packaging/icons/estragon-tree-256.png"), join(host, "assets/estragon-tree.png"));
 // Godot native startup decodes the icon from the raw bytes in the exported pack.
 writeFileSync(join(host, "assets/estragon-tree.png.import"), '[remap]\n\nimporter="keep"\n', { flag: "wx" });
-writeFileSync(join(host, "assets/estragon-boot.png.import"), '[remap]\n\nimporter="keep"\n', { flag: "wx" });
 for (const name of readdirSync(join(repo, "shell/src")).filter(name => name.endsWith(".gogo"))) {
   copy(join(repo, "shell/src", name), join(host, "src", name));
 }
@@ -55,10 +53,12 @@ for (const [source, target] of [["project.godot.in", "project.godot"], ["gogo.co
   copy(join(payload, source), join(host, target));
 }
 const hostProject = join(host, "project.godot");
+// The engine boot blit is a single presentation at initial window size.
+// The native startup overlay owns the wordmark once the live viewport exists.
 writeFileSync(hostProject, readFileSync(hostProject, "utf8").replace("[application]",
   '[application]\nconfig/icon="res://assets/estragon-tree.png"\n' +
-  'boot_splash/image="res://assets/estragon-boot.png"\nboot_splash/bg_color=Color(1, 1, 1, 1)\n' +
-  'boot_splash/stretch_mode=0').replace('Color(0.055, 0.074, 0.106, 1)', 'Color(1, 1, 1, 1)'));
+  'boot_splash/show_image=false\nboot_splash/bg_color=Color(1, 1, 1, 1)')
+  .replace('Color(0.055, 0.074, 0.106, 1)', 'Color(1, 1, 1, 1)'));
 execFileSync("unzip", ["-q", archive, "-d", host]);
 
 const env = { ...process.env };

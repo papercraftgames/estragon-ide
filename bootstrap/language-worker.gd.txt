@@ -8,6 +8,7 @@ const Source = preload("res://addons/estragon/compiler/source.gd")
 const Parser = preload("res://addons/estragon/compiler/parser.gd")
 const CAPABILITIES = ["completion", "imports", "definition", "diagnostics", "symbols", "format", "design", "design_edit"]
 const MAX_REPLY = 4194304
+const COMPLETION_PAGE_BYTES := 1048576
 # The IDE retires idle workers at 90 seconds. This also bounds orphan lifetime.
 const IDLE_LIMIT_MS := 92000
 
@@ -220,10 +221,26 @@ func complete(request: Dictionary, reply: Dictionary, scope, source: String, tex
 		reply.hint = model.call_hint(text, source, lexical, row, col)
 	else:
 		var options: Array = model.candidates(text, source, lexical, row, col)
-		reply.options = options.slice(0, 180)
-		for option in reply.options:
+		var start := 0
+		if request.get("completion_dependencies") == request.get("dependency_revision"):
+			start = clampi(int(request.get("completion_start", 0)), 0, options.size())
+		reply.options = []
+		var remaining := COMPLETION_PAGE_BYTES
+		for index in range(start, options.size()):
+			var option: Dictionary = options[index]
 			if not option.get("imports", []).is_empty():
 				option.plan = model.import_plan(text, source, option.imports, row)
+			var cost := JSON.stringify(option).to_utf8_buffer().size() + 1
+			if cost > remaining and not reply.options.is_empty():
+				reply.completion_next = index
+				var column := int(option.get("start", col))
+				reply.completion_prefix = lexical.lines[row].substr(column, col - column)
+				break
+			if cost > COMPLETION_PAGE_BYTES:
+				reply.error = "A completion item exceeds the language worker’s reply limit. Refine the prefix to view other matches."
+				break
+			remaining -= cost
+			reply.options.append(option)
 		reply.hint = model.call_hint(text, source, lexical, row, col)
 	return true
 

@@ -14,7 +14,7 @@ tracks the remaining IDE work.
 
 Use a Linux x86-64 desktop, Node 24 with Corepack/Yarn for contributor setup,
 and `unzip`. Obtain the
-[beta.65 ZIP and matching checksum](https://github.com/papercraftgames/Estragon/releases/tag/v0.1.0-beta.65)
+[beta.66 ZIP and matching checksum](https://github.com/papercraftgames/Estragon/releases/tag/v0.1.0-beta.66)
 and extract the editor binary from the
 [official Godot 4.7 Linux x86-64 archive](https://github.com/godotengine/godot-builds/releases/tag/4.7-stable).
 Supply the executable and archives explicitly. Bootstrap verifies the published
@@ -23,8 +23,8 @@ checksum and the exact upstream engine pin.
 ```sh
 corepack yarn@1.22.22 node --experimental-strip-types tools/bootstrap.ts \
   /absolute/Godot_v4.7-stable_linux.x86_64 \
-  /absolute/estragon-0.1.0-beta.65.zip \
-  /absolute/estragon-0.1.0-beta.65.zip.sha256 \
+  /absolute/estragon-0.1.0-beta.66.zip \
+  /absolute/estragon-0.1.0-beta.66.zip.sha256 \
   /absolute/new-proof-directory
 ```
 
@@ -39,9 +39,9 @@ Create uses the recommended reviewed SDK and Godot pair. The resolver prefers
 the newest compatible stable SDK and falls back to the newest eligible beta
 when no stable SDK is available. For the same SDK, it prefers the newest
 compatible Godot version. Choose an exact pair in the project form to override
-the recommendation. The current beta.65 recommendation includes faster cold GGX
-property completion. Existing projects gain it after an explicit project
-toolchain change to beta.65.
+the recommendation. The current beta.66 recommendation includes inferred native member
+completion and GGX material validation fixes. Existing projects adopt these
+through an explicit project toolchain change.
 
 The IDE verifies a located editor and downloads missing reviewed artifacts
 when automatic downloads are enabled. **Toolchains** lists the recommendation,
@@ -122,8 +122,8 @@ under `src/`, select the launch entry, and use the Explorer filter or the
 Outline to navigate. The lockfile, generated settings and supported text
 assets open read only. The project tree excludes generated scripts and
 dependencies. Drag the split dividers or use **View → Resize panels**.
-Double-click **Code** to toggle an editor-only view and double-click again
-to restore pane visibility and dimensions.
+Double-click **Code** or a document tab to toggle the editor-only view.
+Double-click again to restore pane visibility and dimensions.
 
 Use **Ctrl + S** to save, **Ctrl + Shift + S** to save all, **Ctrl + W** to
 close the current tab, **Ctrl + Alt + F** to format, **Ctrl + F** to search
@@ -237,9 +237,12 @@ occurrences share a tag, click the instance in the canvas. Editing still
 requires supported source and property metadata. Older SDKs retain their
 existing literal-ID and supported native primitive selection. Choose **Select** to pick nodes, **Pan** or **Orbit** to drag the view,
 and **Interact** to send input to the running preview. Scroll to zoom.
-In 3D, drag an axis endpoint on a selected node with an editable literal
-position to change its source. **Refresh Preview** validates the saved
-source and starts a fresh preview. **Close** stops its process.
+In 3D, use **Move**, **Rotate** or **Scale**, then drag an axis endpoint
+or rotation ring on the selected node. The Preview shows the change while
+you drag. Releasing the handle adds an undoable source edit for a supported
+literal or omitted transform field. Press Esc to cancel the drag.
+**Refresh Preview** saves and validates the edited source and starts a
+fresh preview. **Close** stops its process.
 
 **Run** opens the session view with the entry, pinned SDK and engine,
 process status and output. The game's native window accepts ordinary
@@ -305,8 +308,8 @@ bootstrap, plus the official matching template TPZ.
 ```sh
 corepack yarn@1.22.22 node --experimental-strip-types tools/package-linux.ts \
   /absolute/Godot_v4.7-stable_linux.x86_64 \
-  /absolute/estragon-0.1.0-beta.65.zip \
-  /absolute/estragon-0.1.0-beta.65.zip.sha256 \
+  /absolute/estragon-0.1.0-beta.66.zip \
+  /absolute/estragon-0.1.0-beta.66.zip.sha256 \
   /absolute/Godot_v4.7-stable_export_templates.tpz \
   /absolute/new-package-output
 ```

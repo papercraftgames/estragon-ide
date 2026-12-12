@@ -999,3 +999,25 @@ state. Publish Explorer batches only for the current workspace and request.
 Keep inactive clean source closed until selected. Exact language, build
 and runtime authority continue through the independently locked worker.
 [Startup trace and native replay](evidence/ide-startup-58/README.md)
+
+## ADR 0037 · Live startup branding and source-backed 3D handles
+
+**Proposed in #106.** The live native startup overlay owns the approved
+wordmark. Godot presents the initial background before the scene is ready.
+Its one-time boot image cannot follow the saved window's native transition.
+The overlay uses the current client viewport and theme. Native window
+restoration and deferred workbench mounting continue on their existing paths.
+
+Use the released beta.66 host and keep exact project locks. Project workers
+return the SDK's prefix-filtered completion list within a byte budget.
+The native popup offers continuation for a list that exceeds that budget.
+Continuation and acceptance use the active source, caret and toolchain checks.
+
+Classify a final direct build view as static when local setup precedes it
+at the same function-body indentation. Branches and dynamic children still
+use runtime provenance without gaining arbitrary source edits. The verified
+unique 3D occurrence supplies its parent transform and native defaults.
+Dragging temporarily changes the project worker's native node and release
+reuses the Designer draft transaction. The existing editor-only layout
+override receives native Code and document-tab double-clicks.
+[Evidence](evidence/ide-qa-02/README.md)

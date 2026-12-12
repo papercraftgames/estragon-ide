@@ -21,7 +21,6 @@ func _initialize() -> void:
 		quit(1)
 		return
 	if not FileAccess.file_exists("res://toolchains.json") \
-			or not FileAccess.file_exists("res://assets/estragon-boot.png") \
 			or not ResourceLoader.exists("res://assets/estragon-black.svg", "Texture2D") \
 			or not ResourceLoader.exists("res://assets/estragon-white.svg", "Texture2D") \
 			or DirAccess.dir_exists_absolute("res://docs/design/approved-ux"):
@@ -42,6 +41,7 @@ func verify_renderer(expected: String) -> bool:
 	# Godot omits project settings equal to its defaults from exported packs.
 	var method: String = ProjectSettings.get_setting("rendering/renderer/rendering_method")
 	var low_processor_mode := false
+	var boot_image_disabled := false
 	for index in range(config.get_32()):
 		var key := config.get_buffer(config.get_32()).get_string_from_utf8()
 		var value := config.get_buffer(config.get_32())
@@ -49,8 +49,10 @@ func verify_renderer(expected: String) -> bool:
 			method = str(bytes_to_var(value))
 		elif key == "application/run/low_processor_mode":
 			low_processor_mode = bytes_to_var(value) == true
+		elif key == "application/boot_splash/show_image":
+			boot_image_disabled = bytes_to_var(value) == false
 		elif key.begins_with("rendering/renderer/rendering_method.") \
 				or key.begins_with("rendering/rendering_device/driver") \
 				or key.begins_with("rendering/gl_compatibility/driver"):
 			return false
-	return method == expected and low_processor_mode
+	return method == expected and low_processor_mode and boot_image_disabled

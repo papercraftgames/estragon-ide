@@ -154,6 +154,10 @@ var proposal: Dictionary
 var file_rows: Dictionary
 var palette: Dictionary
 var editor_only: bool
+var tab_previous_click: String
+var tab_first_click: String
+var tab_double_press: bool
+var tab_toggle_on_release := -1
 var code_font_base := 14
 var code_wrap: bool
 var code_pairs: bool
@@ -401,6 +405,8 @@ func connect_controls() -> void:
     files.item_collapsed.connect(tree_collapsed)
     files.item_mouse_selected.connect(tree_mouse)
     tab_bar.tab_changed.connect(select_tab)
+    tab_bar.gui_input.connect(document_tab_input)
+    tab_bar.tab_clicked.connect(document_tab_clicked)
     tab_bar.tab_close_pressed.connect(close_tab_at)
     tab_bar.active_tab_rearranged.connect(reorder_tab)
     open_designer_source_button_2.pressed.connect(open_designer_source)
@@ -524,6 +530,7 @@ func make_code(source: bool) -> CodeEdit:
     if source:
         control.set_script(Acceptance)
         control.set("estragon_accept", accept_from.bind(control))
+        control.set_code_completion_prefixes(["."])
         control.text_changed.connect(edited_from.bind(control))
         control.code_completion_requested.connect(complete_from.bind(control))
         control.symbol_lookup_on_click = true
@@ -1328,6 +1335,27 @@ func reorder_tab(_index: int) -> void:
         tabs.append(str(tab_bar.get_tab_metadata(index)))
     queue_workspace_save()
 
+func document_tab_input(event: InputEvent) -> void:
+    if not event is InputEventMouseButton or event.button_index != MOUSE_BUTTON_LEFT:
+        return
+    if event.pressed:
+        tab_first_click = tab_previous_click
+        tab_previous_click = ""
+        tab_double_press = event.double_click
+        tab_toggle_on_release = -1
+    else:
+        var index := tab_toggle_on_release
+        tab_toggle_on_release = -1
+        tab_double_press = false
+        if index >= 0 and not get_viewport().gui_is_dragging() and tab_bar.get_tab_idx_at_point(event.position) == index:
+            toggle_editor_only()
+
+func document_tab_clicked(index: int) -> void:
+    # TabBar emits this only after its native close and overflow hit tests.
+    tab_previous_click = str(tab_bar.get_tab_metadata(index))
+    if tab_double_press and tab_previous_click == tab_first_click:
+        tab_toggle_on_release = index
+
 func select_document(path: String, sync_buffer: bool = true) -> void:
     if TreeFiles.valid(path):
         var restored := documents.open_file(path)
@@ -1510,7 +1538,7 @@ func _input(event: InputEvent) -> void:
     if not designing and event is InputEventKey and event.pressed and not event.ctrl_pressed and not event.meta_pressed and not event.alt_pressed:
         if code_pairs and code.editable and (event.keycode in [KEY_ENTER, KEY_KP_ENTER, KEY_BACKSPACE] or event.unicode > 0 and "()[]{}".contains(String.chr(event.unicode))):
             code.auto_brace_completion_enabled = pairing_context()
-        if event.unicode > 0 and String.chr(event.unicode).is_valid_identifier():
+        if event.unicode > 0 and (String.chr(event.unicode).is_valid_identifier() or String.chr(event.unicode) == "."):
             typed_at = Time.get_ticks_usec()
             Timing.record("completion_native_key", typed_at)
         elif event.keycode == KEY_BACKSPACE:
@@ -1611,7 +1639,7 @@ func complete_after_typing() -> void:
     if code.has_focus() and not designing and not code.has_selection() and code.get_caret_count() == 1:
         var column := code.get_caret_column()
         var line: String = code.get_line(code.get_caret_line())
-        if column > 0 and (line[column - 1].is_valid_identifier() or line[column - 1].is_valid_int()):
+        if column > 0 and (line[column - 1].is_valid_identifier() or line[column - 1].is_valid_int() or line[column - 1] == "."):
             complete()
 
 func sync_designer_caret() -> void:
@@ -1959,6 +1987,8 @@ func target_tools_changed(engine: String, force: bool = false) -> void:
         prepare_source_tools()
 
 func invalidate_target(clear_projection: bool = true) -> void:
+    if preview_has_frame:
+        preview_action.emit("invalidate_handles")
     if clear_projection:
         projected = null
     design_current = false
@@ -3124,6 +3154,10 @@ func language_result(reply: Dictionary, job: Dictionary) -> void:
     for option in reply.get("options", []):
         code.add_code_completion_option(int(option.kind), option.text, option.get("insert", option.text),
             code.get_theme_color("font_color"), null, option)
+    if int(reply.get("completion_next", 0)) > 0:
+        var title := str(reply.get("completion_prefix", "")) + " › More completions…"
+        code.add_code_completion_option(CodeEdit.KIND_PLAIN_TEXT, title, "", code.get_theme_color("font_color"),
+            null, {"completion_next": reply.completion_next})
     code.update_code_completion_options(true)
     code.set_code_hint(reply.get("hint", ""))
     if typed_at > 0 and not reply.get("options", []).is_empty():
@@ -3203,6 +3237,10 @@ func accept_completion(replace: bool) -> void:
         return
     var option: Dictionary = code.get_code_completion_option(index).get("default_value", {})
     code.cancel_code_completion()
+    if option.has("completion_next"):
+        request_target("completion", {"selection": proposal.selection, "completion_start": option.completion_next,
+            "completion_dependencies": proposal.dependency_revision})
+        return
     language.verify_completion(option, proposal, replace)
 
 func apply_completion(option: Dictionary, approved: Dictionary, replace: bool) -> void:
