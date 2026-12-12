@@ -1,8 +1,10 @@
 # Cumulative owner acceptance
 
-Use the local candidate, exact versions and current blockers in the
-[final engineering handoff](ide-final-02/README.md). Start with Counter
-and a disposable source-only copy of [Arcade Preview](ide-batch-04/fixture).
+Use the reviewed candidate and the exact versions in the
+[revised engineering evidence](ide-final-03/README.md). The
+[PR #101 handoff](ide-final-02/README.md) retains the earlier signed
+package and Mobile renderer evidence. Start with Counter and a
+disposable source-only copy of [Arcade Preview](ide-batch-04/fixture).
 The [33-issue ledger](ide-final-acceptance/issue-ledger.md) links to the four
 merged batches. PR #97 delivered the beta.64 host and guarded application
 rename. PR #99 delivered the stock native chooser and desktop visual
@@ -25,7 +27,15 @@ evidence. Projects can retain reviewed beta.61–.64 locks.
 | Malformed Preferences icon | **PASS** shared, scalable settings cog with a centered hub in Light and Dark and compact Retina rendering. [Header and menu evidence](ide-qa-01/README.md#acceptance-evidence) |
 | Thin Designer Undo and Redo glyphs | **PASS** grouped source Undo/Redo through the toolbar and keyboard, followed by an updated native render after each saved revision. The compact toolbar retains accessible icon-only controls. [Source history replay](ide-qa-01/README.md#designer-source-history) |
 
-Keep [#37](https://github.com/papercraftgames/estragon-ide/issues/37), [#31](https://github.com/papercraftgames/estragon-ide/issues/31) and [#1](https://github.com/papercraftgames/estragon-ide/issues/1) open for owner disposition. The engineering review and native replays precede owner visual and interaction acceptance, merge and any release.
+The revised [owner policy in #100](https://github.com/papercraftgames/estragon-ide/issues/100)
+tracks implementation and optional owner verification separately. The owner
+can close completed implementation trackers after review and choose when
+to run the checklist below. The remaining implementation disposition for
+[#37](https://github.com/papercraftgames/estragon-ide/issues/37),
+[#31](https://github.com/papercraftgames/estragon-ide/issues/31) and
+[#1](https://github.com/papercraftgames/estragon-ide/issues/1) follows the
+actual defects recorded in #100. Batch 4 delivered the approved desktop
+export matrix in #66.
 
 ## Outstanding physical and platform checks
 

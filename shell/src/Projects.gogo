@@ -12,13 +12,17 @@ const ENGINE_VERSION = Platform.VERSION
 const LOCK = ".estragon-ide-lock"
 const PREVIOUS_PROJECT_CONFIG = "9710b59b0de524ed07e68344019a7bd889a110467172003574283035ff2de267"
 const LAYOUT = "addons/estragon"
+const EDITOR_DISCOVERY_MS = 2000
+# A selected, digest-matched copy can spend five seconds in its first
+# OS launch before printing the version. Allow headroom for that one probe.
+const SELECTED_EDITOR_MS = 8000
 const ENTRIES = ["src/Counter.gogo", "src/Blank.gogo", "src/Design2D.gogo", "src/Design3D.gogo"]
 const TEMPLATES = ["counter", "blank", "design2d", "design3d"]
 
 static func compatible(tag: String, engine: Dictionary) -> bool:
     return not Catalog.exact(tag, engine).is_empty()
 
-static func discover_engine(supplied: String, preferred: String, pin: Dictionary = {}) -> String:
+static func discover_engine(supplied: String, preferred: String, pin: Dictionary = {}, cancelled: Callable = Callable()) -> String:
     var direct := PackedStringArray([preferred, supplied])
     if OS.get_name() == "Linux":
         direct.append_array(["/usr/local/bin/godot", "/usr/bin/godot"])
@@ -38,10 +42,13 @@ static func discover_engine(supplied: String, preferred: String, pin: Dictionary
             direct.append(folder.path_join("godot4.exe"))
     var visited := {}
     for candidate in direct:
-        if visited.has(candidate):
+        var path := engine_executable(candidate, OS.get_name())
+        if path.is_empty() or visited.has(path):
             continue
-        visited[candidate] = true
-        var result := inspect_engine(candidate, pin)
+        visited[path] = true
+        if cancelled.is_valid() and cancelled.call():
+            return ""
+        var result := inspect_engine(path, pin, cancelled, EDITOR_DISCOVERY_MS)
         if result.has("path"):
             return result.path
     return ""
@@ -59,7 +66,7 @@ static func editor_digest_matches(path: String, digest: String) -> bool:
     return Files.safe_path(path) and FileAccess.file_exists(path) \
         and FileAccess.get_size(path) <= 512 * 1024 * 1024 and FileAccess.get_sha256(path) == digest
 
-static func inspect_engine(candidate: String, pin: Dictionary = {}) -> Dictionary:
+static func inspect_engine(candidate: String, pin: Dictionary = {}, cancelled: Callable = Callable(), timeout_ms: int = SELECTED_EDITOR_MS) -> Dictionary:
     var path := engine_executable(candidate, OS.get_name())
     var artifact := Catalog.engine_for(pin if not pin.is_empty() else Platform.pin())
     if artifact.is_empty() or artifact.host != Platform.key():
@@ -68,16 +75,21 @@ static func inspect_engine(candidate: String, pin: Dictionary = {}) -> Dictionar
         return {"error": "Choose a local Godot editor executable without symlinks, or the official Godot.app bundle on macOS."}
     if not editor_digest_matches(path, artifact.sha256):
         return {"error": "The editor checksum differs from the reviewed " + str(artifact.version) + " build."}
+    if cancelled.is_valid() and cancelled.call():
+        return {"error": "Toolchain setup cancelled."}
     # Only run the version probe after accepting the official digest.
     var probe := OS.execute_with_pipe(path, ["--version"], false)
     if probe.is_empty():
         return {"error": "The editor matches the reviewed checksum, but Godot could not be started. Check that the file is executable and that your operating system allows it to open."}
-    var deadline := Time.get_ticks_msec() + 2000
+    var deadline := Time.get_ticks_msec() + timeout_ms
     while OS.is_process_running(probe.pid):
+        if cancelled.is_valid() and cancelled.call():
+            OS.kill(probe.pid)
+            return {"error": "Toolchain setup cancelled."}
         if Time.get_ticks_msec() >= deadline:
             OS.kill(probe.pid)
-            return {"error": "The editor matches the reviewed checksum, but Godot --version timed out. Open this editor normally to resolve any operating system prompt, then locate it again or select an installed copy."}
-        OS.delay_msec(2)
+            return {"error": "The reviewed editor did not finish Godot --version within %.0f seconds. Check for an operating system prompt or select an installed copy." % (timeout_ms / 1000.0)}
+        OS.delay_msec(10)
     var stream: FileAccess = probe.stdio
     var reported := stream.get_buffer(256).get_string_from_utf8().strip_edges()
     var exit_code := OS.get_process_exit_code(probe.pid)

@@ -34,7 +34,8 @@
 | IDE-BATCH-04 | [#91](https://github.com/papercraftgames/estragon-ide/issues/91) | [Project management, desktop artifacts and final engineering review](evidence/ide-batch-04/README.md) |
 | Final engineering acceptance | [#96](https://github.com/papercraftgames/estragon-ide/issues/96) | Exact released beta.64, Preview provenance, guarded application rename and cumulative native candidate evidence. [Engineering ledger](evidence/ide-final-acceptance/README.md) |
 | IDE-QA-01 | [#98](https://github.com/papercraftgames/estragon-ide/issues/98) | Stock Godot native file dialogs, shared wordmark alignment, Preferences cog and Designer source history controls. [Desktop QA evidence](evidence/ide-qa-01/README.md) |
-| IDE-FINAL-02 | [#100](https://github.com/papercraftgames/estragon-ide/issues/100) | Controlled startup diagnosis, completion and Build latency, exact editor version verification, and the remaining desktop matrix. [Engineering evidence](evidence/ide-final-02/README.md) |
+| IDE-FINAL-02 | [#100](https://github.com/papercraftgames/estragon-ide/issues/100) | Owner-merged PR #101 established the startup baseline, Mobile renderer and Build acknowledgement. [Engineering evidence](evidence/ide-final-02/README.md) |
+| Revised final implementation | [#100](https://github.com/papercraftgames/estragon-ide/issues/100) | Finish IDE startup, cold source tooling, Build transition and editor probe. Track optional platform and owner verification separately from implementation. |
 
 The [approved redesign (#31)](https://github.com/papercraftgames/estragon-ide/issues/31)
 is sequential. Start each phase only after the owner accepts its predecessor

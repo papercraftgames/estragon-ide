@@ -31,9 +31,12 @@ var catalog_failure: bool
 var retry_after: int
 var discover_releases: bool
 
+static func cache_directory() -> String:
+    return OS.get_cache_dir().path_join("estragon-ide")
+
 func initialize(work_offline: bool) -> void:
     offline = work_offline
-    cache = OS.get_cache_dir().path_join("estragon-ide")
+    cache = cache_directory()
     store = Store.new(cache)
     timer = Timer.new()
     timer.wait_time = 0.2

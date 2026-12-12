@@ -1,7 +1,14 @@
 # Work status
 
-**Final outstanding engineering · Owner review.** Branch `ide-final-02`
-starts at owner-merged main `17cb5e0f6c184ead60b0a7db3afded59e5efc6c0`.
+**Final outstanding engineering · Revised implementation.** Branch `ide-final-03`
+starts at owner-merged main `55d5c1bc35f737b2187343762807e462d4b3e2c5`.
+PR #101 delivered the approved macOS Mobile renderer, immediate Build
+acknowledgement and working persistent completion. The revised assignment
+addresses the remaining startup, source-tool preparation, Build transition
+and first-launch probe costs. Optional desktop/device checks are tracked
+separately. [Revised implementation and evidence](evidence/ide-final-03/README.md)
+
+**Final engineering baseline · Owner-merged PR #101.**
 The [engineering evidence](evidence/ide-final-02/README.md) records startup,
 completion, Build feedback, editor verification and the remaining desktop
 matrix. The [owner checklist](evidence/cumulative-owner-acceptance.md) tracks
