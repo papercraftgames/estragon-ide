@@ -1021,3 +1021,19 @@ Dragging temporarily changes the project worker's native node and release
 reuses the Designer draft transaction. The existing editor-only layout
 override receives native Code and document-tab double-clicks.
 [Evidence](evidence/ide-qa-02/README.md)
+
+## ADR 0038 · Released observable component IDs
+
+**Proposed in #108.** The independent IDE host and the reviewed
+recommendation for new projects use the published beta.67 SDK. Existing
+locks keep their exact SDK and engine until a validated Change versions
+operation. Keep compiler, reconciliation and source-only completion
+authority in the released SDK selected by the project's lock.
+
+The SDK publishes the actual mounted node to the declaring component's
+nullable typed ID and signals identity changes. Render expressions can
+pass that reference directly to a retained behavior component. Native
+transform animation does not change ID identity. Changes to ID
+declarations or generated signals follow the existing Live View contract
+and require a normal Build and Restart.
+[Release and native evidence](evidence/ide-sdk-108/README.md)
