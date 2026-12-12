@@ -31,6 +31,11 @@ var dragged_axis := -1
 var handle_mode := "move"
 var drag_origin := 0.0
 var delta_units := 0.0
+var drag_field := ""
+var drag_base := Vector3.ZERO
+var drag_value := Vector3.ZERO
+var drag_position := Vector3.ZERO
+var drag_direction := Vector3.ZERO
 var mounting := false
 var preview_authorized := false
 var live_target: RefCounted
@@ -303,18 +308,29 @@ func read_view_command(message: Array) -> void:
 		stream_active = message[1]
 		if stream_active:
 			next_frame = 0
+		else:
+			cancel_handle()
 	elif message.size() == 2 and message[0] == "resize" and message[1] is Vector2i:
-		canvas.size = message[1].clamp(Vector2i(96, 64), Vector2i(1024, 768))
+		var size: Vector2i = message[1].clamp(Vector2i(96, 64), Vector2i(1024, 768))
+		if canvas.size != size:
+			cancel_handle()
+			canvas.size = size
 	elif message.size() == 2 and message[0] == "action" and message[1] is String:
 		match message[1]:
-			"fit": fit_camera()
+			"fit":
+				cancel_handle()
+				fit_camera()
 			"select": toggle_inspect(true)
 			"navigate": toggle_inspect(true)
 			"project_input": toggle_inspect(false)
 			"handle_move", "handle_rotate", "handle_size":
 				cancel_handle()
 				handle_mode = message[1].trim_prefix("handle_")
+				report_handle_status()
 			"cancel_handle": cancel_handle()
+			"invalidate_handles":
+				cancel_handle()
+				selected_site = []
 			"toggle_audio":
 				if audio_available:
 					audio_listening = not audio_listening
@@ -322,9 +338,11 @@ func read_view_command(message: Array) -> void:
 						audio_prior_mute = AudioServer.is_bus_mute(0)
 					AudioServer.set_bus_mute(0, audio_prior_mute if audio_listening else true)
 					pipe.send(["audio", true, audio_listening])
-			"zoom_in": zoom_at(Vector2(canvas.size) * 0.5, 1.12)
-			"zoom_out": zoom_at(Vector2(canvas.size) * 0.5, 1.0 / 1.12)
+			"zoom_in", "zoom_out":
+				cancel_handle()
+				zoom_at(Vector2(canvas.size) * 0.5, 1.12 if message[1] == "zoom_in" else 1.0 / 1.12)
 	elif message.size() == 2 and message[0] == "view" and message[1] is Array:
+		cancel_handle()
 		restore_camera(message[1])
 	elif message.size() in [4, 5] and message[0] == "pointer" and message[1] is Vector2 and message[1].is_finite():
 		var event: InputEventMouse
@@ -463,10 +481,12 @@ func select_source(path: String, id: String) -> void:
 					site[3] = {}
 					select_runtime(site)
 					pipe.send(["provenance_selection", site[5], found.size(), selection_intent])
+					report_handle_status()
 					return
 		if found.size() == 1:
 			select_runtime(found[0])
 			pipe.send(["provenance_selection", found[0][5], 1, selection_intent])
+			report_handle_status()
 		else:
 			select_runtime([])
 			report_no_selection("Several live instances share this source site. Click an occurrence in Preview." if found.size() > 1 else "No corresponding committed native instance.")
@@ -489,16 +509,40 @@ func select_runtime(site: Array) -> void:
 	provenance_selection = site[5] if site.size() > 5 else {}
 	surface.queue_redraw()
 
+func report_handle_status() -> void:
+	if camera == null or not is_instance_valid(selected):
+		return
+	var reason := ""
+	if not committed_selection_current() or selected_site.is_empty() or not selected_site[4]:
+		reason = "Refresh Preview to use transforms on the current authored revision."
+	elif not selected_site[3].has(handle_mode):
+		var field: String = {"move": "Position", "rotate": "Rotation", "size": "Scale"}[handle_mode]
+		reason = field + " handles require a single editable occurrence and a literal or omitted field. Bound transforms remain read only."
+	elif not handle_visible():
+		reason = "The selected transform is outside the camera view or its parent transform is singular."
+	pipe.send(["handle_status", reason, selection_intent])
+
+func committed_selection_current() -> bool:
+	return provenance_selection.is_empty() or (is_instance_valid(selected) and
+		provenance.lookup(selected, provenance_selection.generation, provenance_selection.site.revision).status == "ok")
+
 func gesture(event: InputEvent) -> void:
 	if event is InputEventMouseButton:
 		match event.button_index:
 			MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN:
 				if event.pressed:
+					cancel_handle()
 					zoom_at(event.position, 1.12 if event.button_index == MOUSE_BUTTON_WHEEL_UP else 1.0 / 1.12)
 			MOUSE_BUTTON_LEFT:
 				if event.pressed:
 					dragged_axis = axis_at(event.position)
 					if dragged_axis >= 0:
+						if camera != null:
+							drag_field = "rotation_degrees" if handle_mode == "rotate" else selected_site[3][handle_mode]
+							drag_base = selected.get(drag_field)
+							drag_value = drag_base
+							drag_position = selected.position
+							drag_direction = axis_3d(dragged_axis)
 						drag_origin = drag_coordinate(event.position)
 						if not is_finite(drag_origin):
 							cancel_handle()
@@ -509,6 +553,7 @@ func gesture(event: InputEvent) -> void:
 					apply_handle()
 	elif event is InputEventMouseMotion:
 		if event.button_mask & MOUSE_BUTTON_MASK_RIGHT:
+			cancel_handle()
 			if mode == "3D":
 				yaw -= event.relative.x * 0.009
 				pitch = clampf(pitch + event.relative.y * 0.009, -1.40, 1.40)
@@ -516,15 +561,25 @@ func gesture(event: InputEvent) -> void:
 				pan += event.relative
 			update_camera()
 		elif dragged_axis >= 0 and event.button_mask & MOUSE_BUTTON_MASK_LEFT and is_instance_valid(selected):
+			if not committed_selection_current() or not drag_field.is_empty() and not drag_value.is_equal_approx(selected.get(drag_field)):
+				cancel_handle()
+				return
 			var coordinate := drag_coordinate(event.position)
 			if is_finite(coordinate):
 				var delta := coordinate - drag_origin
 				if handle_mode == "rotate":
 					delta_units = snappedf(rad_to_deg(wrapf(delta, -PI, PI)), 1.0)
 				else:
-					if handle_mode == "size" and selected_site[3][handle_mode] == "scale":
-						delta /= 1.0 if selected is Node3D else 42.0
+					if handle_mode == "size" and selected_site[3][handle_mode] == "scale" and camera == null:
+						delta /= 42.0
 					delta_units = snappedf(clampf(delta, -360.0, 360.0), 0.01)
+				if not drag_field.is_empty():
+					var value := drag_base
+					value[dragged_axis] += delta_units
+					if handle_mode == "size" and (drag_base[dragged_axis] <= 0.0 or value[dragged_axis] <= 0.0):
+						return
+					selected.set(drag_field, value)
+					drag_value = selected.get(drag_field)
 				surface.queue_redraw()
 
 func zoom_at(point: Vector2, factor: float) -> void:
@@ -538,20 +593,27 @@ func zoom_at(point: Vector2, factor: float) -> void:
 
 func apply_handle() -> void:
 	var index := dragged_axis
-	dragged_axis = -1
-	if absf(delta_units) >= 0.01 and not selected_site.is_empty() and is_instance_valid(selected):
+	if not is_instance_valid(selected) or not committed_selection_current() \
+			or not drag_field.is_empty() and not drag_value.is_equal_approx(selected.get(drag_field)):
+		cancel_handle()
+		return
+	var delta := delta_units
+	cancel_handle()
+	if absf(delta) >= 0.01 and not selected_site.is_empty() and is_instance_valid(selected):
 		var current := sites(selected_site[0], selected_site[1])
 		if current.size() == 1 and current[0][2] == selected and current[0][4] and current[0][3].has(handle_mode):
-			var edit := [handle_mode, index, delta_units]
+			var edit := [handle_mode, index, delta]
 			if provenance == null:
 				pipe.send(["transform", selected_site[0], selected_site[1], edit])
 			elif provenance.lookup(selected, provenance_selection.generation, provenance_selection.site.revision).status == "ok":
 				pipe.send(["provenance_transform", provenance_selection, edit, selection_intent])
 			caption.text = "Handle edit sent · refresh Preview after reviewing source"
-	delta_units = 0.0
-	surface.queue_redraw()
 
 func cancel_handle() -> void:
+	if not drag_field.is_empty():
+		if is_instance_valid(selected) and drag_value.is_equal_approx(selected.get(drag_field)):
+			selected.set(drag_field, drag_base)
+		drag_field = ""
 	dragged_axis = -1
 	delta_units = 0.0
 	if is_instance_valid(surface):
@@ -613,6 +675,7 @@ func pick(point: Vector2) -> void:
 			best[3] = {}
 		select_runtime(best)
 		pipe.send(["provenance_pick", best[5], matches.size(), selection_intent])
+		report_handle_status()
 		return
 	var unique: bool = matches.size() == 1 and best[4]
 	select_runtime(best if unique else [])
@@ -672,11 +735,17 @@ func axis_3d(index: int) -> Vector3:
 	local[index] = 1.0
 	if handle_mode == "size":
 		local = Basis.from_euler(selected.rotation, selected.rotation_order) * local
+	elif handle_mode == "rotate":
+		var angles: Vector3 = selected.rotation
+		var basis := Basis.from_euler(angles, selected.rotation_order)
+		angles[index] += 0.01
+		var step := Basis.from_euler(angles, selected.rotation_order) * basis.transposed()
+		local = step.get_rotation_quaternion().get_axis().normalized()
 	return local
 
 func parent_3d() -> Transform3D:
 	var parent := selected.get_parent_node_3d() as Node3D
-	return parent.global_transform if parent != null else Transform3D.IDENTITY
+	return parent.global_transform if parent != null and not selected.top_level else Transform3D.IDENTITY
 
 func parent_2d() -> Transform2D:
 	var parent: Node = selected.get_parent()
@@ -692,11 +761,37 @@ func axis_points(index: int) -> Array[Vector2]:
 		var screen_axis := (transform.basis_xform(axis_2d)).normalized()
 		return [start_2d, start_2d + screen_axis * 42.0]
 	var start: Vector3 = selected.global_position
-	var local := axis_3d(index)
+	var direction := drag_direction if index == dragged_axis else axis_3d(index)
+	var parent := parent_3d()
+	var center := camera.unproject_position(start)
+	var depth := -(camera.get_camera_transform().affine_inverse() * start).z
+	# Convert a desired screen length into world units at the selection depth.
+	var side := camera.get_camera_transform().basis.x
+	var pixels := camera.unproject_position(start + side).distance_to(center)
+	if depth <= camera.near or pixels < 0.001:
+		return []
 	if handle_mode == "rotate":
-		local = local.cross(Vector3.UP if index != 1 else Vector3.RIGHT).normalized()
-	var world: Vector3 = parent_3d().basis * local
-	return [camera.unproject_position(start), camera.unproject_position(start + world)]
+		var eye := (parent.affine_inverse() * camera.global_position - Vector3(selected.position)).normalized()
+		if absf(direction.dot(eye)) <= 0.10:
+			return []
+		var tangent := direction.cross(Vector3.UP if absf(direction.y) < 0.8 else Vector3.RIGHT).normalized()
+		var ring: Array[Vector2] = []
+		for sample in 33:
+			var radial := (parent.basis * tangent.rotated(direction, TAU * sample / 32.0)).normalized()
+			var point := start + radial * minf((40.0 + index * 12.0) / pixels, depth * 0.45)
+			ring.append(camera.unproject_position(point))
+		return ring
+	var world := (parent.basis * direction).normalized()
+	var step := depth * 0.20
+	var forward := camera.unproject_position(start + world * step)
+	var projected := forward.distance_to(center)
+	if projected < 4.0:
+		return []
+	var end := start + world * minf(step * 51.0 / projected, depth * 0.65)
+	var tip := camera.unproject_position(end)
+	if camera.is_position_behind(end) or tip.distance_to(center) < 20.0:
+		return []
+	return [center, tip]
 
 func drag_coordinate(point: Vector2) -> float:
 	if camera == null:
@@ -716,24 +811,25 @@ func drag_coordinate(point: Vector2) -> float:
 	if is_zero_approx(transform.basis.determinant()):
 		return NAN
 	var inverse := transform.affine_inverse()
-	var start := inverse * camera.project_ray_origin(point) - Vector3(selected.position)
+	var start := inverse * camera.project_ray_origin(point) - drag_position
 	var ray := (inverse.basis * camera.project_ray_normal(point)).normalized()
-	var axis := axis_3d(dragged_axis).normalized()
+	var axis := drag_direction
 	var projected := axis.dot(ray)
 	if handle_mode == "rotate":
 		if absf(projected) <= 0.05:
 			return NAN
 		var radial := start - ray * (axis.dot(start) / projected)
-		var tangent := axis.cross(Vector3.UP if dragged_axis != 1 else Vector3.RIGHT).normalized()
+		var tangent := axis.cross(Vector3.UP if absf(axis.y) < 0.8 else Vector3.RIGHT).normalized()
 		return atan2(radial.dot(axis.cross(tangent)), radial.dot(tangent))
 	var determinant := 1.0 - projected * projected
 	return (axis.dot(start) - projected * ray.dot(start)) / determinant if determinant > 0.001 else NAN
 
 func handle_visible() -> bool:
-	if not is_instance_valid(selected) or selected_site.is_empty() or not selected_site[3].has(handle_mode):
+	if not is_instance_valid(selected) or selected_site.is_empty() or not committed_selection_current() or not selected_site[3].has(handle_mode):
 		return false
 	if camera != null:
-		return selected is Node3D and not camera.is_position_behind(selected.global_position)
+		return selected is Node3D and not camera.is_position_behind(selected.global_position) \
+			and not is_zero_approx(parent_3d().basis.determinant())
 	var parent: Node = selected.get_parent()
 	if parent is Container or parent is Component2D:
 		return false
@@ -747,16 +843,25 @@ func handle_axes() -> int:
 func axis_at(point: Vector2) -> int:
 	if not handle_visible():
 		return -1
+	var closest := -1
+	var distance_to_handle := 11.0
 	for index in range(handle_axes()):
 		var axis := axis_points(index)
-		if point.distance_to(axis[1]) <= 11.0:
-			return index
-	return -1
+		if axis.is_empty():
+			continue
+		var separation := point.distance_to(axis[1])
+		if camera != null and handle_mode == "rotate":
+			for sample in range(1, axis.size()):
+				separation = minf(separation, point.distance_to(Geometry2D.get_closest_point_to_segment(point, axis[sample - 1], axis[sample])))
+		if separation < distance_to_handle:
+			distance_to_handle = separation
+			closest = index
+	return closest
 
 func draw_selection() -> void:
 	if not inspecting or not is_instance_valid(selected):
 		return
-	if not provenance_selection.is_empty() and provenance.lookup(selected, provenance_selection.generation, provenance_selection.site.revision).status != "ok":
+	if not committed_selection_current():
 		return
 	var bounds := screen_bounds(selected)
 	if bounds.has_area():
@@ -765,8 +870,13 @@ func draw_selection() -> void:
 		var colors := [Color("#ff7575"), Color("#8ee68e"), Color("#7fa6ff")]
 		for index in range(handle_axes()):
 			var axis := axis_points(index)
+			if axis.is_empty():
+				continue
+			if camera != null and handle_mode == "rotate":
+				surface.draw_polyline(PackedVector2Array(axis), colors[index], 3.0 if dragged_axis == index else 2.0, true)
+				continue
 			var end := axis[1]
-			if dragged_axis == index:
+			if camera == null and dragged_axis == index:
 				if handle_mode == "rotate":
 					end = axis[0] + (end - axis[0]).rotated(deg_to_rad(delta_units))
 				else:

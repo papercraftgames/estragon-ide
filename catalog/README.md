@@ -82,3 +82,8 @@ Revision 6 adds beta.65 with the same protocols as beta.64. The default
 new-project selection follows the newest eligible reviewed pair. The GGX
 completion fix is available when the project's worker uses beta.65.
 [Release verification and native replay](../docs/evidence/ide-perf-103/README.md)
+
+Revision 7 adds beta.66 with the same protocol capabilities. New projects
+use the reviewed recommendation. Existing locks can adopt beta.66 through
+the validated Change versions flow. The locked beta.66 worker provides
+inferred receiver completion and the GGX native material correction.

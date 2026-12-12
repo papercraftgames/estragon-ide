@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "revision": 6,
+  "revision": 7,
   "sdks": [
     {
       "tag": "v0.1.0-beta.61",
@@ -26,6 +26,11 @@
       "tag": "v0.1.0-beta.65",
       "sha256": "c52158d467dd0d479ec568314b8c572d4d41dba263fca89cd9941003ff1f224b",
       "commit": "976cb0ceaa5465edebe61b4e354b718b9abe4227"
+    },
+    {
+      "tag": "v0.1.0-beta.66",
+      "sha256": "a691c8f747094439a2823b214745912b4a17cabfa459c73fe3df85d8af5d9884",
+      "commit": "4640962f04544354934d7b27c43931d7da986904"
     }
   ],
   "engines": [
@@ -223,6 +228,42 @@
     },
     {
       "sdk": "v0.1.0-beta.65",
+      "host": "macos.universal",
+      "engine": "4.7.stable.official.5b4e0cb0f",
+      "worker": 1,
+      "language": 1,
+      "live": 1,
+      "verification": "archive",
+      "source_queries": 1,
+      "application_rename": 1,
+      "source_provenance": 1
+    },
+    {
+      "sdk": "v0.1.0-beta.66",
+      "host": "linux.x86_64",
+      "engine": "4.7.stable.official.5b4e0cb0f",
+      "worker": 1,
+      "language": 1,
+      "live": 1,
+      "verification": "native",
+      "source_queries": 1,
+      "application_rename": 1,
+      "source_provenance": 1
+    },
+    {
+      "sdk": "v0.1.0-beta.66",
+      "host": "windows.x86_64",
+      "engine": "4.7.stable.official.5b4e0cb0f",
+      "worker": 1,
+      "language": 1,
+      "live": 1,
+      "verification": "archive",
+      "source_queries": 1,
+      "application_rename": 1,
+      "source_provenance": 1
+    },
+    {
+      "sdk": "v0.1.0-beta.66",
       "host": "macos.universal",
       "engine": "4.7.stable.official.5b4e0cb0f",
       "worker": 1,

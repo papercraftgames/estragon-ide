@@ -64,7 +64,7 @@ func _init(text: String, path: String) -> void:
                 var start: int = part.span.start.index
                 var line: int = part.span.start.line
                 var statement := source.text.substr(source.line_start(line), start - source.line_start(line))
-                var direct := direct_view(line, statement, part.span.end.index)
+                var direct := direct_view(line, statement, part.span.end.index, declarations)
                 var group := add(-1, declaration(line), start, start)
                 component(part, group, not direct)
             "layout-declaration":
@@ -99,14 +99,23 @@ func declaration(line: int) -> String:
             break
     return "GGX expression"
 
-func direct_view(line: int, statement: String, end: int) -> bool:
+func direct_view(line: int, statement: String, end: int, declarations: Dictionary) -> bool:
     if not matches("^[ \\t]+return[ \\t]+$", statement):
         return false
+    var return_indent := statement.length() - statement.strip_edges(true, false).length()
+    var body_indent := return_indent
     for number in range(line - 1, 0, -1):
         var current := source.text.substr(source.line_start(number), source.line_start(number + 1) - source.line_start(number))
         if current.strip_edges().is_empty() or current.strip_edges().begins_with("#"):
             continue
-        if not matches("^func build_view\\(\\)[^:]*:[ \\t]*(?:#.*)?$", current.strip_edges(false, true)):
+        var indent := current.length() - current.strip_edges(true, false).length()
+        if indent > 0:
+            body_indent = indent
+            continue
+        # A final return at the function body's indentation can follow local
+        # setup. Returns inside branches still belong to dynamic projections.
+        var header: String = declarations.get(source.line_start(number), "")
+        if body_indent != return_indent or not matches("^func build_view\\(\\)[^:]*:[ \\t]*(?:#.*)?$", header):
             return false
         var after := source.position(end).line
         var tail := source.text.substr(end, source.line_start(after + 1) - end).strip_edges()
@@ -517,15 +526,41 @@ func transform_fields(row: Dictionary) -> Dictionary:
                 or not (ClassDB.is_parent_class(base, &"Node2D") or ClassDB.is_parent_class(base, &"Control")):
             return result
     var values := {"move": "position", "rotate": "rotation_degrees", "size": "size" if control else "scale"}
+    var coupled := {"transform": ["move", "rotate", "size"], "global_transform": ["move", "rotate", "size"],
+        "quaternion": ["rotate"], "basis": ["rotate", "size"],
+        "global_position": ["move"], "global_rotation": ["rotate"], "global_rotation_degrees": ["rotate"],
+        "global_basis": ["rotate", "size"]}
+    if world:
+        var radians := false
+        var degrees := false
+        for attr in row.attrs:
+            var name := str(attr.name).trim_prefix("bind:")
+            radians = radians or name == "rotation"
+            degrees = degrees or name == "rotation_degrees"
+            for mode in coupled.get(name, []):
+                values.erase(mode)
+        if radians and degrees:
+            values.erase("rotate")
+        elif radians and values.has("rotate"):
+            values.rotate = "rotation"
     for field in native_fields(row):
         for mode in values:
             if values[mode] != field.name:
                 continue
             var spec := property(row, field)
             var expected := TYPE_VECTOR3 if world else (TYPE_FLOAT if mode == "rotate" else TYPE_VECTOR2)
-            if field.type == expected and spec.present and spec.editable:
+            if field.type == expected and spec.editable and (spec.present \
+                    or world and native_transform_default(row.tag, field.name) is Vector3):
                 result[mode] = field.name
     return result
+
+static func native_transform_default(tag: String, field: String) -> Variant:
+    if field == "rotation_degrees":
+        # Godot stores rotation in radians and exposes degrees as an editor alias.
+        var radians: Variant = ClassDB.class_get_property_default_value(tag, "rotation")
+        if radians is Vector3:
+            return Vector3(rad_to_deg(radians.x), rad_to_deg(radians.y), rad_to_deg(radians.z))
+    return ClassDB.class_get_property_default_value(tag, field)
 
 func transform_proposal(row: Dictionary, mode: String, axis: int, delta: float) -> Array:
     var fields := transform_fields(row)
@@ -538,12 +573,20 @@ func transform_proposal(row: Dictionary, mode: String, axis: int, delta: float) 
         if field.type == TYPE_FLOAT:
             var angle := str(spec.value).trim_prefix("{").trim_suffix("}").to_float() + delta
             return property_edit(row, field, str(snappedf(angle, 1.0))) if axis == 0 else []
+        if not spec.present:
+            var value: Vector3 = native_transform_default(row.tag, field.name)
+            value[axis] = snappedf(value[axis] + delta, 1.0 if mode == "rotate" else 0.01)
+            if mode == "size" and value[axis] <= 0.0:
+                return []
+            return property_edit(row, field, "Vector3(%s, %s, %s)" % [value.x, value.y, value.z])
         var parts := vector3_parts(spec.value)
         if axis >= parts.size():
             return []
         var original := parts[axis].to_float()
-        var step := 1.0 if mode == "rotate" else 0.01
-        var next := snappedf(clampf(original + delta, -10000.0, 10000.0), step)
+        var radians: bool = field.name == "rotation"
+        var increment := deg_to_rad(delta) if radians else delta
+        var step := 0.0001 if radians else (1.0 if mode == "rotate" else 0.01)
+        var next := snappedf(clampf(original + increment, -10000.0, 10000.0), step)
         if mode == "size" and (next <= 0.0 or original <= 0.0):
             return []
         var component := parts[axis].strip_edges()

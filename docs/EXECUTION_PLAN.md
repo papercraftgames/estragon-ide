@@ -38,6 +38,7 @@
 | Revised final implementation | [#100](https://github.com/papercraftgames/estragon-ide/issues/100) | Owner merged PR #102 with staged restore, Build transition and editor-probe corrections. [Native evidence](evidence/ide-final-03/README.md) |
 | Native startup and restore | [#58](https://github.com/papercraftgames/estragon-ide/issues/58) | Separate the useful launch surface from deferred tools and panels. Verify real first input and workspace recovery on the pinned native host. [Evidence](evidence/ide-startup-58/README.md) |
 | Released cold completion | [#103](https://github.com/papercraftgames/estragon-ide/issues/103) | Verify released beta.65, adopt it for the host and new projects, and replay first and warm completion in the exact project worker. [Evidence](evidence/ide-perf-103/README.md) |
+| IDE-QA-02 | [#106](https://github.com/papercraftgames/estragon-ide/issues/106) | Verify beta.66, native startup branding, full native completion, source-backed 3D handles and document-tab editor focus. [Evidence](evidence/ide-qa-02/README.md) |
 
 The [approved redesign (#31)](https://github.com/papercraftgames/estragon-ide/issues/31)
 is sequential. Start each phase only after the owner accepts its predecessor
