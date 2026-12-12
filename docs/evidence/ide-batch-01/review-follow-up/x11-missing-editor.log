@@ -1,0 +1,16 @@
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+WARNING: Could not set V-Sync mode, as changing V-Sync mode is not supported by the graphics driver.
+     at: set_use_vsync (platform/linuxbsd/x11/gl_manager_x11.cpp:372)
+OpenGL API 4.5 (Core Profile) Mesa 22.3.6 - Compatibility - Using Device: Mesa/X.org - llvmpipe (LLVM 15.0.6, 256 bits)
+
+MARK probe_ready 547593
+MARK scene_loaded 2409674
+MARK scene_instantiated 2412198
+MARK scene_added 2476748
+MARK first_draw 7429755
+LOGO frame=0 offset=(0.0, 0.0) mode=0 scale=1.0 resizes=1
+MARK shell_interactive 7439730
+MARK editor_drawn 7480091
+FIRST key=10692455 changed=10702948 drawn=10746243 tabs=7 busy=false locked=false running=false
+MARK toolchain_settled 10748566
+SETUP The exact Godot editor is missing. Locate it, select the official archive, or allow verified downloads online.

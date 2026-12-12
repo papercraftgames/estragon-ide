@@ -1,0 +1,58 @@
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+WARNING: Could not set V-Sync mode, as changing V-Sync mode is not supported by the graphics driver.
+     at: set_use_vsync (platform/linuxbsd/x11/gl_manager_x11.cpp:372)
+OpenGL API 4.5 (Core Profile) Mesa 22.3.6 - Compatibility - Using Device: Mesa/X.org - llvmpipe (LLVM 15.0.6, 256 bits)
+
+MARK probe_ready 1471720
+MARK scene_loaded 3287666
+MARK scene_instantiated 3295240
+MARK scene_added 3365283
+MARK first_draw 6761569
+LOGO frame=0 offset=(0.0, 0.0) mode=0 scale=1.0 resizes=0
+MARK shell_interactive 7616869
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+
+TRIAL files=1 n=0 injection=12894250 key=12938089 text=12945882 options=16590217 drawn=16625170 return=16643140 edit=16729342 edit_drawn=17413294
+TRIAL files=1 n=1 injection=18011076 key=18712979 text=18718836 options=19470297 drawn=19501975 return=19520213 edit=19563442 edit_drawn=20321242
+TRIAL files=1 n=2 injection=21018496 key=21705186 text=21710525 options=22431603 drawn=22466266 return=22484184 edit=22533735 edit_drawn=23639227
+TRIAL files=1 n=3 injection=24411130 key=25315611 text=25322610 options=26209076 drawn=26243318 return=26262144 edit=26305870 edit_drawn=27124400
+TRIAL files=1 n=4 injection=27941909 key=28925308 text=28931370 options=29663099 drawn=29694014 return=29713253 edit=29756104 edit_drawn=30405843
+TRIAL files=1 n=5 injection=31174524 key=31913780 text=31919837 options=32641217 drawn=32673521 return=32692340 edit=32735499 edit_drawn=33389126
+TRIAL files=1 n=6 injection=34048854 key=34804961 text=34809902 options=35542101 drawn=35572191 return=35592022 edit=35631463 edit_drawn=36274218
+TRIAL files=1 n=7 injection=36982536 key=37752626 text=37758144 options=38451994 drawn=38481446 return=38502043 edit=38546448 edit_drawn=39307533
+TRIAL files=1 n=8 injection=39982419 key=40779672 text=40784820 options=41580970 drawn=41612179 return=41631004 edit=41680799 edit_drawn=42368628
+TRIAL files=1 n=9 injection=43039737 key=43705386 text=43710605 options=44431223 drawn=44459470 return=44481037 edit=44524125 edit_drawn=45180607
+TRIAL files=1 n=10 injection=45815991 key=46446343 text=46451123 options=47104002 drawn=47133445 return=47154201 edit=47196296 edit_drawn=47912393
+TRIAL files=1 n=11 injection=48564959 key=49269976 text=49275318 options=49980030 drawn=50009467 return=50030131 edit=50071317 edit_drawn=50647727
+TRIAL files=1 n=12 injection=51227251 key=51871765 text=51877211 options=52488093 drawn=52518875 return=52538174 edit=52578812 edit_drawn=53197102
+TRIAL files=1 n=13 injection=53820782 key=54542176 text=54548109 options=55273252 drawn=55304481 return=55323122 edit=55364266 edit_drawn=56040841
+TRIAL files=1 n=14 injection=56604211 key=57257468 text=57262856 options=57884153 drawn=57912597 return=57934081 edit=57973570 edit_drawn=58585706
+TRIAL files=1 n=15 injection=59149992 key=59778445 text=59783510 options=60471025 drawn=60500013 return=60521073 edit=60563594 edit_drawn=61274482
+TRIAL files=1 n=16 injection=61967050 key=62638513 text=62644680 options=63293028 drawn=63320336 return=63343099 edit=63381073 edit_drawn=63980443
+TRIAL files=1 n=17 injection=64562765 key=65196010 text=65203746 options=65878155 drawn=65907775 return=65928147 edit=65972063 edit_drawn=66649483
+TRIAL files=1 n=18 injection=67335115 key=68069971 text=68075761 options=68772228 drawn=68802229 return=68822095 edit=68862500 edit_drawn=69469467
+TRIAL files=1 n=19 injection=70071808 key=70713398 text=70719159 options=71358110 drawn=71388152 return=71408155 edit=71451057 edit_drawn=72039362
+TRIAL files=1 n=20 injection=72679257 key=73442836 text=73448409 options=74173198 drawn=74202233 return=74223181 edit=74264175 edit_drawn=74948530
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+
+TRIAL files=31 n=0 injection=76508246 key=76552183 text=76557779 options=83687147 drawn=83719795 return=83738155 edit=83785322 edit_drawn=84363797
+TRIAL files=31 n=1 injection=85035143 key=85767660 text=85773091 options=86486199 drawn=86517115 return=86536041 edit=86580937 edit_drawn=87226254
+TRIAL files=31 n=2 injection=87808639 key=88415950 text=88421256 options=89057102 drawn=89085748 return=89107134 edit=89151422 edit_drawn=89747385
+TRIAL files=31 n=3 injection=90279319 key=90920875 text=90926225 options=91638163 drawn=91669640 return=91688041 edit=91731248 edit_drawn=92387210
+TRIAL files=31 n=4 injection=93081699 key=93747458 text=93752601 options=94355199 drawn=94384096 return=94405121 edit=94449968 edit_drawn=95062865
+TRIAL files=31 n=5 injection=95641086 key=96255143 text=96260309 options=96872999 drawn=96904140 return=96923007 edit=96966844 edit_drawn=97674366
+TRIAL files=31 n=6 injection=98360775 key=99054454 text=99059570 options=99764137 drawn=99795044 return=99814049 edit=99858147 edit_drawn=100437440
+TRIAL files=31 n=7 injection=101054608 key=101658103 text=101662917 options=102252031 drawn=102280180 return=102302249 edit=102342753 edit_drawn=102942312
+TRIAL files=31 n=8 injection=103546410 key=104244610 text=104251366 options=104932965 drawn=104963656 return=104983063 edit=105026062 edit_drawn=105644380
+TRIAL files=31 n=9 injection=106191594 key=106798640 text=106804015 options=107465986 drawn=107495553 return=107516255 edit=107558439 edit_drawn=108203448
+TRIAL files=31 n=10 injection=108817305 key=109432549 text=109437889 options=110193303 drawn=110226109 return=110244102 edit=110286410 edit_drawn=111064635
+TRIAL files=31 n=11 injection=111932797 key=112677934 text=112683436 options=113332255 drawn=113361412 return=113382320 edit=113421713 edit_drawn=114005436
+TRIAL files=31 n=12 injection=114605357 key=115216446 text=115221737 options=115900976 drawn=115929799 return=115951133 edit=115991826 edit_drawn=116624750
+TRIAL files=31 n=13 injection=117332400 key=118001367 text=118006881 options=118725167 drawn=118756754 return=118775173 edit=118814889 edit_drawn=119379627
+TRIAL files=31 n=14 injection=119991321 key=120571083 text=120576232 options=121226244 drawn=121256741 return=121276046 edit=121322664 edit_drawn=121909193
+TRIAL files=31 n=15 injection=122469775 key=123233657 text=123239375 options=123975991 drawn=124007589 return=124026066 edit=124073022 edit_drawn=124745807
+TRIAL files=31 n=16 injection=125379744 key=126020716 text=126025971 options=126652156 drawn=126680992 return=126702350 edit=126748197 edit_drawn=127346250
+TRIAL files=31 n=17 injection=127954737 key=128584366 text=128590496 options=129285102 drawn=129314938 return=129335173 edit=129380459 edit_drawn=130061312
+TRIAL files=31 n=18 injection=130709017 key=131453848 text=131459223 options=132103182 drawn=132131732 return=132153213 edit=132206803 edit_drawn=132824245
+TRIAL files=31 n=19 injection=133399151 key=134046556 text=134052560 options=134685175 drawn=134715274 return=134735058 edit=134777599 edit_drawn=135476545
+TRIAL files=31 n=20 injection=136161849 key=136885274 text=136890645 options=137603182 drawn=137633573 return=137653102 edit=137695150 edit_drawn=138294404

@@ -1,0 +1,226 @@
+CASE before restore 1
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+WARNING: Could not set V-Sync mode, as changing V-Sync mode is not supported by the graphics driver.
+     at: set_use_vsync (platform/linuxbsd/x11/gl_manager_x11.cpp:372)
+OpenGL API 4.5 (Core Profile) Mesa 22.3.6 - Compatibility - Using Device: Mesa/X.org - llvmpipe (LLVM 15.0.6, 256 bits)
+
+MARK probe_ready 367910
+MARK scene_loaded 1854762
+MARK scene_instantiated 1860817
+MARK scene_added 1921805
+MARK first_draw 4826274
+LOGO frame=0 offset=(0.0, 0.0) mode=0 scale=1.0 resizes=0
+MARK shell_interactive 9235705
+MARK editor_drawn 9273601
+FIRST key=9321299 changed=9331132 drawn=10283937 tabs=7 busy=false locked=false running=false
+MARK toolchain_settled 10285616
+SETUP Exact locked toolchain ready. Build or Run requires trust.
+CASE ship restore 1
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+WARNING: Could not set V-Sync mode, as changing V-Sync mode is not supported by the graphics driver.
+     at: set_use_vsync (platform/linuxbsd/x11/gl_manager_x11.cpp:372)
+OpenGL API 4.5 (Core Profile) Mesa 22.3.6 - Compatibility - Using Device: Mesa/X.org - llvmpipe (LLVM 15.0.6, 256 bits)
+
+MARK probe_ready 394276
+MARK scene_loaded 2082959
+MARK scene_instantiated 2085288
+MARK scene_added 2155532
+MARK first_draw 6408914
+LOGO frame=0 offset=(0.0, 0.0) mode=0 scale=1.0 resizes=1
+MARK shell_interactive 6415717
+MARK editor_drawn 6448385
+FIRST key=10019181 changed=10027969 drawn=10071301 tabs=7 busy=false locked=false running=false
+MARK toolchain_settled 10076042
+SETUP Exact locked toolchain ready. Build or Run requires trust.
+CASE before restore 2
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+WARNING: Could not set V-Sync mode, as changing V-Sync mode is not supported by the graphics driver.
+     at: set_use_vsync (platform/linuxbsd/x11/gl_manager_x11.cpp:372)
+OpenGL API 4.5 (Core Profile) Mesa 22.3.6 - Compatibility - Using Device: Mesa/X.org - llvmpipe (LLVM 15.0.6, 256 bits)
+
+MARK probe_ready 531888
+MARK scene_loaded 2367204
+MARK scene_instantiated 2372880
+MARK scene_added 2437746
+MARK first_draw 5527489
+LOGO frame=0 offset=(0.0, 0.0) mode=0 scale=1.0 resizes=0
+MARK shell_interactive 10525366
+MARK editor_drawn 10572362
+FIRST key=10630553 changed=10641780 drawn=11665978 tabs=7 busy=false locked=false running=false
+MARK toolchain_settled 11668070
+SETUP Exact locked toolchain ready. Build or Run requires trust.
+CASE ship restore 2
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+WARNING: Could not set V-Sync mode, as changing V-Sync mode is not supported by the graphics driver.
+     at: set_use_vsync (platform/linuxbsd/x11/gl_manager_x11.cpp:372)
+OpenGL API 4.5 (Core Profile) Mesa 22.3.6 - Compatibility - Using Device: Mesa/X.org - llvmpipe (LLVM 15.0.6, 256 bits)
+
+MARK probe_ready 473979
+MARK scene_loaded 2264834
+MARK scene_instantiated 2270418
+MARK scene_added 2335249
+MARK first_draw 6416731
+LOGO frame=0 offset=(0.0, 0.0) mode=0 scale=1.0 resizes=1
+MARK shell_interactive 6424354
+MARK editor_drawn 6462483
+FIRST key=9509149 changed=9518207 drawn=9564402 tabs=7 busy=false locked=false running=false
+MARK toolchain_settled 9566504
+SETUP Exact locked toolchain ready. Build or Run requires trust.
+CASE before restore 3
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+WARNING: Could not set V-Sync mode, as changing V-Sync mode is not supported by the graphics driver.
+     at: set_use_vsync (platform/linuxbsd/x11/gl_manager_x11.cpp:372)
+OpenGL API 4.5 (Core Profile) Mesa 22.3.6 - Compatibility - Using Device: Mesa/X.org - llvmpipe (LLVM 15.0.6, 256 bits)
+
+MARK probe_ready 482659
+MARK scene_loaded 2372033
+MARK scene_instantiated 2374547
+MARK scene_added 2436470
+MARK first_draw 5710681
+LOGO frame=0 offset=(0.0, 0.0) mode=0 scale=1.0 resizes=0
+MARK shell_interactive 10506395
+MARK editor_drawn 10555026
+FIRST key=10616362 changed=10628979 drawn=11854249 tabs=7 busy=false locked=false running=false
+MARK toolchain_settled 11856382
+SETUP Exact locked toolchain ready. Build or Run requires trust.
+CASE ship restore 3
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+WARNING: Could not set V-Sync mode, as changing V-Sync mode is not supported by the graphics driver.
+     at: set_use_vsync (platform/linuxbsd/x11/gl_manager_x11.cpp:372)
+OpenGL API 4.5 (Core Profile) Mesa 22.3.6 - Compatibility - Using Device: Mesa/X.org - llvmpipe (LLVM 15.0.6, 256 bits)
+
+MARK probe_ready 518863
+MARK scene_loaded 2465271
+MARK scene_instantiated 2471240
+MARK scene_added 2543087
+MARK first_draw 6761725
+LOGO frame=0 offset=(0.0, 0.0) mode=0 scale=1.0 resizes=1
+MARK shell_interactive 6769953
+MARK editor_drawn 6810621
+FIRST key=9972280 changed=9983832 drawn=10030564 tabs=7 busy=false locked=false running=false
+MARK toolchain_settled 10032744
+SETUP Exact locked toolchain ready. Build or Run requires trust.
+CASE before cached welcome 1
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+WARNING: Could not set V-Sync mode, as changing V-Sync mode is not supported by the graphics driver.
+     at: set_use_vsync (platform/linuxbsd/x11/gl_manager_x11.cpp:372)
+OpenGL API 4.5 (Core Profile) Mesa 22.3.6 - Compatibility - Using Device: Mesa/X.org - llvmpipe (LLVM 15.0.6, 256 bits)
+
+MARK probe_ready 987407
+MARK scene_loaded 3004509
+MARK scene_instantiated 3007585
+MARK scene_added 3076848
+MARK first_draw 7256695
+LOGO frame=0 offset=(0.0, 0.0) mode=0 scale=1.0 resizes=0
+MARK shell_interactive 9337563
+MARK welcome_drawn 9428464
+WELCOME focused=true editing=false running=false window_mode=0 window_size=(1240, 780) scale=1.0 screen_scale=1.0 status=Create or open an Estragon project.
+CASE ship cached welcome 1
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+WARNING: Could not set V-Sync mode, as changing V-Sync mode is not supported by the graphics driver.
+     at: set_use_vsync (platform/linuxbsd/x11/gl_manager_x11.cpp:372)
+OpenGL API 4.5 (Core Profile) Mesa 22.3.6 - Compatibility - Using Device: Mesa/X.org - llvmpipe (LLVM 15.0.6, 256 bits)
+
+MARK probe_ready 1098851
+MARK scene_loaded 3477432
+MARK scene_instantiated 3480822
+MARK scene_added 3558028
+MARK first_draw 10001315
+LOGO frame=0 offset=(0.0, 0.0) mode=0 scale=1.0 resizes=1
+MARK shell_interactive 10004596
+MARK welcome_drawn 10027355
+WELCOME focused=true editing=false running=false window_mode=0 window_size=(1240, 780) scale=1.0 screen_scale=1.0 status=Create or open an Estragon project.
+CASE before cached welcome 2
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+WARNING: Could not set V-Sync mode, as changing V-Sync mode is not supported by the graphics driver.
+     at: set_use_vsync (platform/linuxbsd/x11/gl_manager_x11.cpp:372)
+OpenGL API 4.5 (Core Profile) Mesa 22.3.6 - Compatibility - Using Device: Mesa/X.org - llvmpipe (LLVM 15.0.6, 256 bits)
+
+MARK probe_ready 1660474
+MARK scene_loaded 4557166
+MARK scene_instantiated 4560160
+MARK scene_added 4638680
+MARK first_draw 9454561
+LOGO frame=0 offset=(0.0, 0.0) mode=0 scale=1.0 resizes=0
+MARK shell_interactive 12081030
+MARK welcome_drawn 12191671
+WELCOME focused=true editing=false running=false window_mode=0 window_size=(1240, 780) scale=1.0 screen_scale=1.0 status=Create or open an Estragon project.
+CASE ship cached welcome 2
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+WARNING: Could not set V-Sync mode, as changing V-Sync mode is not supported by the graphics driver.
+     at: set_use_vsync (platform/linuxbsd/x11/gl_manager_x11.cpp:372)
+OpenGL API 4.5 (Core Profile) Mesa 22.3.6 - Compatibility - Using Device: Mesa/X.org - llvmpipe (LLVM 15.0.6, 256 bits)
+
+MARK probe_ready 1406080
+MARK scene_loaded 4016951
+MARK scene_instantiated 4020132
+MARK scene_added 4109635
+MARK first_draw 10540336
+LOGO frame=0 offset=(0.0, 0.0) mode=0 scale=1.0 resizes=1
+MARK shell_interactive 10544250
+MARK welcome_drawn 10569402
+WELCOME focused=true editing=false running=false window_mode=0 window_size=(1240, 780) scale=1.0 screen_scale=1.0 status=Create or open an Estragon project.
+CASE before cached welcome 3
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+WARNING: Could not set V-Sync mode, as changing V-Sync mode is not supported by the graphics driver.
+     at: set_use_vsync (platform/linuxbsd/x11/gl_manager_x11.cpp:372)
+OpenGL API 4.5 (Core Profile) Mesa 22.3.6 - Compatibility - Using Device: Mesa/X.org - llvmpipe (LLVM 15.0.6, 256 bits)
+
+MARK probe_ready 1275990
+MARK scene_loaded 3956882
+MARK scene_instantiated 3964808
+MARK scene_added 4072472
+MARK first_draw 10139641
+LOGO frame=0 offset=(0.0, 0.0) mode=0 scale=1.0 resizes=0
+MARK shell_interactive 11645973
+MARK welcome_drawn 12938829
+WELCOME focused=true editing=false running=false window_mode=0 window_size=(1240, 780) scale=1.0 screen_scale=1.0 status=Create or open an Estragon project.
+CASE ship cached welcome 3
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+WARNING: Could not set V-Sync mode, as changing V-Sync mode is not supported by the graphics driver.
+     at: set_use_vsync (platform/linuxbsd/x11/gl_manager_x11.cpp:372)
+OpenGL API 4.5 (Core Profile) Mesa 22.3.6 - Compatibility - Using Device: Mesa/X.org - llvmpipe (LLVM 15.0.6, 256 bits)
+
+MARK probe_ready 1317058
+MARK scene_loaded 3829958
+MARK scene_instantiated 3834941
+MARK scene_added 3926607
+MARK first_draw 11285155
+LOGO frame=0 offset=(0.0, 0.0) mode=0 scale=1.0 resizes=1
+MARK shell_interactive 11288767
+MARK welcome_drawn 11318023
+WELCOME focused=true editing=false running=false window_mode=0 window_size=(1240, 780) scale=1.0 screen_scale=1.0 status=Create or open an Estragon project.
+CASE ship missing
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+WARNING: Could not set V-Sync mode, as changing V-Sync mode is not supported by the graphics driver.
+     at: set_use_vsync (platform/linuxbsd/x11/gl_manager_x11.cpp:372)
+OpenGL API 4.5 (Core Profile) Mesa 22.3.6 - Compatibility - Using Device: Mesa/X.org - llvmpipe (LLVM 15.0.6, 256 bits)
+
+MARK probe_ready 825401
+MARK scene_loaded 4001050
+MARK scene_instantiated 4010170
+MARK scene_added 4128659
+MARK first_draw 11114511
+LOGO frame=0 offset=(0.0, 0.0) mode=0 scale=1.0 resizes=1
+MARK shell_interactive 11126242
+MARK editor_drawn 11183768
+FIRST key=16003243 changed=16018090 drawn=16087180 tabs=7 busy=false locked=false running=false
+MARK toolchain_settled 16090859
+SETUP Offline · no verified cached ZIP for v0.1.0-beta.62. Choose its official local ZIP and checksum.
+CASE ship corrupt
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+WARNING: Could not set V-Sync mode, as changing V-Sync mode is not supported by the graphics driver.
+     at: set_use_vsync (platform/linuxbsd/x11/gl_manager_x11.cpp:372)
+OpenGL API 4.5 (Core Profile) Mesa 22.3.6 - Compatibility - Using Device: Mesa/X.org - llvmpipe (LLVM 15.0.6, 256 bits)
+
+MARK probe_ready 799168
+MARK scene_loaded 3997802
+MARK scene_instantiated 4005159
+MARK scene_added 4117000
+MARK first_draw 11455921
+LOGO frame=0 offset=(0.0, 0.0) mode=0 scale=1.0 resizes=1
+MARK shell_interactive 11468589
+MARK editor_drawn 11536097
+FIRST key=16957849 changed=16976277 drawn=17061208 tabs=7 busy=false locked=false running=false
+MARK toolchain_settled 17065638
+SETUP Offline · no verified cached ZIP for v0.1.0-beta.62. Choose its official local ZIP and checksum.

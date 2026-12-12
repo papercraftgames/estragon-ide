@@ -1,0 +1,60 @@
+CASE before windowed
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+Vulkan 1.2.334 - Forward+ - Using Device #0: AMD - AMD Radeon Pro 5300M
+
+MARK probe_ready 61871180
+MARK scene_loaded 64690017
+MARK scene_instantiated 64690264
+MARK scene_added 64771827
+MARK first_draw 68428397
+LOGO frame=0 offset=(0.0, 0.0) mode=0 scale=1.0 resizes=0
+MARK shell_interactive 71956285
+MARK editor_drawn 72022369
+FIRST key=74486663 changed=74506615 drawn=75824364 tabs=7 busy=false locked=false running=false
+MARK toolchain_settled 75827459
+SETUP Exact locked toolchain ready. Build or Run requires trust.
+CASE ship windowed
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+Vulkan 1.2.334 - Forward+ - Using Device #0: AMD - AMD Radeon Pro 5300M
+
+MARK probe_ready 1310372
+MARK scene_loaded 3926558
+MARK scene_instantiated 3926792
+MARK scene_added 4007352
+MARK first_draw 8920343
+LOGO frame=0 offset=(0.0, 0.0) mode=0 scale=2.0 resizes=2
+MARK shell_interactive 8975905
+MARK editor_drawn 9007203
+FIRST key=11051351 changed=11076864 drawn=11089686 tabs=7 busy=true locked=false running=false
+MARK toolchain_settled 13815774
+SETUP Exact locked toolchain ready. Build or Run requires trust.
+CASE before maximized
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+Vulkan 1.2.334 - Forward+ - Using Device #0: AMD - AMD Radeon Pro 5300M
+
+MARK probe_ready 1506313
+MARK scene_loaded 4389753
+MARK scene_instantiated 4390017
+MARK scene_added 4489195
+MARK first_draw 8229510
+LOGO frame=0 offset=(0.0, 0.0) mode=0 scale=1.0 resizes=0
+MARK shell_interactive 12442211
+MARK editor_drawn 12536393
+FIRST key=12815089 changed=12842441 drawn=15947245 tabs=7 busy=false locked=false running=false
+MARK toolchain_settled 15953701
+SETUP Exact locked toolchain ready. Build or Run requires trust.
+CASE ship maximized
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+Vulkan 1.2.334 - Forward+ - Using Device #0: AMD - AMD Radeon Pro 5300M
+
+MARK probe_ready 1626638
+MARK scene_loaded 4632061
+MARK scene_instantiated 4632350
+MARK scene_added 4728659
+MARK first_draw 10548911
+LOGO frame=0 offset=(0.0, 0.0) mode=2 scale=2.0 resizes=24
+MARK shell_interactive 10635826
+MARK editor_drawn 10657545
+FIRST key=12651593 changed=12685531 drawn=12702346 tabs=7 busy=true locked=false running=false
+MARK toolchain_settled 15481088
+SETUP Exact locked toolchain ready. Build or Run requires trust.

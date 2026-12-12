@@ -4,6 +4,10 @@
 Baseline `bacbb7606c92cacfc28b697947863a83e5499a40` ·
 Branch `ide-batch-01-core-experience` · Implementation `c624e6df72431e54f5b429d6da7e1140b06d1423` · ADR 0027 proposed
 
+The [PR #92 review follow-up](review-follow-up/README.md) reports the later
+Linux and native Intel Retina results for #56, #57, #58 and #74. The measurements
+and statuses below record the original review submission.
+
 ## Environment and procedure
 
 The December 11 native replays used Debian 12 x86-64 in Docker Desktop on an

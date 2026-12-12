@@ -2,9 +2,11 @@
 
 **IDE-BATCH-01 · Owner review.** Branch `ide-batch-01-core-experience`
 starts at merged main `bacbb7606c92cacfc28b697947863a83e5499a40`.
-The [scenario ledger](evidence/ide-batch-01/README.md) records native Linux
-results, unresolved timing targets and the Mac acceptance sequence. ADR 0027
-remains proposed. [Batch 1](https://github.com/papercraftgames/estragon-ide/issues/88)
+The [scenario ledger](evidence/ide-batch-01/README.md) and
+[PR #92 follow-up](evidence/ide-batch-01/review-follow-up/README.md) record
+the Linux and native Intel Retina results, the remaining startup and cold
+completion targets, and the Cocoa chooser callback blocker. ADR 0027 remains
+proposed. [Batch 1](https://github.com/papercraftgames/estragon-ide/issues/88)
 
 **IDE-UXR-07 · Candidate acceptance.** The whole-product review includes
 native light and dark captures, a 200% compact workflow, measured Designer

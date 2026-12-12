@@ -36,7 +36,14 @@ const BrandDark = preload("res://assets/estragon-white.svg")
 const OUTPUT_LIMIT = Process.OUTPUT_LIMIT
 const BUILD_TIMEOUT_MS = 120000
 
-@bindable var status: String = "Create or open an Estragon project."
+var status: String = "Create or open an Estragon project.":
+    set(value):
+        status = value
+        if status_text != null:
+            status_text.text = value
+            status_text.tooltip_text = value
+        if project_tools_open:
+            project_tools.notice = value
 @bindable var output: String = ""
 @bindable var project_path: String = ""
 @bindable var project_screen: String = "welcome"
@@ -51,7 +58,11 @@ const BUILD_TIMEOUT_MS = 120000
 @bindable var advanced_open: bool
 @bindable var compact_project_flow: bool
 @bindable var welcome_notice: String
-@bindable var readiness: String = "Checking local toolchain…"
+var readiness: String = "Checking local toolchain…":
+    set(value):
+        readiness = value
+        if welcome != null:
+            welcome.readiness = value
 @bindable var can_resume: bool
 var navigation: Callable
 var template_index := 1
@@ -61,7 +72,7 @@ var readiness_sdk: bool
 @bindable var create_target: String = ""
 @bindable var recommendation: String
 @bindable var engine_status: String = ""
-@bindable var engine_path: String = ""
+var engine_path: String = ""
 @bindable var catalog_status: String = "Loading release catalog…"
 @bindable var project_label: String = "No project selected"
 @bindable var busy: bool = false
@@ -70,7 +81,6 @@ var readiness_sdk: bool
 @bindable var offline: bool = false
 @bindable var editing: bool = false
 @bindable var workbench_mode: String = "code"
-@bindable var workbench_cursor: String
 @bindable var workbench_narrow: bool
 var preference_focus: WeakRef
 @bindable var live_opt_in: bool = false
@@ -91,8 +101,8 @@ var preference_focus: WeakRef
 @bindable var run_pid: int
 
 @bindable var brand: Texture2D = BrandLight
-@bindable var startup: bool = true
-@bindable var startup_stage: String = "Restoring local application state…"
+var startup: bool = true
+var startup_tools: Dictionary
 @bindable var preferences_open: bool
 @bindable var project_tools_open: bool
 @bindable var project_tools_title: String = "Workspace"
@@ -194,7 +204,7 @@ func build_view() -> Element:
     return <Control name="Workspace" anchor_right={1.0} anchor_bottom={1.0}>
       <PanelContainer theme_type_variation="Paper" anchor_right={1.0} anchor_bottom={1.0}>
         <VBoxContainer id="shell_layout">
-          <MarginContainer id="header_inset" visible={not self.startup} custom_minimum_size={Vector2(0, 52)}>
+          <MarginContainer id="header_inset" custom_minimum_size={Vector2(0, 52)}>
             <HFlowContainer id="header">
               <HBoxContainer id="header_brand">
                 <TextureRect visible={self.editing or self.project_screen != "welcome" or self.preferences_open or self.toolchains_open} texture={self.brand} custom_minimum_size={Vector2(90, 36) if self.editing and self.workbench_narrow else Vector2(122, 42)} expand_mode={TextureRect.EXPAND_IGNORE_SIZE}
@@ -209,20 +219,20 @@ func build_view() -> Element:
               <Button id="header_projects" theme_type_variation="GhostButton" text={"" if self.editing and self.workbench_narrow else "Projects"}
                 tooltip_text="Projects" accessibility_name="Projects" visible={self.editing or self.preferences_open or self.toolchains_open} disabled={self.busy} pressed={dispatch.bind("projects")} />
               <Button id="header_tools" theme_type_variation="GhostButton" text={"" if self.editing and self.workbench_narrow else "Toolchains"}
-                tooltip_text="Toolchains" accessibility_name="Toolchains" disabled={self.busy or self.running or self.startup} pressed={dispatch.bind("toolchains")} />
+                tooltip_text="Toolchains" accessibility_name="Toolchains" disabled={self.busy or self.running} pressed={dispatch.bind("toolchains")} />
               <Button id="header_preferences" theme_type_variation="GhostButton" text={"" if self.editing and self.workbench_narrow else "Preferences"}
-                tooltip_text="Preferences" accessibility_name="Preferences" disabled={self.startup} pressed={dispatch.bind("preferences")} />
+                tooltip_text="Preferences" accessibility_name="Preferences" pressed={dispatch.bind("preferences")} />
             </HFlowContainer>
           </MarginContainer>
-          <HSeparator visible={not self.startup} />
+          <HSeparator />
           <Control size_flags_vertical={Control.SIZE_EXPAND_FILL}>
             <ScrollContainer id="workspace_scroll" anchor_right={1.0} anchor_bottom={1.0} follow_focus={true}
-              visible={not self.editing and not self.startup and not self.preferences_open and not self.toolchains_open}>
+              visible={not self.editing and not self.preferences_open and not self.toolchains_open}>
               <MarginContainer id="workspace_inset" size_flags_horizontal={Control.SIZE_EXPAND_FILL} size_flags_vertical={Control.SIZE_EXPAND_FILL}>
                 <VBoxContainer>
                   <WelcomePane id="welcome" visible={not self.editing and self.project_screen == "welcome"}
                     size_flags_vertical={Control.SIZE_EXPAND_FILL} logo={self.brand} blocked={self.busy}
-                    readiness={self.readiness} can_resume={self.can_resume} notice={self.welcome_notice}
+                    can_resume={self.can_resume} notice={self.welcome_notice}
                     new_requested={new_command} open_requested={open_command} resume_requested={resume_project}
                     toolchains_requested={show_engine_tools} recent_action={on_recent_action} />
                   <MarginContainer id="flow_inset" visible={not self.editing and self.project_screen != "welcome"} size_flags_vertical={Control.SIZE_EXPAND_FILL}>
@@ -269,7 +279,7 @@ func build_view() -> Element:
                               <OptionButton id="release_list" item_selected={select_release} size_flags_horizontal={Control.SIZE_EXPAND_FILL} disabled={self.busy} />
                               <CheckBox text="Include prereleases in automatic selection" button_pressed={self.form_prerelease} toggled={toggle_form_prerelease} />
                               <HBoxContainer>
-                                <LineEdit id="engine_input" placeholder_text="Optional exact Godot path" text={self.engine_path} size_flags_horizontal={Control.SIZE_EXPAND_FILL}
+                                <LineEdit id="engine_input" placeholder_text="Optional exact Godot path" size_flags_horizontal={Control.SIZE_EXPAND_FILL}
                                   editable={not self.busy} text_changed={engine_changed} />
                                 <Button text="Locate Godot…" pressed={browse_engine} disabled={self.busy} />
                               </HBoxContainer>
@@ -325,7 +335,7 @@ func build_view() -> Element:
               </MarginContainer>
             </ScrollContainer>
             <VBoxContainer id="workbench" anchor_right={1.0} anchor_bottom={1.0}
-                visible={self.editing and not self.startup and not self.preferences_open and not self.toolchains_open and not self.project_tools_open}>
+                visible={self.editing and not self.preferences_open and not self.toolchains_open and not self.project_tools_open}>
               <PanelContainer theme_type_variation="Strip">
                 <MarginContainer id="workbench_inset">
                   <HFlowContainer id="workbench_toolbar">
@@ -384,20 +394,6 @@ func build_view() -> Element:
               <Label visible={self.running and not self.run_session_open and not self.live_status.is_empty()} text={self.live_status} theme_type_variation="Status"
                 autowrap_mode={TextServer.AUTOWRAP_WORD_SMART} />
             </VBoxContainer>
-            <Control visible={self.startup} anchor_right={1.0} anchor_bottom={1.0} resized={fit_shell}>
-              <CenterContainer anchor_right={1.0} anchor_bottom={1.0}>
-                <TextureRect id="startup_logo" texture={self.brand} expand_mode={TextureRect.EXPAND_IGNORE_SIZE}
-                  stretch_mode={TextureRect.STRETCH_KEEP_ASPECT_CENTERED} custom_minimum_size={Vector2(244, 86)} />
-              </CenterContainer>
-              <CenterContainer anchor_top={0.5} anchor_right={1.0} anchor_bottom={1.0} offset_top={44.0}>
-                <VBoxContainer id="startup_details">
-                  <Label text={self.startup_stage + " · " + self.version_label} theme_type_variation="Detail"
-                    horizontal_alignment={HORIZONTAL_ALIGNMENT_CENTER} autowrap_mode={TextServer.AUTOWRAP_WORD_SMART} />
-                  <ProgressBar theme_type_variation="StartupProgress" indeterminate={self.startup} show_percentage={false} custom_minimum_size={Vector2(0, 3)} />
-                  <Button id="startup_continue" text="Continue to welcome" pressed={continue_to_welcome} size_flags_horizontal={Control.SIZE_SHRINK_CENTER} />
-                </VBoxContainer>
-              </CenterContainer>
-            </Control>
             <ToolchainsPane id="toolchains_view" anchor_right={1.0} anchor_bottom={1.0} visible={self.toolchains_open and not self.preferences_open}
               busy={self.busy or self.running} refreshing={self.catalog_refreshing} transferring={self.transferring or self.catalog_refreshing}
               offline={self.offline} message={self.catalog_status} refresh_requested={refresh_catalog} offline_requested={toggle_offline}
@@ -406,14 +402,14 @@ func build_view() -> Element:
               reveal_requested={reveal_toolchain} />
             <ToolsPane id="project_tools" anchor_right={1.0} anchor_bottom={1.0}
               visible={self.project_tools_open and self.editing and not self.preferences_open and not self.toolchains_open}
-              blocked={self.busy} notice={self.status} log_text={self.output} back={leave_project_tools}
+              blocked={self.busy} log_text={self.output} back={leave_project_tools}
               add_assets={add_project_assets} new_folder_requested={new_project_asset_folder} source_requested={open_project_asset_source}
               import_assets={import_project_assets} save_settings={save_project_settings} change_versions={show_switch_form}
               export_project={request_export} export_checked={update_export_preflight} template_archive_requested={install_project_templates} cancel={cancel_project_tools} />
             <Preferences id="preferences" anchor_right={1.0} anchor_bottom={1.0} visible={self.preferences_open} changed={change_preference} choose_location={choose_default_location}
               restore_defaults={reset_preferences} back={toggle_preferences} manage_toolchains={dispatch.bind("toolchains")} reveal_cache={reveal_cache} />
           </Control>
-          <MarginContainer id="compact_actions" visible={not self.startup and not self.editing and not self.toolchains_open and not self.preferences_open and ((self.project_screen == "new" and (self.compact_project_flow or self.advanced_open)) or (self.project_screen == "setup" and self.compact_project_flow))}>
+          <MarginContainer id="compact_actions" visible={not self.editing and not self.toolchains_open and not self.preferences_open and ((self.project_screen == "new" and (self.compact_project_flow or self.advanced_open)) or (self.project_screen == "setup" and self.compact_project_flow))}>
             <HFlowContainer alignment={FlowContainer.ALIGNMENT_END}>
               <Button visible={self.project_screen == "new"} text="Cancel" disabled={self.busy} pressed={leave_form} />
               <Button id="pinned_create" visible={self.project_screen == "new"} text={"Validate change" if self.form_switch else ("Create with local catalog" if self.local_recommendation else "Create project")}
@@ -422,22 +418,37 @@ func build_view() -> Element:
               <Button visible={self.project_screen == "setup" and not self.busy} text="Retry" theme_type_variation="PrimaryButton" pressed={create_project} />
             </HFlowContainer>
           </MarginContainer>
-          <HSeparator visible={not self.startup} />
-          <PanelContainer visible={not self.startup} theme_type_variation="Strip" custom_minimum_size={Vector2(0, 32)}>
+          <HSeparator />
+          <PanelContainer theme_type_variation="Strip" custom_minimum_size={Vector2(0, 32)}>
             <MarginContainer id="status_inset">
               <HBoxContainer>
-                <Label text={"Starting" if self.startup else self.status}
-                  tooltip_text={self.status} theme_type_variation="Status" size_flags_horizontal={Control.SIZE_EXPAND_FILL}
+                <Label id="status_text" theme_type_variation="Status" size_flags_horizontal={Control.SIZE_EXPAND_FILL}
                   text_overrun_behavior={TextServer.OVERRUN_TRIM_ELLIPSIS} />
                 <VSeparator visible={self.editing and not self.preferences_open and not self.toolchains_open} custom_minimum_size={Vector2(1, 13)} size_flags_vertical={Control.SIZE_SHRINK_CENTER} />
                 <Label visible={self.editing and not self.preferences_open and not self.toolchains_open} text={self.project_label} theme_type_variation="Status" />
-                <Label visible={self.editing and not self.preferences_open and not self.toolchains_open and not self.compact_project_flow}
-                  text={self.workbench_cursor} theme_type_variation="Status" />
+                <Label id="workbench_cursor_text" visible={self.editing and not self.preferences_open and not self.toolchains_open and not self.compact_project_flow}
+                  theme_type_variation="Status" />
                 <Label text={"Estragon IDE  ·  " + self.version_label} theme_type_variation="Status" />
               </HBoxContainer>
             </MarginContainer>
           </PanelContainer>
         </VBoxContainer>
+      </PanelContainer>
+      <PanelContainer id="startup_overlay" theme_type_variation="Paper" anchor_right={1.0} anchor_bottom={1.0}>
+        <Control resized={fit_shell}>
+          <CenterContainer anchor_right={1.0} anchor_bottom={1.0}>
+            <TextureRect id="startup_logo" texture={self.brand} expand_mode={TextureRect.EXPAND_IGNORE_SIZE}
+              stretch_mode={TextureRect.STRETCH_KEEP_ASPECT_CENTERED} custom_minimum_size={Vector2(244, 86)} />
+          </CenterContainer>
+          <CenterContainer anchor_top={0.5} anchor_right={1.0} anchor_bottom={1.0} offset_top={44.0}>
+            <VBoxContainer id="startup_details">
+              <Label text={"Restoring local application state… · " + self.version_label} theme_type_variation="Detail"
+                horizontal_alignment={HORIZONTAL_ALIGNMENT_CENTER} autowrap_mode={TextServer.AUTOWRAP_WORD_SMART} />
+              <ProgressBar theme_type_variation="StartupProgress" indeterminate={true} show_percentage={false} custom_minimum_size={Vector2(0, 3)} />
+              <Button id="startup_continue" text="Continue to welcome" pressed={continue_to_welcome} size_flags_horizontal={Control.SIZE_SHRINK_CENTER} />
+            </VBoxContainer>
+          </CenterContainer>
+        </Control>
       </PanelContainer>
       <ConfirmationDialog id="navigation_dialog" dialog_autowrap={true} confirmed={confirm_navigation} canceled={cancel_navigation} />
       <ConfirmationDialog id="open_dialog" title="Open project" ok_button_text="Open" confirmed={open_manual}>
@@ -447,6 +458,8 @@ func build_view() -> Element:
     </Control>
 
 func _ready() -> void:
+    var ready_at := Time.get_ticks_usec()
+    Timing.record("host_ready_begin", 0)
     session = Session.new()
     add_child(session)
     session.load_state()
@@ -456,7 +469,9 @@ func _ready() -> void:
     var installed := str(ProjectSettings.get_setting("application/config/version", ""))
     if not installed.is_empty():
         version_label = installed
+    var theme_at := Time.get_ticks_usec()
     apply_appearance()
+    Timing.record("host_theme", theme_at)
     DisplayServer.set_system_theme_change_callback(system_appearance_changed)
     get_window().title = "Estragon IDE"
     if OS.get_name() == "macOS" and DisplayServer.has_feature(DisplayServer.FEATURE_NATIVE_ICON):
@@ -471,14 +486,11 @@ func _ready() -> void:
     timer.wait_time = 0.15
     timer.timeout.connect(check_child)
     add_child(timer)
+    Timing.record("host_ready", ready_at)
     render_complete.connect(startup_controls_ready, CONNECT_ONE_SHOT)
 
 func startup_controls_ready() -> void:
-    RenderingServer.frame_post_draw.connect(schedule_startup, CONNECT_ONE_SHOT)
-    if DisplayServer.get_name() == "headless":
-        begin_startup.call_deferred()
-
-func schedule_startup() -> void:
+    Timing.record("host_controls_ready", 0)
     begin_startup.call_deferred()
 
 func begin_startup() -> void:
@@ -486,15 +498,54 @@ func begin_startup() -> void:
         return
     desktop = DesktopWindow.new()
     add_child(desktop)
+    var geometry_at := Time.get_ticks_usec()
     desktop.setup(get_window(), session.values, workspace_scroll, welcome.start_new)
+    Timing.record("host_geometry", geometry_at)
     desktop.preferences_changed.connect(save_preferences)
     fit_shell()
     setup_manager()
+    if DisplayServer.get_name() == "headless":
+        finish_startup_presentation()
+    else:
+        RenderingServer.frame_post_draw.connect(startup_frame_drawn, CONNECT_ONE_SHOT)
+
+func startup_frame_drawn() -> void:
+    Timing.record("host_startup_frame", 0)
+    finish_startup_presentation.call_deferred()
+
+func finish_startup_presentation() -> void:
+    if not startup:
+        return
+    startup = false
+    startup_overlay.hide()
+    if editing:
+        editor.focus_workbench.call_deferred()
+    else:
+        focus_welcome.call_deferred()
+    Timing.record("workspace_ready", 0)
+    if DisplayServer.get_name() == "headless":
+        start_background_work.call_deferred()
+    else:
+        RenderingServer.frame_post_draw.connect(queue_startup_background, CONNECT_ONE_SHOT)
+
+func queue_startup_background() -> void:
+    Timing.record("workspace_first_draw", 0)
+    start_background_work.call_deferred()
+
+func start_background_work() -> void:
+    if not startup_tools.is_empty():
+        var pending := startup_tools
+        startup_tools = {}
+        prepare_opened_tools(pending.location, pending.pair)
+    if client != null and not offline:
+        refresh_catalog(true)
+        check_updates()
 
 func continue_to_welcome() -> void:
     skip_restore = true
-    startup = false
-    focus_welcome.call_deferred()
+    if editing and not show_manager():
+        return
+    finish_startup_presentation()
 
 func fit_shell() -> void:
     var width := get_viewport_rect().size.x
@@ -519,6 +570,10 @@ func fit_shell() -> void:
         form_summary.custom_minimum_size.x = 275.0 if wide else form_fields.custom_minimum_size.x
 
 func setup_manager() -> void:
+    var manager_at := Time.get_ticks_usec()
+    status_text.text = status
+    status_text.tooltip_text = status
+    welcome.readiness = readiness
     shell_layout.add_theme_constant_override("separation", 0)
     for edge in ["left", "right"]:
         status_inset.add_theme_constant_override("margin_" + edge, 16)
@@ -558,12 +613,10 @@ func setup_manager() -> void:
     var args := OS.get_cmdline_user_args()
     if args.size() > 2 or (not args.is_empty() and not Files.safe_path(args[0])):
         status = "Launch with the absolute bootstrap directory and an optional Godot executable."
-        startup = false
         return
     payload = Platform.portable_root().path_join("bootstrap") if args.is_empty() else args[0]
     if not FileAccess.file_exists(payload.path_join("build-worker.gd")):
         status = "Keep the bootstrap directory beside the portable application."
-        startup = false
         return
     offline = session.values.offline
     known_editors = session.values.engine_paths.duplicate()
@@ -597,6 +650,7 @@ func setup_manager() -> void:
     update_recents.call_deferred()
     supplied_engine = args[1] if args.size() == 2 else ""
     var preferred: String = session.values.get("engine_path", "")
+    Timing.record("host_manager", manager_at)
     restore_workspace()
     if editing:
         return
@@ -631,21 +685,15 @@ func editor_discovered(candidate: String, pin: Dictionary) -> void:
     refresh_readiness()
 
 func restore_workspace() -> void:
-    startup = false
     var last: String = session.values.get("last_project", "")
     if not skip_restore and session.values.reopen_project and not last.is_empty():
-        if not Projects.unreviewed_lock(last).is_empty():
-            explain_unreviewed(last)
-        elif Projects.manifest(last).is_empty():
-            welcome_notice = "The last project is unavailable. Locate its folder in Recent projects or open another project."
-        else:
+        if not Projects.manifest(last).is_empty():
             enter_project(last)
-    if not editing:
-        focus_welcome.call_deferred()
-    Timing.record("workspace_ready", 0)
-    if not offline:
-        refresh_catalog.call_deferred(true)
-        check_updates.call_deferred()
+        elif not Projects.unreviewed_lock(last).is_empty():
+            explain_unreviewed(last)
+        else:
+            welcome_notice = "The last project is unavailable. Locate its folder in Recent projects or open another project."
+    Timing.record("workspace_restored", 0)
 
 func close_workspace() -> void:
     if startup_engine != null:
@@ -1460,7 +1508,8 @@ func focus_workbench_problems() -> void:
     editor.focus_problems.call_deferred()
 
 func workbench_cursor_reported(value: String) -> void:
-    workbench_cursor = value
+    if workbench_cursor_text != null:
+        workbench_cursor_text.text = value
 
 func _input(event: InputEvent) -> void:
     if not event is InputEventKey or not event.pressed or event.echo or client == null or startup:
@@ -1787,7 +1836,10 @@ func show_project(path: String, repair: bool = true) -> void:
     update_project_notice()
     Timing.record("project_open", started)
     if repair and opened.engine.platform == Platform.key():
-        prepare_opened_tools.call_deferred(location, pair)
+        if startup:
+            startup_tools = {"location": location, "pair": pair}
+        else:
+            prepare_opened_tools.call_deferred(location, pair)
 
 func prepare_opened_tools(location: String, pair: Dictionary) -> void:
     if editing and not busy and project_path == location:
@@ -2053,7 +2105,8 @@ func show_editor() -> void:
     editor.configure(project_path, payload, client.cache, known_editors.get(locked.get("engine", {}).get("sha256", ""), ""), session.values.recover_drafts, session.values.restore_documents, session.values.restore_layout)
     if game != null:
         editor.run_report(run_diagnostics.from_output(game_output), accepted_sources)
-    editor.focus_workbench.call_deferred()
+    if not startup:
+        editor.focus_workbench.call_deferred()
     editor.fit_workbench.call_deferred()
     Timing.record("editor_open", started)
 

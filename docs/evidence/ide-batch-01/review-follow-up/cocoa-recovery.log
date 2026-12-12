@@ -1,0 +1,59 @@
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+Vulkan 1.2.334 - Forward+ - Using Device #0: AMD - AMD Radeon Pro 5300M
+
+MARK probe_ready 2680518
+MARK scene_loaded 4288131
+MARK scene_instantiated 4288305
+MARK scene_added 4342865
+MARK first_draw 8092942
+LOGO frame=0 offset=(0.0, 0.0) mode=0 scale=2.0 resizes=2
+MARK shell_interactive 8141635
+AXApplication Godot
+ AXWindow Estragon IDE (DEBUG)
+  AXSheet
+    AXPopUpButton Where:
+    AXButton New Folder
+    AXButton Cancel
+    AXButton Open
+Cancel
+PICK requested= applied= field= saved= active=false focus=true
+AXApplication Godot
+ AXWindow Estragon IDE (DEBUG)
+  AXSheet
+    AXPopUpButton Where:
+    AXButton New Folder
+    AXButton Cancel
+    AXButton Open
+Open
+PICK requested=First Projects applied= field= saved= active=false focus=true
+AXApplication Godot
+ AXWindow Estragon IDE (DEBUG)
+  AXSheet
+    AXPopUpButton Where:
+    AXButton New Folder
+    AXButton Cancel
+    AXButton Open
+Cancel
+PICK requested= applied= field= saved= active=false focus=true
+AXApplication Godot
+ AXWindow Estragon IDE (DEBUG)
+  AXSheet
+    AXPopUpButton Where:
+    AXButton New Folder
+    AXButton Cancel
+    AXButton Open
+Open
+PICK requested=Second Projects applied= field= saved= active=false focus=true
+AXApplication Godot
+ AXWindow Estragon IDE (DEBUG)
+  AXSheet
+    AXPopUpButton Where:
+    AXButton New Folder
+    AXButton Cancel
+    AXButton Open
+Cancel
+PICK requested= applied= field= saved= active=false focus=true
+PATH_TEXT requested=First Projects field=First Projects saved=First Projects remembered_parent=mac-profile
+PATH_TEXT requested=Second Projects field=Second Projects saved=Second Projects remembered_parent=mac-profile
+PATH_TEXT requested=Uncreated Projects field=Second Projects saved=Second Projects remembered_parent=mac-profile
+PATH_EFFECTIVE remembers=false parent=Second Projects

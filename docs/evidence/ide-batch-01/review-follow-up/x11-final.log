@@ -1,0 +1,131 @@
+CASE ready resume
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+WARNING: Could not set V-Sync mode, as changing V-Sync mode is not supported by the graphics driver.
+     at: set_use_vsync (platform/linuxbsd/x11/gl_manager_x11.cpp:372)
+OpenGL API 4.5 (Core Profile) Mesa 22.3.6 - Compatibility - Using Device: Mesa/X.org - llvmpipe (LLVM 15.0.6, 256 bits)
+
+MARK probe_ready 449395
+MARK scene_loaded 2146209
+MARK scene_instantiated 2149358
+MARK scene_added 2207363
+MARK first_draw 5972849
+LOGO frame=0 offset=(0.0, 0.0) mode=0 scale=1.0 resizes=1
+MARK shell_interactive 5980384
+MARK editor_drawn 6014148
+FIRST key=8704474 changed=8713465 drawn=8752532 tabs=7 busy=false locked=false running=false
+MARK toolchain_settled 8754475
+SETUP Exact locked toolchain ready. Build or Run requires trust.
+CASE ready missing
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+WARNING: Could not set V-Sync mode, as changing V-Sync mode is not supported by the graphics driver.
+     at: set_use_vsync (platform/linuxbsd/x11/gl_manager_x11.cpp:372)
+OpenGL API 4.5 (Core Profile) Mesa 22.3.6 - Compatibility - Using Device: Mesa/X.org - llvmpipe (LLVM 15.0.6, 256 bits)
+
+MARK probe_ready 452794
+MARK scene_loaded 2163897
+MARK scene_instantiated 2170180
+MARK scene_added 2231173
+MARK first_draw 6241569
+LOGO frame=0 offset=(0.0, 0.0) mode=0 scale=1.0 resizes=1
+MARK shell_interactive 6249934
+MARK editor_drawn 6284701
+FIRST key=9495141 changed=9505759 drawn=9548408 tabs=7 busy=false locked=false running=false
+MARK toolchain_settled 9550602
+SETUP Offline · no verified cached ZIP for v0.1.0-beta.62. Choose its official local ZIP and checksum.
+CASE ready corrupt
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+WARNING: Could not set V-Sync mode, as changing V-Sync mode is not supported by the graphics driver.
+     at: set_use_vsync (platform/linuxbsd/x11/gl_manager_x11.cpp:372)
+OpenGL API 4.5 (Core Profile) Mesa 22.3.6 - Compatibility - Using Device: Mesa/X.org - llvmpipe (LLVM 15.0.6, 256 bits)
+
+MARK probe_ready 537858
+MARK scene_loaded 2377771
+MARK scene_instantiated 2383752
+MARK scene_added 2443656
+MARK first_draw 6287324
+LOGO frame=0 offset=(0.0, 0.0) mode=0 scale=1.0 resizes=1
+MARK shell_interactive 6294962
+MARK editor_drawn 6329389
+FIRST key=9124053 changed=9133934 drawn=9172845 tabs=7 busy=false locked=false running=false
+MARK toolchain_settled 9174869
+SETUP Offline · no verified cached ZIP for v0.1.0-beta.62. Choose its official local ZIP and checksum.
+CASE ready welcome
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+WARNING: Could not set V-Sync mode, as changing V-Sync mode is not supported by the graphics driver.
+     at: set_use_vsync (platform/linuxbsd/x11/gl_manager_x11.cpp:372)
+OpenGL API 4.5 (Core Profile) Mesa 22.3.6 - Compatibility - Using Device: Mesa/X.org - llvmpipe (LLVM 15.0.6, 256 bits)
+
+MARK probe_ready 921889
+MARK scene_loaded 2764067
+MARK scene_instantiated 2770142
+MARK scene_added 2834698
+MARK first_draw 7599821
+LOGO frame=0 offset=(0.0, 0.0) mode=0 scale=1.0 resizes=1
+MARK shell_interactive 7602973
+MARK welcome_drawn 7621495
+WELCOME focused=true editing=false running=false window_mode=0 window_size=(1240, 780) scale=1.0 screen_scale=1.0 status=Create or open an Estragon project.
+CASE ready completion
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+WARNING: Could not set V-Sync mode, as changing V-Sync mode is not supported by the graphics driver.
+     at: set_use_vsync (platform/linuxbsd/x11/gl_manager_x11.cpp:372)
+OpenGL API 4.5 (Core Profile) Mesa 22.3.6 - Compatibility - Using Device: Mesa/X.org - llvmpipe (LLVM 15.0.6, 256 bits)
+
+MARK probe_ready 992086
+MARK scene_loaded 2964935
+MARK scene_instantiated 2967938
+MARK scene_added 3033560
+MARK first_draw 8029048
+LOGO frame=0 offset=(0.0, 0.0) mode=0 scale=1.0 resizes=1
+MARK shell_interactive 8031669
+COLD worker_pid=-1
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+
+TRIAL files=1 n=0 injection=12771975 key=12834324 text=12842572 options=16414968 drawn=16512184 return=16530510 edit=16584917 edit_drawn=16621956
+TRIAL files=1 n=1 injection=16769810 key=16838051 text=16845371 options=16935728 drawn=16973982 return=16991662 edit=17044045 edit_drawn=17083399
+TRIAL files=1 n=2 injection=17215456 key=17283574 text=17290926 options=17397881 drawn=17436480 return=17454639 edit=17508336 edit_drawn=17545053
+TRIAL files=1 n=3 injection=17674645 key=17743110 text=17750278 options=17855004 drawn=17892956 return=17910699 edit=17963824 edit_drawn=18000246
+TRIAL files=1 n=4 injection=18129532 key=18197986 text=18205502 options=18310855 drawn=18348427 return=18383524 edit=18437920 edit_drawn=18474082
+TRIAL files=1 n=5 injection=18602571 key=18669594 text=18676940 options=18748862 drawn=18789398 return=18807699 edit=18861453 edit_drawn=18896860
+TRIAL files=1 n=6 injection=19026596 key=19099484 text=19107034 options=19215781 drawn=19254478 return=19272706 edit=19328912 edit_drawn=19366233
+TRIAL files=1 n=7 injection=19496608 key=19567571 text=19575070 options=19646986 drawn=19687452 return=19705621 edit=19761076 edit_drawn=19798961
+TRIAL files=1 n=8 injection=19932677 key=20002492 text=20011262 options=20102828 drawn=20142232 return=20160651 edit=20215579 edit_drawn=20252442
+TRIAL files=1 n=9 injection=20382567 key=20451594 text=20459040 options=20547959 drawn=20588816 return=20606605 edit=20662106 edit_drawn=20700234
+TRIAL files=1 n=10 injection=20831672 key=20901551 text=20909195 options=20998825 drawn=21039992 return=21058620 edit=21114504 edit_drawn=21151917
+TRIAL files=1 n=11 injection=21281658 key=21352820 text=21360889 options=21466899 drawn=21506398 return=21524694 edit=21580728 edit_drawn=21619229
+TRIAL files=1 n=12 injection=21736479 key=21806748 text=21814878 options=21922774 drawn=21961843 return=21979543 edit=22035197 edit_drawn=22073451
+TRIAL files=1 n=13 injection=22204560 key=22273754 text=22281263 options=22388792 drawn=22429420 return=22447629 edit=22502788 edit_drawn=22541241
+TRIAL files=1 n=14 injection=22671533 key=22743414 text=22751050 options=22856860 drawn=22898472 return=22916713 edit=22971922 edit_drawn=23009184
+TRIAL files=1 n=15 injection=23139524 key=23209966 text=23217276 options=23322859 drawn=23363447 return=23381634 edit=23439144 edit_drawn=23476564
+TRIAL files=1 n=16 injection=23606666 key=23675561 text=23682820 options=23788941 drawn=23830374 return=23848742 edit=23906054 edit_drawn=23944640
+TRIAL files=1 n=17 injection=24075705 key=24147919 text=24155264 options=24229851 drawn=24271203 return=24289566 edit=24345088 edit_drawn=24383261
+TRIAL files=1 n=18 injection=24514585 key=24585001 text=24592600 options=24697797 drawn=24738070 return=24756683 edit=24811540 edit_drawn=24848036
+TRIAL files=1 n=19 injection=24977529 key=25049754 text=25057861 options=25147882 drawn=25187816 return=25205628 edit=25259725 edit_drawn=25296780
+TRIAL files=1 n=20 injection=25427596 key=25498205 text=25505801 options=25611667 drawn=25651210 return=25669624 edit=25725151 edit_drawn=25762552
+NAV files=1 caret_events=18 frames=17 duration_us=1062366 start_column=0 scroll_events=0 scroll=0.000000 scroll_draw_us=1057097
+TYPING files=1 keys=16 drawn=6 complete=true elapsed_us=[61052, 116404, 172230, 169530, 226695, 284133]
+COLD worker_pid=-1
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+
+TRIAL files=31 n=0 injection=30437417 key=30855391 text=30863057 options=40136873 drawn=40186433 return=40204706 edit=40262469 edit_drawn=40301274
+TRIAL files=31 n=1 injection=40434681 key=40505974 text=40513743 options=40603829 drawn=40646415 return=40664682 edit=40725461 edit_drawn=40763723
+TRIAL files=31 n=2 injection=40897537 key=40972766 text=40980774 options=41071767 drawn=41112126 return=41130709 edit=41188103 edit_drawn=41226332
+TRIAL files=31 n=3 injection=41357668 key=41429848 text=41437277 options=41543744 drawn=41584428 return=41602693 edit=41660423 edit_drawn=41698424
+TRIAL files=31 n=4 injection=41830648 key=41904296 text=41913026 options=42003873 drawn=42045484 return=42063563 edit=42121880 edit_drawn=42160152
+TRIAL files=31 n=5 injection=42292501 key=42364970 text=42372866 options=42464830 drawn=42508904 return=42527588 edit=42586559 edit_drawn=42625565
+TRIAL files=31 n=6 injection=42758635 key=42831092 text=42838895 options=42928914 drawn=42971359 return=42989709 edit=43047243 edit_drawn=43085495
+TRIAL files=31 n=7 injection=43216545 key=43289766 text=43297852 options=43388903 drawn=43429398 return=43447674 edit=43504715 edit_drawn=43544071
+TRIAL files=31 n=8 injection=43676624 key=43749333 text=43756960 options=43847955 drawn=43888441 return=43906738 edit=43964520 edit_drawn=44002940
+TRIAL files=31 n=9 injection=44118641 key=44192989 text=44200316 options=44325730 drawn=44368952 return=44387525 edit=44447561 edit_drawn=44488187
+TRIAL files=31 n=10 injection=44605726 key=44678948 text=44687088 options=44794737 drawn=44836464 return=44854600 edit=44913700 edit_drawn=44953307
+TRIAL files=31 n=11 injection=45085576 key=45160281 text=45168998 options=45261854 drawn=45303568 return=45321639 edit=45383208 edit_drawn=45424694
+TRIAL files=31 n=12 injection=45558623 key=45633620 text=45641559 options=45733684 drawn=45777406 return=45795744 edit=45862218 edit_drawn=45905734
+TRIAL files=31 n=13 injection=46023565 key=46098003 text=46105861 options=46215893 drawn=46257967 return=46276616 edit=46335320 edit_drawn=46374823
+TRIAL files=31 n=14 injection=46507507 key=46581635 text=46589727 options=46681849 drawn=46724460 return=46742750 edit=46801835 edit_drawn=46841255
+TRIAL files=31 n=15 injection=46975640 key=47048936 text=47056859 options=47149769 drawn=47193430 return=47211728 edit=47271801 edit_drawn=47311621
+TRIAL files=31 n=16 injection=47444582 key=47521246 text=47529032 options=47621842 drawn=47664074 return=47681516 edit=47743605 edit_drawn=47784116
+TRIAL files=31 n=17 injection=47917563 key=47992194 text=48000113 options=48091753 drawn=48133544 return=48151614 edit=48210555 edit_drawn=48250296
+TRIAL files=31 n=18 injection=48383704 key=48457320 text=48465341 options=48541853 drawn=48585264 return=48603727 edit=48664366 edit_drawn=48704150
+TRIAL files=31 n=19 injection=48820571 key=48895353 text=48903683 options=49012878 drawn=49056292 return=49074532 edit=49135209 edit_drawn=49176415
+TRIAL files=31 n=20 injection=49312659 key=49391757 text=49399747 options=49492840 drawn=49535561 return=49553661 edit=49613807 edit_drawn=49653046
+NAV files=31 caret_events=18 frames=17 duration_us=872571 start_column=0 scroll_events=0 scroll=0.000000 scroll_draw_us=1048289
+TYPING files=31 keys=16 drawn=5 complete=true elapsed_us=[64683, 129340, 195309, 199980, 266846]

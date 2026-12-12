@@ -45,9 +45,12 @@ const MAX_TABS = 50
 @bindable var preview_size: String
 @bindable var preview_status: String
 @bindable var preview_document: String
-@bindable var previewable: bool
-@bindable var source_authority: String
-@bindable var design_current: bool
+var previewable: bool
+var source_authority: String
+var design_current: bool
+@bindable var designer_previewable: bool
+@bindable var designer_authority: String
+@bindable var designer_current: bool
 var projected: Design
 var target_symbols: Array
 var pending_inspector: Dictionary
@@ -63,14 +66,12 @@ var preview_buttons: int
 @bindable var bottom_visible: bool = true
 @bindable var bottom_index: int
 @bindable var project_title: String
-@bindable var problem_count: int
-@bindable var symbol_count: int
-@bindable var document_state: String
+var problem_count: int
+var symbol_count: int
 @bindable var document_name: String = "No document"
 @bindable var document_detail: String
 @bindable var document_language: String
 @bindable var document_indentation: String
-@bindable var cursor_status: String
 @bindable var find_open: bool
 var pane_intent := {"left": true, "right": true, "bottom": true}
 var pane_sizes := PANE_DEFAULT.duplicate()
@@ -191,7 +192,7 @@ func build_view() -> Element:
                                     text_overrun_behavior={TextServer.OVERRUN_TRIM_ELLIPSIS} />
                                 <Button visible={self.has_conflict} text="Recover draft" disabled={self.locked or self.transaction} pressed={recover_conflict} />
                                 <Button visible={self.has_conflict} text="Reload disk…" disabled={self.locked or self.transaction} pressed={ask_reload} />
-                                <Label text={self.document_state} theme_type_variation="Detail" />
+                                <Label id="source_state" theme_type_variation="Detail" />
                             </HBoxContainer>
                         </MarginContainer>
                         <HSeparator />
@@ -215,7 +216,7 @@ func build_view() -> Element:
                                     <Button text="Fit" theme_type_variation="CompactButton" tooltip_text="Reset the Preview view" disabled={not self.preview_ready} pressed={send_preview_action.bind("fit")} />
                                     <Button text="−" theme_type_variation="CompactButton" accessibility_name="Zoom out preview" disabled={not self.preview_ready} pressed={send_preview_action.bind("zoom_out")} />
                                     <Button text="+" theme_type_variation="CompactButton" accessibility_name="Zoom in preview" disabled={not self.preview_ready} pressed={send_preview_action.bind("zoom_in")} />
-                                    <Button id="open_preview_button" text={self.preview_label} theme_type_variation="CompactButton" disabled={self.locked or self.preview_blocked or not self.previewable or self.has_conflict} pressed={request_preview} />
+                                    <Button id="open_preview_button" text={self.preview_label} theme_type_variation="CompactButton" disabled={self.locked or self.preview_blocked or not self.designer_previewable or self.has_conflict} pressed={request_preview} />
                                     <Button id="canvas_interact" text="Interact" theme_type_variation="CompactButton" toggle_mode={true} button_pressed={self.canvas_tool == "project_input"}
                                         tooltip_text="Send input to the running preview" disabled={not self.preview_ready} pressed={set_canvas_tool.bind("project_input")} />
                                     <Button text="Close" theme_type_variation="GhostButton" tooltip_text="Close the owned Preview process" disabled={not self.preview_open} pressed={send_preview_action.bind("close")} />
@@ -224,7 +225,7 @@ func build_view() -> Element:
                             <PanelContainer theme_type_variation="Rail" size_flags_vertical={Control.SIZE_EXPAND_FILL}>
                                 <VBoxContainer>
                                     <HBoxContainer>
-                                        <Label text={self.preview_status if self.source_authority.is_empty() else self.source_authority} theme_type_variation="Detail" size_flags_horizontal={Control.SIZE_EXPAND_FILL}
+                                        <Label text={self.preview_status if self.designer_authority.is_empty() else self.designer_authority} theme_type_variation="Detail" size_flags_horizontal={Control.SIZE_EXPAND_FILL}
                                             text_overrun_behavior={TextServer.OVERRUN_TRIM_ELLIPSIS} />
                                         <Label text={self.preview_size} visible={self.preview_has_frame and self.active == self.preview_document} theme_type_variation="Detail" />
                                     </HBoxContainer>
@@ -232,8 +233,8 @@ func build_view() -> Element:
                                         <TextureRect id="canvas_texture" visible={self.preview_has_frame and self.active == self.preview_document} expand_mode={TextureRect.EXPAND_IGNORE_SIZE}
                                             stretch_mode={TextureRect.STRETCH_KEEP_CENTERED} size_flags_vertical={Control.SIZE_EXPAND_FILL}
                                             focus_mode={Control.FOCUS_ALL} accessibility_name="Interactive native Preview canvas" gui_input={canvas_input} resized={fit_preview_texture} />
-                                        <CenterContainer visible={self.source_authority.is_empty() and (not self.preview_has_frame or self.active != self.preview_document)}>
-                                            <Label text={"Open Preview to render this source." if self.previewable else "Select a Gogo document with an authored view."}
+                                        <CenterContainer visible={self.designer_authority.is_empty() and (not self.preview_has_frame or self.active != self.preview_document)}>
+                                            <Label text={"Open Preview to render this source." if self.designer_previewable else "Select a Gogo document with an authored view."}
                                                 theme_type_variation="Detail" />
                                         </CenterContainer>
                                     </PanelContainer>
@@ -251,10 +252,10 @@ func build_view() -> Element:
                         <HSeparator />
                         <MarginContainer id="bottom_body" size_flags_vertical={Control.SIZE_EXPAND_FILL}>
                             <VBoxContainer visible={self.bottom_index == 0}>
-                                <Label visible={self.problem_count == 0} text={"No problems" if self.source_authority.is_empty() else "Source diagnostics"} theme_type_variation="SettingTitle" />
-                                <Label visible={self.problem_count == 0} text={"Syntax and build diagnostics appear here with links to source." if self.source_authority.is_empty() else self.source_authority}
+                                <Label id="problems_title" text="No problems" theme_type_variation="SettingTitle" />
+                                <Label id="problems_detail" text="Syntax and build diagnostics appear here with links to source."
                                     theme_type_variation="Detail" autowrap_mode={TextServer.AUTOWRAP_WORD_SMART} />
-                                <ItemList id="problems" visible={self.problem_count > 0} theme_type_variation="WorkbenchList"
+                                <ItemList id="problems" visible={false} theme_type_variation="WorkbenchList"
                                     size_flags_vertical={Control.SIZE_EXPAND_FILL} item_activated={navigate_problem} />
                             </VBoxContainer>
                             <Label visible={self.bottom_index == 1 and self.log_text.is_empty()} text="Build and Run output appears here." theme_type_variation="Detail" />
@@ -283,9 +284,9 @@ func build_view() -> Element:
                                     <Label text={self.document_name} theme_type_variation="SectionTitle" text_overrun_behavior={TextServer.OVERRUN_TRIM_ELLIPSIS} />
                                     <Label text={self.document_detail} theme_type_variation="Detail" autowrap_mode={TextServer.AUTOWRAP_WORD_SMART} />
                                     <Label text="Symbols" theme_type_variation="SettingTitle" />
-                                    <Label visible={self.symbol_count == 0} text={"No symbols in this document." if self.source_authority.is_empty() else self.source_authority}
+                                    <Label id="symbols_empty" text="No symbols in this document."
                                         theme_type_variation="Detail" autowrap_mode={TextServer.AUTOWRAP_WORD_SMART} />
-                                    <ItemList id="symbols" visible={self.symbol_count > 0} theme_type_variation="WorkbenchList"
+                                    <ItemList id="symbols" visible={false} theme_type_variation="WorkbenchList"
                                         item_activated={navigate_symbol} item_selected={select_symbol} />
                                     <HSeparator />
                                     <Label text="Document" theme_type_variation="SettingTitle" />
@@ -297,7 +298,7 @@ func build_view() -> Element:
                                         <Label text="Indentation" theme_type_variation="Detail" visible={self.editable_source} />
                                         <Label text={self.document_indentation} theme_type_variation="Detail" visible={self.editable_source} horizontal_alignment={HORIZONTAL_ALIGNMENT_RIGHT} />
                                         <Label text="State" theme_type_variation="Detail" />
-                                        <Label text={self.document_state} theme_type_variation="Detail" horizontal_alignment={HORIZONTAL_ALIGNMENT_RIGHT} />
+                                        <Label id="outline_state" theme_type_variation="Detail" horizontal_alignment={HORIZONTAL_ALIGNMENT_RIGHT} />
                                     </GridContainer>
                                     <HSeparator />
                                     <Label text="Actions" theme_type_variation="SettingTitle" />
@@ -305,7 +306,7 @@ func build_view() -> Element:
                                     <Button text="Open designer" pressed={toggle_designer} disabled={not self.editable_source} />
                                     <Button text="Project settings" pressed={request_command.bind("settings")} disabled={self.locked} />
                                 </VBoxContainer>
-                                <DesignerPane id="designer" visible={self.designing} blocked={self.locked or self.transaction or self.has_conflict or not self.design_current}
+                                <DesignerPane id="designer" visible={self.designing} blocked={self.locked or self.transaction or self.has_conflict or not self.designer_current}
                                     locate={open_designer_location} edit_requested={request_design_edit} picked={pick_design}
                                     workbench_context_changed={design_context_changed} />
                             </MarginContainer>
@@ -544,9 +545,14 @@ func configure(root: String, payload: String, cache: String, engine: String, rec
         restore_documents_state(saved, recover_drafts)
     if tabs.is_empty() and not record.is_empty() and (recover_drafts or not documents.has_draft(record.entry)):
         open_path(record.entry)
-    if restore_layout and not selected_tree.is_empty():
-        tree_selection = selected_tree if tree_paths.has(selected_tree) else active
-        rebuild_tree()
+    if restore_layout and tree_paths.has(selected_tree):
+        tree_selection = selected_tree
+        if file_rows.has(tree_selection):
+            rebuilding_tree = true
+            file_rows[tree_selection].select(0)
+            rebuilding_tree = false
+        else:
+            files.deselect_all()
     set_mode(saved.mode if restore_layout else "code", saved.inspector)
     restoring = false
     restore_inactive_tabs.call_deferred(documents)
@@ -1047,6 +1053,7 @@ func select_document(path: String, sync_buffer: bool = true) -> void:
     active = path
     editable_source = TreeFiles.valid(path)
     source_authority = "Checking locked source tools…" if editable_source else ""
+    update_diagnostic_labels()
     infer_designer_mode = false
     syntax.clear()
     var position: Dictionary = read_positions.get(path, {})
@@ -1142,9 +1149,11 @@ func update_tabs() -> void:
         tab_bar.current_tab = tabs.find(active)
     var current: Dictionary = documents.entries.get(active, {})
     has_conflict = current.get("conflict", false)
-    document_state = "Conflict" if has_conflict else ("Unsaved" if current.get("dirty", false) else ("Saved" if editable_source else "Read only"))
-    if active.is_empty():
-        document_state = ""
+    var document_state := ""
+    if not active.is_empty():
+        document_state = "Conflict" if has_conflict else ("Unsaved" if current.get("dirty", false) else ("Saved" if editable_source else "Read only"))
+    source_state.text = document_state
+    outline_state.text = document_state
     label = "Open a Gogo source" if active.is_empty() else active.replace("/", "  ›  ")
     document_name = active.get_file() if not active.is_empty() else "No document"
     document_detail = ("Gogo source · " + active.get_base_dir()) if editable_source else ("Read-only project file" if not active.is_empty() else "")
@@ -1158,9 +1167,8 @@ func update_editable() -> void:
         code.editable = editable_source and not locked
 
 func update_cursor_status() -> void:
-    if active.is_empty():
-        cursor_status = ""
-    else:
+    var cursor_status := ""
+    if not active.is_empty():
         cursor_status = "Ln %d, Col %d · UTF-8 · %s" % [
             code.get_caret_line() + 1, code.get_caret_column() + 1, "Gogo" if editable_source else "Read only"]
     cursor_reported.emit(cursor_status)
@@ -1178,12 +1186,14 @@ func _input(event: InputEvent) -> void:
     if not designing and event is InputEventKey and event.pressed and not event.ctrl_pressed and not event.meta_pressed and not event.alt_pressed:
         if event.unicode > 0 and String.chr(event.unicode).is_valid_identifier():
             typed_at = Time.get_ticks_usec()
+            Timing.record("completion_native_key", typed_at)
         elif event.keycode == KEY_BACKSPACE:
             typed_at = Time.get_ticks_usec()
         else:
             completion_trigger.stop()
 
 func complete_after_typing() -> void:
+    Timing.record("completion_trigger", typed_at)
     if code.has_focus() and not designing and not code.has_selection() and code.get_caret_count() == 1:
         var column := code.get_caret_column()
         var line: String = code.get_line(code.get_caret_line())
@@ -1215,6 +1225,7 @@ func edited() -> void:
     var draft_ok := documents.persist(active)
     Timing.record("editor_draft", draft_start, code.get_line_count())
     if typed_at > 0 and started - typed_at < 150000:
+        Timing.record("completion_text_changed", typed_at)
         completion_trigger.start()
     if not draft_ok:
         message.emit("Could not write the recovery draft.")
@@ -1504,11 +1515,13 @@ func invalidate_target(clear_projection: bool = true) -> void:
     source_authority = "Checking locked source tools…" if editable_source else ""
     update_symbols()
     show_problems()
+    update_designer_availability()
     design_context_changed()
 
 func target_failed(reason: String) -> void:
     invalidate_target()
     source_authority = reason
+    update_diagnostic_labels()
     if designing:
         refresh_design()
     message.emit(reason)
@@ -1566,6 +1579,9 @@ func refresh_design(preferred: int = -1, target: Dictionary = {}) -> void:
     var model: Design = projected if projected != null and projected.source.text == code.text else null
     design_current = model != null
     previewable = model != null and model.previewable
+    update_designer_availability()
+    if not designing:
+        return
     var cursor := model.offset(code.get_caret_line(), code.get_caret_column()) if model != null else 0
     if model != null and target.get("file") == active:
         preferred = model.identity(str(target.get("id", "")))
@@ -1854,8 +1870,25 @@ func show_problems() -> void:
             var tone := "danger" if level == "error" else "number"
             problems.set_item_custom_fg_color(problems.item_count - 1, Color(palette.get(tone, IdeTheme.LIGHT[tone])))
     problem_count = problems.item_count
+    update_diagnostic_labels()
     if bottom_tabs.tab_count > 0:
         bottom_tabs.set_tab_title(0, "Problems" if problem_count == 0 else "Problems  " + str(problem_count))
+
+func update_diagnostic_labels() -> void:
+    problems.visible = problem_count > 0
+    problems_title.visible = problem_count == 0
+    problems_detail.visible = problem_count == 0
+    problems_title.text = "No problems" if source_authority.is_empty() else "Source diagnostics"
+    problems_detail.text = "Syntax and build diagnostics appear here with links to source." if source_authority.is_empty() else source_authority
+    symbols.visible = symbol_count > 0
+    symbols_empty.visible = symbol_count == 0
+    symbols_empty.text = "No symbols in this document." if source_authority.is_empty() else source_authority
+
+func update_designer_availability() -> void:
+    if designing:
+        designer_authority = source_authority
+        designer_current = design_current
+        designer_previewable = previewable
 
 func navigate_problem(index: int) -> void:
     var item: Variant = problems.get_item_metadata(index)
@@ -1885,6 +1918,7 @@ func update_symbols() -> void:
         if item.name == symbol_target:
             selected = index
     symbol_count = rows.size()
+    update_diagnostic_labels()
     symbols.custom_minimum_size.y = minf(228.0, symbol_count * 26.0)
     if selected >= 0:
         symbols.select(selected)
@@ -2106,6 +2140,7 @@ func format_large(edits: Array) -> bool:
     return true
 
 func accept_completion(replace: bool) -> void:
+    Timing.record("completion_accept_begin", 0)
     var index := code.get_code_completion_selected_index()
     if locked or transaction or has_conflict or index < 0 or proposal.get("version") != code.get_version() or proposal.get("source") != active \
             or code.get_caret_count() != 1 or proposal.get("column") != code.get_caret_column() \
@@ -2118,6 +2153,7 @@ func accept_completion(replace: bool) -> void:
     language.verify_completion(option, proposal, replace)
 
 func apply_completion(option: Dictionary, approved: Dictionary, replace: bool) -> void:
+    Timing.record("completion_accept_verified", 0)
     if not is_visible_in_tree() or locked or transaction or has_conflict or not code.has_focus() or approved.source != active \
             or approved.generation != generation or approved.version != code.get_version() or code.get_caret_count() != 1 \
             or approved.column != code.get_caret_column() or approved.row != code.get_caret_line() or approved.selection != completion_selection():

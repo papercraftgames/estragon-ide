@@ -99,6 +99,8 @@ func start_queued() -> void:
     active = queued
     queued = {}
     started_us = active.started
+    if active.job.operation == "completion":
+        Timing.record("completion_dequeued", started_us)
     if snapshot == null:
         snapshot = Snapshot.new(workspace, payload, cache, binary)
     if active.has("option"):
@@ -201,6 +203,8 @@ func send_request(prepared: Dictionary) -> void:
     if pid <= 0:
         reject("Could not start the language worker.")
         return
+    if request.operation == "completion":
+        Timing.record("completion_sent", started_us)
     phase = "reply"
     deadline = Time.get_ticks_msec() + 10000
     timer.start(0.016)
@@ -220,6 +224,8 @@ func poll_reply() -> void:
     if active.serial != serial:
         phase = ""
         return
+    if request.operation == "completion":
+        Timing.record("completion_reply_seen", started_us)
     launch_thread("verify", read_reply.bind(snapshot, request, output))
 
 func read_reply(tools: Snapshot, job: Dictionary, output: String) -> Dictionary:

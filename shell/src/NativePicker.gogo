@@ -39,6 +39,11 @@ func choose(title: String, initial: String, mode: int, filters: PackedStringArra
     request = {"id": sequence, "owner": weakref(owner), "window": weakref(window), "parent": weakref(parent), "exited": exited,
         "focus": weakref(focus) if focus != null else weakref(owner), "selected": selected,
         "unavailable": unavailable, "started": started}
+    if DisplayServer.get_name() == "macOS":
+        request.focus_left = parent_focus_left.bind(sequence)
+        request.focus_returned = parent_focus_returned.bind(sequence)
+        parent.focus_exited.connect(request.focus_left)
+        parent.focus_entered.connect(request.focus_returned)
     active = true
     Timing.record("picker_open", started, mode)
     var error := ERR_UNAVAILABLE
@@ -53,7 +58,32 @@ func choose(title: String, initial: String, mode: int, filters: PackedStringArra
 
 func receive(accepted: Variant, paths: Variant, _filter: Variant, id: int) -> void:
     # Cocoa invokes the callback while ending its native sheet.
+    if active and request.id == id:
+        request.received = true
+        Timing.record("picker_callback", request.started, 1 if accepted == true else 0)
     finish.call_deferred(accepted, paths, id)
+
+func parent_focus_left(id: int) -> void:
+    if active and request.id == id:
+        request.sheet_took_focus = true
+        Timing.record("picker_parent_focus_left", request.started)
+
+func parent_focus_returned(id: int) -> void:
+    if not active or request.id != id or not request.get("sheet_took_focus", false):
+        return
+    Timing.record("picker_parent_focus_returned", request.started)
+    # The parent becomes key after its attached sheet closes. Give AppKit's
+    # completion handler the current event turn to deliver the result.
+    await get_tree().process_frame
+    recover_unreported.call_deferred(id)
+
+func recover_unreported(id: int) -> void:
+    if not active or request.id != id or request.get("received", false):
+        return
+    var parent: Window = request.parent.get_ref()
+    if parent != null and parent.has_focus():
+        Timing.record("picker_callback_missing", request.started)
+        finish(false, PackedStringArray(), id, "The system chooser closed without returning a path. Try again or enter an absolute path.")
 
 func parent_exiting(id: int) -> void:
     if active and request.id == id:
@@ -62,12 +92,16 @@ func parent_exiting(id: int) -> void:
 
 func clear_request() -> void:
     var parent: Window = request.parent.get_ref() if not request.is_empty() else null
-    if parent != null and parent.tree_exiting.is_connected(request.exited):
-        parent.tree_exiting.disconnect(request.exited)
+    if parent != null:
+        if parent.tree_exiting.is_connected(request.exited):
+            parent.tree_exiting.disconnect(request.exited)
+        if request.has("focus_left"):
+            parent.focus_exited.disconnect(request.focus_left)
+            parent.focus_entered.disconnect(request.focus_returned)
     request = {}
     active = false
 
-func finish(accepted: Variant, paths: Variant, id: int) -> void:
+func finish(accepted: Variant, paths: Variant, id: int, reason: String = "") -> void:
     if not active or request.id != id:
         return
     var completed := request
@@ -77,7 +111,9 @@ func finish(accepted: Variant, paths: Variant, id: int) -> void:
     var window: Window = completed.window.get_ref()
     if owner == null or not owner.is_visible_in_tree() or window == null or not window.visible:
         return
-    if accepted == true:
+    if not reason.is_empty() and completed.unavailable.is_valid():
+        completed.unavailable.call(reason)
+    elif accepted == true:
         if paths is PackedStringArray and not paths.is_empty() and not paths.has("") and completed.selected.is_valid():
             completed.selected.call(paths)
         elif completed.unavailable.is_valid():

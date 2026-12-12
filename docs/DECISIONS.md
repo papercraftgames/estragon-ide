@@ -769,10 +769,12 @@ checks, full source inventory checks and stale-response rejection.
 
 ## ADR 0027 · Source readiness and the native command registry
 
-**Proposed in Batch 1.** Present a centered live startup view before restoring
-native geometry. Open the active source and its draft before exact-tool repair
-finishes. Restore the remaining tabs in small increments. Existing source
-transactions still own Save, project mutations and trusted execution.
+**Proposed in Batch 1.** Restore native geometry before the first live branded
+frame. Keep the logo centered in a native overlay while the workbench is
+prepared. Open the active source and its draft before exact-tool repair.
+Start automatic repair and network work after the first usable draw.
+Restore the remaining tabs in small increments. Existing source transactions
+still own Save, project mutations and trusted execution.
 
 Keep one bounded source-only analysis process per workbench and exact tool
 identity. The host stages bounded authored snapshots in a private mirror.
@@ -783,6 +785,8 @@ authored inputs remain identical. The model is rebuilt when its dependency
 digest or active source changes. The mirror contains verified SDK files and
 authored text. Project-generated scripts and user code execution stay outside
 this path. Recovery journals still publish synchronously on every edit.
+Update cursor status and source diagnostics in the existing native controls
+as the buffer changes. Reconcile Designer availability when its UI is active.
 
 The shared command registry uses stable IDs and logical keys with explicit
 platform modifiers. Native menus show their accelerator column. The workspace

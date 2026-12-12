@@ -1,0 +1,14 @@
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+Vulkan 1.2.334 - Forward+ - Using Device #0: AMD - AMD Radeon Pro 5300M
+
+MARK probe_ready 1201631
+MARK scene_loaded 3478392
+MARK scene_instantiated 3478613
+MARK scene_added 3548233
+MARK first_draw 7866776
+LOGO frame=0 offset=(0.0, 0.0) mode=2 scale=2.0 resizes=24
+MARK shell_interactive 7928996
+MARK editor_drawn 7960860
+FIRST key=9331071 changed=9352520 drawn=9360075 tabs=7 busy=true locked=false running=false
+MARK toolchain_settled 11394776
+SETUP Exact locked toolchain ready. Build or Run requires trust.
