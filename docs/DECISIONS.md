@@ -896,3 +896,27 @@ runtime mirror. Reuse one build receipt for the selected presets, verify
 the exact template and resulting native resources, then publish each
 successful artifact independently. Persist local nonsecret presets and
 keep distribution signing separately gated. [Batch 4 evidence](evidence/ide-batch-04/README.md)
+
+## ADR 0031 · Released source capabilities and shared path delivery
+
+**Proposed in #96.** Advance the independent IDE host and reviewed catalog
+to the published beta.64 archive. Project locks remain explicit. The owned
+debug Preview negotiates committed provenance with the locked SDK and maps
+an occurrence only when its declaring file, revision and UTF-32 range
+match verified authored source. Nested and repeated instances have separate
+native identities. Source writes continue through the locked Designer
+transaction and its supported literal transform constraints. The same
+trusted Live View worker can feed the beta.64 project entry Preview.
+
+Managed application rename uses the exact isolated SDK and requires its
+witness over the staged authored snapshot, actual project configuration
+and canonical generated launcher. The IDE audits the caller inventory
+before qualification, Apply and grouped revert. References and lexical
+rename remain available within the locked SDK's separate base capability.
+
+A shared Godot filesystem chooser handles macOS folder and multiple-file
+selection through the same guarded result path used by working system
+pickers. The pinned Cocoa backend can dismiss an accepted sheet without
+reporting selected paths. Reopening or selecting through the IDE chooser
+provides recovery without claiming that Cocoa delivered a result.
+[Engineering evidence](evidence/ide-final-acceptance/README.md)

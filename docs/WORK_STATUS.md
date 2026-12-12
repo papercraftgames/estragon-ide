@@ -1,6 +1,8 @@
 # Work status
 
-**IDE-BATCH-04 · Candidate.** Project Toolchain, runtime settings and Input Map, integrated Assets, verified runtime library and desktop export share one owner review. The [Batch 4 evidence](evidence/ide-batch-04/README.md) records the matrix and outstanding [whole-product acceptance](evidence/cumulative-owner-acceptance.md). [Assignment #91](https://github.com/papercraftgames/estragon-ide/issues/91)
+**IDE Final Engineering Acceptance · Candidate for owner review.** Branch `ide-final-engineering-acceptance` starts at `5678d8a3f04f77180892d3dabfeba98fcc3a589d`. The [integration evidence](evidence/ide-final-acceptance/README.md) and [cumulative owner checklist](evidence/cumulative-owner-acceptance.md) track beta.64, outstanding engineering checks and the package review. [Assignment #96](https://github.com/papercraftgames/estragon-ide/issues/96)
+
+**IDE-BATCH-04 · Merged by owner in PR #95.** Project Toolchain, runtime settings and Input Map, integrated Assets, verified runtime library and desktop export were reviewed in one PR. The [Batch 4 evidence](evidence/ide-batch-04/README.md) records the matrix and outstanding [whole-product acceptance](evidence/cumulative-owner-acceptance.md). [Assignment #91](https://github.com/papercraftgames/estragon-ide/issues/91)
 
 **IDE-BATCH-03 · Merged by owner in PR #94.** Branch `ide-batch-03-native-authoring`
 starts at merged main `6c258a4042c7513028efbc091ca4664634dd4d02`.
