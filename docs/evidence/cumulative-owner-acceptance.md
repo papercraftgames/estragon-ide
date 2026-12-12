@@ -1,6 +1,13 @@
 # Cumulative owner acceptance
 
-Use the local candidate and exact versions in the [engineering handoff](ide-final-acceptance/README.md). Start with the unchanged Counter and a disposable source-only copy of [Arcade Preview](ide-batch-04/fixture). The [33-issue ledger](ide-final-acceptance/issue-ledger.md) provides the closure recommendations and links to the evidence from all four merged batches.
+Use the local candidate, exact versions and current blockers in the
+[final engineering handoff](ide-final-02/README.md). Start with Counter
+and a disposable source-only copy of [Arcade Preview](ide-batch-04/fixture).
+The [33-issue ledger](ide-final-acceptance/issue-ledger.md) links to the four
+merged batches. PR #97 delivered the beta.64 host and guarded application
+rename. PR #99 delivered the stock native chooser and desktop visual
+corrections. The beta.63 and earlier chooser candidates remain historical
+evidence. Projects can retain reviewed beta.61–.64 locks.
 
 1. **Install and reopen offline.** Open the reviewed package and check the startup logo, saved native geometry and time to first editable frame. Use the recommended pair for a new Counter. Reopen an older-lock project and confirm its existing pin. With networking off, reopen Arcade Preview from a source-only copy, restore its reviewed library, and verify recent projects, drafts and cursor positions. Restart after a simulated interruption and recover a draft without overwriting an external change.
 2. **Choose files and work comfortably.** In Preferences → Paths choose folder A, folder B, then cancel. Relaunch and check the saved and effective paths. In Assets choose two files and confirm copies, Godot import and use in source. Compare the [native gallery](ide-final-acceptance/README.md#visual-review) to the [approved reference](../design/approved-ux/README.md) in Light and Dark. Check compact 200%, physical monitor moves, panes, workbench zoom, Escape, nested page return and keyboard overrides.
@@ -19,3 +26,16 @@ Use the local candidate and exact versions in the [engineering handoff](ide-fina
 | Thin Designer Undo and Redo glyphs | **PASS** grouped source Undo/Redo through the toolbar and keyboard, followed by an updated native render after each saved revision. The compact toolbar retains accessible icon-only controls. [Source history replay](ide-qa-01/README.md#designer-source-history) |
 
 Keep [#37](https://github.com/papercraftgames/estragon-ide/issues/37), [#31](https://github.com/papercraftgames/estragon-ide/issues/31) and [#1](https://github.com/papercraftgames/estragon-ide/issues/1) open for owner disposition. The engineering review and native replays precede owner visual and interaction acceptance, merge and any release.
+
+## Outstanding physical and platform checks
+
+- Verify first editable frame and normal restart on the owner's usual
+  monitors, including an actual monitor move, Retina scaling, geometry,
+  and physical keyboard and IME input. Confirm the chooser on Linux and
+  Windows and check native cancellation, rollback and draft recovery.
+- Replay audible game and Preview audio on the actual output device and
+  controller input on a physical controller. Use the approved reference
+  for visual comparison in the owner's layouts.
+- Verify Linux and Windows target execution and Apple silicon on native
+  hosts. Use the remaining package and export matrix in the
+  [engineering evidence](ide-final-02/README.md).

@@ -128,7 +128,9 @@ project through the file manager.
 
 Use **Project settings → Toolchain → Change versions…** to validate a
 reviewed replacement. The current lock is retained if validation fails.
-Managed project export is available on Linux x86-64. **Project export**
+Managed project export is available on Linux x86-64 and macOS.
+Linux hosts offer Linux and Windows x86-64 Debug and Release presets.
+macOS hosts also offer macOS Universal 2 Debug and Release presets. **Project export**
 acquires the matching templates on demand. For offline use, reuse the
 verified cache or install the official TPZ from **Advanced export settings**.
 **Work offline** uses the reviewed catalog and verified local dependencies.
@@ -147,7 +149,7 @@ Use the evidence for the exact candidate under review. Start with a
 disposable project and run the normal New Project flow, reopen the project
 offline, then exercise both embedded Designer modes. Run and Stop the
 project and verify that a restart of the IDE restores the workbench without
-starting project code. [Whole-product acceptance](evidence/ide-uxr-07/README.md)
+starting project code. [Current owner checklist](evidence/cumulative-owner-acceptance.md)
 
 On macOS, use the extracted Universal 2 bundle for the Finder and Dock
 icon checks above. Also try the native file and folder dialogs, compact

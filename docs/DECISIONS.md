@@ -921,7 +921,7 @@ owner's native-dialog counterexample.
 
 ## ADR 0032 · System file panels and shared desktop controls
 
-**Proposed in #98.** Supersede the file chooser decision in ADR 0031. The
+**Implemented in owner-merged PR #99.** Supersede the file chooser decision in ADR 0031. The
 shared picker uses Godot's native FileDialog with filesystem access and zero
 options. A native capability check and a real parent window are prerequisites
 for popup. The stock dialog is kept alive with separate typed signals for
@@ -937,3 +937,16 @@ letter baseline and the current UI font's descent. Settings and Designer
 source history use shared vector icons. Designer buttons and commands
 read availability from the active CodeEdit history.
 [Desktop QA evidence](evidence/ide-qa-01/README.md)
+
+## ADR 0033 · macOS host renderer review
+
+**Owner approved in #100 after native verification.** Use Vulkan Mobile
+for the packaged macOS IDE host with Godot's platform driver selection.
+This supersedes the Forward+ host selection in ADR 0014. The signed
+stock control reproduced variable Forward+ startup delays with the exact
+template. The Mobile candidate drew the workspace in all three launches,
+passed Retina maximize and restore, opened and cancelled a native file
+sheet, and rendered both live views of the mixed Arcade Preview fixture.
+Project renderer, engine and SDK selection continue to follow the
+project. The measured startup still exceeds two seconds.
+[Measured startup and platform evidence](evidence/ide-final-02/README.md)
