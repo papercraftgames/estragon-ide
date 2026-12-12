@@ -381,7 +381,7 @@ func build_view() -> Element:
                         tooltip_text="3D source Designer" pressed={dispatch.bind("mode_3d")} />
                     </HBoxContainer>
                     <Control visible={not self.compact_project_flow} size_flags_horizontal={Control.SIZE_EXPAND_FILL} />
-                    <HBoxContainer id="workbench_run">
+                    <HBoxContainer id="workbench_run" visible={not (self.previewing and self.compact_project_flow)}>
                       <Button id="workbench_build" text="Build" theme_type_variation="CompactButton" tooltip_text="Validate the project in its locked toolchain"
                         disabled={self.busy or self.running} pressed={dispatch.bind("build")} />
                       <Button id="workbench_run_button" text={"Restart" if self.running else "Run"} theme_type_variation="CompactButton"
@@ -391,12 +391,12 @@ func build_view() -> Element:
                       <CheckBox text="Live View" theme_type_variation="CompactToggle" button_pressed={self.live_opt_in} toggled={choose_live}
                         tooltip_text="Use Live View on trusted Run or beta.64 entry Preview" disabled={not self.live_supported or self.busy or self.running} />
                     </HBoxContainer>
-                    <HBoxContainer visible={not self.operation_label.is_empty()}>
+                    <HBoxContainer visible={not self.operation_label.is_empty() and (self.operation_active or not (self.previewing and self.compact_project_flow))}>
                       <Label text={self.operation_label} theme_type_variation="Status" />
                       <Button text="Output" visible={not self.operation_active} theme_type_variation="GhostButton" pressed={open_build_output} />
                       <Button text="Problems" visible={not self.operation_active} theme_type_variation="GhostButton" pressed={focus_workbench_problems} />
                     </HBoxContainer>
-                    <HBoxContainer id="workbench_tools">
+                    <HBoxContainer id="workbench_tools" visible={not (self.previewing and self.compact_project_flow)}>
                       <Button id="workbench_assets" theme_type_variation="GhostButton" tooltip_text="Project assets"
                         accessibility_name="Project assets" disabled={self.busy or self.running} pressed={dispatch.bind("assets")} />
                       <Button id="workbench_settings" theme_type_variation="GhostButton" tooltip_text="Project settings"
