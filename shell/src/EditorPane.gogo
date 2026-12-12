@@ -54,6 +54,9 @@ const MAX_TABS = 50
 @bindable var has_conflict: bool = false
 @bindable var transaction: bool = false
 @bindable var locked: bool = false
+@bindable var can_undo: bool = false
+@bindable var can_redo: bool = false
+@bindable var history_labels: bool = false
 @bindable var log_text: String = ""
 @bindable var designing: bool = false
 @bindable var preview_label: String = "Open Preview"
@@ -225,8 +228,12 @@ func build_view() -> Element:
                                     drag_to_rearrange_enabled={true} tab_close_display_policy={TabBar.CLOSE_BUTTON_SHOW_ACTIVE_ONLY}
                                     tab_close_pressed={close_tab_at} active_tab_rearranged={reorder_tab} />
                                 <Button visible={self.designing} text="Code" pressed={open_designer_source} />
-                                <Button visible={self.designing} text="↶" tooltip_text="Undo source edit" accessibility_name="Undo" pressed={request_command.bind("undo")} />
-                                <Button visible={self.designing} text="↷" tooltip_text="Redo source edit" accessibility_name="Redo" pressed={request_command.bind("redo")} />
+                                <Button id="undo_source" visible={self.designing} text={"Undo" if self.history_labels else ""}
+                                    tooltip_text="Undo source edit" accessibility_name="Undo source edit"
+                                    disabled={not self.can_undo or self.locked or self.transaction} pressed={request_command.bind("undo")} />
+                                <Button id="redo_source" visible={self.designing} text={"Redo" if self.history_labels else ""}
+                                    tooltip_text="Redo source edit" accessibility_name="Redo source edit"
+                                    disabled={not self.can_redo or self.locked or self.transaction} pressed={request_command.bind("redo")} />
                                 <Button id="new_tab" visible={not self.designing} theme_type_variation="GhostButton" tooltip_text="New Gogo file" accessibility_name="New tab"
                                     disabled={self.locked or self.transaction} pressed={request_command.bind("new_file")} />
                                 <Button id="save_tab" visible={not self.designing} theme_type_variation="GhostButton" tooltip_text="Save current file" accessibility_name="Save file"
@@ -398,6 +405,7 @@ func setup() -> void:
     read_only_code = make_code(false)
     code = read_only_code
     code.show()
+    source_panel.resized.connect(func(): history_labels = source_panel.size.x >= 410.0)
     for split in [explorer_split, outline_split, bottom_split]:
         split.drag_started.connect(split_drag_started)
         split.drag_ended.connect(split_drag_ended)
@@ -495,6 +503,7 @@ func make_code(source: bool) -> CodeEdit:
 
 func edited_from(control: CodeEdit) -> void:
     if control == code:
+        refresh_source_history()
         edited()
 
 func complete_from(control: CodeEdit) -> void:
@@ -557,7 +566,8 @@ func apply_palette(colors: Dictionary) -> void:
         refresh_workbench_icons()
 
 func refresh_workbench_icons() -> void:
-    for item in [[file_add, "plus"], [file_refresh, "refresh"], [new_tab, "plus"], [save_tab, "save"]]:
+    for item in [[file_add, "plus"], [file_refresh, "refresh"], [new_tab, "plus"], [save_tab, "save"],
+            [undo_source, "undo"], [redo_source, "redo"]]:
         item[0].icon = get_theme_icon(item[1], "ActionGlyph")
     for path in file_rows:
         if not path.is_empty():
@@ -954,6 +964,7 @@ func set_mode(value: String, target: Dictionary = {}) -> void:
     mode_selected.emit(mode)
     designing = mode != "code"
     if designing:
+        refresh_source_history()
         pending_inspector = target if not target.is_empty() else design_context
         refresh_design(-1, pending_inspector)
         debounce.start()
@@ -1320,6 +1331,14 @@ func update_editable() -> void:
     if code != null:
         code.editable = editable_source and not locked
         document_find.writable = code.editable and not transaction
+        refresh_source_history()
+
+func refresh_source_history() -> void:
+    can_undo = editable_source and code.has_undo()
+    can_redo = editable_source and code.has_redo()
+
+func source_history_available(action: String) -> bool:
+    return editable_source and not locked and not transaction and (code.has_undo() if action == "undo" else code.has_redo())
 
 func update_cursor_status() -> void:
     var cursor_status := ""
@@ -2776,15 +2795,17 @@ func place_code_position(control: CodeEdit, position: Dictionary) -> void:
     control.scroll_horizontal = position.horizontal
 
 func undo_edit() -> void:
-    if editable_source and not locked and code.has_undo():
+    if source_history_available("undo"):
         code.undo()
+        refresh_source_history()
         edited()
         if not designing:
             code.grab_focus()
 
 func redo_edit() -> void:
-    if editable_source and not locked and code.has_redo():
+    if source_history_available("redo"):
         code.redo()
+        refresh_source_history()
         edited()
         if not designing:
             code.grab_focus()

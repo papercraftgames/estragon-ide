@@ -9,4 +9,13 @@ Use the local candidate and exact versions in the [engineering handoff](ide-fina
 5. **Validate and run.** Grant trust after the first explicit action. Build with Output/Problems collapsed, inspect success and a deliberate compile failure, and verify the Build leaves the project stopped. Run, stop, restart and return to the workbench with the prior view intact. Run Debug through an authored breakpoint, inspect locals, step and use native monitors and script profiling. Try both Preview Listen and ordinary audio on the actual device.
 6. **Configure and export.** Set real input bindings and runtime options. Verify a physical keyboard and controller action, signed axis and deadzone in the game. Apply Reviewed Linux x86-64 and Windows x86-64 Debug/Release presets on supported hosts, and macOS universal Debug/Release on macOS. Verify assets, license notices and the same approved build revision. Run artifacts on their target OS and distinguish Intel from Apple silicon execution.
 
+## Owner observations after PR #97
+
+| [#98](https://github.com/papercraftgames/estragon-ide/issues/98) observation | Engineering acceptance |
+| --- | --- |
+| Godot filesystem browser in Preferences Paths and Open Project | **PASS** stock Godot FileDialog with system panels on Intel macOS, including A/B persistence, cancellation, focus, filtered multiple-file import and Save. The ordinary Node2D and IDE replays supersede the earlier OSA candidate. **BLOCKED** local Linux GUI replay. **UNTESTED** Windows and Apple silicon desktop interaction. [Native chooser evidence](ide-qa-01/stock-picker/README.md) |
+| IDE suffix elevated above the wordmark | **PASS** shared baseline on the Intel Retina candidate through Welcome, Code, 2D, 3D, Preferences and Toolchains at normal and narrow widths and 200% zoom. [Before and after](ide-qa-01/README.md#acceptance-evidence) |
+| Malformed Preferences icon | **PASS** shared, scalable settings cog with a centered hub in Light and Dark and compact Retina rendering. [Header and menu evidence](ide-qa-01/README.md#acceptance-evidence) |
+| Thin Designer Undo and Redo glyphs | **PASS** grouped source Undo/Redo through the toolbar and keyboard, followed by an updated native render after each saved revision. The compact toolbar retains accessible icon-only controls. [Source history replay](ide-qa-01/README.md#designer-source-history) |
+
 Keep [#37](https://github.com/papercraftgames/estragon-ide/issues/37), [#31](https://github.com/papercraftgames/estragon-ide/issues/31) and [#1](https://github.com/papercraftgames/estragon-ide/issues/1) open for owner disposition. The engineering review and native replays precede owner visual and interaction acceptance, merge and any release.

@@ -2,6 +2,9 @@
 
 [Assignment #96](https://github.com/papercraftgames/estragon-ide/issues/96) · [Owner workflow checklist](../cumulative-owner-acceptance.md) · [33-issue ledger](issue-ledger.md)
 
+This is the record at PR #97. The subsequent [desktop QA follow-up](../ide-qa-01/README.md)
+supersedes the chooser decision and tracks the four owner observations.
+
 The review branch starts at the owner merge of PR #95, `5678d8a3f04f77180892d3dabfeba98fcc3a589d`. The integration source commit is `5694d35e0ea39ccc01ddd14918253bb11d963825`. The candidate uses the independent beta.64 host SDK, with Godot 4.7 pins unchanged. It opens existing projects with their recorded locks. Choose **Project → Project toolchain** to test an explicit upgrade or create a new disposable Counter with the recommended pair.
 
 ## Verified release

@@ -1,0 +1,89 @@
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+Vulkan 1.2.334 - Forward+ - Using Device #0: AMD - AMD Radeon Pro 5300M
+
+PASS Preferences A registers the shared request
+PANEL Preferences A
+PASS Preferences A releases modal ownership
+ACTUAL folder=/private/tmp/ide98/Folder É One field=/private/tmp/ide98/Folder É One
+PASS Preferences A produces expected field and preferences
+PASS Preferences A restores native owner and field focus
+PASS Preferences B registers the shared request
+PANEL Preferences B
+PASS Preferences B releases modal ownership
+ACTUAL folder=/private/tmp/ide98/Folder 二 Two field=/private/tmp/ide98/Folder 二 Two
+PASS Preferences B produces expected field and preferences
+PASS Preferences B restores native owner and field focus
+PASS Cancel 1 registers the shared request
+PANEL Cancel 1
+PASS Cancel 1 releases modal ownership
+ACTUAL folder=/private/tmp/ide98/Folder 二 Two field=/private/tmp/ide98/Folder 二 Two
+PASS Cancel 1 produces expected field and preferences
+PASS Cancel 1 restores native owner and field focus
+PASS Cancel 2 registers the shared request
+PANEL Cancel 2
+PASS Cancel 2 releases modal ownership
+ACTUAL folder=/private/tmp/ide98/Folder 二 Two field=/private/tmp/ide98/Folder 二 Two
+PASS Cancel 2 produces expected field and preferences
+PASS Cancel 2 restores native owner and field focus
+PASS Current directory registers the shared request
+PANEL Current directory
+PASS Current directory releases modal ownership
+ACTUAL folder=/private/tmp/ide98/Folder 二 Two field=/private/tmp/ide98/Folder 二 Two
+PASS Current directory produces expected field and preferences
+PASS Current directory restores native owner and field focus
+PASS New Project form visible
+PASS New Project parent registers the shared request
+PANEL New Project parent
+PASS New Project parent releases modal ownership
+PASS New Project parent accepted actual folder
+PASS SDK ZIP registers the shared request
+PANEL SDK ZIP
+PASS SDK ZIP releases modal ownership
+PASS SDK ZIP field contains real selected archive
+PASS Open Project registers the shared request
+PANEL Open Project
+PASS Open Project releases modal ownership
+PASS Open Project goes through the managed lock
+PASS multi asset registers the shared request
+PANEL multi asset
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+
+FAIL multi asset releases modal ownership
+SUMMARY failures=1
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+Vulkan 1.2.334 - Forward+ - Using Device #0: AMD - AMD Radeon Pro 5300M
+
+PASS multi asset registers the shared request
+PANEL multi asset
+PASS multi asset releases modal ownership
+PASS both actual assets copied and imported
+PASS unsupported extension excluded and original bytes preserved
+PASS save export location registers the shared request
+PANEL save export location
+PASS save export location releases modal ownership
+FAIL save panel returned a destination without creating it
+FAIL templates archive registers the shared request
+PASS library ZIP registers the shared request
+PANEL library ZIP
+PASS library ZIP releases modal ownership
+PASS runtime library uses the shared filtered ZIP dialog
+PASS verified editor registers the shared request
+PANEL verified editor
+PASS verified editor releases modal ownership
+TOOLCHAINS Verified Godot 4.7 editor.
+SUMMARY failures=2
+PASS save panel returned the Unicode path, persisted it in the export preset, and created no file or directory
+Returned code points for final path component: 50 75 62 6c 69 65 301 20 62 75 69 6c 64
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+Vulkan 1.2.334 - Forward+ - Using Device #0: AMD - AMD Radeon Pro 5300M
+
+PASS second accepted preference restored after clean launch
+SUMMARY failures=0
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+Vulkan 1.2.334 - Forward+ - Using Device #0: AMD - AMD Radeon Pro 5300M
+
+PASS templates archive registers the shared request
+PANEL templates archive
+PASS templates archive releases modal ownership
+PASS export template field updates to selected reviewed TPZ
+SUMMARY failures=0

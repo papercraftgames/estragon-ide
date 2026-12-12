@@ -1,6 +1,17 @@
 # Work status
 
-**IDE Final Engineering Acceptance · Candidate for owner review.** Branch `ide-final-engineering-acceptance` starts at `5678d8a3f04f77180892d3dabfeba98fcc3a589d`. The [integration evidence](evidence/ide-final-acceptance/README.md) and [cumulative owner checklist](evidence/cumulative-owner-acceptance.md) track beta.64, outstanding engineering checks and the package review. [Assignment #96](https://github.com/papercraftgames/estragon-ide/issues/96)
+**IDE-QA-01 · Candidate for owner review.** Branch `ide-qa-01-native-desktop`
+starts at owner-merged main `9e4ae1953bd7d821b592e9ee3baf20981ab911e9`.
+The [desktop QA evidence](evidence/ide-qa-01/README.md) tracks the four owner
+observations and the stock Godot native FileDialog follow-up in PR #99 and
+ADR 0032.
+[Assignment #98](https://github.com/papercraftgames/estragon-ide/issues/98)
+
+**IDE Final Engineering Acceptance · Merged by owner in PR #97.** The
+[integration evidence](evidence/ide-final-acceptance/README.md) and
+[cumulative owner checklist](evidence/cumulative-owner-acceptance.md)
+track beta.64 and the outstanding engineering checks.
+[Assignment #96](https://github.com/papercraftgames/estragon-ide/issues/96)
 
 **IDE-BATCH-04 · Merged by owner in PR #95.** Project Toolchain, runtime settings and Input Map, integrated Assets, verified runtime library and desktop export were reviewed in one PR. The [Batch 4 evidence](evidence/ide-batch-04/README.md) records the matrix and outstanding [whole-product acceptance](evidence/cumulative-owner-acceptance.md). [Assignment #91](https://github.com/papercraftgames/estragon-ide/issues/91)
 

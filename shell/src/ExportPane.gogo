@@ -279,7 +279,7 @@ func submit() -> void:
     export_selected.emit(chosen().duplicate(true))
 
 func choose_destination() -> void:
-    picker.choose("Choose a new export directory name", destination.text, DisplayServer.FILE_DIALOG_MODE_SAVE_FILE,
+    picker.choose("Choose a new export directory name", destination.text, FileDialog.FILE_MODE_SAVE_FILE,
         [], destination, destination_chosen, show_notice)
 
 func destination_chosen(paths: PackedStringArray) -> void:
@@ -287,7 +287,7 @@ func destination_chosen(paths: PackedStringArray) -> void:
     edit_value(destination.text, "destination")
 
 func choose_templates() -> void:
-    picker.choose("Choose official Godot export templates", template_path.text, DisplayServer.FILE_DIALOG_MODE_OPEN_FILE,
+    picker.choose("Choose official Godot export templates", template_path.text, FileDialog.FILE_MODE_OPEN_FILE,
         ["*.tpz;Godot export templates"], templates, templates_chosen, show_notice)
 
 func templates_chosen(paths: PackedStringArray) -> void:

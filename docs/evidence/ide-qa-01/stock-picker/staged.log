@@ -1,0 +1,80 @@
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+Vulkan 1.2.334 - Forward+ - Using Device #0: AMD - AMD Radeon Pro 5300M
+
+PASS Preferences A displays an AppKit AXSheet, stock Window remains hidden
+PASS Preferences A selects visible folder row
+PASS Preferences A pointer clicked Open
+PASS Preferences A received a terminal signal
+PASS Preferences A exact preferences field and stored state
+PASS Preferences A restores the requesting field and owner focus
+PASS Preferences B displays an AppKit AXSheet, stock Window remains hidden
+PASS Preferences B selects visible folder row
+PASS Preferences B pointer clicked Open
+PASS Preferences B received a terminal signal
+PASS Preferences B exact preferences field and stored state
+PASS Preferences B restores the requesting field and owner focus
+PASS Cancel first displays an AppKit AXSheet, stock Window remains hidden
+PASS Cancel first pointer clicked Cancel
+PASS Cancel first received a terminal signal
+PASS Cancel first exact preferences field and stored state
+PASS Cancel first restores the requesting field and owner focus
+PASS Current directory displays an AppKit AXSheet, stock Window remains hidden
+PASS Current directory pointer clicked Open
+PASS Current directory received a terminal signal
+PASS Current directory exact preferences field and stored state
+PASS Current directory restores the requesting field and owner focus
+PASS Cancel second displays an AppKit AXSheet, stock Window remains hidden
+PASS Cancel second pointer clicked Cancel
+PASS Cancel second received a terminal signal
+PASS Cancel second exact preferences field and stored state
+PASS Cancel second restores the requesting field and owner focus
+PASS New Project form visible
+PASS New Project parent displays an AppKit AXSheet, stock Window remains hidden
+PASS New Project parent selects visible folder row
+PASS New Project parent pointer clicked Open
+PASS New Project parent received a terminal signal
+PASS New Project has the selected parent
+PASS Estragon SDK ZIP displays an AppKit AXSheet, stock Window remains hidden
+PASS Estragon SDK ZIP selects visible row
+PASS Estragon SDK ZIP pointer clicked Open
+PASS Estragon SDK ZIP received a terminal signal
+PASS New Project shows the picked SDK ZIP
+PASS SDK checksum displays an AppKit AXSheet, stock Window remains hidden
+PASS SDK checksum selects visible row
+PASS SDK checksum pointer clicked Open
+PASS SDK checksum received a terminal signal
+PASS New Project shows the picked checksum
+PASS Open Project displays an AppKit AXSheet, stock Window remains hidden
+PASS Open Project selects visible folder row
+PASS Open Project pointer clicked Open
+PASS Open Project received a terminal signal
+PASS Open Project enters the selected managed project with its original lock
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+
+PASS Assets multi-file displays an AppKit AXSheet, stock Window remains hidden
+PASS Assets selects A one.png
+PASS Assets selects B deux.png
+PASS Assets multi-file pointer clicked Open
+PASS Assets multi-file received a terminal signal
+PASS Both selected files copied byte-for-byte and Godot generated .import records
+PASS Unsupported text did not import
+PASS Export destination displays an AppKit AXSheet, stock Window remains hidden
+PASS Export destination pointer clicked Save
+PASS Export destination received a terminal signal
+PASS Export Save populated an unused destination
+PASS Godot export templates displays an AppKit AXSheet, stock Window remains hidden
+PASS Godot export templates selects visible row
+PASS Godot export templates pointer clicked Open
+PASS Godot export templates received a terminal signal
+PASS Export shows the selected template archive
+PASS Runtime library displays an AppKit AXSheet, stock Window remains hidden
+PASS Runtime library selects visible row
+PASS Runtime library pointer clicked Open
+PASS Runtime library received a terminal signal
+PASS Runtime library field shows the selected ZIP
+PASS Godot editor displays an AppKit AXSheet, stock Window remains hidden
+PASS Godot editor selects visible row
+PASS Godot editor pointer clicked Open
+PASS Godot editor received a terminal signal
+FAIL Toolchains verified the exact Godot editor
+SUMMARY failures=1

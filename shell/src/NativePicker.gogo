@@ -2,23 +2,30 @@ extends Node
 
 const Files = preload("ProjectFiles.gd")
 const Timing = preload("Timing.gd")
-const DesktopWindow = preload("DesktopWindow.gd")
+const UNAVAILABLE_MESSAGE := "This desktop session has no system file dialog. Open the standalone IDE with a desktop file chooser or enter an absolute path where available."
+const INVALID_MESSAGE := "The system file dialog returned an unusable path. Choose an accessible location and try again."
 
 var active: bool
 var sequence: int
 var request: Dictionary
+var dialog: FileDialog
 
-static func available() -> bool:
-    return DisplayServer.has_feature(DisplayServer.FEATURE_NATIVE_DIALOG_FILE)
-
-func choose(title: String, initial: String, mode: int, filters: PackedStringArray, owner: Control, selected: Callable, unavailable: Callable) -> void:
-    if active:
-        unavailable.call("A file chooser is already open.")
+func choose(title: String, initial: String, mode: FileDialog.FileMode, filters: PackedStringArray, owner: Control, selected: Callable, unavailable: Callable) -> void:
+    if active or not is_instance_valid(owner) or not owner.is_visible_in_tree():
         return
-    if not is_instance_valid(owner) or not owner.is_visible_in_tree():
+    var window := owner.get_window()
+    var focus := window.gui_get_focus_owner()
+    var parent := window
+    while parent.is_embedded() and parent.get_parent() != null:
+        parent = parent.get_parent().get_window()
+    # This matches FileDialog’s native eligibility for filesystem access
+    # with zero options. Refuse before popup to avoid its built-in browser.
+    if Engine.is_embedded_in_editor() or not DisplayServer.has_feature(DisplayServer.FEATURE_NATIVE_DIALOG_FILE) \
+            or parent.is_embedded() or parent.get_window_id() == DisplayServer.INVALID_WINDOW_ID:
+        unavailable.call(UNAVAILABLE_MESSAGE)
         return
     var path := Files.location(initial.strip_edges())
-    var directory := path if mode != DisplayServer.FILE_DIALOG_MODE_SAVE_FILE and DirAccess.dir_exists_absolute(path) else path.get_base_dir()
+    var directory := path if mode != FileDialog.FILE_MODE_SAVE_FILE and DirAccess.dir_exists_absolute(path) else path.get_base_dir()
     if not Files.safe_path(directory) or not DirAccess.dir_exists_absolute(directory):
         directory = OS.get_system_dir(OS.SYSTEM_DIR_DOCUMENTS)
         if not Files.safe_path(directory) or not DirAccess.dir_exists_absolute(directory):
@@ -26,159 +33,113 @@ func choose(title: String, initial: String, mode: int, filters: PackedStringArra
             if not Files.safe_path(directory) or not DirAccess.dir_exists_absolute(directory):
                 directory = ""
     var filename := ""
-    if Files.safe_path(path) and (FileAccess.file_exists(path) or mode == DisplayServer.FILE_DIALOG_MODE_SAVE_FILE):
+    if Files.safe_path(path) and (FileAccess.file_exists(path) or mode == FileDialog.FILE_MODE_SAVE_FILE):
         filename = path.get_file()
-    var window := owner.get_window()
-    var focus := window.gui_get_focus_owner()
-    var parent := window
-    while parent.is_embedded():
-        parent = parent.get_parent().get_window()
     sequence += 1
     var started := Time.get_ticks_usec()
     var exited := parent_exiting.bind(sequence)
     parent.tree_exiting.connect(exited, CONNECT_ONE_SHOT)
     request = {"id": sequence, "owner": weakref(owner), "window": weakref(window), "parent": weakref(parent), "exited": exited,
         "focus": weakref(focus) if focus != null else weakref(owner), "selected": selected,
-        "unavailable": unavailable, "started": started, "mode": mode, "title": title, "directory": directory,
-        "filename": filename, "filters": filters}
+        "unavailable": unavailable, "started": started, "mode": mode}
     active = true
     Timing.record("picker_open", started, mode)
-    # Cocoa can dismiss an accepted folder or multi-file sheet without paths.
-    if OS.get_name() == "macOS" and mode in [DisplayServer.FILE_DIALOG_MODE_OPEN_DIR, DisplayServer.FILE_DIALOG_MODE_OPEN_FILES]:
-        open_filesystem(sequence)
-        return
-    if OS.get_name() == "macOS":
-        request.focus_left = parent_focus_left.bind(sequence)
-        request.focus_returned = parent_focus_returned.bind(sequence)
-        parent.focus_exited.connect(request.focus_left)
-        parent.focus_entered.connect(request.focus_returned)
-    var error := ERR_UNAVAILABLE
-    if available():
-        error = DisplayServer.file_dialog_show(title, directory, filename, false, mode, filters,
-            receive.bind(sequence), parent.get_window_id())
-    Timing.record("picker_invocation", started, error)
-    if error != OK:
-        open_filesystem(sequence)
-
-func open_filesystem(id: int) -> void:
-    if not active or request.id != id or request.has("filesystem"):
-        return
-    var owner: Control = request.owner.get_ref()
-    if owner == null or not owner.is_visible_in_tree():
-        clear_request()
-        return
-    var dialog := FileDialog.new()
+    dialog = FileDialog.new()
+    dialog.force_native = true
+    dialog.transient = true
+    dialog.use_native_dialog = true
     dialog.access = FileDialog.ACCESS_FILESYSTEM
-    dialog.use_native_dialog = false
-    dialog.file_mode = request.mode
-    dialog.title = request.title + " · IDE file chooser"
-    dialog.filters = request.filters
-    request.filesystem = dialog
-    dialog.tree_exiting.connect(filesystem_exiting.bind(id), CONNECT_ONE_SHOT)
-    dialog.file_selected.connect(filesystem_path.bind(id))
-    dialog.dir_selected.connect(filesystem_path.bind(id))
-    dialog.files_selected.connect(filesystem_paths.bind(id))
-    dialog.canceled.connect(finish.bind(false, PackedStringArray(), id), CONNECT_DEFERRED)
-    owner.add_child(dialog)
-    if not request.directory.is_empty():
-        dialog.current_dir = request.directory
-    dialog.current_file = request.filename
-    DesktopWindow.popup(dialog, Vector2i(690, 470))
+    dialog.mode_overrides_title = false
+    dialog.file_mode = mode
+    dialog.title = title
+    dialog.filters = filters
+    parent.add_child(dialog)
+    if not directory.is_empty():
+        dialog.current_dir = directory
+    dialog.current_file = filename
+    dialog.file_selected.connect(file_selected.bind(sequence))
+    dialog.dir_selected.connect(directory_selected.bind(sequence))
+    dialog.files_selected.connect(files_selected.bind(sequence))
+    dialog.canceled.connect(canceled.bind(sequence))
+    Timing.record("picker_native_popup", started)
+    dialog.popup_centered()
 
-func filesystem_exiting(id: int) -> void:
-    if active and request.id == id:
-        request.erase("filesystem")
-        clear_request()
+func file_selected(path: String, id: int) -> void:
+    receive(true, PackedStringArray([path]), id)
 
-func filesystem_path(path: String, id: int) -> void:
-    filesystem_paths(PackedStringArray([path]), id)
+func directory_selected(path: String, id: int) -> void:
+    receive(true, PackedStringArray([path]), id)
 
-func filesystem_paths(paths: PackedStringArray, id: int) -> void:
-    if active and request.id == id and request.has("filesystem"):
-        finish.call_deferred(true, paths, id)
+func files_selected(paths: PackedStringArray, id: int) -> void:
+    receive(true, paths, id)
 
-func receive(accepted: Variant, paths: Variant, _filter: Variant, id: int) -> void:
-    # Cocoa invokes the callback while ending its native sheet.
-    if active and request.id == id and not request.has("filesystem"):
+func canceled(id: int) -> void:
+    receive(false, PackedStringArray(), id)
+
+func receive(accepted: bool, paths: PackedStringArray, id: int) -> void:
+    if active and request.id == id and not request.get("received", false):
         request.received = true
-        Timing.record("picker_callback", request.started, 1 if accepted == true else 0)
+        Timing.record("picker_callback", request.started, 1 if accepted else 0)
+        # Native callbacks can run while the sheet is being dismissed.
         finish.call_deferred(accepted, paths, id)
-
-func parent_focus_left(id: int) -> void:
-    if active and request.id == id:
-        request.sheet_took_focus = true
-        Timing.record("picker_parent_focus_left", request.started)
-
-func parent_focus_returned(id: int) -> void:
-    if not active or request.id != id or not request.get("sheet_took_focus", false):
-        return
-    Timing.record("picker_parent_focus_returned", request.started)
-    # The parent becomes key after its attached sheet closes. Give AppKit's
-    # completion handler the current event turn to deliver the result.
-    await get_tree().process_frame
-    recover_unreported.call_deferred(id)
-
-func recover_unreported(id: int) -> void:
-    if not active or request.id != id or request.get("received", false) or request.has("filesystem"):
-        return
-    var parent: Window = request.parent.get_ref()
-    if parent != null and parent.has_focus():
-        Timing.record("picker_callback_missing", request.started)
-        open_filesystem(id)
 
 func parent_exiting(id: int) -> void:
     if active and request.id == id:
-        request = {}
-        active = false
+        clear_request()
 
 func clear_request() -> void:
-    if is_instance_valid(request.get("filesystem")):
-        request.filesystem.queue_free()
-    var parent: Window = request.parent.get_ref() if not request.is_empty() else null
+    if is_instance_valid(dialog):
+        dialog.queue_free()
+    dialog = null
+    var parent: Window = request.parent.get_ref()
     if parent != null:
         if parent.tree_exiting.is_connected(request.exited):
             parent.tree_exiting.disconnect(request.exited)
-        if request.has("focus_left"):
-            parent.focus_exited.disconnect(request.focus_left)
-            parent.focus_entered.disconnect(request.focus_returned)
     request = {}
     active = false
 
-func finish(accepted: Variant, paths: Variant, id: int) -> void:
+func finish(accepted: bool, paths: PackedStringArray, id: int) -> void:
     if not active or request.id != id:
         return
     var completed := request
     clear_request()
-    Timing.record("picker_terminal", completed.started, 1 if accepted == true else 0)
     var owner: Control = completed.owner.get_ref()
     var window: Window = completed.window.get_ref()
     if owner == null or not owner.is_visible_in_tree() or window == null or not window.visible:
         return
-    if accepted == true:
-        var valid := validated_paths(paths, completed.mode)
-        if not valid.is_empty() and completed.selected.is_valid():
-            completed.selected.call(valid)
-        elif completed.unavailable.is_valid():
-            completed.unavailable.call("The file chooser returned no usable path. Choose again or enter an absolute path.")
     var focus: Control = completed.focus.get_ref()
-    if focus != null and focus.is_visible_in_tree():
-        focus.grab_focus.call_deferred()
-        Timing.record("picker_focus_queued", completed.started)
+    if focus != null and focus.is_visible_in_tree() and focus.get_focus_mode_with_override() != Control.FOCUS_NONE:
+        focus.grab_focus()
+        Timing.record("picker_focus_restored", completed.started)
+    var error := ""
+    if accepted:
+        var valid := validated_paths(paths, completed.mode)
+        if valid.is_empty():
+            error = INVALID_MESSAGE
+        elif completed.selected.is_valid():
+            Timing.record("picker_validated", completed.started, valid.size())
+            completed.selected.call(valid)
+    Timing.record("picker_terminal", completed.started, -1 if not error.is_empty() else (1 if accepted else 0))
+    if not error.is_empty() and completed.unavailable.is_valid():
+        completed.unavailable.call(error)
 
-static func validated_paths(paths: Variant, mode: int) -> PackedStringArray:
+static func validated_paths(paths: PackedStringArray, mode: int) -> PackedStringArray:
     var result := PackedStringArray()
-    if not paths is PackedStringArray or paths.is_empty() or paths.size() > 1000 \
-            or (mode != DisplayServer.FILE_DIALOG_MODE_OPEN_FILES and paths.size() != 1):
+    if paths.is_empty() or paths.size() > 1000 or (mode != FileDialog.FILE_MODE_OPEN_FILES and paths.size() != 1):
         return result
     for name in paths:
+        if name.to_utf8_buffer().size() > 4096 or not name.is_absolute_path():
+            return PackedStringArray()
         var path := Files.location(name)
         if not Files.safe_path(path):
             return PackedStringArray()
-        if mode == DisplayServer.FILE_DIALOG_MODE_OPEN_DIR and not DirAccess.dir_exists_absolute(path):
+        if mode == FileDialog.FILE_MODE_OPEN_DIR and not DirAccess.dir_exists_absolute(path):
             return PackedStringArray()
-        if mode in [DisplayServer.FILE_DIALOG_MODE_OPEN_FILE, DisplayServer.FILE_DIALOG_MODE_OPEN_FILES] and not FileAccess.file_exists(path):
+        if mode in [FileDialog.FILE_MODE_OPEN_FILE, FileDialog.FILE_MODE_OPEN_FILES] and not FileAccess.file_exists(path):
             return PackedStringArray()
-        if mode == DisplayServer.FILE_DIALOG_MODE_OPEN_ANY and not (FileAccess.file_exists(path) or DirAccess.dir_exists_absolute(path)):
+        if mode == FileDialog.FILE_MODE_OPEN_ANY and not (FileAccess.file_exists(path) or DirAccess.dir_exists_absolute(path)):
+            return PackedStringArray()
+        if mode == FileDialog.FILE_MODE_SAVE_FILE and (not DirAccess.dir_exists_absolute(path.get_base_dir()) or DirAccess.dir_exists_absolute(path)):
             return PackedStringArray()
         if not result.has(path):
             result.append(path)

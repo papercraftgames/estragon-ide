@@ -1,0 +1,68 @@
+UI_CLICK AXButton Preferences (1187.0, 88.0)
+UI_CLICK AXCheckBox Paths (143.5, 333.0)
+UI_CLICK AXButton Choose… (1051.0, 346.5)
+NATIVE_CLICK AXTextField Folder É (486.5, 407.5)
+NATIVE_CLICK AXButton Open (1033.0, 656.0)
+PASS signed bundle saved A
+UI_CLICK AXButton Choose… (1051.0, 346.5)
+NATIVE_CLICK AXTextField Folder 二 (489.0, 427.5)
+NATIVE_CLICK AXButton Open (1033.0, 656.0)
+PASS signed bundle saved B
+UI_CLICK AXButton Choose… (1051.0, 346.5)
+NATIVE_CLICK AXButton Cancel (951.0, 656.0)
+UI_CLICK AXButton Choose… (1051.0, 346.5)
+NATIVE_CLICK AXButton Open (1033.0, 656.0)
+UI_CLICK AXButton Choose… (1051.0, 346.5)
+NATIVE_CLICK AXButton Cancel (951.0, 656.0)
+PASS signed bundle repeated cancellation and current-directory acceptance preserved B
+UI_CLICK AXButton Back to projects (143.5, 448.0)
+UI_CLICK AXButton New project (269.0, 502.0)
+UI_CLICK AXButton Choose… (678.0, 417.5)
+NATIVE_CLICK AXTextField Folder É (486.5, 407.5)
+NATIVE_CLICK AXButton Open (1033.0, 656.0)
+    AXTextField title=Project location description= value=/Users/ryan/IDE98 Stock Picker Fixtures/Folder É point=Optional((403.5, 417.5))
+PASS signed New Project shows accepted folder
+UI_CLICK AXButton Back (1099.0, 258.5)
+UI_CLICK AXButton Open project… (269.0, 558.0)
+NATIVE_CLICK AXTextField Open Counter É (508.0, 367.5)
+NATIVE_CLICK AXButton Open (1033.0, 656.0)
+PASS signed Open Project persisted the exact managed folder path
+UI_CLICK AXButton Project assets (1165.0, 140.0)
+UI_CLICK AXButton Import assets… (351.0, 630.0)
+NATIVE_CLICK AXTextField A one.png (492.0, 347.5)
+NATIVE_CLICK AXTextField B deux.png (495.0, 367.5)
+NATIVE_CLICK AXButton Open (1033.0, 656.0)
+UI_CLICK AXButton Trust project and continue (722.5, 573.5)
+PASS signed bundle relaunched with exact verified editor and persisted folder B
+PASS signed bundle relaunched with exact verified editor and persisted folder B
+UI_CLICK AXCheckBox Paths (515.5, 373.0)
+    AXTextField title=Default project location description= value=/Users/ryan/IDE98 Stock Picker Fixtures/Folder 二 point=Optional((1456.0, 344.5))
+UI_CLICK AXButton Back to projects (515.5, 488.0)
+UI_CLICK AXButton Resume last project (641.0, 652.0)
+UI_CLICK AXButton Project assets (1537.0, 180.0)
+UI_CLICK AXButton Import copied resources (839.0, 917.5)
+PASS both native picker copies imported after exact SDK cache installation
+UI_CLICK AXButton Project export (1611.0, 180.0)
+UI_CLICK AXButton Choose destination… (1393.0, 449.5)
+NATIVE_CLICK AXButton Save (1147.0, 563.0)
+    AXTextField title=Destination directory description= value=/Users/ryan/IDE98 Stock Picker Fixtures/Export Locations/Proof packaged point=Optional((944.0, 449.5))
+PASS signed bundle Save applied a new export destination
+UI_CLICK AXCheckBox Advanced export settings (1019.0, 642.5)
+UI_CLICK AXButton Choose official templates… (662.5, 719.5)
+NATIVE_CLICK AXTextField Godot_v4.7-stable_export_templates.tpz (939.5, 427.5)
+NATIVE_CLICK AXButton Open (1405.0, 696.0)
+    AXTextField title=Official local template archive description= value=/Users/ryan/IDE98 Stock Picker Fixtures/Selected Archives/Godot_v4.7-stable_export_templates.tpz point=Optional((1050.0, 719.5))
+PASS signed bundle template ZIP field updated
+UI_CLICK AXButton Back to editor (629.5, 200.0)
+UI_CLICK AXButton Project settings (1574.0, 180.0)
+UI_CLICK AXCheckBox Runtime library (515.5, 337.0)
+UI_CLICK AXButton Choose ZIP… (1486.0, 381.5)
+NATIVE_CLICK AXTextField Runtime Library.zip (889.5, 447.5)
+NATIVE_CLICK AXButton Open (1405.0, 696.0)
+    AXTextField title=Local ZIP path description= value=/Users/ryan/IDE98 Stock Picker Fixtures/Selected Archives/Runtime Library.zip point=Optional((1087.0, 381.5))
+PASS signed bundle runtime library ZIP field updated
+
+PASS archived SDK verified and installed via signed Toolchains native panel
+cf54f9e48de81ef0653aac8dce00af5bf2b3bffc0353b3a99aa4e5bf373ff292  /Users/ryan/Library/Caches/estragon-ide/cf54f9e48de81ef0653aac8dce00af5bf2b3bffc0353b3a99aa4e5bf373ff292.zip
+
+Toolchains picker accepted the tested copy of Godot.app. The subsequent version subprocess timed out. The in-place pinned editor was verified on relaunch and used for the asset import.

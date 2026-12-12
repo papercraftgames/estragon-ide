@@ -1,0 +1,67 @@
+extends Node2D
+
+var fd: FileDialog
+var count := 0
+const INPUT := "/private/tmp/ide98-stock/Fixture Inputs"
+
+func _ready() -> void:
+	var choices := VBoxContainer.new()
+	choices.position = Vector2(30, 24)
+	add_child(choices)
+	for entry in [["Open file (owner demo)", FileDialog.FILE_MODE_OPEN_FILE],
+		["Open directory", FileDialog.FILE_MODE_OPEN_DIR],
+		["Open multiple", FileDialog.FILE_MODE_OPEN_FILES],
+		["Open file or folder", FileDialog.FILE_MODE_OPEN_ANY],
+		["Save", FileDialog.FILE_MODE_SAVE_FILE],
+		["Open directory (attached)", 5]]:
+		var button := Button.new()
+		button.text = entry[0]
+		button.pressed.connect(choose.bind(entry[1]))
+		choices.add_child(button)
+	DisplayServer.window_move_to_foreground()
+	print("READY pid=", OS.get_process_id(), " backend=", DisplayServer.get_name(),
+		" native=", DisplayServer.has_feature(DisplayServer.FEATURE_NATIVE_DIALOG_FILE),
+		" embedded=", get_window().is_embedded())
+
+func choose(which: int) -> void:
+	if fd != null:
+		return
+	count += 1
+	fd = FileDialog.new()
+	add_child(fd)
+	fd.use_native_dialog = true
+	fd.access = FileDialog.ACCESS_FILESYSTEM
+	fd.file_mode = which if which != 5 else FileDialog.FILE_MODE_OPEN_DIR
+	fd.current_dir = INPUT
+	fd.transient = true
+	fd.transient_to_focused = false
+	if which == FileDialog.FILE_MODE_OPEN_FILE:
+		fd.filters = ["*.svg;SVG image"]
+	if which == FileDialog.FILE_MODE_OPEN_FILES:
+		fd.filters = ["*.png;PNG image"]
+	if which == FileDialog.FILE_MODE_SAVE_FILE:
+		fd.current_file = "New Export"
+	fd.file_selected.connect(on_file_selected)
+	fd.dir_selected.connect(on_dir_selected)
+	fd.files_selected.connect(on_files_selected)
+	fd.canceled.connect(on_canceled)
+	print("OPEN #", count, " mode=", fd.file_mode, " transient=", fd.transient)
+	fd.popup_centered()
+	print("STOCK_WINDOW_VISIBLE ", fd.visible)
+
+func on_file_selected(path: String) -> void:
+	record("file_selected", PackedStringArray([path]))
+
+func on_dir_selected(path: String) -> void:
+	record("dir_selected", PackedStringArray([path]))
+
+func on_files_selected(paths: PackedStringArray) -> void:
+	record("files_selected", paths)
+
+func on_canceled() -> void:
+	record("canceled", PackedStringArray())
+
+func record(signal_name: String, paths: PackedStringArray) -> void:
+	print("TERMINAL #", count, " ", signal_name, " ", JSON.stringify(paths))
+	fd.queue_free()
+	fd = null

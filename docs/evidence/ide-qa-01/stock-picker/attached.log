@@ -1,0 +1,22 @@
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+Vulkan 1.2.334 - Forward+ - Using Device #0: AMD - AMD Radeon Pro 5300M
+
+READY pid=20585 backend=macOS native=true embedded=false
+OPEN #1 mode=4 transient=true
+STOCK_WINDOW_VISIBLE false
+TERMINAL #1 file_selected ["/tmp/ide98-stock/Fixture Inputs/New Export"]
+OPEN #2 mode=1 transient=true
+STOCK_WINDOW_VISIBLE false
+TERMINAL #2 files_selected ["/private/tmp/ide98-stock/Fixture Inputs/A one.png","/private/tmp/ide98-stock/Fixture Inputs/B deux.png"]
+OPEN #3 mode=3 transient=true
+STOCK_WINDOW_VISIBLE false
+TERMINAL #3 dir_selected ["/private/tmp/ide98-stock/Fixture Inputs/Folder É"]
+OPEN #4 mode=3 transient=true
+STOCK_WINDOW_VISIBLE false
+TERMINAL #4 file_selected ["/private/tmp/ide98-stock/Fixture Inputs/icon.svg"]
+OPEN #5 mode=2 transient=true
+STOCK_WINDOW_VISIBLE false
+TERMINAL #5 dir_selected ["/private/tmp/ide98-stock/Fixture Inputs/Folder 二"]
+OPEN #6 mode=4 transient=true
+STOCK_WINDOW_VISIBLE false
+TERMINAL #6 canceled []

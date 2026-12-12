@@ -122,8 +122,9 @@ operations use the editor headlessly. Windows
 uses the official x86-64 editor and macOS uses the complete Universal 2
 Godot.app. Use local Windows drive paths without junctions, device
 paths or UNC shares. Windows stages inherit their project's or user
-profile's ACL. On macOS, place media in the assets folder in Finder
-before using **Assets → Import copied resources**.
+profile's ACL. **Assets → Import assets…** uses the operating system's
+multiple-file dialog. Use **Import copied resources** for files placed in the
+project through the file manager.
 
 Use **Project settings → Toolchain → Change versions…** to validate a
 reviewed replacement. The current lock is retained if validation fails.
