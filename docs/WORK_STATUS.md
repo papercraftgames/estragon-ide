@@ -1,12 +1,17 @@
 # Work status
 
-**IDE-PERF · In owner review.** Branch `ide-perf-103` starts at owner-merged
-PR #102 (`22fd29e14a3bfac096bff2716a6a72b8c4fbff26`). The standalone host
-and default new-project pair use released beta.65. Existing project locks
-retain their exact versions and capabilities. The native 31-file first
-completion went from 5.76 s to 2.24 s. Both warm series met their visible
-latency targets. Recommend closing #56 and #100 after merge and tracking
-usable startup in #58. [Issue #103](https://github.com/papercraftgames/estragon-ide/issues/103) ·
+**Native startup and restore · In owner review.** Branch `ide-startup-58`
+starts from owner-merged PR #104 at
+`96c81070ae30c0ca1ee92c6bbbad931312bc07d0`. Launch mounts the initial surface,
+prioritizes the active buffer and defers the remaining Explorer work.
+On the staged Intel Mac, usable Welcome reached 4.68 s and the next
+cached reopen reached 5.15 s. Recommend closing #58 and #37/#31/#1
+for their implemented scope after owner merge. [Issue #58](https://github.com/papercraftgames/estragon-ide/issues/58) ·
+[Native startup evidence](evidence/ide-startup-58/README.md)
+
+**IDE-PERF · Owner-merged PR #104.** The host and default new-project pair
+use released beta.65. Existing project locks retain their exact versions and
+capabilities. The 31-file first completion went from 5.76 s to 2.24 s.
 [Release verification and native completion](evidence/ide-perf-103/README.md)
 
 **Revised final engineering · Owner-merged PR #102.** The native workbench,

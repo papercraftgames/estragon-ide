@@ -36,6 +36,7 @@
 | IDE-QA-01 | [#98](https://github.com/papercraftgames/estragon-ide/issues/98) | Stock Godot native file dialogs, shared wordmark alignment, Preferences cog and Designer source history controls. [Desktop QA evidence](evidence/ide-qa-01/README.md) |
 | IDE-FINAL-02 | [#100](https://github.com/papercraftgames/estragon-ide/issues/100) | Owner-merged PR #101 established the startup baseline, Mobile renderer and Build acknowledgement. [Engineering evidence](evidence/ide-final-02/README.md) |
 | Revised final implementation | [#100](https://github.com/papercraftgames/estragon-ide/issues/100) | Owner merged PR #102 with staged restore, Build transition and editor-probe corrections. [Native evidence](evidence/ide-final-03/README.md) |
+| Native startup and restore | [#58](https://github.com/papercraftgames/estragon-ide/issues/58) | Separate the useful launch surface from deferred tools and panels. Verify real first input and workspace recovery on the pinned native host. [Evidence](evidence/ide-startup-58/README.md) |
 | Released cold completion | [#103](https://github.com/papercraftgames/estragon-ide/issues/103) | Verify released beta.65, adopt it for the host and new projects, and replay first and warm completion in the exact project worker. [Evidence](evidence/ide-perf-103/README.md) |
 
 The [approved redesign (#31)](https://github.com/papercraftgames/estragon-ide/issues/31)

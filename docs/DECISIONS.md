@@ -983,3 +983,19 @@ govern result display and acceptance. Automatic completion measures its
 existing input interval against a monotonic edit deadline so frame timing
 cannot dispatch a partial prefix early.
 [Release and replay evidence](evidence/ide-perf-103/README.md)
+
+## ADR 0036 · Initial shell, active source and retained optional views
+
+**Proposed in #58.** Mount the native Welcome shell independently of the
+editor. A reviewed restored project can start loading the bundled editor
+script while the shell mounts. The New Project flow, Preferences,
+Toolchains, Run view and inactive editor surfaces mount on demand and
+retain their controls. GGX still describes and reconciles their layouts.
+Resource loading and file inventory may run off the main thread. Native
+scene mutations stay on it.
+
+Restore the active document from its managed lock and existing recovery
+state. Publish Explorer batches only for the current workspace and request.
+Keep inactive clean source closed until selected. Exact language, build
+and runtime authority continue through the independently locked worker.
+[Startup trace and native replay](evidence/ide-startup-58/README.md)
