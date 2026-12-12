@@ -1,0 +1,24 @@
+#!/bin/bash
+set -euo pipefail
+stage="$1"
+profile="$2"
+engine="$3"
+cache="$4"
+mode="${5:-editor}"
+mkdir -p "$profile"
+export BATCH2_PROFILE="$profile" BATCH2_MODE="$mode"
+export XDG_DATA_HOME="$profile/data" XDG_CONFIG_HOME="$profile/config" XDG_CACHE_HOME="$profile/cache"
+export LIBGL_ALWAYS_SOFTWARE=1 LP_NUM_THREADS=3
+user_data="$XDG_DATA_HOME/godot/app_userdata/Estragon IDE Proof"
+mkdir -p "$user_data" "$XDG_CACHE_HOME/estragon-ide"
+if [[ ! -f "$user_data/preferences.json" ]]; then
+  printf '%s\n' '{"schema":1,"offline":true,"check_updates":false,"theme":"Light","desktop":{"normal":[40,40,1410,915],"display_scale":1}}' > "$user_data/preferences.json"
+fi
+cp "$cache"/af3*.zip "$XDG_CACHE_HOME/estragon-ide/"
+here="$(cd "$(dirname "$0")" && pwd)"
+probe="$profile/native.gd"
+cp "$here/native.gd.txt" "$probe"
+xvfb-run -a -s '-screen 0 1600x1024x24' bash -c '
+  openbox >/dev/null 2>&1 &
+  exec "$1" --path "$2/IDE host" --audio-driver Dummy --script "$3" -- "$2/bootstrap" "$1"
+' bash "$engine" "$stage" "$probe"

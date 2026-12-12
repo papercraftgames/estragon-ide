@@ -1,0 +1,34 @@
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+WARNING: Could not set V-Sync mode, as changing V-Sync mode is not supported by the graphics driver.
+     at: set_use_vsync (platform/linuxbsd/x11/gl_manager_x11.cpp:372)
+OpenGL API 4.5 (Core Profile) Mesa 22.3.6 - Compatibility - Using Device: Mesa/X.org - llvmpipe (LLVM 15.0.6, 256 bits)
+
+MARK probe_ready 1758578
+MARK scene_loaded 3772037
+MARK scene_instantiated 3775258
+MARK scene_added 3839769
+MARK first_draw 7975495
+LOGO frame=0 offset=(0.0, 0.0) mode=0 scale=1.0 resizes=1
+MARK shell_interactive 8696078
+COLD worker_pid=-1
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+
+TRIAL files=1 n=0 injection=13467090 key=13537321 text=13542965 options=16502721 drawn=16579842 return=16598183 edit=16640929 edit_drawn=16674314
+TRIAL files=1 n=1 injection=16814795 key=16878618 text=16884007 options=16985036 drawn=17015709 return=17034860 edit=17075855 edit_drawn=17108844
+TRIAL files=1 n=2 injection=17248986 key=17311069 text=17317002 options=17400140 drawn=17429392 return=17448782 edit=17489557 edit_drawn=17524103
+TRIAL files=1 n=3 injection=17647127 key=17711447 text=17717673 options=17817004 drawn=17845979 return=17866784 edit=17908226 edit_drawn=17944529
+TRIAL files=1 n=4 injection=18071170 key=18135901 text=18141474 options=18299385 drawn=18338324 return=18356154 edit=18401933 edit_drawn=18438832
+TRIAL files=1 n=5 injection=18564884 key=18628431 text=18634000 options=18736132 drawn=18765529 return=18785830 edit=18832493 edit_drawn=18865118
+NAV files=1 caret_events=17 frames=16 duration_us=942179 start_column=0 scroll_events=1 scroll=3.000000 scroll_draw_us=62389
+TYPING files=1 keys=16 draws=6 text_complete=true latest_key_to_frame_us=[59785, 44710, 45637, 43144, 44442, 43377]
+COLD worker_pid=-1
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+
+TRIAL files=31 n=0 injection=20732531 key=20803264 text=20809940 options=28629308 drawn=28664817 return=28682894 edit=28731221 edit_drawn=28767646
+TRIAL files=31 n=1 injection=28895318 key=28972111 text=28978500 options=29067525 drawn=29098945 return=29116828 edit=29163932 edit_drawn=29201102
+TRIAL files=31 n=2 injection=29330445 key=29396740 text=29402379 options=29506637 drawn=29536461 return=29555131 edit=29599778 edit_drawn=29633847
+TRIAL files=31 n=3 injection=29775328 key=29841676 text=29847712 options=29950731 drawn=29981668 return=29999747 edit=30043318 edit_drawn=30075989
+TRIAL files=31 n=4 injection=30220004 key=30283787 text=30290225 options=30392652 drawn=30424264 return=30441754 edit=30488449 edit_drawn=30525737
+TRIAL files=31 n=5 injection=30653212 key=30716677 text=30722394 options=30825514 drawn=30857327 return=30874794 edit=30923686 edit_drawn=30959732
+NAV files=31 caret_events=17 frames=16 duration_us=853020 start_column=0 scroll_events=1 scroll=3.000000 scroll_draw_us=64664
+TYPING files=31 keys=16 draws=6 text_complete=true latest_key_to_frame_us=[64801, 56149, 52004, 50783, 51789, 50486]

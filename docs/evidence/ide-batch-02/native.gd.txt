@@ -1,0 +1,331 @@
+extends SceneTree
+
+const Profile = preload("res://addons/estragon/runtime/composition/profile.tres")
+const Documents = preload("res://src/generated/Documents.gd")
+const Files = preload("res://src/generated/ProjectFiles.gd")
+const Git = preload("res://src/generated/ProjectGit.gd")
+
+var profile := OS.get_environment("BATCH2_PROFILE")
+var mode := OS.get_environment("BATCH2_MODE")
+var app
+var pane
+var failures := 0
+
+func _initialize() -> void:
+	run.call_deferred()
+
+func check(label: String, condition: bool) -> void:
+	print("PASS " if condition else "FAIL ", label)
+	if not condition:
+		failures += 1
+
+func wait_for(predicate: Callable, seconds: float = 12) -> bool:
+	var deadline := Time.get_ticks_msec() + int(seconds * 1000)
+	while Time.get_ticks_msec() < deadline:
+		if predicate.call():
+			return true
+		await process_frame
+	return false
+
+func native_key(chord: String) -> void:
+	if OS.get_name() == "Linux":
+		OS.create_process("/usr/bin/xdotool", ["key", "--clearmodifiers", chord])
+	else:
+		var key: Key = {"ctrl+f": KEY_F, "Return": KEY_ENTER, "shift+Return": KEY_ENTER, "Escape": KEY_ESCAPE}[chord]
+		engine_key(key, 0, chord == "ctrl+f", chord == "shift+Return")
+
+func engine_key(key: Key, unicode: int = 0, meta := false, shifted := false) -> void:
+	for pressed in [true, false]:
+		var event := InputEventKey.new()
+		event.keycode = key
+		event.unicode = unicode
+		event.meta_pressed = meta
+		event.shift_pressed = shifted
+		event.pressed = pressed
+		Input.parse_input_event(event)
+
+func native_text(value: String) -> void:
+	if OS.get_name() == "Linux":
+		OS.create_process("/usr/bin/xdotool", ["type", "--clearmodifiers", "--delay", "20", "--", value])
+	else:
+		for character in value:
+			engine_key(OS.find_keycode_from_string(character.to_upper()), character.unicode_at(0))
+			await create_timer(0.020).timeout
+
+func shot(name: String) -> void:
+	if OS.get_name() == "Linux" and OS.has_environment("BATCH2_CAPTURE"):
+		OS.execute("/usr/bin/import", ["-window", "root", OS.get_environment("BATCH2_CAPTURE").path_join(name + ".png")], [])
+
+func run() -> void:
+	if not profile.is_absolute_path() or not profile.get_file().begins_with("batch2-"):
+		quit(2)
+		return
+	var scene := load("res://src/generated/launch.tscn") as PackedScene
+	app = scene.instantiate()
+	root.add_child(app)
+	DisplayServer.window_move_to_foreground()
+	if not await wait_for(func(): return not app.startup and app.editor.code != null and app.client != null, 75):
+		printerr("Host never became interactive")
+		quit(2)
+		return
+	pane = app.editor
+	print("INPUT_SOURCE ", "X11 xdotool" if OS.get_name() == "Linux" else "Cocoa renderer with Godot input injection")
+	if not app.editing:
+		app.new_command()
+		app.name_input.text = "Professional Tools Counter"
+		app.parent_input.text = profile
+		app.choose_template(0)
+		app.create_project()
+		if not await wait_for(func(): return app.editing and not app.busy, 90):
+			printerr("Project creation failed: ", app.status)
+			quit(2)
+			return
+	if str(app.project_path).get_base_dir() != profile:
+		printerr("Refusing to test outside the disposable fixture.")
+		quit(2)
+		return
+	if mode == "git":
+		await git_proof()
+	elif mode == "recover":
+		check("published group draft recovered after forced exit", pane.documents.search_snapshot("src/left/Model.gogo").get("text", "").contains("restored"))
+		check("authored file remained unchanged during group recovery",
+			FileAccess.get_file_as_string(pane.documents.root.path_join("src/left/Model.gogo")).contains("needle"))
+	else:
+		await editor_proof()
+		if mode == "crash" and failures == 0:
+			OS.kill(OS.get_process_id())
+	print("BATCH2 failures=%d" % failures)
+	if failures == 0:
+		app.close_workspace()
+	else:
+		quit(1)
+
+func editor_proof() -> void:
+	var store = pane.documents
+	var entry: String = pane.active
+	var original: String = pane.code.text
+	var version: int = pane.code.get_version()
+	pane.code.grab_focus()
+	pane.code.set_caret_line(0)
+	pane.code.set_caret_column(0)
+	await RenderingServer.frame_post_draw
+	native_key("ctrl+f")
+	check("native Find shortcut focuses the input", await wait_for(func(): return pane.document_find.input.has_focus()))
+	var commits := [0, 0, 0]
+	var on_root := func(): commits[0] += 1
+	var on_editor := func(): commits[1] += 1
+	var on_find := func(): commits[2] += 1
+	app.render_complete.connect(on_root)
+	pane.render_complete.connect(on_editor)
+	pane.document_find.render_complete.connect(on_find)
+	Profile.reset()
+	Profile.set_enabled(true)
+	var start := Time.get_ticks_usec()
+	native_text("preload")
+	check("typing preload reveals a selected match before Return",
+		await wait_for(func(): return pane.code.get_selected_text() == "preload" and pane.document_find.has_matches))
+	await RenderingServer.frame_post_draw
+	print("TIMING preload input dispatch to observed draw (ms)=", (Time.get_ticks_usec() - start) / 1000.0,
+		" matches=", pane.document_find.offsets.size())
+	print("SEARCH_SCOPE commits_workspace_editor_find=", commits, " ", JSON.stringify(Profile.snapshot()))
+	Profile.set_enabled(false)
+	app.render_complete.disconnect(on_root)
+	pane.render_complete.disconnect(on_editor)
+	pane.document_find.render_complete.disconnect(on_find)
+	check("Find keeps native focus and source revision", pane.document_find.input.has_focus() and pane.code.get_version() == version)
+	var first: int = pane.document_find.current
+	native_key("Return")
+	check("native Return advances", await wait_for(func(): return pane.document_find.current == (first + 1) % pane.document_find.offsets.size()))
+	native_key("shift+Return")
+	check("native Shift+Return returns to first selected match", await wait_for(func(): return pane.document_find.current == first))
+	await RenderingServer.frame_post_draw
+	shot("find-light")
+	app.change_preference("theme", "Dark")
+	await RenderingServer.frame_post_draw
+	await RenderingServer.frame_post_draw
+	shot("find-dark")
+	native_key("Escape")
+	check("Escape closes Find and restores CodeEdit focus", await wait_for(func(): return not pane.find_open and pane.code.has_focus()))
+	check("Escape clears native highlight and Find never edits", not pane.document_find.highlighted and pane.code.text == original)
+	check("native folding enabled", pane.code.line_folding and pane.code.indent_automatic and pane.code.auto_brace_completion_highlight_matching)
+	var left := "src/left/Model.gogo"
+	var right := "src/right/Model.gogo"
+	var left_text := "extends RefCounted\r\n\r\nfunc label() -> String:\r\n    return \"café needle needle\"\r\n"
+	var right_text := "extends RefCounted\n\nfunc label() -> String:\n    return \"needle\"\n"
+	check("create nested source with CRLF", store.new_file(left, left_text).is_empty())
+	check("create second nested source with the same name", store.new_file(right, right_text).is_empty())
+	pane.refresh()
+	pane.open_path(left)
+	pane.code.set_caret_line(2)
+	pane.code.set_caret_column(3)
+	var cursor: Vector2i = Vector2i(pane.code.get_caret_column(), pane.code.get_caret_line())
+	pane.navigate(right, 3, 5)
+	pane.history_jump(true)
+	check("Back restores document and precise caret", pane.active == left and
+		Vector2i(pane.code.get_caret_column(), pane.code.get_caret_line()) == cursor)
+	pane.history_jump(false)
+	check("Forward restores second document", pane.active == right and pane.code.get_caret_column() == 5)
+	pane.close_tab()
+	pane.open_path(left)
+	pane.code.set_caret_line(0)
+	pane.code.set_caret_column(pane.code.get_line(0).length())
+	pane.code.insert_text_at_caret("\n# unsaved draft needle")
+	pane.sync_current_buffer()
+	pane.open_project_find(true)
+	pane.project_find.query.text = "needle"
+	pane.project_find.replacement.text = "restored"
+	pane.project_find.schedule("")
+	check("project results include dirty and unopened nested sources",
+		await wait_for(func(): return not pane.project_find.scanning and pane.project_find.rows.size() == 4))
+	await RenderingServer.frame_post_draw
+	if mode == "editor":
+		app.queue_redraw()
+		await RenderingServer.frame_post_draw
+		shot("project-replace")
+	if mode == "conflict":
+		var external := right_text + "# external edit\n"
+		Files.write_bytes(store.root.path_join(right), external.to_utf8_buffer())
+		pane.project_find.apply_checked()
+		check("external revision rejects the entire previewed edit", pane.code.text.contains("unsaved draft needle")
+			and pane.workspace_revert.is_empty() and FileAccess.get_file_as_string(store.root.path_join(right)) == external)
+		return
+	pane.project_find.apply_checked()
+	check("workspace edit appears in unsaved active buffer", pane.code.text.contains("unsaved draft restored"))
+	check("workspace edit includes unopened file and leaves authored disk intact",
+		store.entries.get(right, {}).get("text", "").contains("restored") and FileAccess.get_file_as_string(store.root.path_join(right)) == right_text)
+	var recovered := Documents.new(store.root)
+	check("workspace edit recovery sees the whole published group", recovered.open_file(left).get("text", "").contains("restored")
+		and recovered.open_file(right).get("text", "").contains("restored"))
+	if mode == "crash":
+		pane.save_documents_state()
+		return
+	pane.revert_search_edits()
+	check("group revert preserves unrelated draft and CRLF disk", pane.code.text.contains("unsaved draft needle")
+		and FileAccess.get_file_as_string(store.root.path_join(left)) == left_text)
+	pane.open_find(true)
+	pane.document_find.input.text = "needle"
+	pane.document_find.replacement.text = "other"
+	pane.document_find.typed("needle")
+	pane.replace_document(true)
+	check("document Replace All applies every match once", pane.code.text.count("other") == 3 and pane.code.text.count("needle") == 0)
+	pane.undo_edit()
+	check("document Replace All is one native undo", pane.code.text.count("needle") == 3)
+	pane.close_find()
+	pane.code.set_caret_line(3)
+	check("CodeEdit can fold the authored function", pane.code.can_fold_line(3))
+	pane.editing_command("fold")
+	check("native fold hides the authored function body", pane.code.is_line_folded(3))
+	pane.editing_command("fold")
+	pane.code.set_caret_line(1)
+	pane.editing_command("comment")
+	check("lexical comment toggle removes the Gogo line prefix", pane.code.get_line(1) == "unsaved draft needle")
+	pane.undo_edit()
+	check("comment toggle has native undo", pane.code.get_line(1).begins_with("# "))
+	pane.open_navigator("file")
+	check("Quick Open shows full disambiguating paths", await wait_for(func(): return pane.navigation_picker.search.has_focus()))
+	pane.navigation_picker.filter("Model.gogo")
+	check("two duplicate names in Quick Open", pane.navigation_picker.options.item_count == 2)
+	pane.navigation_picker.cancel()
+	pane.open_navigator("line")
+	pane.navigation_picker.search.text = "4:5"
+	pane.navigation_picker.choose_line()
+	check("Go to Line accepts 1-based column", pane.code.get_caret_line() == 3 and pane.code.get_caret_column() == 4)
+	pane.open_navigator("project")
+	var sdk_symbols: bool = await wait_for(func(): return not pane.navigation_picker.pending, 35)
+	check("project declarations use locked analysis and include nested symbols",
+		sdk_symbols and pane.navigation_picker.choices.any(func(item): return item.path == right and str(item.label).contains("label()")))
+	pane.navigation_picker.cancel()
+	pane.save_current()
+	check("save preserves CRLF", FileAccess.get_file_as_bytes(store.root.path_join(left)).get_string_from_utf8().contains("\r\n"))
+	for item in [["Panel2D", 0, "extends Node2D"], ["Panel3D", 1, "extends Node3D"], ["State", 2, "extends RefCounted"]]:
+		pane.new_file()
+		pane.source_template.select(item[1])
+		pane.path_input.text = "src/reusable/" + item[0] + ".gogo"
+		pane.confirm_action()
+		check("native template form writes " + item[0], pane.active == pane.path_input.text and pane.code.text.begins_with(item[2]))
+	check("starter creation leaves the project entry and execution state", pane.entry_path == entry and not app.running)
+	pane.open_path(entry)
+	var combined: String = pane.code.text.replace("const Element", 'const Panel2D = preload("../reusable/generated/Panel2D.gd")\n' +
+		'const Panel3D = preload("../reusable/generated/Panel3D.gd")\n' +
+		'const State = preload("../reusable/generated/State.gd")\nconst Element')
+	combined = combined.replace("@bindable var count", "var state := State.new()\n\n@bindable var count")
+	combined = combined.replace("        <VBox", '        <Panel2D id="nested_panel" />\n        <Panel3D id="nested_stage" />\n        <VBox')
+	pane.code.text = combined
+	pane.sync_current_buffer()
+	app.build_project()
+	check("Build requests project trust", await wait_for(func(): return app.trust_dialog.visible))
+	app.confirm_action()
+	check("actual locked project build finishes", await wait_for(func(): return not app.busy, 80))
+	check("real compiler produced all reused component outputs",
+		FileAccess.file_exists(store.root.path_join("src/reusable/generated/Panel2D.gd")) and
+		FileAccess.file_exists(store.root.path_join("src/reusable/generated/Panel3D.gd")) and
+		FileAccess.file_exists(store.root.path_join("src/reusable/generated/State.gd")))
+	print("BUILD ", app.status)
+	app.run_project()
+	if await wait_for(func(): return app.trust_dialog.visible):
+		app.confirm_action()
+	check("the combined 2D, 3D and model project runs in an owned target", await wait_for(func(): return app.running, 50))
+	if app.running:
+		app.stop_project()
+	check("the owned target stops", await wait_for(func(): return not app.running, 12))
+
+func git_proof() -> void:
+	var project: String = pane.documents.root
+	var git := Git.new(project)
+	var output := []
+	for args in [["init", "-q"], ["config", "user.name", "Disposable proof"], ["config", "user.email", "proof@example.invalid"]]:
+		check("disposable Git setup " + args[0], OS.execute("/usr/bin/git", PackedStringArray(["-C", project] + args), output, true) == 0)
+	pane.open_git()
+	pane.git_pane.inspect()
+	check("native Git status completes", await wait_for(func(): return not pane.git_pane.busy))
+	print("GIT UI ", pane.git_pane.summary)
+	check("native Git status parsed actual untracked paths", pane.git_pane.changes.item_count > 0)
+	var report := git.status()
+	if not report.has("rows") or report.rows.is_empty():
+		print(report)
+		return
+	check("create opt-in ignore file", git.create_ignore().has("notice"))
+	check("untracked source can be previewed", git.diff(pane.active, false, true).has("fingerprint"))
+	for path in [".gitignore", "estragon.ide.json", pane.active]:
+		var preview := git.diff(path, false, true)
+		check("stage selected " + path, git.update_index("stage", {"path": path, "state": "??",
+			"preview": preview.get("fingerprint", "")}).has("notice"))
+	var staged := git.commit_preview()
+	check("actual initial commit preview and identity", staged.get("count", 0) == 3
+		and str(staged.get("author", "")).begins_with("Disposable proof"))
+	if staged.has("error"):
+		print(staged)
+		return
+	check("commit reviewed index snapshot", git.commit(staged, "First Gogo-only commit").has("notice"))
+	check("actual Git history contains the reviewed local commit", str(git.status().get("history", "")).contains("First Gogo-only commit"))
+	Files.write_bytes(project.path_join(".git/hooks/pre-commit"), "#!/bin/sh\nexit 17\n".to_utf8_buffer())
+	check("active hooks refuse IDE commit", str(git.commit_preview().get("error", "")).contains("hook"))
+	var active: String = pane.active
+	var before := FileAccess.get_file_as_string(project.path_join(active))
+	Files.write_bytes(project.path_join(active), (before + "\n# Local change\n").to_utf8_buffer())
+	var unstaged := git.diff(active, false)
+	check("tracked unstaged diff shows the actual disk change", str(unstaged.get("display", "")).contains("+# Local change"))
+	check("stage a reviewed disk change", git.update_index("stage", {"path": active, "state": ".M",
+		"preview": unstaged.get("fingerprint", "")}).has("notice"))
+	var index_diff := git.diff(active, true)
+	check("stage was reflected in the real index", str(index_diff.get("display", "")).contains("+# Local change"))
+	check("unstage preserves the working file", git.update_index("unstage", {"path": active, "state": "M.",
+		"preview": index_diff.get("fingerprint", "")}).has("notice") and
+		FileAccess.get_file_as_string(project.path_join(active)).ends_with("# Local change\n"))
+	var clone := profile.path_join("Source Only")
+	var archive := profile.path_join("source-only.tar")
+	check("git archive contains the reviewed source-only commit", OS.execute("/usr/bin/git",
+		["-C", project, "archive", "--format=tar", "--output=" + archive, "HEAD"], output, true) == 0)
+	DirAccess.make_dir_absolute(clone)
+	check("checkout excludes generated configuration and addons", OS.execute("/usr/bin/tar",
+		["-xf", archive, "-C", clone], output, true) == 0 and
+		FileAccess.file_exists(clone.path_join(active)) and not FileAccess.file_exists(clone.path_join("project.godot"))
+		and not DirAccess.dir_exists_absolute(clone.path_join("addons")))
+	app.show_project(clone)
+	check("IDE opens the source-only checkout", await wait_for(func(): return app.project_path == clone and app.editing and not app.busy, 55))
+	app.build_project()
+	if await wait_for(func(): return app.trust_dialog.visible):
+		app.confirm_action()
+	check("trusted build regenerates native project artifacts", await wait_for(func(): return not app.busy and \
+		FileAccess.file_exists(clone.path_join("src/generated/Counter.gd")), 80))
+	print("COLD BUILD ", app.status)

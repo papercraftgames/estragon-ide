@@ -1,6 +1,15 @@
 # Work status
 
-**IDE-BATCH-01 · Owner review.** Branch `ide-batch-01-core-experience`
+**IDE-BATCH-02 · Candidate.** Branch `ide-batch-02-professional-tools`
+starts at merged main `ba2f10fbb37e9ba8aaeb50a0fb9e58c5c5cd46a2`.
+The [scenario ledger](evidence/ide-batch-02/README.md) records native editing,
+search, navigation, Gogo starters, and local Git verification. Semantic
+references and rename depend on [Estragon #291](https://github.com/papercraftgames/Estragon/issues/291).
+ADR 0028 is proposed. Owner hands-on acceptance remains in the
+[cumulative ledger](evidence/cumulative-owner-acceptance.md).
+[Assignment #89](https://github.com/papercraftgames/estragon-ide/issues/89)
+
+**IDE-BATCH-01 · Merged by owner in PR #92.** Branch `ide-batch-01-core-experience`
 starts at merged main `bacbb7606c92cacfc28b697947863a83e5499a40`.
 The [scenario ledger](evidence/ide-batch-01/README.md) and
 [PR #92 follow-up](evidence/ide-batch-01/review-follow-up/README.md) record
