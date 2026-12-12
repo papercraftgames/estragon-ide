@@ -915,28 +915,25 @@ before qualification, Apply and grouped revert. References and lexical
 rename remain available within the locked SDK's separate base capability.
 
 A shared Godot filesystem chooser handles macOS folder and multiple-file
-selection through the same guarded result path used by working system
-pickers. The pinned Cocoa backend can dismiss an accepted sheet without
-reporting selected paths. Reopening or selecting through the IDE chooser
-provides recovery without claiming that Cocoa delivered a result.
+selection in the #96 candidate. ADR 0032 supersedes that route after the
+owner's native-dialog counterexample.
+[Engineering evidence](evidence/ide-final-acceptance/README.md)
 
 ## ADR 0032 · System file panels and shared desktop controls
 
 **Proposed in #98.** Supersede the file chooser decision in ADR 0031. The
-shared picker uses the platform's operating-system dialog. Godot's Windows
-and Linux routes retain their native parent window and filters. macOS uses
-the Open and Save panels in AppKit through the macOS-supplied OSA bridge.
-An accessory process runs a fixed adapter, accepts typed request data and
-emits one bounded terminal result. The result passes through the same
-request ownership and path validation as the Godot callback. The requesting
-window's input is gated until the panel returns, then focus is restored.
-The AppKit panel is process-modal. Its process cannot attach a sheet to
-Godot's window. The distribution uses its existing ad-hoc signing and
-ordinary filesystem permissions.
+shared picker uses Godot's native FileDialog with filesystem access and zero
+options. A native capability check and a real parent window are prerequisites
+for popup. The stock dialog is kept alive with separate typed signals for
+files, folders, multiple selections and cancellation. The terminal signal is
+bound to one request and applied after path validation. The parent owns the
+native modal panel and the requesting control regains focus on completion.
+The owner demonstrated the stock route on the pinned macOS build. The
+ordinary project replay extended that result to all modes. This supersedes
+the earlier proposal for a separate macOS OSA adapter.
 
 The shared header aligns the suffix using the unmodified wordmark's
 letter baseline and the current UI font's descent. Settings and Designer
 source history use shared vector icons. Designer buttons and commands
 read availability from the active CodeEdit history.
 [Desktop QA evidence](evidence/ide-qa-01/README.md)
-[Engineering evidence](evidence/ide-final-acceptance/README.md)

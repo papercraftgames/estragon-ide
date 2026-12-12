@@ -312,7 +312,7 @@ func update_library(record: Dictionary) -> void:
             "Verified source files installed." if Library.audit(project, locked) else "Source files are missing or differ from the lock."]
 
 func choose_library() -> void:
-    picker.choose("Choose reviewed Gogo runtime library", library_path.text, DisplayServer.FILE_DIALOG_MODE_OPEN_FILE,
+    picker.choose("Choose reviewed Gogo runtime library", library_path.text, FileDialog.FILE_MODE_OPEN_FILE,
         ["*.zip;Runtime library ZIP;application/zip"], library_path, library_selected, picker_notice)
 
 func library_selected(paths: PackedStringArray) -> void:

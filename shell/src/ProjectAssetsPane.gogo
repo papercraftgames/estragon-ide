@@ -258,7 +258,7 @@ func choose_assets() -> void:
     if blocked:
         return
     picker.choose("Import project assets", project.path_join(asset_folder),
-        DisplayServer.FILE_DIALOG_MODE_OPEN_FILES, asset_filters(),
+        FileDialog.FILE_MODE_OPEN_FILES, asset_filters(),
         asset_pick, assets_selected, asset_picker_unavailable)
 
 func asset_filters() -> PackedStringArray:

@@ -3,7 +3,8 @@
 **IDE-QA-01 · Candidate for owner review.** Branch `ide-qa-01-native-desktop`
 starts at owner-merged main `9e4ae1953bd7d821b592e9ee3baf20981ab911e9`.
 The [desktop QA evidence](evidence/ide-qa-01/README.md) tracks the four owner
-observations and the macOS native panel route proposed in ADR 0032.
+observations and the stock Godot native FileDialog follow-up in PR #99 and
+ADR 0032.
 [Assignment #98](https://github.com/papercraftgames/estragon-ide/issues/98)
 
 **IDE Final Engineering Acceptance · Merged by owner in PR #97.** The

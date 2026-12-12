@@ -33,7 +33,7 @@
 | IDE-BATCH-03 | [#90](https://github.com/papercraftgames/estragon-ide/issues/90) | [Visual authoring and execution evidence](evidence/ide-batch-03/README.md) |
 | IDE-BATCH-04 | [#91](https://github.com/papercraftgames/estragon-ide/issues/91) | [Project management, desktop artifacts and final engineering review](evidence/ide-batch-04/README.md) |
 | Final engineering acceptance | [#96](https://github.com/papercraftgames/estragon-ide/issues/96) | Exact released beta.64, Preview provenance, guarded application rename and cumulative native candidate evidence. [Engineering ledger](evidence/ide-final-acceptance/README.md) |
-| IDE-QA-01 | [#98](https://github.com/papercraftgames/estragon-ide/issues/98) | System dialogs, shared wordmark alignment, Preferences cog and Designer source history controls. [Desktop QA evidence](evidence/ide-qa-01/README.md) |
+| IDE-QA-01 | [#98](https://github.com/papercraftgames/estragon-ide/issues/98) | Stock Godot native file dialogs, shared wordmark alignment, Preferences cog and Designer source history controls. [Desktop QA evidence](evidence/ide-qa-01/README.md) |
 
 The [approved redesign (#31)](https://github.com/papercraftgames/estragon-ide/issues/31)
 is sequential. Start each phase only after the owner accepts its predecessor

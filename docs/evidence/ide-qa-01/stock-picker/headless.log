@@ -1,0 +1,3 @@
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+
+PASS headless chooser reports unavailability and releases ownership: ["This desktop session has no system file dialog. Open the standalone IDE with a desktop file chooser or enter an absolute path where available."]

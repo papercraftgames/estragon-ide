@@ -1106,7 +1106,7 @@ func change_preference(key: String, value: Variant) -> void:
 
 func choose_default_location() -> void:
     var initial: String = session.values.default_location
-    picker.choose("Choose default project location", project_parent() if initial.is_empty() else initial, DisplayServer.FILE_DIALOG_MODE_OPEN_DIR,
+    picker.choose("Choose default project location", project_parent() if initial.is_empty() else initial, FileDialog.FILE_MODE_OPEN_DIR,
         [], preferences.controls.default_location, default_location_selected, preferences.show_note)
 
 func default_location_selected(paths: PackedStringArray) -> void:
@@ -1822,14 +1822,14 @@ func resume_project() -> void:
         request_open(last)
 
 func locate_recent(old_path: String) -> void:
-    picker.choose("Locate the managed project folder", old_path.get_base_dir(), DisplayServer.FILE_DIALOG_MODE_OPEN_DIR,
+    picker.choose("Locate the managed project folder", old_path.get_base_dir(), FileDialog.FILE_MODE_OPEN_DIR,
         [], welcome, relocated.bind(old_path), open_path_fallback.bind(old_path))
 
 func relocated(paths: PackedStringArray, old_path: String) -> void:
     request_open(paths[0], old_path)
 
 func browse_project() -> void:
-    picker.choose("Open a managed Estragon project", project_parent(), DisplayServer.FILE_DIALOG_MODE_OPEN_DIR,
+    picker.choose("Open a managed Estragon project", project_parent(), FileDialog.FILE_MODE_OPEN_DIR,
         [], welcome if not editing else editor, project_folder_selected, open_path_fallback.bind(""))
 
 func open_path_fallback(message: String, old_path: String) -> void:
@@ -1897,20 +1897,20 @@ func refresh_readiness(recheck: bool = false) -> void:
 
 func browse_parent() -> void:
     picker.choose("Choose project parent directory", parent_input.text,
-        DisplayServer.FILE_DIALOG_MODE_OPEN_DIR, [], parent_input, parent_selected, picker_unavailable)
+        FileDialog.FILE_MODE_OPEN_DIR, [], parent_input, parent_selected, picker_unavailable)
 
 func browse_zip() -> void:
-    picker.choose("Choose Estragon ZIP", zip_input.text, DisplayServer.FILE_DIALOG_MODE_OPEN_FILE,
+    picker.choose("Choose Estragon ZIP", zip_input.text, FileDialog.FILE_MODE_OPEN_FILE,
         ["*.zip;Estragon ZIP;application/zip"], zip_input, zip_selected, picker_unavailable)
 
 func browse_checksum() -> void:
     picker.choose("Choose the published SHA-256 checksum", checksum_input.text if not checksum_input.text.is_empty() else zip_input.text,
-        DisplayServer.FILE_DIALOG_MODE_OPEN_FILE, ["*.sha256;SHA-256 checksum"], checksum_input,
+        FileDialog.FILE_MODE_OPEN_FILE, ["*.sha256;SHA-256 checksum"], checksum_input,
         select_path.bind(checksum_input), picker_unavailable)
 
 func browse_engine() -> void:
     var mac := OS.get_name() == "macOS"
-    var mode := DisplayServer.FILE_DIALOG_MODE_OPEN_ANY if mac else DisplayServer.FILE_DIALOG_MODE_OPEN_FILE
+    var mode := FileDialog.FILE_MODE_OPEN_ANY if mac else FileDialog.FILE_MODE_OPEN_FILE
     var filters := PackedStringArray(["*.exe;Godot executable"]) if OS.get_name() == "Windows" else PackedStringArray()
     var initial: String = engine_input.text
     if mac and initial.ends_with(".app/Contents/MacOS/Godot"):
@@ -2812,7 +2812,7 @@ func toolchain_policy() -> void:
     preferences.show_section(2)
 
 func locate_from_toolchains() -> void:
-    var mode := DisplayServer.FILE_DIALOG_MODE_OPEN_ANY if OS.get_name() == "macOS" else DisplayServer.FILE_DIALOG_MODE_OPEN_FILE
+    var mode := FileDialog.FILE_MODE_OPEN_ANY if OS.get_name() == "macOS" else FileDialog.FILE_MODE_OPEN_FILE
     var filters := PackedStringArray(["*.exe;Godot executable"]) if OS.get_name() == "Windows" else PackedStringArray()
     picker.choose("Locate reviewed Godot editor", preferred_editor(), mode, filters, toolchains_view,
         toolchain_editor_selected, picker_unavailable)
@@ -2825,7 +2825,7 @@ func toolchain_editor_selected(paths: PackedStringArray) -> void:
     begin_setup("install", pair, {"editor": Files.location(paths[0])}, true)
 
 func browse_toolchain_archive() -> void:
-    picker.choose("Install an official toolchain archive", client.cache, DisplayServer.FILE_DIALOG_MODE_OPEN_FILE,
+    picker.choose("Install an official toolchain archive", client.cache, FileDialog.FILE_MODE_OPEN_FILE,
         ["*.zip;Godot editor or Estragon SDK"], toolchains_view, toolchain_archive_selected, picker_unavailable)
 
 func toolchain_archive_selected(paths: PackedStringArray) -> void:

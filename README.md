@@ -76,11 +76,12 @@ independent interface and code font sizes. On startup, the IDE can return to
 the last managed project. Restoring a project opens its source without running it.
 Preferences save automatically. **Restore defaults** applies to the current section.
 
-File and folder selection uses the operating system's dialog. On macOS
-the IDE opens an AppKit Open or Save panel and returns focus to the requesting
-window when it closes. On a desktop without a working system dialog, the IDE
-reports the error and lets you retry or use the absolute-path field where
-available. Confirm a project folder in the dialog to open it.
+File and folder selection uses the operating system's dialog through Godot's
+native FileDialog. When the standalone desktop session supports native file
+dialogs, the picker opens for the requesting window and restores focus on
+completion. If the desktop session has no native picker, the IDE reports the
+reason and offers absolute-path entry where available. Confirm a project
+folder in the dialog to open it.
 Choosing the location in the New Project form fills the destination field.
 Missing projects can be relocated or removed from the recent list.
 
