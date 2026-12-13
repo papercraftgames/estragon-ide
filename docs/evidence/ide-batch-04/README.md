@@ -7,9 +7,10 @@ Baseline `eeb45d00d5f8530e8f1de83201cbd8d78b7c6e8e` (owner merge of PR #94)
 
 ## Design and ownership
 
-Project Toolchain lives in Project Settings and uses the same resolver,
-acquisition service and candidate Build transaction. The global manager
-keeps new-project defaults separate. Preferences and the global manager
+Batch 4 placed Project Toolchain in Project Settings and reused the
+resolver, acquisition service and candidate Build transaction.
+[#120 supersedes the candidate Build policy](../ide-toolchain-120/README.md).
+The global manager keeps new-project defaults separate. Preferences and the global manager
 return to the recorded surface and focus. Escape goes through native
 widget and dialog handling before returning from a secondary surface.
 

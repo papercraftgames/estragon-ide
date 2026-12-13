@@ -1,0 +1,85 @@
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+OpenGL API 4.1 ATI-7.1.8 - Compatibility - Using Device: ATI Technologies Inc. - AMD Radeon Pro 5300M OpenGL Engine
+PASS standalone IDE starts
+PASS beta.67 Counter begins without a prior build
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+ERROR: Parameter "getcwd(real_current_dir_name, 2048)" is null.
+ERROR: Parameter "getcwd(real_current_dir_name, 2048)" is null.
+  activation outcome=Activated SDK v0.1.0-beta.68 and Godot 4.7. Live source analysis will resume. phase_count=0 request_count=0 trust=false
+PASS saved unknown property switches to beta.68 with zero execution launches
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+  worker sdk=v0.1.0-beta.68 digest=a588401d6e4a7fc80e7009db0d486e6523a18d0bed96edd1f62b1644c41a1d9f diagnostic=Unknown, read-only or reserved Node property/signal junk
+PASS lock and authored bytes are unchanged by live analysis
+PASS explicit Build still requires trust and starts no process before consent
+PASS explicit failed Build diagnoses junk and keeps beta.68
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+PASS repair builds fresh beta.68 artifacts and runs the Counter
+PASS the IDE blocks a change while it owns a running application
+  activation outcome=Activated SDK v0.1.0-beta.67 and Godot 4.7. Live source analysis will resume. phase_count=0 request_count=0 trust=false
+PASS clean built project downgrades without execution or stale outputs
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+ERROR: Parameter "getcwd(real_current_dir_name, 2048)" is null.
+ERROR: Parameter "getcwd(real_current_dir_name, 2048)" is null.
+  activation outcome=Activated SDK v0.1.0-beta.68 and Godot 4.7. Live source analysis will resume. phase_count=0 request_count=0 trust=false
+PASS clean upgrade launches zero application workers
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+PASS explicit Build repopulates retired artifacts
+PASS a new explicit compiler error after clean activation preserves the committed lock
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+PASS Run with the saved compiler error launches no application
+PASS Material Counter starts with beta.67
+  activation outcome=Activated SDK v0.1.0-beta.68 and Godot 4.7. Live source analysis will resume. phase_count=0 request_count=0 trust=false
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+  worker sdk=v0.1.0-beta.68 digest=a588401d6e4a7fc80e7009db0d486e6523a18d0bed96edd1f62b1644c41a1d9f diagnostic=GGX property or signal 'material_overlay' should be "Material" but is "int".
+PASS Material Counter activates first and diagnoses the unchanged source
+  activation outcome=Activated SDK v0.1.0-beta.67 and Godot 4.7. Live source analysis will resume. phase_count=0 request_count=0 trust=false
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+PASS downgrade discards the previous semantic problem and uses beta.67 coverage
+PASS Syntax Counter starts with beta.67
+  activation outcome=Activated SDK v0.1.0-beta.68 and Godot 4.7. Live source analysis will resume. phase_count=0 request_count=0 trust=false
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+  worker sdk=v0.1.0-beta.68 digest=a588401d6e4a7fc80e7009db0d486e6523a18d0bed96edd1f62b1644c41a1d9f diagnostic=Expected a quoted string or {GDScript expression} property value
+PASS Syntax Counter activates first and diagnoses the unchanged source
+PASS transaction fixture starts on beta.67
+  activation outcome=ZIP does not match its SHA-256 checksum or exceeds the size limit. phase_count=0 request_count=0 trust=false
+PASS corrupt candidate archive preserves exact prior lock and installed bytes
+  activation outcome=The editor checksum differs from the reviewed 4.7.stable.official.5b4e0cb0f build. phase_count=0 request_count=0 trust=false
+PASS a local Godot file with the wrong digest is rejected
+PASS cancelling confirmation leaves the prior installation intact
+PASS cancelling acquisition leaves the locking state untouched
+PASS stale manifest bytes block activation
+PASS replaced directory blocks activation of both directories
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+  activation outcome=This project has an active Run or a session marker that needs inspection. phase_count=0 request_count=0 trust=false
+PASS active Run lease blocks activation
+PASS unreviewed engine pair is rejected
+PASS fixture uses a valid locked library inventory
+PASS incompatible locked library blocks activation and preserves its source
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+PASS old-version Build creates the rollback fixture
+  activation outcome=Could not stage the previous installation and generated artifacts. Previous toolchain retained. phase_count=0 request_count=0 trust=false
+PASS filesystem failure rolls back staged addon/cache and preserves generated bytes
+  activation outcome=Could not publish the selected toolchain lock. Previous toolchain retained. phase_count=0 request_count=0 trust=false
+PASS atomic manifest publication failure rolls back all moves
+PASS unsaved draft prevents acquisition and preserves disk source
+PASS recovery conflict prevents activation
+PASS other project keeps its committed lock, SDK and authored state
+QA failures=0
+WARNING: 1 ObjectDB instance was leaked at exit (run with `--verbose` for details).
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+OpenGL API 4.1 ATI-7.1.8 - Compatibility - Using Device: ATI Technologies Inc. - AMD Radeon Pro 5300M OpenGL Engine
+PASS standalone IDE starts
+PASS new IDE process reopens after explicit failed Build
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+  worker sdk=v0.1.0-beta.68 digest=a588401d6e4a7fc80e7009db0d486e6523a18d0bed96edd1f62b1644c41a1d9f diagnostic=GGX property or signal 'material_overlay' should be "Material" but is "int".
+PASS restarted IDE preserves exact beta.68 and reports the saved error
+QA failures=0
+WARNING: 1 ObjectDB instance was leaked at exit (run with `--verbose` for details).

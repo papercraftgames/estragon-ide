@@ -89,7 +89,7 @@ func signal_diagnostic_cancellation() -> void:
 func analyze(job: Dictionary, documents: Dictionary) -> void:
     if job.operation == "completion" and busy() and job == submitted:
         return
-    if job.operation == "analyze" and busy():
+    if job.operation == "analyze" and busy() and (active.get("revision") == revision or not queued.is_empty()):
         return
     serial += 1
     submitted = job.duplicate(true) if job.operation == "completion" else {}

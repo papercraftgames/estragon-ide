@@ -4,7 +4,7 @@ signal back()
 signal save_settings(base: Dictionary, revised: Dictionary)
 signal save_input_map(config: Dictionary, updates: Dictionary)
 signal change_library(path: String, checksum: String)
-signal validate_toolchain(pair: Dictionary, paths: Dictionary)
+signal apply_toolchain(pair: Dictionary, paths: Dictionary)
 signal inspect_toolchain(pair: Dictionary)
 signal manage_toolchains()
 signal export_project(presets: Array)
@@ -37,7 +37,7 @@ const ExportPane = preload("ExportPane.gd")
 @bindable var dirty: bool
 @bindable var settings_project: String
 @bindable var candidate_detail: String
-@bindable var candidate_action: String = "Verify or repair pinned tools"
+@bindable var candidate_action: String = "Verify pinned tools"
 @bindable var candidate_advanced: bool
 @bindable var acquiring_toolchain: bool
 @bindable var input_dirty: bool
@@ -154,7 +154,7 @@ func build_view() -> Element:
                             </VBoxContainer>
                             <HFlowContainer>
                                 <Button text={self.candidate_action} theme_type_variation="PrimaryButton"
-                                    disabled={self.dirty or self.blocked or self.input_dirty} pressed={request_validation} />
+                                    disabled={self.dirty or self.blocked or self.input_dirty} pressed={request_toolchain_change} />
                                 <Button text="Reset candidate" disabled={self.blocked} pressed={reset_candidate} />
                                 <Button text="Manage toolchains" disabled={self.blocked} pressed={manage_toolchains.emit} />
                                 <Button visible={self.acquiring_toolchain} text="Cancel setup" pressed={cancel.emit} />
@@ -280,7 +280,7 @@ func set_toolchain_candidates(rows: Array, pinned: Dictionary) -> void:
 func choose_candidate(index: int) -> void:
     candidate = candidates[index]
     var current: bool = candidate.tag == identity.sdk.tag and candidate.pin == identity.engine
-    candidate_action = "Verify or repair pinned tools" if current else "Validate and apply change…"
+    candidate_action = "Verify or repair pinned tools" if current else "Change versions…"
     candidate_digests.text = "Candidate SDK SHA-256  %s\nCandidate Godot SHA-256  %s" % [candidate.sdk.sha256, candidate.pin.sha256]
     if not current:
         candidate_digests.text += "\nPinned SDK SHA-256  %s\nPinned Godot SHA-256  %s" % [identity.sdk.sha256, identity.engine.sha256]
@@ -298,9 +298,9 @@ func reset_candidate() -> void:
 func show_candidate_advanced(value: bool) -> void:
     candidate_advanced = value
 
-func request_validation() -> void:
+func request_toolchain_change() -> void:
     if not candidate.is_empty():
-        validate_toolchain.emit(candidate, {
+        apply_toolchain.emit(candidate, {
             "editor": candidate_editor.text.strip_edges(), "zip": candidate_zip.text.strip_edges(),
             "checksum": candidate_checksum.text.strip_edges()})
 

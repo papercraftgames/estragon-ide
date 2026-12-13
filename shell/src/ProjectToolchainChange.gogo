@@ -1,0 +1,151 @@
+extends RefCounted
+
+const Files = preload("ProjectFiles.gd")
+const Projects = preload("Projects.gd")
+const Catalog = preload("ReleaseCatalog.gd")
+const Archive = preload("SdkArchive.gd")
+const Platform = preload("HostPlatform.gd")
+const Trust = preload("ProjectTrust.gd")
+const Lease = preload("RunLease.gd")
+const Tree = preload("SourceTree.gd")
+const Settings = preload("ProjectSettingsFile.gd")
+const Library = preload("RuntimeLibrary.gd")
+
+static func library_compatible(record: Dictionary, tag: String, pin: Dictionary) -> bool:
+    var library: Dictionary = record.get("runtime_library", {})
+    return library.is_empty() or (library.package.sdk == tag and library.package.godot == pin.version)
+
+static func current(change: Dictionary) -> bool:
+    return Trust.identity(change.root) == change.identity \
+        and Projects.manifest(change.root) == change.previous \
+        and FileAccess.get_sha256(change.root.path_join(Projects.MANIFEST)) == change.digest
+
+static func activate(change: Dictionary, sdk: Dictionary, pin: Dictionary, binary: String, cache: String, payload: String) -> Dictionary:
+    if not current(change):
+        return {"error": "The project directory or lock changed. Review the current project before changing versions."}
+    if pin.platform != Platform.key() or sdk.tag != change.pair.tag or pin != change.pair.pin \
+            or Catalog.exact(sdk.tag, pin).is_empty() or Catalog.reviewed_digest(sdk.tag) != sdk.sha256 \
+            or not Projects.editor_digest_matches(binary, pin.sha256):
+        return {"error": "The selected SDK and Godot editor could not be verified for this host."}
+    var root: String = change.root
+    var stage := root.path_join(Projects.LOCK)
+    if not Files.safe_path(stage) or DirAccess.make_dir_absolute(stage) != OK:
+        return {"error": "Cannot acquire the project toolchain lock. Another operation or recovery may be active."}
+    var moves := []
+    var result := install(change, sdk, pin, stage, cache, payload, moves)
+    if result.has("error") and not moves.is_empty():
+        if Trust.identity(root) != change.identity or not restore(moves) or not current(change):
+            result.error += " Installation recovery needs inspection. The project transaction was left in place."
+            return result
+        result.error += " Previous toolchain retained."
+    if Trust.identity(root) == change.identity and Files.safe_path(stage):
+        Files.remove_tree(stage)
+        if DirAccess.dir_exists_absolute(stage):
+            result["warning"] = "The project transaction directory needs cleanup."
+    return result
+
+static func install(change: Dictionary, sdk: Dictionary, pin: Dictionary, stage: String, cache: String, payload: String, moves: Array) -> Dictionary:
+    var root: String = change.root
+    var previous: Dictionary = change.previous
+    if not Files.private_directory(stage) or not current(change):
+        return {"error": "Could not secure the project stage or the project changed."}
+    if not Lease.available(root):
+        return {"error": "This project has an active Run or a session marker that needs inspection."}
+    if not library_compatible(previous, sdk.tag, pin):
+        return {"error": "Remove the current runtime library before changing to a different SDK or Godot release."}
+    if not Library.audit(root, previous.get("runtime_library", {})):
+        return {"error": "Runtime library files differ from the project lock. Restore the library before changing versions."}
+    var inventory := Tree.inventory(root)
+    if inventory.has("error"):
+        return inventory
+    if not inventory.sources.has(previous.entry):
+        return {"error": "The selected entry is missing from the source tree."}
+    var config_error := check_managed_paths(root, payload)
+    if not config_error.is_empty():
+        return {"error": config_error}
+    var ownership := Projects.addon_location(root)
+    if ownership.has("error"):
+        return ownership
+    var installed := root.path_join(Projects.LAYOUT)
+    if ownership.installed:
+        var original := Projects.locked_contents(previous.sdk, cache)
+        if original.has("error"):
+            return original
+        if not Archive.audit(installed, original.hashes):
+            return {"error": "The installed addon differs from its locked inventory."}
+    var incoming := stage.path_join("incoming")
+    var verified := Projects.locked_contents(sdk, cache)
+    if verified.has("error"):
+        return verified
+    if not Archive.extract(verified.data, incoming) or not Archive.audit(incoming, sdk.files):
+        return {"error": "Could not stage the verified SDK installation."}
+    if not current(change):
+        return {"error": "The project directory or lock changed before installation."}
+    # Retire engine caches and compiled outputs under the same lock. Keep stable
+    # UID sidecars for existing sources so the next explicit build can reuse them.
+    var retire := []
+    if ownership.installed:
+        retire.append(Projects.LAYOUT)
+    if DirAccess.dir_exists_absolute(root.path_join(".godot")):
+        retire.append(".godot")
+    for path in inventory.artifacts:
+        if not path.ends_with(".gd.uid") or not inventory.sources.has(inventory.artifacts[path]):
+            retire.append(path)
+    var backup := stage.path_join("previous")
+    if DirAccess.make_dir_absolute(backup) != OK \
+            or DirAccess.copy_absolute(root.path_join(Projects.MANIFEST), backup.path_join(Projects.MANIFEST)) != OK:
+        return {"error": "Could not preserve the previous project lock in the installation stage."}
+    for path in retire:
+        var target := backup.path_join(path)
+        if DirAccess.make_dir_recursive_absolute(target.get_base_dir()) != OK or not move(root.path_join(path), target, moves):
+            return {"error": "Could not stage the previous installation and generated artifacts."}
+    var addons := root.path_join("addons")
+    if not DirAccess.dir_exists_absolute(addons):
+        var parent := stage.path_join("addons")
+        if DirAccess.make_dir_absolute(parent) != OK or not move(parent, addons, moves):
+            return {"error": "Could not stage the project's addon directory."}
+    if not move(incoming, installed, moves):
+        return {"error": "Could not install the verified SDK."}
+    var revised := previous.duplicate(true)
+    revised.sdk = sdk
+    revised.engine = pin
+    if not current(change) or not Files.write_json(root.path_join(Projects.MANIFEST), revised):
+        return {"error": "Could not publish the selected toolchain lock."}
+    return {"record": revised}
+
+static func check_managed_paths(root: String, payload: String) -> String:
+    for name in [".godot", "assets", "project.godot", "gogo.config.json", "override.cfg", "project.binary"]:
+        if not Files.safe_path(root.path_join(name)):
+            return "A managed project path contains a symlink."
+    for name in ["override.cfg", "project.binary"]:
+        if FileAccess.file_exists(root.path_join(name)) or DirAccess.dir_exists_absolute(root.path_join(name)):
+            return "Remove the native configuration override " + name + " before changing versions."
+    var gogo := root.path_join("gogo.config.json")
+    var native := root.path_join("project.godot")
+    if FileAccess.file_exists(root.path_join(".godot")) or DirAccess.dir_exists_absolute(gogo) \
+            or DirAccess.dir_exists_absolute(native) or FileAccess.file_exists(root.path_join("assets")):
+        return "A file or directory conflicts with a managed project path."
+    if FileAccess.file_exists(gogo) and FileAccess.get_sha256(gogo) != FileAccess.get_sha256(payload.path_join("gogo.config.json")):
+        return "Project configuration differs from the managed template."
+    if not FileAccess.file_exists(native):
+        return ""
+    var config := Settings.Config.read(root)
+    if config.has("error"):
+        return config.error
+    var error := Settings.validate_edit(root, config.text)
+    return Settings.validate_icons(root, config) if error.is_empty() else error
+
+static func move(source: String, target: String, journal: Array) -> bool:
+    if not Files.safe_path(source) or not Files.safe_path(target) or FileAccess.file_exists(target) \
+            or DirAccess.dir_exists_absolute(target) or Files.rename(source, target, false) != OK:
+        return false
+    journal.append([source, target])
+    return true
+
+static func restore(journal: Array) -> bool:
+    var recovered := true
+    journal.reverse()
+    for step in journal:
+        if not move(step[1], step[0], []):
+            recovered = false
+    return recovered

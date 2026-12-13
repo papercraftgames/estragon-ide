@@ -59,8 +59,12 @@ Use **Open project** and confirm the folder selection, select a recent
 project or choose **Resume last project**. Open resolves the exact pair in
 the project lock. If the local catalog does not recognize the lock, refresh in
 **Toolchains** and reopen once the exact pair is reviewed.
-**Project → Project toolchain** shows the old and candidate versions and
-validates the candidate against the project before saving the new lock. Projects
+**Project → Project toolchain → Change versions** installs and activates
+the selected reviewed SDK and exact Godot editor. Save or resolve recovery
+drafts before changing versions. Saved Gogo errors can remain in the
+project. Live diagnostics resume with the new SDK after activation. Build,
+Run, Preview and Export validate the current source when requested and
+require project trust. A failed Build keeps the selected toolchain. Projects
 with an IDE-01 or foreign manifest are reported as legacy or unmanaged.
 Select **Build** or **Run**. The first explicit execution request asks for
 local project trust. The grant covers later execution requests and stays
@@ -288,8 +292,8 @@ capture** leaves the action intact. Supported actions applied through
 the IDE regenerate in a source-only checkout. Unsupported mappings are
 preserved as read-only in the existing native configuration.
 
-**Toolchain** shows the project's exact pin and offers verification, repair
-and validated replacement. **Manage toolchains** manages installs and
+**Toolchain** shows the project's exact pin and offers verification
+and a reviewed version change. **Manage toolchains** manages installs and
 defaults for new projects. **Runtime library** installs or restores one
 reviewed Gogo runtime ZIP with a known SHA-256. Keep the source files the
 library installs under `src/estragon_library/` out of source-only commits.

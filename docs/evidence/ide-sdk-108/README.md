@@ -73,8 +73,9 @@ drew Welcome, created a Counter with the recommended beta.67 lock and
 created another Counter explicitly on beta.66. The latter's native
 CodeEdit completed its authored `count` member using the beta.66 worker.
 
-The IDE's Change versions flow built the older Counter against beta.67
-before publishing its updated lock. The editor and remaining project
+In this historical replay, Change versions built the older Counter against
+beta.67 before publishing its updated lock.
+[#120 supersedes that installation policy](../ide-toolchain-120/README.md). The editor and remaining project
 settings matched the prior lock. The unrelated Counter lock was
 byte-identical after the upgrade.
 

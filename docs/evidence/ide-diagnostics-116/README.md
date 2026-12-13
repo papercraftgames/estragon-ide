@@ -123,5 +123,5 @@ an authored position.
 The editor compiles neither the application nor its dependencies in the
 IDE host. The SDK's source-only frontend and admitted native analysis
 use a private snapshot. The Build/Run trust flow governs explicit
-application execution. Existing project locks require validated Change
-versions to adopt the release.
+application execution. Existing project locks adopt the release through Change versions.
+[#120 supersedes the original build-gated installation flow](../ide-toolchain-120/README.md).
