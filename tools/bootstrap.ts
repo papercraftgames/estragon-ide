@@ -79,7 +79,7 @@ if (/^(?:SCRIPT )?ERROR:/m.test(readFileSync(join(output, "host-import.log"), "u
 }
 const reportPath = join(output, "host-build.json");
 run(["--headless", "--script", join(payload, "build-worker.gd"), "--log-file",
-  join(output, "host-build.log"), "--", "src/Workspace.gogo", reportPath], 120_000);
+  join(output, "host-build.log"), "--", "src/Workspace.gogo", reportPath], 180_000);
 const report = JSON.parse(readFileSync(reportPath, "utf8"));
 if (report.protocol !== 1 || report.ok !== true || !report.outputs.includes("src/generated/Workspace.gd")) {
   throw new Error("Host build did not return a successful native receipt");

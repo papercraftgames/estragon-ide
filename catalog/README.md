@@ -92,3 +92,8 @@ Revision 8 adds the released beta.67 archive with the existing worker
 protocols. The reviewed recommendation includes observable component IDs
 for new projects. Existing project locks select their exact pair until an
 explicit, validated change.
+
+Revision 9 adds the released beta.68 archive and the optional
+`semantic_diagnostics` capability. The target worker verifies API version 1
+and its coordinate contract before using it. Earlier rows retain syntax
+analysis and their existing exact pins.

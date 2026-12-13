@@ -1070,3 +1070,23 @@ resources. Linux artifacts carry the portable PNG. The export stage
 keeps originals intact and checks configured artwork before publication.
 
 [Evidence and remaining checks](evidence/ide-batch-05/README.md)
+
+## ADR 0040 · Released beta.68 semantic diagnostics
+
+**Status:** Proposed for owner review in [#116](https://github.com/papercraftgames/estragon-ide/issues/116).
+
+The host, bootstrap, packaging and recommended new-project pair use
+the published beta.68 archive with Godot 4.7. Existing project locks
+keep their recorded pair until the validated Change versions flow.
+
+Live analysis keeps one SDK diagnostics service in a dedicated instance
+of the exact project language worker. Completion, syntax, formatting and
+the Designer use the foreground instance. The semantic instance analyzes
+the managed authored snapshot and passes the project's recognized global
+classes and warning settings. It stages native dependencies as text and
+leaves native closure admission and execution safeguards to the SDK. An
+edit supersedes the request and signals the SDK's cancellation callback.
+Only verified replies for the current project, SDK and authored revision
+reach Code and Problems. The SDK's coverage and source precision are
+part of the result, including native details without an authored position.
+[Released contract](https://github.com/papercraftgames/Estragon/blob/v0.1.0-beta.68/docs/SEMANTIC_DIAGNOSTICS.md)

@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "revision": 8,
+  "revision": 9,
   "sdks": [
     {
       "tag": "v0.1.0-beta.61",
@@ -36,6 +36,11 @@
       "tag": "v0.1.0-beta.67",
       "sha256": "a305dc69188cb511cda75a25bff4075418f9545941c17e7f4b30dda6bf97e956",
       "commit": "6cfa7ea749e6975dfc2d4fcaed34b62b6911756e"
+    },
+    {
+      "tag": "v0.1.0-beta.68",
+      "sha256": "a588401d6e4a7fc80e7009db0d486e6523a18d0bed96edd1f62b1644c41a1d9f",
+      "commit": "4497e587d1780c97a7e1193b7779142d02b914b8"
     }
   ],
   "engines": [
@@ -314,6 +319,45 @@
       "source_queries": 1,
       "application_rename": 1,
       "source_provenance": 1
+    },
+    {
+      "sdk": "v0.1.0-beta.68",
+      "host": "linux.x86_64",
+      "engine": "4.7.stable.official.5b4e0cb0f",
+      "worker": 1,
+      "language": 1,
+      "live": 1,
+      "verification": "native",
+      "source_queries": 1,
+      "application_rename": 1,
+      "source_provenance": 1,
+      "semantic_diagnostics": 1
+    },
+    {
+      "sdk": "v0.1.0-beta.68",
+      "host": "windows.x86_64",
+      "engine": "4.7.stable.official.5b4e0cb0f",
+      "worker": 1,
+      "language": 1,
+      "live": 1,
+      "verification": "archive",
+      "source_queries": 1,
+      "application_rename": 1,
+      "source_provenance": 1,
+      "semantic_diagnostics": 1
+    },
+    {
+      "sdk": "v0.1.0-beta.68",
+      "host": "macos.universal",
+      "engine": "4.7.stable.official.5b4e0cb0f",
+      "worker": 1,
+      "language": 1,
+      "live": 1,
+      "verification": "archive",
+      "source_queries": 1,
+      "application_rename": 1,
+      "source_provenance": 1,
+      "semantic_diagnostics": 1
     }
   ]
 }

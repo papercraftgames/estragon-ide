@@ -18,6 +18,9 @@ var source_queries: RefCounted
 var source_query_snapshot: String
 var source_query_documents: Dictionary
 var application_rename := false
+var semantic_api: RefCounted
+var diagnostic_snapshot := ""
+var diagnostics_negotiated := false
 
 func _initialize() -> void:
 	var args := OS.get_cmdline_user_args()
@@ -36,7 +39,7 @@ func serve(args: PackedStringArray) -> void:
 	OS.low_processor_usage_mode = true
 	OS.low_processor_usage_mode_sleep_usec = 10000
 	var deadline := Time.get_ticks_msec() + IDLE_LIMIT_MS
-	while Time.get_ticks_msec() < deadline:
+	while Time.get_ticks_msec() < deadline and DirAccess.dir_exists_absolute(args[0].get_base_dir()):
 		if FileAccess.file_exists(args[0]):
 			if not handle(args[0], args[1], true):
 				quit(2)
@@ -88,6 +91,12 @@ func handle(input_path: String, output_path: String, serving: bool) -> bool:
 			project_symbols(reply, scope)
 		"analyze", "design_edit":
 			analyze(request, reply, scope, text)
+		"semantic_diagnostics":
+			var cancel_path := output_path.get_base_dir().path_join("cancel-diagnostics")
+			var cancelled := func() -> bool:
+				return FileAccess.file_exists(cancel_path) or not DirAccess.dir_exists_absolute(cancel_path.get_base_dir())
+			reply.buffer_digest = text.replace("\r", "").sha256_text()
+			reply.diagnostics_v1 = semantic_diagnostics(request, scope, cancelled)
 		_:
 			return false
 	var encoded := JSON.stringify(reply).to_utf8_buffer()
@@ -98,6 +107,56 @@ func handle(input_path: String, output_path: String, serving: bool) -> bool:
 	file.store_buffer(encoded)
 	file.close()
 	return DirAccess.rename_absolute(temporary, output_path) == OK
+
+func semantic_diagnostics(request: Dictionary, scope, cancelled: Callable) -> Dictionary:
+	if not diagnostics_negotiated:
+		diagnostics_negotiated = true
+		var path := "res://addons/estragon/editor/semantic_diagnostics.gd"
+		if FileAccess.file_exists(path):
+			var api := load(path) as Script
+			if api != null and api.get_script_constant_map().get("CAPABILITY_VERSION") == 1:
+				var capability: Dictionary = api.capabilities()
+				if capability.get("version") == 1 and capability.get("coordinates") == "utf32":
+					semantic_api = api.new()
+	if semantic_api == null:
+		return {"status": "capability_unavailable"}
+	var snapshot: String = request.get("semantic_snapshot", "")
+	var staged: Dictionary = request.get("semantic_revisions", {})
+	var native: Dictionary = request.get("native_revisions", {})
+	if snapshot.is_empty() or staged.size() != scope.sources.size() or staged.size() + native.size() > 512:
+		return {"status": "invalid_snapshot"}
+	if snapshot != diagnostic_snapshot:
+		var documents := {}
+		var bytes := 0
+		for revisions: Dictionary in [staged, native]:
+			for authored: String in revisions:
+				if cancelled.call():
+					return {"status": "cancelled"}
+				if revisions == staged and not scope.sources.has(authored):
+					return {"status": "invalid_snapshot"}
+				var path := "res://" + authored
+				var input := path if revisions == staged else "res://.diagnostic-inputs/" + authored.sha256_text()
+				var file := FileAccess.open(input, FileAccess.READ)
+				if file == null or file.get_length() > 524288:
+					return {"status": "incomplete_snapshot", "path": path}
+				bytes += file.get_length()
+				var text := file.get_as_text()
+				if bytes > 33554432 or text.sha256_text() != revisions[authored]:
+					return {"status": "incomplete_snapshot", "path": path}
+				documents[path] = {"text": text, "revision": revisions[authored]}
+		var context: Dictionary = request.diagnostic_context
+		for key in context.warning_settings:
+			var value: Variant = context.warning_settings[key]
+			if value is float:
+				context.warning_settings[key] = int(value)
+		var receipt: Dictionary = semantic_api.update(snapshot, documents, context)
+		if receipt.get("status") != "ok":
+			return receipt
+		diagnostic_snapshot = snapshot
+	var result: Dictionary = semantic_api.analyze(snapshot, "res://" + request.source, cancelled)
+	if result.get("reason") == "project_context_outside_native_profile":
+		result.detail = request.get("context_reason", "")
+	return result
 
 func analyze(request: Dictionary, reply: Dictionary, scope, text: String) -> void:
 	var source := Source.new(text, request.source)

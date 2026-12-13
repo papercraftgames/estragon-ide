@@ -8,7 +8,7 @@ import { isAbsolute, join } from "node:path";
 const [engine, bootstrap, fixture, archive, version = sdkName.slice("estragon-".length, -".zip".length)] = process.argv.slice(2);
 assert([engine, bootstrap, fixture].every(path => path && isAbsolute(path)),
   "Usage: prove-language.ts ABSOLUTE_ENGINE ABSOLUTE_BOOTSTRAP NEW_FIXTURE [TARGET_ZIP SDK_VERSION]");
-assert(!archive || (isAbsolute(archive) && ["0.1.0-beta.61", "0.1.0-beta.62", "0.1.0-beta.63", "0.1.0-beta.64", "0.1.0-beta.65", "0.1.0-beta.66", "0.1.0-beta.67"].includes(version)));
+assert(!archive || (isAbsolute(archive) && ["0.1.0-beta.61", "0.1.0-beta.62", "0.1.0-beta.63", "0.1.0-beta.64", "0.1.0-beta.65", "0.1.0-beta.66", "0.1.0-beta.67", "0.1.0-beta.68"].includes(version)));
 mkdirSync(fixture);
 mkdirSync(join(fixture, "src"));
 writeFileSync(join(fixture, "project.godot"), "config_version=5\n[application]\nconfig/name=\"Language proof\"\n");
@@ -61,7 +61,7 @@ const expressions = ask("expression", "extends Node2D\nvar rendered_value: int\n
 const member = expressions.options.find(option => option.insert === "rendered_value");
 assert(member);
 
-if (["0.1.0-beta.66", "0.1.0-beta.67"].includes(version)) {
+if (["0.1.0-beta.66", "0.1.0-beta.67", "0.1.0-beta.68"].includes(version)) {
   for (const [receiver, declaration] of [
     ["inferred", "var material := StandardMaterial3D.new()"],
     ["explicit", "var material: StandardMaterial3D = StandardMaterial3D.new()"],
@@ -75,7 +75,7 @@ if (["0.1.0-beta.66", "0.1.0-beta.67"].includes(version)) {
   }
 }
 
-if (version === "0.1.0-beta.67") {
+if (["0.1.0-beta.67", "0.1.0-beta.68"].includes(version)) {
   const view = "extends Node3D\n" + element +
     'func build_view() -> Element:\n    return <MeshInstance3D id="cube" />\n';
   const ids = ask("observable-id", view + "func inspect() -> void:\n    self.cu\n", "self.cu").options;
