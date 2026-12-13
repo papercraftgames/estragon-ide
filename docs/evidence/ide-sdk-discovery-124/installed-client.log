@@ -1,0 +1,10 @@
+Fresh installed profile automatically cached the canonical beta.70 descriptor.
+./gui/Existing Counter/src/Counter.gogo: OK
+		"source": "github",
+		"tag": "v0.1.0-beta.70",
+		"url": "https://github.com/papercraftgames/Estragon/releases/download/v0.1.0-beta.70/estragon-0.1.0-beta.70.zip"
+Activation preserved the source, retired the old output and started zero application requests.
+Count: 5
+./Estragon-IDE.x86_64: OK
+./bootstrap/estragon.zip: OK
+./linux_release.x86_64: OK

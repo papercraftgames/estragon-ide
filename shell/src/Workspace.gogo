@@ -167,6 +167,8 @@ var catalog_retries: int
 var catalog_wait_until: int
 var catalog_auto_cancelled: bool
 var unreviewed_path: String
+var exact_open: Dictionary
+var resolving_exact: bool
 @bindable var project_name: String
 var session: Session
 var picker: NativePicker
@@ -248,7 +250,6 @@ var has_snapshot: bool
 var owns_lock: bool
 var timer: Timer
 var client: ReleaseClient
-var catalog: Array
 var recent: Array
 var selection: Dictionary
 var new_project: Dictionary
@@ -687,6 +688,7 @@ func start_background_work() -> void:
         prepare_opened_tools(pending.location, pending.pair)
     if client != null and not offline:
         refresh_catalog(true)
+        drain_catalog()
         check_updates()
 
 func continue_to_welcome() -> void:
@@ -762,6 +764,7 @@ func setup_manager() -> void:
     toolchain.progress.connect(native_progress)
     add_child(toolchain)
     client.catalog_ready.connect(catalog_ready)
+    client.exact_ready.connect(exact_ready)
     client.progress.connect(show_progress)
     add_child(client)
     setup = Setup.new()
@@ -788,7 +791,7 @@ func setup_manager() -> void:
     if editing:
         return
     update_recents()
-    var pair := Catalog.recommend(Platform.key(), catalog, session.values.allow_prerelease)
+    var pair := Catalog.recommend(Platform.key(), session.values.allow_prerelease)
     var pin: Dictionary = pair.get("pin", {})
     if pin.is_empty():
         return
@@ -891,7 +894,16 @@ func refresh_catalog(automatic: bool = false) -> void:
     drain_catalog()
 
 func drain_catalog() -> void:
-    if not catalog_pending or startup or busy or running or offline or catalog_refreshing or not catalog_retry.is_stopped():
+    if startup or busy or running or offline or catalog_refreshing or not catalog_retry.is_stopped():
+        return
+    if Time.get_ticks_msec() < catalog_wait_until:
+        return
+    if not exact_open.is_empty():
+        catalog_refreshing = true
+        resolving_exact = true
+        client.resolve_exact(exact_open.lock)
+        return
+    if not catalog_pending:
         return
     catalog_pending = false
     catalog_active_manual = catalog_manual
@@ -904,10 +916,12 @@ func pause_catalog(requeue: bool) -> void:
     if catalog_refreshing:
         client.cancel()
         catalog_refreshing = false
-        if requeue:
+        if requeue and not resolving_exact:
             catalog_pending = true
             catalog_manual = catalog_active_manual
+        resolving_exact = false
     if not requeue:
+        exact_open = {}
         catalog_pending = false
         catalog_manual = false
         catalog_retry.stop()
@@ -921,8 +935,7 @@ func become_idle() -> void:
     busy = false
     drain_catalog.call_deferred()
 
-func catalog_ready(rows: Array, message: String) -> void:
-    catalog = rows
+func catalog_ready(message: String) -> void:
     catalog_status = message
     catalog_refreshing = false
     if client.retry_after > 0:
@@ -935,13 +948,15 @@ func catalog_ready(rows: Array, message: String) -> void:
     update_pair_choices()
     update_recents()
     if not unreviewed_path.is_empty() and not Projects.manifest(unreviewed_path).is_empty():
-        welcome_notice = "The reviewed catalog recognizes the exact lock. Reopen " + unreviewed_path.get_file() + "."
+        welcome_notice = "The SDK catalog recognizes the exact lock. Reopen " + unreviewed_path.get_file() + "."
         status = welcome_notice
         unreviewed_path = ""
 
 func update_pair_choices() -> void:
     var previous := selection
-    exact_rows = Catalog.pairs_for(Platform.key()).filter(func(pair): return Catalog.available(pair, catalog))
+    exact_rows = Catalog.normal_pairs(Platform.key(), form_prerelease)
+    if project_tools_open and project_tools.page == 1:
+        update_project_candidates()
     if release_list == null:
         refresh_readiness()
         update_project_notice()
@@ -949,7 +964,7 @@ func update_pair_choices() -> void:
             refresh_toolchains()
         return
     release_list.clear()
-    release_list.add_item("Automatic · reviewed compatible pair")
+    release_list.add_item("Automatic · compatible pair")
     release_list.select(0)
     selection = {}
     for pair in exact_rows:
@@ -957,16 +972,9 @@ func update_pair_choices() -> void:
         if previous.get("tag") == pair.tag and previous.get("pin") == pair.pin:
             release_list.select(release_list.item_count - 1)
             selection = pair
-    if selection.is_empty() and not previous.is_empty():
-        selection = previous
-        release_list.add_item(previous.tag + " · previously selected pair is unavailable")
-        release_list.select(release_list.item_count - 1)
-        release_list.set_item_disabled(release_list.item_count - 1, true)
     update_recommendation()
     refresh_readiness()
     update_project_notice()
-    if project_tools_open and project_tools.page == 1:
-        update_project_candidates()
     if toolchains_open:
         refresh_toolchains()
 
@@ -982,9 +990,9 @@ func update_recommendation() -> void:
     if pair.is_empty():
         recommendation = "No reviewed pair is currently available for " + Platform.label()
     else:
-        recommendation = pair.get("reason", "Reviewed exact selection")
+        recommendation = pair.get("reason", "Exact compatible selection")
         if local_recommendation:
-            recommendation = "%s · %s" % [client.store.summary(),
+            recommendation = "%s · %s" % [client.store.publisher_summary(),
                 "Refresh pending. Create can use this local catalog." if catalog_pending or catalog_refreshing else "Create uses this local catalog."]
         if client != null and checked_editors.has(pair.pin.sha256) and FileAccess.file_exists(checked_editors[pair.pin.sha256]) and client.cached(pair.tag):
             form_tool_status = "Verified local editor and SDK archive are ready."
@@ -995,8 +1003,8 @@ func live_catalog() -> bool:
 
 func chosen_pair() -> Dictionary:
     if selection.is_empty():
-        return Catalog.recommend(Platform.key(), catalog, form_prerelease if project_screen != "welcome" else session.values.allow_prerelease)
-    return selection if Catalog.available(selection, catalog) else {}
+        return Catalog.recommend(Platform.key(), form_prerelease if project_screen != "welcome" else session.values.allow_prerelease)
+    return selection
 
 func select_release(index: int) -> void:
     selection = exact_rows[index - 1] if index > 0 and index <= exact_rows.size() else {}
@@ -1527,7 +1535,7 @@ func toggle_advanced(visible: bool) -> void:
 
 func toggle_form_prerelease(enabled: bool) -> void:
     form_prerelease = enabled
-    update_recommendation()
+    update_pair_choices()
 
 func submit_form() -> void:
     create_project()
@@ -2032,7 +2040,7 @@ func update_recents() -> void:
                 thumbnail = ImageTexture.create_from_image(Icons.square(art.image, 28))
         var detail := "Folder missing or lock unavailable · Locate project"
         if not unreviewed.is_empty():
-            detail = unreviewed.sdk.tag + " · Exact lock needs a reviewed catalog"
+            detail = unreviewed.sdk.tag + " · Exact lock needs a verified SDK descriptor"
         elif not locked.is_empty():
             detail = recent_detail(locked)
         var opened: int = int(item.get("opened", 0))
@@ -2116,37 +2124,80 @@ func request_open(path: String, old_path: String = "") -> void:
     var location := Files.project_location(path)
     if Projects.manifest(location).is_empty():
         if not Projects.unreviewed_lock(location).is_empty():
-            explain_unreviewed(location)
+            explain_unreviewed(location, old_path)
             return
         status = "Open requires a supported managed project. Choose the folder containing its Estragon lock."
         welcome_notice = status
         return
+    if resolving_exact:
+        pause_catalog(false)
+    exact_open = {}
+    unreviewed_path = ""
     navigate_to(enter_project.bind(location, old_path), editing and Files.same_location(project_path, location))
 
-func explain_unreviewed(path: String) -> void:
+func explain_unreviewed(path: String, old_path: String = "") -> void:
     var locked := Projects.unreviewed_lock(path)
     if locked.is_empty():
         return
     unreviewed_path = path
-    welcome_notice = "Exact lock for %s is unknown to this catalog. %s Then reopen the project." % [locked.sdk.tag,
-        "Go online to refresh, or restore this profile's verified catalog." if offline else "Refresh the reviewed catalog in Toolchains."]
+    if offline:
+        welcome_notice = "The exact %s lock needs its verified catalog receipt. Go online and reopen this project." % locked.sdk.tag
+    elif Time.get_ticks_msec() < catalog_wait_until:
+        welcome_notice = "GitHub asked the IDE to wait. Reopen the project after the request limit resets."
+    else:
+        pause_catalog(true)
+        exact_open = {"path": path, "old": old_path, "lock": locked,
+            "origin": project_path, "screen": project_screen}
+        welcome_notice = "Checking the published descriptor for exact SDK %s…" % locked.sdk.tag
+        drain_catalog.call_deferred()
     status = welcome_notice
+
+func exact_ready(tag: String, message: String) -> void:
+    var pending := exact_open
+    exact_open = {}
+    catalog_refreshing = false
+    resolving_exact = false
+    if client.retry_after > 0:
+        catalog_wait_until = Time.get_ticks_msec() + client.retry_after * 1000
+    if pending.is_empty() or pending.lock.sdk.tag != tag:
+        return
+    var checked := Projects.manifest(pending.path)
+    if message.is_empty() and checked == pending.lock:
+        unreviewed_path = ""
+        welcome_notice = "Verified the exact SDK lock for " + pending.path.get_file() + "."
+        status = welcome_notice
+        if project_path == pending.origin and project_screen == pending.screen:
+            navigate_to(enter_project.bind(pending.path, pending.old))
+    else:
+        welcome_notice = message if not message.is_empty() else "The project lock changed. Open the project again."
+        status = welcome_notice
+    update_recents()
+    drain_catalog.call_deferred()
 
 func enter_project(path: String, old_path: String = "") -> void:
     if opening_editor:
         return
-    if not editing or not Files.same_location(path, project_path):
+    var switching := not editing or not Files.same_location(path, project_path)
+    if switching:
         show_project(path)
     if Files.same_location(path, project_path):
         if not old_path.is_empty() and not Files.same_location(path, old_path):
             remove_recent(old_path)
             welcome_notice = ""
         await show_editor()
+    if switching and editing and Files.same_location(path, project_path):
+        var locked := Projects.manifest(path)
+        if not locked.is_empty() and locked.engine.platform == Platform.key():
+            var pair := Catalog.exact(locked.sdk.tag, locked.engine)
+            if startup:
+                startup_tools = {"location": path, "pair": pair}
+            else:
+                prepare_opened_tools(path, pair)
 
 func refresh_readiness(recheck: bool = false) -> void:
     if client == null:
         return
-    var pair := Catalog.recommend(Platform.key(), catalog, session.values.allow_prerelease)
+    var pair := Catalog.recommend(Platform.key(), session.values.allow_prerelease)
     if pair.is_empty():
         welcome.readiness = "No reviewed toolchain for this host"
         return
@@ -2287,7 +2338,7 @@ func focus_form_error() -> void:
     else:
         parent_input.grab_focus()
 
-func show_project(path: String, repair: bool = true) -> void:
+func show_project(path: String) -> void:
     var started := Time.get_ticks_usec()
     var location := Files.project_location(path)
     var opened := Projects.manifest(location)
@@ -2318,11 +2369,6 @@ func show_project(path: String, repair: bool = true) -> void:
     remember(location, opened)
     update_project_notice()
     Timing.record("project_open", started)
-    if repair and opened.engine.platform == Platform.key():
-        if startup:
-            startup_tools = {"location": location, "pair": pair}
-        else:
-            prepare_opened_tools.call_deferred(location, pair)
 
 func prepare_opened_tools(location: String, pair: Dictionary) -> void:
     if editing and not busy and project_path == location:
@@ -2402,6 +2448,7 @@ func mount_project_tools() -> bool:
     project_tools.back.connect(leave_project_tools)
     project_tools.save_settings.connect(save_project_settings)
     project_tools.save_input_map.connect(save_input_map)
+    project_tools.toolchain_opened.connect(refresh_catalog.bind(true))
     project_tools.change_library.connect(change_runtime_library)
     project_tools.apply_toolchain.connect(change_toolchain)
     project_tools.inspect_toolchain.connect(inspect_candidate)
@@ -2452,6 +2499,7 @@ func new_project_asset_folder(parent: String, name: String) -> void:
 
 func show_engine_tools() -> void:
     if await open_secondary("toolchains"):
+        refresh_catalog(true)
         refresh_toolchains()
         toolchains_view.back_button.grab_focus.call_deferred()
 
@@ -2460,7 +2508,7 @@ func update_project_candidates() -> void:
     if locked.is_empty():
         return
     var pinned := Catalog.exact(locked.sdk.tag, locked.engine)
-    var rows := Catalog.pairs_for(Platform.key()).filter(func(pair): return pair != pinned and Catalog.available(pair, catalog))
+    var rows := Catalog.normal_pairs(Platform.key(), session.values.allow_prerelease).filter(func(pair): return pair != pinned)
     if not pinned.is_empty():
         rows.push_front(pinned)
     project_tools.set_toolchain_candidates(rows, locked)
@@ -3147,7 +3195,7 @@ func setup_ready(pair: Dictionary, path: String, sdk: Dictionary, data: Dictiona
         if completed != "switch" and editor != null and editor.language != null and editor.documents != null:
             var active := Projects.manifest(editor.documents.root)
             if not active.is_empty() and active.engine == pair.pin:
-                editor.target_tools_changed(path)
+                editor.target_tools_changed(path, false, completed == "open" and not sdk.is_empty())
         save_preferences()
     refresh_readiness(true)
     match completed:
@@ -3202,7 +3250,7 @@ func publish_project(sdk: Dictionary, data: Dictionary) -> void:
     project_setup.set_step(4, "Opening", "Opening the source workspace.")
     project_setup.active = false
     session.update({"project_template": template_index})
-    show_project(target, false)
+    show_project(target)
     if Files.same_location(project_path, target):
         status = "Project ready with the verified " + sdk.tag + " SDK. Build or Run requires trust."
         show_editor()
@@ -3266,12 +3314,12 @@ func verify_inventory_editors(paths: Dictionary) -> Dictionary:
     return verified
 
 func publish_toolchains(verified: Dictionary, checking: bool = false) -> void:
-    var picked := Catalog.recommend(Platform.key(), catalog, session.values.allow_prerelease)
+    var picked := Catalog.recommend(Platform.key(), session.values.allow_prerelease)
     var used := project_usage()
     var rows := []
     var engines := []
     var seen := {}
-    for pair in Catalog.pairs_for(Platform.key()):
+    for pair in Catalog.normal_pairs(Platform.key(), session.values.allow_prerelease):
         var key: String = pair.pin.sha256
         if not seen.has("engine/" + key):
             seen["engine/" + key] = true
@@ -3297,12 +3345,14 @@ func publish_toolchains(verified: Dictionary, checking: bool = false) -> void:
                 "source": "Official template archive", "used_by": usage(used, pair.pin.sha256), "state": state,
                 "installed": ready, "path": selection.folder if ready else "",
                 "details": ["Linux x86-64 · Debug and Release", template.url, "SHA-256 " + template.archive_sha]})
-    for release in catalog:
-        if seen.has(release.tag):
+    for item in recent:
+        var locked := Projects.manifest(item.path)
+        if locked.is_empty() or seen.has(locked.sdk.tag) or not client.cached(locked.sdk.tag):
             continue
-        rows.append({"kind": "unreviewed", "name": "Estragon " + release.tag.trim_prefix("v"), "source": "Official release listing",
-            "used_by": usage(used, release.tag), "state": "Unreviewed" if release.available else "ZIP unavailable", "installed": false,
-            "details": ["Estragon " + release.tag, "Release listings do not grant compatibility.", Catalog.zip_url(release.tag)]})
+        var pair := Catalog.exact(locked.sdk.tag, locked.engine)
+        if not pair.is_empty():
+            seen[locked.sdk.tag] = true
+            rows.append(sdk_row(pair, used))
     var recommended := []
     if not picked.is_empty():
         var sdk := sdk_row(picked, used)
@@ -3316,11 +3366,11 @@ func publish_toolchains(verified: Dictionary, checking: bool = false) -> void:
 func toolchain_reason(pair: Dictionary) -> String:
     if pair.is_empty():
         return "No reviewed compatible pair is available for " + Platform.label() + "."
-    return pair.reason if live_catalog() else "Recommendation from the local reviewed catalog."
+    return pair.reason if live_catalog() else "Recommendation from the local SDK catalog."
 
 func update_toolchain_reason() -> void:
     if toolchains_open and toolchains_view.reason != null:
-        toolchains_view.reason.text = toolchain_reason(Catalog.recommend(Platform.key(), catalog, session.values.allow_prerelease))
+        toolchains_view.reason.text = toolchain_reason(Catalog.recommend(Platform.key(), session.values.allow_prerelease))
 
 func project_usage() -> Dictionary:
     var result := {}
@@ -3342,14 +3392,13 @@ func usage(projects: Dictionary, key: String) -> String:
 
 func sdk_row(pair: Dictionary, used: Dictionary) -> Dictionary:
     var cached := client.cached(pair.tag)
-    var offered := Catalog.available(pair, catalog)
     var location: String = client.cache.path_join(pair.sdk.sha256 + ".zip") if cached else ""
     return {"kind": "sdk", "pair": pair, "name": "Estragon " + str(pair.tag).trim_prefix("v"), "version": pair.tag.trim_prefix("v"),
         "source": "Verified SDK cache" if cached else "Official release", "used_by": usage(used, pair.tag), "installed": cached,
-        "state": "Verified" if cached else ("Reviewed · available" if offered else "ZIP unavailable"),
-        "install": not cached and offered, "path": location, "details": [
+        "state": "Verified" if cached else "Compatible · available",
+        "install": not cached, "path": location, "details": [
             "SDK " + pair.tag + " · official Estragon release", "SHA-256 " + pair.sdk.sha256, "Upstream commit " + pair.sdk.commit,
-            "Reviewed with Godot " + Catalog.engine_display(pair.pin) + " for " + pair.editor.label,
+            "Compatible with reviewed Godot " + Catalog.engine_display(pair.pin) + " for " + pair.editor.label,
             "Build protocol 1 · Source tools " + ("protocol 2" if pair.language == 1 else "unavailable") + " · Live View " + str(pair.live),
             location if cached else Catalog.zip_url(pair.tag)]}
 
@@ -3407,7 +3456,7 @@ func update_project_notice() -> void:
     if preferences == null:
         return
     var locked := Projects.manifest(project_path)
-    var next := Catalog.recommend(Platform.key(), catalog, session.values.allow_prerelease)
+    var next := Catalog.recommend(Platform.key(), session.values.allow_prerelease)
     var note := "Project pins change with explicit approval."
     if not locked.is_empty() and not next.is_empty() and Catalog.newest({"tag": next.tag}, {"tag": locked.sdk.tag}):
         note = "%s is available. This project remains pinned to %s." % [next.tag, locked.sdk.tag]

@@ -36,8 +36,8 @@ The [IDE-06 evidence](docs/evidence/ide-06/README.md) records native assets,
 project settings, Linux export and the portable IDE.
 The [IDE-07 evidence](docs/evidence/ide-07/README.md) records Linux readiness,
 repeated packaging, export coverage and measured performance.
-Use the [project SDK catalog procedure](catalog/README.md#register-a-compatible-project-sdk)
-for routine compatible SDK releases. Host SDK adoption has its own review.
+The [project SDK catalog](catalog/README.md) discovers compatible upstream
+releases automatically. Host SDK adoption has its own review.
 
 ## Source links
 

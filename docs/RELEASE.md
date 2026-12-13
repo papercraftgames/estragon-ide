@@ -8,10 +8,10 @@ lists the exact SDK and engine pairs available for managed projects.
 Retained Run requires a project pair with Live View support and explicit
 opt-in. [Compatibility catalog](../catalog/README.md)
 
-Compatible project SDK releases use the [catalog registration
-procedure](../catalog/README.md#register-a-compatible-project-sdk).
-Refresh that catalog from **Toolchains** in the installed IDE. Adopting an
-SDK for the IDE host is a separate release operation.
+Compatible project SDK releases appear in the installed IDE through
+[automatic SDK discovery](../catalog/README.md). Adopting an SDK for the
+IDE host or adding support for a changed protocol is a separate release
+operation.
 
 ## Install and update
 

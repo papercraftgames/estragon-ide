@@ -51,10 +51,10 @@ options. The IDE checks the reviewed catalog when an online session needs a
 refresh. While that check is pending or unavailable, **Create with local
 catalog** uses the reviewed data already available on the machine.
 **Work offline** uses that data and the installed tools.
-When a compatible SDK is added to the reviewed catalog, the installed IDE
-can pick it up through **Refresh catalog**. New projects use the eligible
-recommendation and existing projects keep their exact locks until you choose
-to change versions.
+Compatible project SDKs appear automatically after the publisher attaches
+the release descriptor, ZIP and checksum. **Refresh catalog** checks now.
+The picker shows the ten newest eligible versions. Existing projects keep
+their exact locks until you choose to change versions.
 You can also select an official SDK ZIP and its published SHA-256 file, or leave
 the checksum beside the ZIP as `<archive>.zip.sha256`. The IDE's own SDK and
 engine are pinned separately. [Compatibility catalog](catalog/README.md)

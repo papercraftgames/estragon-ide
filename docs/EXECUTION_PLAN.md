@@ -44,6 +44,7 @@
 | Workspace header startup and spacing | [#118](https://github.com/papercraftgames/estragon-ide/issues/118) | Align the wordmark and suffix in native layout and widen both sides of the workspace divider. [Evidence](evidence/ide-header-118/README.md) |
 | IDE-TOOLCHAIN-01 | [#120](https://github.com/papercraftgames/estragon-ide/issues/120) | Activate a verified exact toolchain independently of application Build. [Native evidence](evidence/ide-toolchain-120/README.md) |
 | IDE-SDK-CATALOG-01 | [#122](https://github.com/papercraftgames/estragon-ide/issues/122) | Register the released beta.69 project SDK using catalog revision 10 and prove it with the unchanged published beta.12 IDE. [Release and native evidence](evidence/ide-sdk-catalog-122/README.md) |
+| IDE-SDK-DISCOVERY-02 | [#124](https://github.com/papercraftgames/estragon-ide/issues/124) | Discover publisher-described SDKs using the installed IDE, cap the normal picker at ten, and resolve older exact locks independently. [Native evidence](evidence/ide-sdk-discovery-124/README.md) |
 
 The [approved redesign (#31)](https://github.com/papercraftgames/estragon-ide/issues/31)
 is sequential. Start each phase only after the owner accepts its predecessor

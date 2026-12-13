@@ -1,11 +1,22 @@
 # Work status
 
-**IDE-SDK-CATALOG-01 · Ready for owner review.** Branch `ide-sdk-catalog-122`
+**IDE-SDK-DISCOVERY-02 · Owner review.** Branch `ide-sdk-discovery-124`
+starts at `90a90481ae5154459a0f1fd2555440d5bda8143a`. Implementation
+`1ca66660ee35c646007846f305bec4f782effa17` discovers verified publisher
+descriptors, limits normal selection to ten versions, and prepares exact
+toolchains after a recovered workspace opens. Follow-up
+`9c2105d8e1b26ea52f911f9b0ede2c4e918cb6df` resumes diagnostics after cold SDK
+hydration.
+[Issue #124](https://github.com/papercraftgames/estragon-ide/issues/124) ·
+[Evidence](evidence/ide-sdk-discovery-124/README.md) ·
+[ADR 0044](DECISIONS.md#adr-0044--publisher-owned-project-sdk-discovery)
+
+**IDE-SDK-CATALOG-01 · Owner-merged PR #123.** Branch `ide-sdk-catalog-122`
 starts at `2254af25f1b5b834d17ccf37eb9a3b49bc05a444`.
 Commit `63f462a7f7fe3c6e32122dd4eb3410b705594cb5` registers the verified
 beta.69 project SDK in catalog revision 10 using the existing contracts.
 The published beta.12 client was exercised with a verified local candidate.
-Canonical revision 10 refresh follows the owner merge.
+Revision 10 now provides the historical fallback for automatic discovery.
 [Issue #122](https://github.com/papercraftgames/estragon-ide/issues/122) ·
 [Evidence and replay](evidence/ide-sdk-catalog-122/README.md) ·
 [ADR 0043](DECISIONS.md#adr-0043--project-sdk-catalog-registration)

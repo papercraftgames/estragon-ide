@@ -1,17 +1,21 @@
 extends Node
 
-signal catalog_ready(rows: Array, message: String)
+signal catalog_ready(message: String)
 signal package_ready(sdk: Dictionary, data: Dictionary)
 signal failed(message: String)
 signal progress(message: String)
 signal advance(received: int, total: int)
+signal exact_ready(tag: String, message: String)
 
 const Files = preload("ProjectFiles.gd")
 const Catalog = preload("ReleaseCatalog.gd")
 const Store = preload("CatalogStore.gd")
 const Archive = preload("SdkArchive.gd")
 const API_HEADERS = ["Accept: application/vnd.github+json", "X-GitHub-Api-Version: 2022-11-28", "User-Agent: Estragon-IDE"]
-const CHECKSUM_LIMIT = 4096
+const CHECKSUM_LIMIT = Catalog.SIDECAR_LIMIT
+const DISCOVERY_PHASES = ["compatibility", "catalog", "descriptor", "tag_ref", "tag_object", "exact_release"]
+const MAX_CANDIDATES = 20
+const DISCOVERY_MS = 120000
 const CATALOG_LIMIT = 2 * 1024 * 1024
 
 var offline: bool
@@ -19,7 +23,6 @@ var cache: String
 var request: HTTPRequest
 var timer: Timer
 var phase: String
-var catalog: Array
 var pages: Dictionary
 var page: int
 var selection: Dictionary
@@ -29,7 +32,18 @@ var catalog_note: String
 var catalog_checked: bool
 var catalog_failure: bool
 var retry_after: int
-var discover_releases: bool
+var candidates: Array
+var valid_releases: Dictionary
+var release: Dictionary
+var descriptor: Dictionary
+var exact_lock: Dictionary
+var next_candidate: int
+var tag_hops: int
+var tag_object_sha: String
+var skipped: int
+var candidate_note: String
+var deadline: int
+var redirects: int
 
 static func cache_directory() -> String:
     return OS.get_cache_dir().path_join("estragon-ide")
@@ -42,50 +56,51 @@ func initialize(work_offline: bool) -> void:
     timer.wait_time = 0.2
     timer.timeout.connect(show_transfer)
     add_child(timer)
-    var saved: Variant = Files.read_json(cache.path_join("releases.json"), CATALOG_LIMIT)
-    if saved is Array:
-        for row in saved:
-            if row is Dictionary and row.get("tag") is String and row.get("kind") is String \
-                    and row.get("available") is bool and row.get("draft") is bool and row.get("digest") is String:
-                catalog.append(row)
-    add_reviewed_rows()
-    catalog_ready.emit(catalog, catalog_message())
-
-func add_reviewed_rows() -> void:
-    for tag in Catalog.current().get("sdks", {}):
-        if not catalog.any(func(row): return row.tag == tag):
-            catalog.append(Catalog.known_pin(tag))
-    catalog.sort_custom(Catalog.newest)
-
+    catalog_ready.emit(catalog_message())
 
 func catalog_message() -> String:
-    return ("Offline · " if offline else "") + store.summary() + (" · " + catalog_note if not catalog_note.is_empty() else "")
+    return ("Offline · " if offline else "") + store.publisher_summary() + " · " + store.summary() \
+        + (" · " + catalog_note if not catalog_note.is_empty() else "")
 
 func refresh(automatic: bool = false) -> void:
     if offline:
-        catalog_ready.emit(catalog, catalog_message())
+        catalog_ready.emit(catalog_message())
         return
+    cancel()
     catalog_checked = false
     catalog_failure = false
     retry_after = 0
-    discover_releases = not automatic
+    skipped = 0
+    candidate_note = ""
     catalog_note = ""
-    progress.emit("Checking the reviewed compatibility catalog…")
-    start("compatibility", Catalog.COMPATIBILITY_URL, CATALOG_LIMIT, API_HEADERS)
+    deadline = Time.get_ticks_msec() + DISCOVERY_MS
+    if not automatic or store.fetched_at == 0 or Time.get_unix_time_from_system() - store.fetched_at >= 6 * 3600:
+        progress.emit("Checking reviewed engine and legacy SDK pins…")
+        start("compatibility", Catalog.COMPATIBILITY_URL, CATALOG_LIMIT, API_HEADERS)
+    else:
+        fetch_releases()
 
-func fetch_releases(message: String = "") -> void:
-    catalog_note = message
-    add_reviewed_rows()
-    pages = {}
+func fetch_releases() -> void:
     page = 1
     fetch_page()
 
 func fetch_page() -> void:
-    progress.emit("Fetching GitHub releases · page %d" % page)
+    progress.emit("Checking published SDK releases · page %d" % page)
     start("catalog", "%s?per_page=%d&page=%d" % [Catalog.API, Catalog.PAGE_SIZE, page], CATALOG_LIMIT, API_HEADERS)
 
+func resolve_exact(locked: Dictionary) -> void:
+    var tag: String = locked.sdk.tag
+    if offline or not Catalog.publisher_tag(tag) or Catalog.engine_for(locked.engine).is_empty():
+        exact_ready.emit(tag, "The exact lock needs a compatible published descriptor and a reviewed Godot editor.")
+        return
+    cancel()
+    retry_after = 0
+    deadline = Time.get_ticks_msec() + DISCOVERY_MS
+    exact_lock = locked
+    start("exact_release", Catalog.API + "/tags/" + tag, CATALOG_LIMIT, API_HEADERS)
+
 func acquire(release: Dictionary, local: String, checksum_path: String = "", allow_download: bool = true) -> void:
-    if phase in ["catalog", "compatibility"]:
+    if phase in DISCOVERY_PHASES:
         cancel()
     selection = release
     digest = Catalog.reviewed_digest(selection.tag)
@@ -94,7 +109,7 @@ func acquire(release: Dictionary, local: String, checksum_path: String = "", all
         return
     if not local.is_empty():
         var checksum := Files.read_bytes(local + ".sha256" if checksum_path.is_empty() else checksum_path, CHECKSUM_LIMIT)
-        verify(Files.read_bytes(local, Archive.MAX_ZIP), Archive.checksum(checksum), "local")
+        verify(Files.read_bytes(local, Archive.MAX_ZIP), checksum_digest(checksum), "local")
         return
     var reviewed := Catalog.reviewed_digest(selection.tag)
     var cached := Files.read_bytes(cache.path_join(reviewed + ".zip"), Archive.MAX_ZIP)
@@ -110,12 +125,17 @@ func acquire(release: Dictionary, local: String, checksum_path: String = "", all
     progress.emit("Downloading checksum for " + selection.tag)
     start("checksum", Catalog.zip_url(selection.tag) + ".sha256", CHECKSUM_LIMIT)
 
-func start(kind: String, url: String, limit: int, headers: PackedStringArray = []) -> void:
+func start(kind: String, url: String, limit: int, headers: PackedStringArray = [], redirected: bool = false) -> void:
     phase = kind
+    if not redirected:
+        redirects = 0
+    if kind in DISCOVERY_PHASES and Time.get_ticks_msec() >= deadline:
+        report_failure("SDK discovery reached its time limit.")
+        return
     request = HTTPRequest.new()
     request.use_threads = true
-    request.max_redirects = 0 if kind in ["compatibility", "catalog"] else 4
-    request.timeout = 25
+    request.max_redirects = 0
+    request.timeout = 20
     request.accept_gzip = false
     request.body_size_limit = limit
     request.request_completed.connect(completed.bind(request))
@@ -125,6 +145,15 @@ func start(kind: String, url: String, limit: int, headers: PackedStringArray = [
         return
     if kind == "archive":
         timer.start()
+
+static func asset_redirect(headers: PackedStringArray) -> String:
+    for header in headers:
+        if header.get_slice(":", 0).to_lower() == "location":
+            var url := header.substr(header.find(":") + 1).strip_edges()
+            if url.begins_with("https://release-assets.githubusercontent.com/") \
+                    or url.begins_with("https://objects.githubusercontent.com/"):
+                return url
+    return ""
 
 func show_transfer() -> void:
     var total := request.get_body_size()
@@ -143,22 +172,52 @@ func cancel() -> void:
     timer.stop()
     phase = ""
     pages.clear()
+    candidates.clear()
+    valid_releases.clear()
+    release = {}
+    descriptor = {}
+    exact_lock = {}
+    next_candidate = 0
+
+func finish_catalog(message: String = "") -> void:
+    var complete := message.is_empty()
+    if complete or not valid_releases.is_empty():
+        if not store.save_recent(valid_releases):
+            append_note("Could not save the SDK release index.")
+    if skipped > 0:
+        append_note("%d publisher records could not be verified." % skipped)
+        if not candidate_note.is_empty():
+            append_note(candidate_note)
+    if not complete:
+        append_note(message)
+    catalog_checked = complete
+    catalog_failure = not complete
+    cancel()
+    catalog_ready.emit(catalog_message())
+
+func append_note(message: String) -> void:
+    catalog_note += (" · " if not catalog_note.is_empty() else "") + message
+
+func finish_exact(message: String) -> void:
+    var tag: String = exact_lock.sdk.tag
+    cancel()
+    exact_ready.emit(tag, message)
 
 func report_failure(message: String) -> void:
-    var catalog_request := phase
-    cancel()
-    if catalog_request == "compatibility":
-        catalog_failure = true
+    var kind := phase
+    if not exact_lock.is_empty():
+        finish_exact(message)
+    elif kind == "compatibility" and retry_after == 0:
         catalog_note = message
-        add_reviewed_rows()
-        catalog_ready.emit(catalog, catalog_message())
-    elif catalog_request == "catalog":
-        catalog_note += (" · " if not catalog_note.is_empty() else "") + message
-        catalog_ready.emit(catalog, catalog_message())
-    elif not offline and (catalog_request in ["checksum", "archive"]) and cached(selection.tag):
-        verify(Files.read_bytes(cache.path_join(digest + ".zip"), Archive.MAX_ZIP), digest, "cache")
+        fetch_releases()
+    elif kind in DISCOVERY_PHASES:
+        finish_catalog(message)
     else:
-        failed.emit(message)
+        cancel()
+        if not offline and kind in ["checksum", "archive"] and cached(selection.tag):
+            verify(Files.read_bytes(cache.path_join(digest + ".zip"), Archive.MAX_ZIP), digest, "cache")
+        else:
+            failed.emit(message)
 
 func completed(result: int, code: int, headers: PackedStringArray, body: PackedByteArray, sender: HTTPRequest) -> void:
     if sender != request:
@@ -166,36 +225,53 @@ func completed(result: int, code: int, headers: PackedStringArray, body: PackedB
     request.queue_free()
     request = null
     timer.stop()
+    if code in [301, 302, 303, 307, 308] and phase in ["descriptor", "checksum", "archive"]:
+        var url := asset_redirect(headers)
+        if not url.is_empty() and redirects < 3:
+            redirects += 1
+            var limit := Catalog.DESCRIPTOR_LIMIT if phase == "descriptor" else (CHECKSUM_LIMIT if phase == "checksum" else Archive.MAX_ZIP)
+            start(phase, url, limit, [], true)
+            return
+        report_failure("The SDK asset redirected outside its supported GitHub download hosts.")
+        return
     if code in [403, 429]:
-        if phase in ["compatibility", "catalog"]:
+        if phase in DISCOVERY_PHASES:
             retry_after = retry_seconds(headers)
         var retry := " Retry after %d seconds." % retry_after if retry_after > 0 else ""
         report_failure("GitHub denied the request or rate-limited this connection." + retry)
         return
     if result != HTTPRequest.RESULT_SUCCESS or code != 200:
-        report_failure("GitHub request failed (HTTP %d, transport %d)." % [code, result])
+        if code == 404 and phase in ["descriptor", "tag_ref", "tag_object"] and exact_lock.is_empty():
+            reject_candidate("A publisher asset or tag became unavailable.")
+        else:
+            report_failure("GitHub request failed (HTTP %d, transport %d)." % [code, result])
         return
     match phase:
         "compatibility":
             catalog_note = store.accept_https(Catalog.decode(body.get_string_from_utf8()))
-            catalog_checked = store.accepted
-            if catalog_checked:
-                # Fresh review supersedes availability flags from old discovery.
-                catalog = catalog.filter(func(row): return Catalog.sdk(row.tag).is_empty())
-            if catalog_checked and discover_releases:
-                fetch_releases(catalog_note)
-            else:
-                phase = ""
-                add_reviewed_rows()
-                catalog_ready.emit(catalog, catalog_message())
+            fetch_releases()
         "catalog":
             save_page(body)
+        "exact_release":
+            var exact := Catalog.release_assets(Catalog.decode(body.get_string_from_utf8()))
+            if exact.get("tag") != exact_lock.sdk.tag:
+                finish_exact("The exact release has no complete supported SDK publication.")
+            else:
+                begin_descriptor(exact)
+        "descriptor":
+            descriptor = Catalog.publisher_descriptor(body, release)
+            if descriptor.is_empty():
+                reject_candidate("The SDK descriptor disagrees with the release or declares an unsupported contract.")
+            else:
+                tag_hops = 0
+                start("tag_ref", Catalog.REPO_API + "/git/ref/tags/" + descriptor.tag, CATALOG_LIMIT, API_HEADERS)
+        "tag_ref", "tag_object":
+            verify_ref(Catalog.decode(body.get_string_from_utf8()))
         "checksum":
-            var checksum := Archive.checksum(body)
-            if checksum.is_empty() or (not digest.is_empty() and digest != checksum):
-                report_failure("The published checksum is invalid or disagrees with GitHub metadata.")
+            var checksum := checksum_digest(body)
+            if checksum.is_empty() or digest != checksum:
+                report_failure("The published checksum is invalid or disagrees with the verified SDK identity.")
                 return
-            digest = checksum
             progress.emit("Downloading " + selection.tag + " ZIP")
             start("archive", Catalog.zip_url(selection.tag), Archive.MAX_ZIP)
         "archive":
@@ -221,31 +297,98 @@ static func retry_seconds(headers: PackedStringArray) -> int:
     return maxi(30, delay)
 
 func save_page(body: PackedByteArray) -> void:
-    var parsed: Variant = Catalog.read_page(body)
-    if parsed == null:
-        report_failure("GitHub returned an unreadable release page.")
+    var parsed: Variant = Catalog.decode(body.get_string_from_utf8())
+    if not parsed is Array or parsed.size() > Catalog.PAGE_SIZE:
+        report_failure("GitHub returned an unreadable SDK release page.")
         return
-    for row in parsed.rows:
-        pages[row.tag] = row
-    if parsed.count >= Catalog.PAGE_SIZE:
-        if page >= Catalog.MAX_PAGES:
-            report_failure("The release catalog exceeded its pagination limit.")
-            return
+    for row in parsed:
+        var offered := Catalog.release_assets(row)
+        if not offered.is_empty():
+            var tag: String = offered.tag
+            if pages.has(tag) and pages[tag] != offered:
+                pages[tag] = {}
+                skipped += 1
+            else:
+                pages[tag] = offered
+    if parsed.size() == Catalog.PAGE_SIZE and page < Catalog.MAX_PAGES:
         page += 1
         fetch_page()
         return
-    catalog = pages.values()
-    add_reviewed_rows()
-    phase = ""
-    var saved := Files.safe_path(cache) and DirAccess.make_dir_recursive_absolute(cache) == OK \
-            and Files.write_json(cache.path_join("releases.json"), catalog)
-    if not saved:
-        catalog_note += " · Release discovery cache could not be written."
-    catalog_ready.emit(catalog, catalog_message())
+    if parsed.size() == Catalog.PAGE_SIZE:
+        append_note("Checked the latest %d release pages." % page)
+    candidates = pages.values().filter(func(row): return not row.is_empty())
+    candidates.sort_custom(Catalog.newest)
+    try_candidate()
+
+func try_candidate() -> void:
+    if valid_releases.size() == Catalog.RECENT_LIMIT or next_candidate >= candidates.size():
+        finish_catalog()
+    elif next_candidate == MAX_CANDIDATES:
+        finish_catalog("The descriptor verification limit was reached.")
+    else:
+        var candidate: Dictionary = candidates[next_candidate]
+        next_candidate += 1
+        begin_descriptor(candidate)
+
+func begin_descriptor(candidate: Dictionary) -> void:
+    release = candidate
+    descriptor = {}
+    progress.emit("Checking the SDK descriptor for " + release.tag + "…")
+    start("descriptor", Catalog.ASSETS + release.tag + "/" + Catalog.DESCRIPTOR, Catalog.DESCRIPTOR_LIMIT)
+
+func reject_candidate(message: String) -> void:
+    if not exact_lock.is_empty():
+        finish_exact(message)
+    else:
+        skipped += 1
+        candidate_note = str(release.tag) + " · " + message
+        try_candidate()
+
+func verify_ref(value: Variant) -> void:
+    if not value is Dictionary or not value.get("object") is Dictionary \
+            or (phase == "tag_ref" and value.get("ref") != "refs/tags/" + descriptor.tag) \
+            or (phase == "tag_object" and value.get("sha") != tag_object_sha):
+        reject_candidate("GitHub did not resolve the exact SDK tag.")
+        return
+    var ref: Dictionary = value.object
+    if ref.get("type") == "tag" and tag_hops < 4 and Catalog.matches(ref.get("sha"), "^[a-f0-9]{40}$"):
+        tag_hops += 1
+        tag_object_sha = ref.sha
+        start("tag_object", Catalog.REPO_API + "/git/tags/" + tag_object_sha, CATALOG_LIMIT, API_HEADERS)
+        return
+    if ref.get("type") != "commit" or ref.get("sha") != descriptor.commit:
+        reject_candidate("The published SDK descriptor does not identify the resolved tag commit.")
+        return
+    var compatible := false
+    for engine in Catalog.current().engines.values():
+        if engine.host == Files.Platform.key() and descriptor.engines.has(engine.version):
+            compatible = true
+            break
+    if not exact_lock.is_empty():
+        compatible = descriptor.sha256 == exact_lock.sdk.sha256 and descriptor.engines.has(exact_lock.engine.version)
+    if not compatible or not store.remember_publisher(descriptor):
+        reject_candidate("The SDK has no matching exact pair or its published identity conflicts with verified data.")
+        return
+    if not exact_lock.is_empty():
+        finish_exact("")
+    else:
+        valid_releases[descriptor.tag] = descriptor
+        try_candidate()
+
+func checksum_digest(body: PackedByteArray) -> String:
+    var record := Catalog.publisher_pin(selection.tag)
+    if record.is_empty() or Catalog.current().sdks.has(selection.tag):
+        return Archive.checksum(body)
+    var expected := ("%s  %s\n" % [record.sha256, record.archive.name]).to_utf8_buffer()
+    return record.sha256 if body == expected and Catalog.asset_matches(body, record.checksum) else ""
 
 func verify(bytes: PackedByteArray, checksum: String, source: String) -> void:
     if checksum.is_empty() or checksum != Catalog.reviewed_digest(selection.tag):
         failed.emit("The SDK checksum differs from the reviewed compatibility entry.")
+        return
+    var record := Catalog.publisher_pin(selection.tag)
+    if not record.is_empty() and not Catalog.current().sdks.has(selection.tag) and not Catalog.asset_matches(bytes, record.archive):
+        failed.emit("The SDK ZIP differs from the verified release descriptor.")
         return
     progress.emit("Verifying ZIP checksum, members and package metadata")
     var info := Archive.inspect(bytes, checksum, selection.tag.trim_prefix("v"))

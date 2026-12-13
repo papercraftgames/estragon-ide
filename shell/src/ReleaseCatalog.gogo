@@ -1,9 +1,18 @@
 extends RefCounted
 
-const API = "https://api.github.com/repos/papercraftgames/Estragon/releases"
+const REPOSITORY = "papercraftgames/Estragon"
+const REPO_API = "https://api.github.com/repos/" + REPOSITORY
+const API = REPO_API + "/releases"
 const ASSETS = "https://github.com/papercraftgames/Estragon/releases/download/"
 const PAGE_SIZE = 25
-const MAX_PAGES = 20
+const MAX_PAGES = 8
+const RECENT_LIMIT = 10
+const DESCRIPTOR = "estragon-sdk.json"
+const DESCRIPTOR_LIMIT = 16384
+const SDK_LIMIT = 16 * 1024 * 1024
+const SIDECAR_LIMIT = 4096
+const MAX_SAFE = 9007199254740991
+const PROTOCOLS = ["worker", "language", "live", "source_queries", "application_rename", "source_provenance", "semantic_diagnostics"]
 const BUNDLED = "res://toolchains.json"
 const COMPATIBILITY_URL = "https://api.github.com/repos/papercraftgames/estragon-ide/contents/catalog/toolchains.json?ref=main"
 const GODOT_RELEASES = "https://github.com/godotengine/godot-builds/releases/download/"
@@ -13,6 +22,8 @@ const MAX_TEMPLATE_BINARY = 256 * 1024 * 1024
 
 static var reviewed: Dictionary
 static var bundled: Dictionary
+static var publisher_recent: Dictionary
+static var publisher_lookup: Callable
 
 static func reviewed_digest(tag: String) -> String:
     return sdk(tag).get("sha256", "")
@@ -23,40 +34,87 @@ static func asset_name(tag: String) -> String:
 static func zip_url(tag: String) -> String:
     return ASSETS + tag + "/" + asset_name(tag)
 
-static func known_pin(tag: String) -> Dictionary:
-    var kind := "Stable" if version_parts(tag)[1].is_empty() else "Prerelease"
-    return {"tag": tag, "kind": kind, "available": true, "draft": false, "digest": reviewed_digest(tag)}
+static func publisher_tag(tag: Variant) -> bool:
+    if not matches(tag, "^v0\\.(0|[1-9][0-9]{0,15})\\.(0|[1-9][0-9]{0,15})-beta\\.(0|[1-9][0-9]{0,15})$"):
+        return false
+    var parts := version_parts(tag)
+    return int(parts[0][1]) <= MAX_SAFE and int(parts[0][2]) <= MAX_SAFE and int(parts[1][1]) <= MAX_SAFE
 
-static func read_page(body: PackedByteArray) -> Variant:
-    var source: Variant = decode(body.get_string_from_utf8())
-    if not source is Array:
-        return null
-    var releases: Array[Dictionary] = []
-    var tag_pattern := RegEx.create_from_string("^[A-Za-z0-9][A-Za-z0-9._+-]{0,79}$")
-    for record in source:
-        if not record is Dictionary or not record.get("tag_name") is String or tag_pattern.search(record.tag_name) == null:
+static func release_assets(record: Variant) -> Dictionary:
+    if not record is Dictionary or not publisher_tag(record.get("tag_name")) or record.get("draft") != false \
+            or record.get("prerelease") != true or not record.get("published_at") is String \
+            or str(record.published_at).is_empty() or not record.get("assets") is Array:
+        return {}
+    var tag: String = record.tag_name
+    var limits := {asset_name(tag): SDK_LIMIT, asset_name(tag) + ".sha256": SIDECAR_LIMIT, DESCRIPTOR: DESCRIPTOR_LIMIT}
+    var assets := {}
+    for asset in record.assets:
+        if not asset is Dictionary or not limits.has(asset.get("name")):
             continue
-        var tag: String = record.tag_name
-        var draft: bool = record.get("draft", false) == true
-        var kind := "Explicit tag"
-        var version := version_parts(tag)
-        if not version.is_empty():
-            kind = "Prerelease" if record.get("prerelease", false) == true or not version[1].is_empty() else "Stable"
-        var zip: String = zip_url(tag)
-        var archive := false
-        var checksum := false
-        var digest := ""
-        var assets: Variant = record.get("assets")
-        for asset in assets if assets is Array else []:
-            if not asset is Dictionary or asset.get("state") != "uploaded":
-                continue
-            if asset.get("browser_download_url") == zip and asset.get("name") == asset_name(tag):
-                archive = true
-                digest = str(asset.get("digest", "")).trim_prefix("sha256:")
-            elif asset.get("browser_download_url") == zip + ".sha256" and asset.get("name") == asset_name(tag) + ".sha256":
-                checksum = true
-        releases.append({"tag": tag, "kind": kind, "available": not draft and archive and checksum, "draft": draft, "digest": digest})
-    return {"rows": releases, "count": source.size()}
+        var name: String = asset.name
+        if assets.has(name) or asset.get("state") != "uploaded" \
+                or asset.get("browser_download_url") != ASSETS + tag + "/" + name \
+                or not whole(asset.get("size"), 1, limits[name]) or not matches(asset.get("digest"), "^sha256:[a-f0-9]{64}$"):
+            return {}
+        assets[name] = {"name": name, "bytes": int(asset.size), "sha256": str(asset.digest).trim_prefix("sha256:")}
+    return {"tag": tag, "assets": assets} if assets.size() == 3 else {}
+
+static func asset_matches(bytes: PackedByteArray, asset: Dictionary) -> bool:
+    if bytes.size() != asset.bytes:
+        return false
+    var hash := HashingContext.new()
+    hash.start(HashingContext.HASH_SHA256)
+    hash.update(bytes)
+    return hash.finish().hex_encode() == asset.sha256
+
+static func same_asset(value: Variant, expected: Dictionary) -> bool:
+    return value is Dictionary and value.get("name") == expected.name \
+        and whole(value.get("bytes"), expected.bytes, expected.bytes) and value.get("sha256") == expected.sha256
+
+static func publisher_descriptor(body: PackedByteArray, release: Dictionary) -> Dictionary:
+    var tag: String = release.tag
+    var archive: Dictionary = release.assets[asset_name(tag)]
+    var checksum: Dictionary = release.assets[archive.name + ".sha256"]
+    var descriptor: Dictionary = release.assets[DESCRIPTOR]
+    if not asset_matches(body, descriptor):
+        return {}
+    var value: Variant = decode(body.get_string_from_utf8())
+    if not value is Dictionary or not whole(value.get("schema"), 1, 1) or value.get("repository") != REPOSITORY \
+            or value.get("tag") != tag or value.get("version") != tag.trim_prefix("v") \
+            or not matches(value.get("commit"), "^[a-f0-9]{40}$") \
+            or not same_asset(value.get("archive"), archive) or not same_asset(value.get("checksum"), checksum):
+        return {}
+    var compatibility: Variant = value.get("compatibility")
+    if not compatibility is Dictionary or not compatibility.get("engines") is Array \
+            or compatibility.engines.is_empty() or compatibility.engines.size() > 32 or not compatibility.get("protocols") is Dictionary:
+        return {}
+    var engines := []
+    for engine in compatibility.engines:
+        if not matches(engine, "^[0-9]+\\.[0-9]+(?:\\.[0-9]+)?\\.stable\\.official\\.[a-f0-9]{9,40}$") or engines.has(engine):
+            return {}
+        engines.append(engine)
+    var protocols := {}
+    for name in PROTOCOLS:
+        var revision: Variant = compatibility.protocols.get(name)
+        if not whole(revision, 0, 1):
+            return {}
+        protocols[name] = int(revision)
+    if protocols.worker != 1:
+        return {}
+    return {"tag": tag, "commit": value.commit, "sha256": archive.sha256, "archive": archive, "checksum": checksum,
+        "descriptor": descriptor, "engines": engines, "protocols": protocols}
+
+static func publisher_pin(tag: String) -> Dictionary:
+    if publisher_recent.has(tag):
+        return publisher_recent[tag]
+    return publisher_lookup.call(tag) if publisher_lookup.is_valid() and publisher_tag(tag) else {}
+
+static func publisher_pair(record: Dictionary, engine: Dictionary) -> Dictionary:
+    if record.is_empty() or not record.engines.has(engine.version):
+        return {}
+    var row: Dictionary = record.protocols.duplicate()
+    row.merge({"sdk": record.tag, "host": engine.host, "engine": engine.version, "verification": "publisher"})
+    return row
 
 static func version_parts(tag: String) -> Array:
     var pattern := RegEx.create_from_string("^v?(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)(?:-([0-9A-Za-z-]+(?:\\.[0-9A-Za-z-]+)*))?(?:\\+[0-9A-Za-z-]+(?:\\.[0-9A-Za-z-]+)*)?$")
@@ -124,7 +182,8 @@ static func revision() -> int:
     return int(current().get("revision", 0))
 
 static func sdk(tag: String) -> Dictionary:
-    return current().get("sdks", {}).get(tag, {})
+    var legacy: Dictionary = current().get("sdks", {}).get(tag, {})
+    return publisher_pin(tag) if legacy.is_empty() else legacy
 
 static func engine_key(host: String, version: String) -> String:
     return host + "/" + version
@@ -149,6 +208,8 @@ static func exact(tag: String, pin: Dictionary) -> Dictionary:
     if artifact.is_empty():
         return {}
     var row: Dictionary = current().get("pairs", {}).get(pair_key(tag, artifact.host, artifact.version), {})
+    if row.is_empty() and not current().sdks.has(tag):
+        row = publisher_pair(publisher_pin(tag), artifact)
     return enriched(row) if not row.is_empty() else {}
 
 static func enriched(row: Dictionary) -> Dictionary:
@@ -163,6 +224,15 @@ static func pairs_for(host: String) -> Array:
     for row in current().get("pairs", {}).values():
         if row.host == host:
             result.append(enriched(row))
+    for pin in publisher_recent.values():
+        if current().sdks.has(pin.tag):
+            continue
+        for editor in current().engines.values():
+            if editor.host != host:
+                continue
+            var pair := publisher_pair(pin, editor)
+            if not pair.is_empty():
+                result.append(enriched(pair))
     result.sort_custom(newer_pair)
     return result
 
@@ -175,27 +245,30 @@ static func semantic_engine(release: String) -> String:
     var plain := release.trim_suffix("-stable")
     return plain + ".0" if plain.count(".") == 1 else plain
 
-static func recommend(host: String, published: Array, include_prerelease: bool) -> Dictionary:
-    var beta := {}
-    for pair in pairs_for(host):
-        if not available(pair, published):
-            continue
-        var suffix: PackedStringArray = version_parts(pair.tag)[1]
-        if suffix.is_empty() or include_prerelease:
-            pair.reason = "Latest reviewed pair by SDK, then Godot" if include_prerelease else "Latest reviewed stable pair by SDK, then Godot"
-            return pair
-        if beta.is_empty() and suffix[0] == "beta":
-            beta = pair
-    if not beta.is_empty():
-        beta.reason = "No eligible stable SDK. Latest reviewed beta, then newest compatible Godot."
-    return beta
+static func normal_pairs(host: String, include_prerelease: bool) -> Array:
+    var pairs := pairs_for(host)
+    if not include_prerelease:
+        var stable := pairs.filter(func(pair): return version_parts(pair.tag)[1].is_empty())
+        pairs = stable if not stable.is_empty() else pairs.filter(func(pair): return version_parts(pair.tag)[1][0] == "beta")
+    var result := []
+    var tags := {}
+    for pair in pairs:
+        if tags.size() == RECENT_LIMIT and not tags.has(pair.tag):
+            break
+        tags[pair.tag] = true
+        result.append(pair)
+    return result
 
-static func available(pair: Dictionary, published: Array) -> bool:
-    for row in published:
-        if row.tag == pair.tag:
-            return not row.draft and row.available and (row.digest.is_empty() or row.digest == pair.sdk.sha256)
-    # Reviewed rows remain usable offline or if discovery has never completed.
-    return true
+static func recommend(host: String, include_prerelease: bool) -> Dictionary:
+    var pairs := normal_pairs(host, include_prerelease)
+    if pairs.is_empty():
+        return {}
+    var pair: Dictionary = pairs.front()
+    pair.reason = "Latest compatible SDK, then Godot"
+    if not include_prerelease:
+        pair.reason = "Latest compatible stable SDK, then Godot" if version_parts(pair.tag)[1].is_empty() \
+            else "No eligible stable SDK. Latest compatible beta, then Godot."
+    return pair
 
 static func validate(source: Variant) -> Dictionary:
     if not source is Dictionary or source.get("schema") != 1 or not whole(source.get("revision"), 1, 1000000000):

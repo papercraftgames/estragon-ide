@@ -6,6 +6,8 @@ const LIMIT := 256 * 1024
 const PATH := "catalog/toolchains.json"
 
 var directory: String
+var publisher_directory: String
+var publisher_fetched_at: int
 var fetched_at: int
 var origin := "Bundled reviewed catalog"
 var secret: PackedByteArray
@@ -16,10 +18,12 @@ func _init(cache: String) -> void:
     directory = ProjectSettings.globalize_path("user://reviewed-catalog")
     Catalog.load_bundled()
     secret = read_secret()
-    if secret.size() != 32:
-        return
-    load_records(cache.path_join("compatibility"))
-    load_records(directory)
+    if secret.size() == 32:
+        load_records(cache.path_join("compatibility"))
+        load_records(directory)
+    publisher_directory = ProjectSettings.globalize_path("user://publisher-sdks")
+    Catalog.publisher_lookup = load_publisher
+    load_recent()
 
 func load_records(folder: String) -> void:
     if not Files.safe_path(folder) or not DirAccess.dir_exists_absolute(folder):
@@ -47,7 +51,7 @@ func load_records(folder: String) -> void:
             return
 
 func fetch_needed() -> bool:
-    return fetched_at == 0 or Time.get_unix_time_from_system() - fetched_at >= 6 * 3600
+    return publisher_fetched_at == 0 or Time.get_unix_time_from_system() - publisher_fetched_at >= 6 * 3600
 
 func summary() -> String:
     if fetched_at == 0:
@@ -117,3 +121,87 @@ func create_secret() -> PackedByteArray:
         return key
     Files.remove_tree(stage)
     return read_secret()
+
+# The recent list is an index. Exact identities are immutable separate receipts,
+# so a project can resolve its lock after the picker advances.
+func publisher_file(tag: String) -> String:
+    return publisher_directory.path_join(tag + ".json")
+
+func read_sealed(file: String) -> Dictionary:
+    if secret.size() != 32:
+        return {}
+    var envelope: Variant = Files.read_json(file, Catalog.DESCRIPTOR_LIMIT * 2)
+    if not envelope is Dictionary or not envelope.get("body") is String \
+            or not Catalog.matches(envelope.get("seal"), "^[a-f0-9]{64}$") \
+            or not Crypto.new().constant_time_compare(envelope.seal.hex_decode(), seal(envelope.body)):
+        return {}
+    var value: Variant = Catalog.decode(envelope.body)
+    return value if value is Dictionary else {}
+
+func load_publisher(tag: String) -> Dictionary:
+    if not Catalog.publisher_tag(tag):
+        return {}
+    var record := read_sealed(publisher_file(tag))
+    if record.get("tag") != tag:
+        return {}
+    for name in ["archive", "checksum", "descriptor"]:
+        record[name].bytes = int(record[name].bytes)
+    for name in Catalog.PROTOCOLS:
+        record.protocols[name] = int(record.protocols[name])
+    return record
+
+func remember_publisher(record: Dictionary) -> bool:
+    var legacy: Dictionary = Catalog.current().sdks.get(record.tag, {})
+    if not legacy.is_empty() and (legacy.sha256 != record.sha256 or legacy.commit != record.commit):
+        return false
+    if secret.size() != 32:
+        secret = create_secret()
+    if secret.size() != 32 or not Files.safe_path(publisher_directory) \
+            or DirAccess.make_dir_recursive_absolute(publisher_directory) != OK:
+        return false
+    var file := publisher_file(record.tag)
+    if not FileAccess.file_exists(file):
+        var body := JSON.stringify(record)
+        var stage := file + "." + Files.nonce() + ".tmp"
+        if Files.write_json(stage, {"body": body, "seal": seal(body).hex_encode()}):
+            Files.publish_new_file(stage, file)
+        DirAccess.remove_absolute(stage)
+    return load_publisher(record.tag) == record
+
+func load_recent() -> void:
+    Catalog.publisher_recent = {}
+    var index := read_sealed(publisher_directory.path_join("recent.json"))
+    if not Catalog.whole(index.get("received"), 1, int(Time.get_unix_time_from_system())) \
+            or not index.get("tags") is Array or index.tags.size() > Catalog.RECENT_LIMIT:
+        return
+    for tag in index.tags:
+        var record := load_publisher(tag)
+        if not record.is_empty():
+            Catalog.publisher_recent[tag] = record
+    publisher_fetched_at = int(index.received)
+
+func save_recent(records: Dictionary) -> bool:
+    var combined := Catalog.publisher_recent.duplicate()
+    combined.merge(records, true)
+    var sorted := combined.values()
+    sorted.sort_custom(Catalog.newest)
+    sorted.resize(mini(sorted.size(), Catalog.RECENT_LIMIT))
+    var tags := []
+    Catalog.publisher_recent = {}
+    for record in sorted:
+        Catalog.publisher_recent[record.tag] = record
+        tags.append(record.tag)
+    publisher_fetched_at = int(Time.get_unix_time_from_system())
+    if secret.size() != 32:
+        secret = create_secret()
+    if secret.size() != 32 or not Files.safe_path(publisher_directory) \
+            or DirAccess.make_dir_recursive_absolute(publisher_directory) != OK:
+        return false
+    var body := JSON.stringify({"received": publisher_fetched_at, "tags": tags})
+    return Files.write_json(publisher_directory.path_join("recent.json"), {"body": body, "seal": seal(body).hex_encode()})
+
+func publisher_summary() -> String:
+    if publisher_fetched_at == 0:
+        return "SDK release catalog not yet refreshed"
+    var hours := int(maxf(0.0, Time.get_unix_time_from_system() - publisher_fetched_at) / 3600.0)
+    return "SDK catalog · %s" % ("updated within an hour" if hours == 0 else "updated %d h ago" % hours)

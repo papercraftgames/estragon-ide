@@ -1,3 +1,4 @@
+// Legacy catalog audit and #122 replay. Descriptor-bearing releases use automatic discovery.
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { lstatSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
