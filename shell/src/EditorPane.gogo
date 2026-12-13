@@ -2056,7 +2056,7 @@ func format_current() -> void:
         request_target("format")
 
 func analyze_local() -> void:
-    if not editable_source or not is_visible_in_tree():
+    if not editable_source:
         return
     if not locked:
         request_diagnostics()
