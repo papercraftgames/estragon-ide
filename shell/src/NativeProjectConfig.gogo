@@ -75,7 +75,11 @@ static func index(text: String) -> Dictionary:
                 stack = stack.left(-1)
             i += 1
         if not quoted and stack.is_empty():
-            entry.value_end = offset + end
+            var value_start: int = entry.value_start
+            var raw := text.substr(value_start, offset + end - value_start)
+            var value: String = raw.strip_edges()
+            entry.value_start = value_start + raw.length() - raw.strip_edges(true, false).length()
+            entry.value_end = entry.value_start + value.length()
             entry.to = mini(text.length(), offset + line.length() + 1)
         offset += line.length() + 1
     if quoted or not stack.is_empty():
@@ -101,9 +105,9 @@ static func patch(config: Dictionary, updates: Dictionary) -> String:
                 if next == null:
                     edits.append({"from": row.from, "to": row.to, "text": ""})
                 elif value(config, section, key) != next:
-                    edits.append({"from": row.value_start, "to": row.value_end, "text": next})
+                    edits.append({"from": row.value_start, "to": row.value_end, "text": str(next).replace("\n", eol)})
             elif next != null:
-                added += key + "=" + str(next) + eol
+                added += key + "=" + str(next).replace("\n", eol) + eol
         if added.is_empty():
             continue
         if present.is_empty():

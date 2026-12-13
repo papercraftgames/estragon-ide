@@ -11,6 +11,12 @@ var provenance: Script
 var provenance_selection: Dictionary
 var selection_intent: int
 var application: Node
+var entry_view := false
+var logical_size := Vector2i.ZERO
+var content_pixels := Rect2i()
+var frame_size := Vector2i.ZERO
+var framed_image: Image
+var reported_geometry: Array
 var canvas: SubViewport
 var viewport: SubViewport
 var surface: Control
@@ -54,7 +60,7 @@ func _initialize() -> void:
 	var address := OS.get_environment("ESTRAGON_IDE_PREVIEW").split(":", false, 2)
 	OS.unset_environment("ESTRAGON_IDE_PREVIEW")
 	var args := OS.get_cmdline_user_args()
-	if args.size() != 3 or not args[0].is_absolute_path() or not args[1].begins_with("res://src/") or not args[1].ends_with(".gd") or args[2] not in ["2D", "3D"]:
+	if args.size() not in [3, 4] or not args[0].is_absolute_path() or not args[1].begins_with("res://src/") or not args[1].ends_with(".gd") or args[2] not in ["2D", "3D"]:
 		quit(2)
 		return
 	var manifest := FileAccess.open(args[0], FileAccess.READ)
@@ -89,6 +95,7 @@ func _initialize() -> void:
 			return
 	target = args[1]
 	mode = args[2]
+	entry_view = args.size() == 4 and args[3] == "entry"
 	pipe.send(["hello", 1, address[1]])
 	pipe.allow_preview_frames()
 	process_frame.connect(exchange)
@@ -123,6 +130,7 @@ func map_authored(sources: Dictionary, adapter: Script) -> bool:
 	return scope.errors.is_empty()
 
 func mount() -> void:
+	var window_geometry := native_geometry()
 	# Wait until the display server has mapped the context before requesting
 	# minimization. Explicit rendering keeps SubViewports alive afterwards.
 	await create_timer(0.18).timeout
@@ -138,9 +146,17 @@ func mount() -> void:
 	if AudioServer.get_bus_count() > 0:
 		audio_prior_mute = AudioServer.is_bus_mute(0)
 		AudioServer.set_bus_mute(0, true)
-	var script := load(target) as Script
-	if script != null and script.can_instantiate() and ClassDB.is_parent_class(script.get_instance_base_type(), &"Node"):
-		application = script.new()
+	if entry_view:
+		var launcher := load("res://src/generated/launch.tscn") as PackedScene
+		if launcher != null:
+			application = launcher.instantiate()
+			if application.get_script() == null or application.get_script().resource_path != target:
+				application.free()
+				application = null
+	else:
+		var script := load(target) as Script
+		if script != null and script.can_instantiate() and ClassDB.is_parent_class(script.get_instance_base_type(), &"Node"):
+			application = script.new()
 	if application == null:
 		quit(2)
 		return
@@ -159,16 +175,28 @@ func mount() -> void:
 	holder.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	holder.add_child(caption)
 	caption.hide()
-	var container := SubViewportContainer.new()
-	container.stretch = true
-	holder.add_child(container)
-	container.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	viewport = SubViewport.new()
-	viewport.handle_input_locally = false
 	viewport.disable_3d = mode == "2D"
-	if mode == "3D":
+	if mode == "2D":
+		# The native window determines layout. Only the two render targets
+		# shrink to fit the frame transport limits.
+		var image := TextureRect.new()
+		image.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		image.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		holder.add_child(image)
+		image.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		canvas.add_child(viewport)
+		image.texture = viewport.get_texture()
+		apply_native_geometry(window_geometry)
+		root.size_changed.connect(queue_native_geometry)
+	else:
+		var container := SubViewportContainer.new()
+		container.stretch = true
+		holder.add_child(container)
+		container.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		viewport.handle_input_locally = false
 		viewport.canvas_cull_mask = 0
-	container.add_child(viewport)
+		container.add_child(viewport)
 	viewport.render_target_update_mode = SubViewport.UPDATE_DISABLED
 	if mode == "3D":
 		camera = Camera3D.new()
@@ -178,7 +206,7 @@ func mount() -> void:
 		light.shadow_enabled = true
 		viewport.add_child(light)
 	viewport.add_child(application)
-	if application is Control:
+	if application is Control and not entry_view:
 		application.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	await process_frame
 	if mode == "3D" and not (application is Node3D or contains_3d(application)):
@@ -199,6 +227,45 @@ func mount() -> void:
 	toggle_inspect(true)
 	pipe.send(["ready", mode, 1] if provenance != null else ["ready", mode])
 	pipe.send(["audio", audio_available, false])
+
+func native_geometry() -> Array:
+	return [root.size, root.get_visible_rect(), root.get_final_transform()]
+
+func queue_native_geometry() -> void:
+	if root.mode != Window.MODE_MINIMIZED or root.size.x > 2 and root.size.y > 2:
+		apply_native_geometry.call_deferred(native_geometry())
+
+func apply_native_geometry(geometry: Array) -> void:
+	if not is_instance_valid(viewport):
+		return
+	var window: Vector2i = geometry[0]
+	var visible: Rect2 = geometry[1]
+	var transform: Transform2D = geometry[2]
+	var content := transform * visible
+	var density := minf(1.0, minf(1024.0 / maxf(1, window.x), 768.0 / maxf(1, window.y)))
+	var frame := Vector2i((Vector2(window) * density).round()).max(Vector2i(2, 2))
+	var start := Vector2i((content.position * density).round()).clamp(Vector2i.ZERO, frame - Vector2i.ONE)
+	var finish := Vector2i((content.end * density).round()).max(start + Vector2i.ONE)
+	# When native integer scaling clips content in an undersized window,
+	# keep the whole content render and clip it only at the frame edge.
+	var rendered := (finish - start).min(Vector2i(1024, 768)).max(Vector2i(2, 2))
+	var next_logical := Vector2i(visible.size.round()).max(Vector2i(2, 2))
+	var next_content := Rect2i(start, rendered)
+	if next_logical == logical_size and frame == frame_size and next_content == content_pixels:
+		return
+	if is_instance_valid(surface):
+		cancel_handle()
+	logical_size = next_logical
+	frame_size = frame
+	content_pixels = next_content
+	for render in [canvas, viewport]:
+		render.size = rendered
+		render.size_2d_override = logical_size
+		render.size_2d_override_stretch = true
+	framed_image = null
+
+func view_size() -> Vector2:
+	return Vector2(logical_size if mode == "2D" else canvas.size)
 
 func contains_3d(node: Node) -> bool:
 	return preview_nodes(node).any(func(child): return child is Node3D)
@@ -225,10 +292,11 @@ func toggle_inspect(enabled: bool) -> void:
 	inspecting = enabled
 	surface.mouse_filter = Control.MOUSE_FILTER_STOP if enabled else Control.MOUSE_FILTER_IGNORE
 	if inspection_configured:
+		var input_view := viewport if mode == "2D" else canvas
 		if enabled:
-			canvas.notify_mouse_exited()
+			input_view.notify_mouse_exited()
 		else:
-			canvas.notify_mouse_entered()
+			input_view.notify_mouse_entered()
 	inspection_configured = true
 	caption.text = "Click to select · drag right to %s · wheel to zoom" % ("orbit" if mode == "3D" else "pan") if enabled else "Project input enabled"
 	surface.queue_redraw()
@@ -291,6 +359,17 @@ func send_frame() -> void:
 	if frame == null or frame.is_empty():
 		return
 	frame.convert(Image.FORMAT_RGB8)
+	if mode == "2D" and (frame.get_size() != frame_size or content_pixels.position != Vector2i.ZERO):
+		if framed_image == null:
+			framed_image = Image.create_empty(frame_size.x, frame_size.y, false, Image.FORMAT_RGB8)
+			framed_image.fill(Color.BLACK)
+		var visible_pixels := content_pixels.intersection(Rect2i(Vector2i.ZERO, frame_size))
+		framed_image.blit_rect(frame, Rect2i(Vector2i.ZERO, visible_pixels.size), visible_pixels.position)
+		frame = framed_image
+	var geometry := [logical_size, frame_size]
+	if mode == "2D" and reported_geometry != geometry:
+		reported_geometry = geometry
+		pipe.send(["geometry", logical_size, frame_size])
 	var raw := frame.get_data()
 	var packed := raw.compress(FileAccess.COMPRESSION_FASTLZ)
 	var compressed := not packed.is_empty() and packed.size() < raw.size()
@@ -310,7 +389,7 @@ func read_view_command(message: Array) -> void:
 			next_frame = 0
 		else:
 			cancel_handle()
-	elif message.size() == 2 and message[0] == "resize" and message[1] is Vector2i:
+	elif mode == "3D" and message.size() == 2 and message[0] == "resize" and message[1] is Vector2i:
 		var size: Vector2i = message[1].clamp(Vector2i(96, 64), Vector2i(1024, 768))
 		if canvas.size != size:
 			cancel_handle()
@@ -340,7 +419,7 @@ func read_view_command(message: Array) -> void:
 					pipe.send(["audio", true, audio_listening])
 			"zoom_in", "zoom_out":
 				cancel_handle()
-				zoom_at(Vector2(canvas.size) * 0.5, 1.12 if message[1] == "zoom_in" else 1.0 / 1.12)
+				zoom_at(view_size() * 0.5, 1.12 if message[1] == "zoom_in" else 1.0 / 1.12)
 	elif message.size() == 2 and message[0] == "view" and message[1] is Array:
 		cancel_handle()
 		restore_camera(message[1])
@@ -361,18 +440,26 @@ func read_view_command(message: Array) -> void:
 				if message.size() != 5 or not message[4] is int or message[4] <= selection_intent:
 					return
 				selection_intent = message[4]
-			event.position = message[1]
-			event.global_position = message[1]
+			var point: Vector2 = message[1]
+			if mode == "2D":
+				if event is InputEventMouseButton and event.pressed and not Rect2(content_pixels).has_point(point):
+					return
+				var scale := Vector2(logical_size) / Vector2(content_pixels.size)
+				point = (point - Vector2(content_pixels.position)) * scale
+				if event is InputEventMouseMotion:
+					event.relative *= scale
+			event.position = point
+			event.global_position = point
 			if inspecting:
 				gesture(event)
 			else:
-				canvas.push_input(event, true)
+				(viewport if mode == "2D" else canvas).push_input(event, true)
 	elif not inspecting and message.size() == 4 and message[0] == "key" and message[1] is int and message[2] is int and message[3] is bool:
 		var event := InputEventKey.new()
 		event.keycode = message[1]
 		event.unicode = message[2]
 		event.pressed = message[3]
-		canvas.push_input(event, true)
+		(viewport if mode == "2D" else canvas).push_input(event, true)
 
 func restore_camera(view: Array) -> void:
 	if view.size() != 9 or not view.all(func(value): return (value is int or value is float) and is_finite(float(value))):
@@ -387,17 +474,17 @@ func restore_camera(view: Array) -> void:
 
 func fit_camera() -> void:
 	reset_camera()
-	if camera == null:
+	if camera == null and not entry_view:
 		var area := Rect2()
 		for site in sites():
 			var bounds := rect_for(site[2])
 			if bounds.has_area():
 				area = area.merge(bounds) if area.has_area() else bounds
 		if area.has_area():
-			var available := Vector2(canvas.size) * 0.8
+			var available := view_size() * 0.8
 			zoom = clampf(minf(available.x / area.size.x, available.y / area.size.y), 0.2, 5.0)
-			pan = Vector2(canvas.size) * 0.5 - area.get_center() * zoom
-	else:
+			pan = view_size() * 0.5 - area.get_center() * zoom
+	elif camera != null:
 		var area := AABB()
 		for node in preview_nodes(application):
 			if node is MeshInstance3D and node.mesh != null and node.is_visible_in_tree():

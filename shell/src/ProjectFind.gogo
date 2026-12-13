@@ -14,7 +14,7 @@ const LIMIT = 400
 @bindable var scanning: bool
 @bindable var can_apply: bool
 @bindable var can_revert: bool
-@bindable var summary: String = "Search authored Gogo files."
+@bindable var summary: String = "Search project text files."
 var documents: RefCounted
 var paths: PackedStringArray
 var inventory_warning: String
@@ -31,7 +31,7 @@ var skipped: int
 func build_view() -> Element:
     return <VBoxContainer size_flags_vertical={Control.SIZE_EXPAND_FILL}>
         <HFlowContainer>
-            <LineEdit id="query" placeholder_text="Find in Gogo files" accessibility_name="Project search query"
+            <LineEdit id="query" placeholder_text="Find in project text files" accessibility_name="Project search query"
                 max_length={200} size_flags_horizontal={Control.SIZE_EXPAND_FILL} text_changed={schedule} text_submitted={submit_query} />
             <LineEdit id="filter" placeholder_text="Path contains…" accessibility_name="Filter results by path"
                 max_length={180} custom_minimum_size={Vector2(142, 0)} text_changed={schedule} />
@@ -96,7 +96,7 @@ func schedule(_value: String) -> void:
     reset_results()
     scanning = not query.text.is_empty()
     if scanning:
-        summary = "Searching authored Gogo files…"
+        summary = "Searching project text files…"
         timer.start()
     else:
         summary = empty_summary()
@@ -129,7 +129,7 @@ func cancel_or_clear() -> void:
     summary = empty_summary() if query.text.is_empty() else "Search canceled. Press Enter to search again."
 
 func empty_summary() -> String:
-    return "Search authored Gogo files." if inventory_warning.is_empty() else inventory_warning
+    return "Search project text files." if inventory_warning.is_empty() else inventory_warning
 
 func reset_results() -> void:
     records.clear()

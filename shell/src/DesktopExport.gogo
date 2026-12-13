@@ -4,6 +4,8 @@ const Files = preload("ProjectFiles.gd")
 const Templates = preload("ExportTemplates.gd")
 const Presets = preload("ExportPresets.gd")
 const Config = preload("NativeProjectConfig.gd")
+const Icons = preload("IconArtwork.gd")
+const PE = preload("WindowsIconResources.gd")
 const Library = preload("RuntimeLibrary.gd")
 const NAME := "Estragon IDE Project"
 const PRESET := "export_presets.cfg"
@@ -18,6 +20,10 @@ var expected_template: Dictionary
 var source_config_sha: String
 var license: PackedByteArray
 var mac_check: String
+var icons: Dictionary
+var active_icon: Dictionary
+var staged_assets: Array
+var raw_icons: Dictionary
 
 func snapshot(root: String, request: String, record: Dictionary, scripts: Array, assets: Dictionary,
         selected: Array, cache: String) -> String:
@@ -48,6 +54,10 @@ func snapshot(root: String, request: String, record: Dictionary, scripts: Array,
     var updates := {"editor": {"export/convert_text_resources_to_binary": "false"}}
     if mac:
         updates.rendering = {"textures/vram_compression/import_etc2_astc": "true"}
+    for preset in selected:
+        var issue := stage_icon(root, preset, assets)
+        if not issue.is_empty():
+            return issue
     var config_text := Config.patch(base_config, updates)
     if not Files.write_bytes(mirror.path_join("project.godot"), config_text.to_utf8_buffer()):
         return "Could not stage the native export configuration."
@@ -74,6 +84,40 @@ func copy_member(root: String, path: String, hash: String = "") -> bool:
                 return false
     return true
 
+func icon_key(preset: Dictionary) -> Array:
+    return [preset.target, preset.icon]
+
+func stage_icon(root: String, preset: Dictionary, assets: Dictionary) -> String:
+    var key := icon_key(preset)
+    if icons.has(key):
+        return ""
+    var art := Icons.resolve(root, base_config, preset.target, preset.icon)
+    if art.has("error"):
+        return art.error
+    var selected := {"raster": "", "native": "", "original": "", "sha": ""}
+    if not art.path.is_empty():
+        if assets.get(art.path) != art.sha or FileAccess.get_sha256(mirror.path_join(art.path)) != art.sha:
+            return "The configured icon changed during export staging: " + art.path
+        var folder := mirror.path_join("estragon-export-icons")
+        if DirAccess.make_dir_recursive_absolute(folder) != OK:
+            return "Could not stage the application icon."
+        var raster: String = "estragon-export-icons/" + art.sha + ".png"
+        var path := mirror.path_join(raster)
+        if not FileAccess.file_exists(path):
+            var source: Image = art.image
+            var baked := Icons.square(source, mini(1024, maxi(source.get_width(), source.get_height())))
+            if baked.save_png(path) != OK or not Files.write_bytes(path + ".import", '[remap]\n\nimporter="keep"\n'.to_utf8_buffer()):
+                return "Could not stage the native runtime icon."
+        selected.raster = raster
+        selected.sha = FileAccess.get_sha256(path)
+        if art.format in Icons.NATIVE.values():
+            selected.native = art.path
+            selected.native_sha = art.sha
+        else:
+            selected.original = art.path
+    icons[key] = selected
+    return ""
+
 func prepare(preset: Dictionary, selection: Dictionary, assets: Dictionary) -> String:
     var template := Templates.cached(selection)
     if template.is_empty():
@@ -84,8 +128,13 @@ func prepare(preset: Dictionary, selection: Dictionary, assets: Dictionary) -> S
     if not Files.safe_path(stage) or DirAccess.make_dir_absolute(stage) != OK or not Files.private_directory(stage) \
             or DirAccess.make_dir_absolute(stage.path_join("licenses")) != OK:
         return "Could not create the private export stage."
+    active_icon = icons[icon_key(preset)]
+    var runtime_icon: String = "" if active_icon.raster.is_empty() else "res://" + active_icon.raster
+    var native_icon: String = "" if active_icon.native.is_empty() else "res://" + active_icon.native
     var application := {"config/name": JSON.stringify(preset.product), "config/version": JSON.stringify(preset.version),
-        "config/icon": JSON.stringify("" if preset.icon.is_empty() else "res://" + preset.icon)}
+        "config/icon": JSON.stringify(runtime_icon), "config/windows_native_icon": null, "config/macos_native_icon": null}
+    if not native_icon.is_empty():
+        application[Icons.NATIVE_KEYS[preset.target]] = JSON.stringify(native_icon)
     var text := Config.patch(base_config, {"application": application})
     if not Files.write_bytes(mirror.path_join("project.godot"), text.to_utf8_buffer()):
         return "Could not stage target application metadata."
@@ -97,10 +146,18 @@ func prepare(preset: Dictionary, selection: Dictionary, assets: Dictionary) -> S
     config.set_value(main, "runnable", true)
     config.set_value(main, "export_filter", "resources")
     var chosen := PackedStringArray()
-    for path in resources + Presets.resources(preset, assets):
+    staged_assets = Presets.resources(preset, assets)
+    if not active_icon.original.is_empty() and not staged_assets.has(active_icon.original):
+        staged_assets.append(active_icon.original)
+    for path in resources + staged_assets:
         chosen.append("res://" + path)
     config.set_value(main, "export_files", chosen)
-    config.set_value(main, "include_filter", "")
+    raw_icons.clear()
+    if not runtime_icon.is_empty():
+        raw_icons[active_icon.raster] = active_icon.sha
+    if not native_icon.is_empty():
+        raw_icons[active_icon.native] = active_icon.native_sha
+    config.set_value(main, "include_filter", ", ".join(raw_icons.keys()))
     config.set_value(main, "exclude_filter", "*.gogo,*.gd.map.json")
     config.set_value(options, "binary_format/architecture", "universal" if preset.target == Templates.MACOS else "x86_64")
     config.set_value(options, "binary_format/embed_pck", false)
@@ -118,8 +175,11 @@ func prepare(preset: Dictionary, selection: Dictionary, assets: Dictionary) -> S
         config.set_value(options, "application/file_version", preset.version + "." + preset.build)
         config.set_value(options, "application/product_version", preset.version + "." + preset.build)
         config.set_value(options, "codesign/enable", false)
-    if preset.target in [Templates.MACOS, Templates.WINDOWS] and not preset.icon.is_empty():
-        config.set_value(options, "application/icon", "res://" + preset.icon)
+    if preset.target in [Templates.MACOS, Templates.WINDOWS] and not runtime_icon.is_empty():
+        config.set_value(options, "application/icon", native_icon if not native_icon.is_empty() else runtime_icon)
+    if preset.target == Templates.TARGET and not runtime_icon.is_empty():
+        if DirAccess.copy_absolute(mirror.path_join(active_icon.raster), stage.path_join("application-icon.png")) != OK:
+            return "Could not add the portable Linux application icon."
     if config.save(mirror.path_join(PRESET)) != OK:
         return "Could not stage the isolated native export preset."
     return ""
@@ -171,9 +231,34 @@ func verify_windows(binary: String, preset: Dictionary) -> bool:
         file.seek(start)
         var resource_data := file.get_buffer(size)
         var text := resource_data.hex_encode()
-        return text.contains(preset.product.to_utf16_buffer().hex_encode()) \
+        return verify_windows_icon(resource_data, section_header.decode_u32(12)) \
+            and text.contains(preset.product.to_utf16_buffer().hex_encode()) \
             and text.contains((preset.version + "." + preset.build).to_utf16_buffer().hex_encode())
     return false
+
+func verify_windows_icon(bytes: PackedByteArray, rva: int) -> bool:
+    if active_icon.get("raster", "").is_empty():
+        return true
+    var frames := PE.frames(bytes, rva)
+    if frames.is_empty():
+        return false
+    if not active_icon.native.is_empty():
+        var original := Icons.ico(Files.read_bytes(mirror.path_join(active_icon.native), Icons.MAX_BYTES))
+        if original.has("error"):
+            return false
+        for size in Icons.WINDOWS_SIZES:
+            var expected: Image = original.frames[size]
+            expected.convert(Image.FORMAT_RGBA8)
+            if frames[size].get_data() != expected.get_data():
+                return false
+        return true
+    var source := Image.load_from_file(mirror.path_join(active_icon.raster))
+    if source == null or source.is_empty():
+        return false
+    for size in Icons.WINDOWS_SIZES:
+        if frames[size].get_data() != Icons.square(source, size).get_data():
+            return false
+    return true
 
 func inspect_macos(zip_path: String, preset: Dictionary, request: String) -> Dictionary:
     var unpacked := request.path_join("mac-check-" + Files.nonce())
@@ -199,6 +284,24 @@ func inspect_macos(zip_path: String, preset: Dictionary, request: String) -> Dic
         if OS.execute("/usr/bin/plutil", ["-extract", property, "raw", "-o", "-", plist], result) != 0 \
                 or result.is_empty() or str(result[0]).strip_edges() != metadata[property]:
             return {"error": "The macOS bundle metadata differs from the preset."}
+    if not active_icon.get("raster", "").is_empty():
+        var declaration := []
+        if OS.execute("/usr/bin/plutil", ["-extract", "CFBundleIconFile", "raw", "-o", "-", plist], declaration) != 0 \
+                or declaration.is_empty() or str(declaration[0]).strip_edges() not in ["icon", "icon.icns"]:
+            return {"error": "The macOS bundle does not declare its permanent application icon."}
+        var bytes := Files.read_bytes(contents.path_join("Resources/icon.icns"), 16 * 1024 * 1024)
+        var art := Icons.icns(bytes)
+        if art.has("error"):
+            return {"error": "The macOS bundle icon is invalid."}
+        if not active_icon.native.is_empty():
+            if Files.sha(bytes) != active_icon.native_sha:
+                return {"error": "The native bundle icon differs from the selected ICNS artwork."}
+        else:
+            var source := Image.load_from_file(mirror.path_join(active_icon.raster))
+            var largest: Image = art.image
+            largest.convert(Image.FORMAT_RGBA8)
+            if source == null or source.is_empty() or largest.get_data() != Icons.square(source, largest.get_width()).get_data():
+                return {"error": "The permanent macOS bundle icon differs from the selected artwork."}
     if OS.execute("/usr/bin/codesign", ["--verify", "--deep", "--strict", app], []) != 0:
         return {"error": "The macOS application failed ad-hoc signature verification."}
     return {"pack": contents.path_join("Resources").path_join(preset.product + ".pck")}

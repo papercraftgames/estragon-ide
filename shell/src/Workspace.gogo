@@ -27,6 +27,7 @@ const TOOLCHAINS_SCRIPT = "res://src/generated/ToolchainsPane.gd"
 const RUN_SCRIPT = "res://src/generated/RunPane.gd"
 const PROJECT_TOOLS_SCRIPT = "res://src/generated/ProjectToolsPane.gd"
 const SettingsFile = preload("ProjectSettingsFile.gd")
+const Icons = preload("IconArtwork.gd")
 const NativeConfig = preload("NativeProjectConfig.gd")
 const Presets = preload("ExportPresets.gd")
 const Timing = preload("Timing.gd")
@@ -240,6 +241,7 @@ var import_error: bool
 var request_dir: String
 var transcript: String
 var source_digests: Dictionary
+var native_config_sha: String
 var retired: Array
 var snapshot: Dictionary
 var has_snapshot: bool
@@ -1630,6 +1632,7 @@ func setup_commands() -> void:
     register("last_edit", "Go to Last Edit", KEY_NONE, 0, call_editor.bind("navigate_last_edit"))
     register("undo", "Undo", KEY_Z, PRIMARY, call_editor.bind("undo_edit"))
     register("redo", "Redo", KEY_Z, PRIMARY | KEY_MASK_SHIFT, call_editor.bind("redo_edit"))
+    register("new_text", "New text file…", KEY_NONE, 0, call_editor.bind("new_text"))
     register("new_file", "New Gogo file…", KEY_NONE, 0, call_editor.bind("new_file"))
     register("new_folder", "New source folder…", KEY_NONE, 0, call_editor.bind("new_folder"))
     register("rename_file", "Move or rename selected file…", KEY_NONE, 0, call_editor.bind("rename_file"))
@@ -1663,7 +1666,7 @@ func setup_commands() -> void:
     editor_view.get_popup().add_child(resize)
     populate_commands(resize, ["grow_left", "shrink_left", "grow_right", "shrink_right", "grow_bottom", "shrink_bottom"])
     editor_view.get_popup().add_submenu_node_item("Resize panels", resize)
-    populate_commands(editor_file.get_popup(), ["new", "open", "", "new_file", "new_folder", "rename_file", "delete_file", "", "save", "save_all", "close_tab", "next_tab", "previous_tab"])
+    populate_commands(editor_file.get_popup(), ["new", "open", "", "new_file", "new_text", "new_folder", "rename_file", "delete_file", "", "save", "save_all", "close_tab", "next_tab", "previous_tab"])
     populate_commands(editor_edit.get_popup(), ["undo", "redo", "", "find", "replace", "project_find", "project_replace", "", "complete", "parameter_info", "format", "", "find_usages", "rename_symbol", "", "preferences"])
     var lines := PopupMenu.new()
     lines.name = "EditLines"
@@ -1720,7 +1723,7 @@ func menu_command(index: int, menu: PopupMenu) -> void:
         dispatch(id)
 
 func binding_listed(id: String) -> bool:
-    return commands[id].default != KEY_NONE or id in ["editor_only", "new_file", "new_folder", "refresh_files",
+    return commands[id].default != KEY_NONE or id in ["editor_only", "new_file", "new_text", "new_folder", "refresh_files",
         "settings", "export", "switch_toolchain", "toolchains"]
 
 func binding_locked(id: String) -> bool:
@@ -1858,20 +1861,23 @@ func command_enabled(id: String) -> bool:
         return not busy and not live_publishing
     if id in ["undo", "redo"]:
         return (not busy or opening_tools) and editor.source_history_available(id)
-    if id in ["save", "format", "complete"]:
+    if id == "save":
+        return editor.editable_document and (not busy or opening_tools)
+    if id in ["format", "complete"]:
         return editor.editable_source and (not busy or opening_tools)
-    if id in ["new_file", "new_folder", "set_entry", "save_all"]:
+    if id in ["new_file", "new_text", "new_folder", "set_entry", "save_all"]:
         return not busy and not editor.transaction
     if id in ["rename_file", "delete_file"]:
         return editor.can_mutate_selection()
     if id == "replace":
-        return editor.editable_source and not editor.locked
+        return editor.editable_document and not editor.locked
     if id in ["project_find", "project_replace"]:
         return not run_session_open
     if id in ["document_symbols", "project_symbols"]:
         return editor.editable_source and not run_session_open and not editor.locked
-    if id in ["comment", "duplicate_line", "move_lines_up", "move_lines_down", "delete_lines",
-            "indent_lines", "dedent_lines", "fold_line", "parameter_info", "find_usages", "rename_symbol"]:
+    if id in ["duplicate_line", "move_lines_up", "move_lines_down", "delete_lines", "indent_lines", "dedent_lines"]:
+        return editor.mode == "code" and editor.editable_document and not editor.locked and not editor.transaction
+    if id in ["comment", "fold_line", "parameter_info", "find_usages", "rename_symbol"]:
         return editor.mode == "code" and editor.editable_source and not editor.locked and not editor.transaction
     if id in ["next_tab", "previous_tab"]:
         return editor.tabs.size() > 1 and not run_session_open
@@ -2029,6 +2035,13 @@ func update_recents() -> void:
         var unreviewed := Projects.unreviewed_lock(item.path) if locked.is_empty() else {}
         var missing := locked.is_empty() and unreviewed.is_empty()
         var name: String = item.name if locked.is_empty() else locked.name
+        var thumbnail: Texture2D
+        if not locked.is_empty():
+            var config := NativeConfig.read(item.path)
+            name = SettingsFile.effective_name(config, name)
+            var art := Icons.resolve(item.path, config, "")
+            if art.get("image") is Image:
+                thumbnail = ImageTexture.create_from_image(Icons.square(art.image, 28))
         var detail := "Folder missing or lock unavailable · Locate project"
         if not unreviewed.is_empty():
             detail = unreviewed.sdk.tag + " · Exact lock needs a reviewed catalog"
@@ -2036,7 +2049,7 @@ func update_recents() -> void:
             detail = recent_detail(locked)
         var opened: int = int(item.get("opened", 0))
         rows.append({"path": item.path, "name": name, "missing": missing, "detail": detail,
-            "opened": Time.get_date_string_from_unix_time(opened) if opened > 0 else ""})
+            "icon": thumbnail, "opened": Time.get_date_string_from_unix_time(opened) if opened > 0 else ""})
     can_resume = not str(session.values.get("last_project", "")).is_empty()
     welcome.show_projects(rows)
 
@@ -2047,7 +2060,7 @@ func recent_detail(locked: Dictionary) -> String:
 
 func remember(path: String, locked: Dictionary) -> void:
     recent = recent.filter(func(item): return not Files.same_location(item.path, path))
-    recent.push_front({"path": path, "name": locked.name, "opened": int(Time.get_unix_time_from_system())})
+    recent.push_front({"path": path, "name": SettingsFile.effective_name(NativeConfig.read(path), locked.name), "opened": int(Time.get_unix_time_from_system())})
     recent = recent.slice(0, 10)
     session.update({"recent": recent, "last_project": path, "last_location": path.get_base_dir()})
     welcome_notice = ""
@@ -2309,7 +2322,7 @@ func show_project(path: String, repair: bool = true) -> void:
     run_session_open = false
     run_state = "Stopped"
     run_detail = ""
-    project_name = opened.name
+    project_name = SettingsFile.effective_name(NativeConfig.read(location), opened.name)
     project_label = "%s  ·  Godot %s" % [opened.sdk.tag, Catalog.engine_display(opened.engine)]
     status = "Project opened with its existing lock. Build or Run requires trust." if opened.engine.platform == Platform.key() \
         else "Project opened with a %s lock. Use Change toolchain to validate on this host." % opened.engine.platform
@@ -2328,10 +2341,10 @@ func prepare_opened_tools(location: String, pair: Dictionary) -> void:
         begin_setup("open", pair, locked_paths(pair))
 
 func editor_message(text: String) -> void:
-    if previewing and (live == null or live_retired) and text == "Saved Gogo sources.":
+    if previewing and (live == null or live_retired) and text == "Saved project documents.":
         status = text + " Refresh Preview to render the saved revision."
     else:
-        status = text + " Restart to apply saved changes." if running and live == null and text == "Saved Gogo sources." else text
+        status = text + " Restart to apply saved changes." if running and live == null and text == "Saved project documents." else text
 
 func show_project_tools(page: int = 0, settings_page: int = 0) -> void:
     if busy or running or not editing or opening_project_tools:
@@ -2391,7 +2404,13 @@ func mount_project_tools() -> bool:
         await project_tools.export_view.render_complete
     if project_tools.input_map.delete_dialog == null:
         await project_tools.input_map.render_complete
+    if project_tools.application_icon.swatches == null:
+        await project_tools.application_icon.render_complete
+    if project_tools.export_view.preset_icon.swatches == null:
+        await project_tools.export_view.preset_icon.render_complete
     project_tools.picker = picker
+    project_tools.reveal_icon.connect(show_icon_in_assets)
+    project_tools.open_icon_settings.connect(show_project_tools.bind(1, 0))
     project_tools.back.connect(leave_project_tools)
     project_tools.save_settings.connect(save_project_settings)
     project_tools.save_input_map.connect(save_input_map)
@@ -2407,6 +2426,15 @@ func mount_project_tools() -> bool:
     transferring_changed.connect(project_tools_activity_changed)
     project_tools_open_changed.connect(project_tools_activity_changed)
     return true
+
+func show_icon_in_assets(path: String) -> void:
+    if busy or running or project_tools.dirty and project_tools.page == 1:
+        status = "Apply or cancel the project settings before opening Assets."
+        return
+    close_project_tools()
+    await editor.open_assets()
+    if editor.assets_pane != null:
+        editor.assets_pane.select_path(path)
 
 func project_tools_activity_changed(_previous: bool, _current: bool) -> void:
     project_tools.blocked = project_tools_open and operation_busy
@@ -2511,35 +2539,116 @@ func complete_asset_copy() -> void:
     elif copied.copied > 0:
         import_project_assets()
 
+func raw_project_settings_saved() -> void:
+    var locked := Projects.manifest(project_path)
+    if not locked.is_empty():
+        project_name = SettingsFile.effective_name(NativeConfig.read(project_path), locked.name)
+        remember(project_path, locked)
+    if running:
+        live_status = "Native project settings changed. Restart the application to use them."
+
+func raw_config_draft() -> bool:
+    editor.sync_current_buffer()
+    if editor.documents == null:
+        return false
+    var entry: Dictionary = editor.documents.entries.get("project.godot", {})
+    return entry.get("dirty", false) or entry.get("conflict", false) or editor.documents.has_draft("project.godot")
+
 func save_project_settings(base: Dictionary, revised: Dictionary) -> void:
+    if raw_config_draft():
+        status = "Save or resolve the project.godot draft in the editor before applying graphical settings."
+        return
     var current := lock_tools()
     if current.is_empty():
         return
     var inventory := SourceTree.inventory(project_path)
-    if base != current or FileAccess.get_sha256(project_path.path_join("project.godot")) != project_tools.settings_config.get("sha", ""):
-        status = "Settings changed on disk. Reopen Project Settings before applying."
-    elif revised.sdk != current.sdk or revised.engine != current.engine or not Projects.valid_name(revised.name) \
-            or not SettingsFile.valid(revised.settings) or not SourceTree.valid(revised.entry) or Projects.library_path(project_path, revised.entry) \
-            or not inventory.get("sources", {}).has(revised.entry):
-        status = "Check the project name, entry and runtime values. Viewport width must be 240–3840 and height 180–2160."
+    var config: Dictionary = project_tools.settings_config
+    if base != current or config.has("error") or FileAccess.get_sha256(project_path.path_join("project.godot")) != config.get("sha", ""):
+        status = "Settings changed on disk or could not be read. Reopen Project Settings before applying."
+    elif revised.sdk != current.sdk or revised.engine != current.engine or not SourceTree.valid(revised.entry) \
+            or Projects.library_path(project_path, revised.entry) or not inventory.get("sources", {}).has(revised.entry):
+        status = "Choose an available authored entry and retain the locked toolchain."
     else:
-        current.name = revised.name
-        current.entry = revised.entry
-        current.settings = revised.settings
-        if Files.write_json(project_path.path_join(Projects.MANIFEST), current):
+        var previous := SettingsFile.effective(config)
+        var previous_name := SettingsFile.effective_name(config, current.name)
+        var portable: Dictionary = current.get("settings", SettingsFile.DEFAULTS).duplicate(true)
+        var updated: Dictionary = revised.settings
+        var error := ""
+        if revised.name != previous_name and not Projects.valid_name(revised.name):
+            error = "Enter a valid project name."
+        for dimension in ["width", "height"]:
+            if updated[dimension] != previous[dimension] and (updated[dimension] < 1 or updated[dimension] > 8192):
+                error = "Enter a viewport dimension from 1 to 8192."
+        for field in SettingsFile.RUNTIME:
+            if updated.runtime.has(field.key) and not SettingsFile.runtime_valid(field, updated.runtime[field.key]):
+                error = "Check the value for " + field.title + "."
+        var updates := SettingsFile.changes(revised)
+        if revised.name == previous_name:
+            updates.application.erase("config/name")
+        for dimension in ["width", "height"]:
+            if updated[dimension] == previous[dimension]:
+                updates.display.erase("window/size/viewport_" + dimension)
+        if updated.renderer == previous.renderer:
+            updates.rendering.erase("renderer/rendering_method")
+        var icon_import := ""
+        var icon: Dictionary = revised.get("icon", {})
+        if not icon.is_empty() and error.is_empty():
+            var path: String = icon.path
+            var source: String = icon.get("source", "")
+            if not path.is_empty():
+                var artwork := Icons.read_image(project_path.path_join(path) if source.is_empty() else source)
+                if artwork.get("sha") != icon.get("sha") or artwork.has("error") or not Icons.project_path(path):
+                    error = "The selected artwork changed. Choose it again before applying."
+                elif not source.is_empty() and path != "assets/" + source.get_file():
+                    error = "The art import destination changed."
+                elif not source.is_empty():
+                    error = Assets.copy_file(project_path, source, "assets", icon.sha)
+                    if error.is_empty():
+                        icon_import = project_path.path_join(path)
+                        if FileAccess.get_sha256(icon_import) != icon.sha:
+                            error = "The artwork changed during import."
+            updates.application[Icons.MASTER] = null if path.is_empty() else JSON.stringify("res://" + path)
+        var next := NativeConfig.patch(config, updates)
+        if error.is_empty():
+            error = SettingsFile.validate_edit(project_path, next)
+        if error.is_empty():
+            error = SettingsFile.validate_icons(project_path, NativeConfig.index(next))
+        if error.is_empty():
+            var next_record := current.duplicate(true)
+            next_record.entry = revised.entry
+            if Projects.valid_name(revised.name):
+                next_record.name = revised.name
+            portable.merge(updated, true)
+            if SettingsFile.valid(portable):
+                next_record.settings = portable
+            error = commit_native_settings(current, next_record, config, next)
+        if error.is_empty():
             current = Projects.manifest(project_path)
-            project_name = current.name
-            project_label = "%s  ·  Godot %s" % [current.sdk.tag, Catalog.engine_display(current.engine)]
+            project_name = SettingsFile.effective_name(NativeConfig.read(project_path), current.name)
             project_tools.update_settings(current)
             run_entry = current.entry
             remember(project_path, current)
             editor.refresh()
-            status = "Settings saved. The next trusted operation generates project.godot."
+            status = "Project settings saved."
         else:
-            status = "Could not save the managed project settings."
+            if not icon_import.is_empty() and FileAccess.get_sha256(icon_import) == icon.get("sha"):
+                DirAccess.remove_absolute(icon_import)
+            status = error
     Files.remove_tree(project_path.path_join(Projects.LOCK))
 
+func commit_native_settings(current: Dictionary, next_record: Dictionary, config: Dictionary, next: String) -> String:
+    var manifest := project_path.path_join(Projects.MANIFEST)
+    if not Files.write_json(manifest, next_record):
+        return "Could not save the managed project metadata."
+    var issue := NativeConfig.publish(project_path, config, next)
+    if not issue.is_empty() and not Files.write_json(manifest, current):
+        issue += " The project metadata could not be rolled back."
+    return issue
+
 func save_input_map(config: Dictionary, updates: Dictionary) -> void:
+    if raw_config_draft():
+        status = "Save or resolve the project.godot draft in the editor before applying input settings."
+        return
     var current := lock_tools()
     if current.is_empty():
         return
@@ -2553,21 +2662,18 @@ func save_input_map(config: Dictionary, updates: Dictionary) -> void:
         revised.input_map = SettingsFile.Actions.portable(parsed)
         if not SettingsFile.Actions.valid_portable(revised.input_map):
             issue = "The portable input action inventory exceeds the allowed size."
-    var manifest := project_path.path_join(Projects.MANIFEST)
+    if issue.is_empty():
+        issue = SettingsFile.validate_edit(project_path, next)
     if issue.is_empty() and (current != project_tools.identity or FileAccess.get_sha256(project_path.path_join("project.godot")) != config.sha):
         issue = "Project configuration changed externally. Reopen settings and try again."
     if issue.is_empty():
-        if not Files.write_json(manifest, revised):
-            issue = "Could not save the portable input map."
-        else:
-            issue = NativeConfig.publish(project_path, config, next)
-            if not issue.is_empty() and not Files.write_json(manifest, current):
-                issue += " The portable input map could not be rolled back. Inspect project settings before running."
+        issue = commit_native_settings(current, revised, config, next)
     Files.remove_tree(project_path.path_join(Projects.LOCK))
     if issue.is_empty():
         project_tools.input_map.load_project(project_path, 0)
         project_tools.identity = Projects.manifest(project_path)
         project_tools.settings_config = NativeConfig.read(project_path)
+        editor.refresh()
         status = "Input actions saved. Start a new Run or Preview to use them."
     else:
         status = issue
@@ -2675,9 +2781,16 @@ func validate_export_presets(presets: Array, pinned: Dictionary, assets: Diction
     var destinations := []
     var valid := not presets.is_empty()
     var names := {}
+    var config := NativeConfig.read(project_path)
+    var checked_icons := {}
     for preset in presets:
         var selection := ExportTemplates.resolve(pinned, preset.target, preset.debug)
         var issue: String = selection.get("error", Presets.validate(preset, project_path, assets))
+        if issue.is_empty():
+            var key := [preset.target, preset.icon]
+            if not checked_icons.has(key):
+                checked_icons[key] = str(Icons.resolve(project_path, config, preset.target, preset.icon).get("error", ""))
+            issue = checked_icons[key]
         var path: String = preset.destination.to_lower()
         for other in destinations:
             if path == other or path.begins_with(other + "/") or str(other).begins_with(path + "/"):
@@ -2778,6 +2891,7 @@ func mount_editor(location: String, launch_restore: bool) -> bool:
         await editor.ready_for_workspace
     editor.message.connect(editor_message)
     editor.sources_saved.connect(schedule_live)
+    editor.project_config_saved.connect(raw_project_settings_saved)
     editor.command_requested.connect(dispatch)
     editor.assets_added.connect(add_project_assets)
     editor.asset_folder_requested.connect(new_project_asset_folder)
@@ -3480,6 +3594,7 @@ func start_build() -> void:
         reset_operation("This project has an active Run or a session marker that needs inspection.")
         return
     has_snapshot = false
+    native_config_sha = ""
     if not Files.private_directory(lock):
         finish_build(false, "Could not make the project stage private.")
         return
@@ -3509,6 +3624,10 @@ func check_build_preparation() -> void:
         return
     if not execution_allowed(root) or Projects.manifest(root) != record:
         finish_build(false, "The project changed during preparation. Build withheld.")
+        return
+    native_config_sha = result.config_sha
+    if not native_settings_current():
+        finish_build(false, "Project configuration changed during preparation. Build withheld.")
         return
     if not result.capture.is_empty():
         set_snapshot(result.capture)
@@ -3605,9 +3724,22 @@ func start_worker() -> void:
     start_child("Build", ["--headless", "--script", payload.path_join("build-worker.gd"), "--",
         record.entry, request_dir.path_join("build.json"), retirement, request_dir.get_file()])
 
+func native_settings_current() -> bool:
+    var path := root.path_join("project.godot")
+    if native_config_sha.is_empty() or not Files.safe_path(path) or FileAccess.get_sha256(path) != native_config_sha:
+        return false
+    for name in ["override.cfg", "project.binary"]:
+        var override := root.path_join(name)
+        if not Files.safe_path(override) or FileAccess.file_exists(override) or DirAccess.dir_exists_absolute(override):
+            return false
+    return true
+
 func start_child(next_phase: String, flags: PackedStringArray, context: String = "") -> void:
     if not execution_allowed(root):
         finish_build(false, "Project trust or directory identity changed. Execution withheld.")
+        return
+    if not native_settings_current():
+        finish_build(false, "Project configuration changed during the operation. Execution withheld.")
         return
     phase = next_phase
     worker = Process.new()
@@ -3739,6 +3871,9 @@ func verify_outputs(report: Dictionary) -> bool:
     return true
 
 func finish_build(ok: bool, message: String) -> void:
+    if ok and not native_settings_current():
+        ok = false
+        message = "Project configuration changed during the operation. Retry with the current settings."
     timer.stop()
     collect_worker()
     cleanup_export()
@@ -3856,11 +3991,10 @@ func verify_export_pack() -> void:
     start_export_check("artifact", exporting.pack_to_verify.bind(preset, request_dir))
 
 func start_pack_check(pack: String) -> void:
-    var preset: Dictionary = export_presets[export_index]
     var sandbox := request_dir.path_join("pack-check-" + str(export_index))
     var receipt := sandbox.path_join("export-inventory.json")
     var inventory := {"sources": source_digests.keys(), "scripts": export_receipt.outputs,
-        "assets": Presets.resources(preset, export_assets.hashes), "known_assets": export_assets.hashes.keys(),
+        "assets": exporting.staged_assets, "known_assets": export_assets.hashes.keys(), "raw_icons": exporting.raw_icons,
         "excluded_sdk_dirs": DesktopExport.EXCLUDED_SDK_DIRS}
     if DirAccess.make_dir_absolute(sandbox) != OK or not Files.write_bytes(sandbox.path_join("project.godot"), "config_version=5\n".to_utf8_buffer()) \
             or not Files.write_json(receipt, inventory):
@@ -3927,9 +4061,11 @@ func start_run() -> void:
             finish_run("Could not prepare the Preview for the validated revision.")
             return
         role = "Preview"
-        flags.append_array(["--resolution", "96x64", "--max-fps", "60", "--disable-render-loop", "--single-window",
+        if preview_mode == "3D":
+            flags.append_array(["--resolution", "96x64"])
+        flags.append_array(["--max-fps", "60", "--disable-render-loop", "--single-window",
             "--script", payload.path_join("preview-game.gd"), "--", request_dir.path_join("preview.json"),
-            "res://" + SourceTree.generated_path(preview_source), preview_mode])
+            "res://" + SourceTree.generated_path(preview_source), preview_mode, "entry" if preview_source == record.entry else "component"])
         environment = preview.environment()
         if live != null:
             environment.merge(live.environment("game", root), true)
@@ -4110,7 +4246,7 @@ func send_debug_breakpoints(path: String, lines: Array) -> void:
         debugger_session.update_breakpoints(path, lines.slice(0, 100))
 
 func current_target_authorized() -> bool:
-    if not execution_allowed(root):
+    if not execution_allowed(root) or not native_settings_current():
         return false
     var sources := SourceTree.inventory(root)
     return sources.get("sources") == accepted_sources
@@ -4133,7 +4269,7 @@ func control_preview(action: String) -> void:
     if action == "close":
         stop_project()
     elif action == "resize":
-        if editor.designing:
+        if editor.designing and preview_mode == "3D":
             preview.resize(editor.canvas_size())
     elif action in ["select", "navigate", "project_input", "fit", "zoom_in", "zoom_out", "toggle_audio", "handle_move", "handle_rotate", "handle_size", "cancel_handle", "invalidate_handles"]:
         preview.action(action)
@@ -4161,10 +4297,12 @@ func check_preview() -> void:
             preview.provenance_supported = event.size() == 3 and event[2] == 1
             preview.ready = true
             preview.frame_deadline = Time.get_ticks_msec() + 9000
-            preview.resize(editor.canvas_size())
+            if preview_mode == "3D":
+                preview.resize(editor.canvas_size())
             preview.action(editor.canvas_tool)
             preview.action("handle_" + editor.preview_handle)
-            preview.restore_view(editor.preview_view(preview_source, preview_mode))
+            if preview_mode != "2D" or preview_source != record.entry:
+                preview.restore_view(editor.preview_view(preview_source, preview_mode))
             status = "Native %s Preview is ready." % event[1]
             preview_detail = "Live %s rendering · %s" % [event[1], preview_source.get_file()]
             var selected: Dictionary = editor.designer.current()
@@ -4183,6 +4321,8 @@ func check_preview() -> void:
                 continue
             pending_preview_site.clear()
             status = event[1].left(200)
+        elif preview.ready and event.size() == 3 and event[0] == "geometry" and event[1] is Vector2i and event[2] is Vector2i:
+            editor.preview_geometry(event[1], event[2])
         elif preview.ready and event[0] == "frame":
             var image := preview.read_frame(event)
             if image == null:
@@ -4301,8 +4441,8 @@ func start_candidate() -> void:
     if unsaved(root):
         live_status = "Live View: resolve source drafts or conflicts and save again."
         return
-    if Projects.manifest(root) != record:
-        live_status = "Live View: the project entry or lock changed. Restart required."
+    if Projects.manifest(root) != record or not native_settings_current():
+        live_status = "Live View: project settings or lock changed. Restart required."
         return
     var lock := root.path_join(Projects.LOCK)
     if DirAccess.make_dir_absolute(lock) != OK:
@@ -4333,7 +4473,7 @@ func current_live_receipt(report: Variant) -> bool:
 
 func live_sources_current() -> bool:
     var after := SourceTree.inventory(root)
-    return not after.has("error") and after.sources == source_digests and Projects.manifest(root) == record
+    return not after.has("error") and after.sources == source_digests and Projects.manifest(root) == record and native_settings_current()
 
 func finish_candidate(ok: bool, message: String) -> void:
     if not ok and not rollback():

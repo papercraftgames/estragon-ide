@@ -1,0 +1,48 @@
+extends RefCounted
+
+const CONFIG := "project.godot"
+const PROTECTED := ["estragon.ide.json", "gogo.config.json", "export_presets.cfg", "override.cfg"]
+const TEXT := ["txt", "md", "json", "csv", "tsv", "cfg", "ini", "toml", "xml", "yaml", "yml", "gdshader", "gdshaderinc", "license"]
+const ROOT_TEXT := [".gitignore", ".gitattributes", ".editorconfig", "README", "LICENSE", "COPYING", "NOTICE"]
+const EXCLUDED := ["addons", "generated", "estragon_library", "node_modules", "vendor"]
+
+static func ordinary(path: Variant) -> bool:
+    if not path is String or path.is_empty() or path.length() > 240 or path.is_absolute_path() \
+            or path != path.simplify_path() or path.contains("\\") or path.contains(":"):
+        return false
+    var parts: PackedStringArray = path.split("/")
+    for i in parts.size():
+        var part := parts[i]
+        if part.is_empty() or part in [".", ".."] or part != part.strip_edges() or part.to_lower() in EXCLUDED:
+            return false
+        if parts[0] == "src" and i > 0 and i < parts.size() - 1 \
+                and (part == "tests" or part.begins_with("-") or not part.replace("-", "_").is_valid_ascii_identifier()):
+            return false
+        if part.begins_with(".") and (parts.size() != 1 or part not in ROOT_TEXT):
+            return false
+        for j in part.length():
+            if part.unicode_at(j) < 32:
+                return false
+    var file: String = path.get_file()
+    var lower := file.to_lower()
+    if lower in PROTECTED or lower in [CONFIG, "project.binary"] or lower.ends_with(".gd.map.json"):
+        return false
+    return file in ROOT_TEXT or file.get_extension().to_lower() in TEXT
+
+static func label(path: String) -> String:
+    if path.ends_with(".gogo"):
+        return "Gogo"
+    if path == CONFIG:
+        return "Godot configuration"
+    return {"md": "Markdown", "json": "JSON", "csv": "CSV", "tsv": "TSV",
+        "gdshader": "Godot shader", "gdshaderinc": "Godot shader include",
+        "cfg": "Configuration", "ini": "INI", "toml": "TOML", "yaml": "YAML",
+        "yml": "YAML", "xml": "XML"}.get(path.get_extension().to_lower(), "Plain text")
+
+static func valid_text(bytes: PackedByteArray, text: String) -> bool:
+    if text.to_utf8_buffer() != bytes:
+        return false
+    for byte in bytes:
+        if byte < 32 and byte not in [9, 10, 13]:
+            return false
+    return true

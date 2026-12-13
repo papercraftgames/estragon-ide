@@ -1,0 +1,188 @@
+extends "res://addons/estragon/editor/completion_edit.gd"
+
+var diagnostics: Array
+var first_marks: Dictionary
+var underline_hits: Array
+var gutter_hits: Dictionary
+var gutter_layout: Dictionary
+var diagnostic_overlay: Control
+var severity_colors := {"error": Color("#a12e2e"), "warning": Color("#855a24")}
+
+func _ready() -> void:
+    var gutter := get_gutter_count()
+    add_gutter()
+    set_gutter_name(gutter, "diagnostics")
+    set_gutter_type(gutter, TextEdit.GUTTER_TYPE_CUSTOM)
+    set_gutter_width(gutter, 16)
+    set_gutter_custom_draw(gutter, draw_diagnostic_gutter)
+    diagnostic_overlay = Control.new()
+    diagnostic_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    diagnostic_overlay.z_index = 1
+    diagnostic_overlay.clip_contents = true
+    add_child(diagnostic_overlay)
+    diagnostic_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+    draw.connect(diagnostic_overlay.queue_redraw)
+    diagnostic_overlay.draw.connect(draw_diagnostic_ranges)
+
+static func code_column(line: String, column: int, utf16: bool) -> int:
+    var units := maxi(0, column - 1)
+    if not utf16:
+        return mini(units, line.length())
+    var index := 0
+    while index < line.length() and units > 0:
+        var width := 2 if line.unicode_at(index) > 65535 else 1
+        if units < width:
+            break
+        units -= width
+        index += 1
+    return index
+
+func set_diagnostic_colors(colors: Dictionary) -> void:
+    severity_colors = {"error": Color(colors.danger), "warning": Color(colors.number)}
+    queue_redraw()
+
+func display_diagnostics(items: Array) -> void:
+    diagnostics.clear()
+    first_marks.clear()
+    gutter_hits.clear()
+    gutter_layout.clear()
+    underline_hits.clear()
+    for item in items:
+        var row := int(item.get("line", 0)) - 1
+        if row < 0 or row >= get_line_count():
+            continue
+        var utf16: bool = item.get("origin") != "Run"
+        var start := Vector2i(code_column(get_line(row), int(item.get("column", 1)), utf16), row)
+        var end_row := int(item.get("end_line", 0)) - 1
+        var finish := start
+        if end_row >= row and end_row < get_line_count():
+            finish = Vector2i(code_column(get_line(end_row), int(item.get("end_column", 1)), utf16), end_row)
+            if end_row == row and finish.x < start.x:
+                finish = start
+        var mark: Dictionary = {"start": start, "end": finish, "severity": item.severity,
+            "description": "%s · %s\n%s" % [item.severity.capitalize(), item.origin, item.message]}
+        diagnostics.append(mark)
+        if not first_marks.has(row):
+            first_marks[row] = []
+        first_marks[row].append(mark)
+    queue_redraw()
+
+func draw_diagnostic_gutter(line: int, _gutter: int, rect: Rect2) -> void:
+    if first_marks.has(line):
+        gutter_layout[line] = rect
+
+func paint_gutter(line: int, rect: Rect2) -> void:
+    var marks: Array = first_marks[line]
+    var error := marks.any(func(mark: Dictionary) -> bool: return mark.severity == "error")
+    var ink: Color = severity_colors.error if error else severity_colors.warning
+    var center := rect.get_center()
+    if error:
+        diagnostic_overlay.draw_circle(center, 4.5, ink, false, 1.5, true)
+        diagnostic_overlay.draw_line(center - Vector2(0, 2.5), center + Vector2(0, 0.5), ink, 1.2, true)
+        diagnostic_overlay.draw_circle(center + Vector2(0, 2.3), 0.7, ink)
+    else:
+        var triangle := PackedVector2Array([center + Vector2(0, -4.8), center + Vector2(4.8, 3.7),
+            center + Vector2(-4.8, 3.7), center + Vector2(0, -4.8)])
+        diagnostic_overlay.draw_polyline(triangle, ink, 1.4, true)
+    gutter_hits[line] = rect
+
+func _get_tooltip(point: Vector2) -> String:
+    if diagnostics.is_empty():
+        return ""
+    var pixel := Vector2i(point)
+    var row := get_line_column_at_pos(pixel).y
+    var messages := PackedStringArray()
+    if gutter_hits.has(row) and gutter_hits[row].has_point(point):
+        for mark in first_marks.get(row, []):
+            if mark.description not in messages:
+                messages.append(mark.description)
+    else:
+        for hit in underline_hits:
+            if hit.rect.has_point(point) and hit.description not in messages:
+                messages.append(hit.description)
+    return "\n\n".join(messages)
+
+func draw_diagnostic_ranges() -> void:
+    underline_hits.clear()
+    gutter_hits.clear()
+    if diagnostics.is_empty():
+        return
+    var style := get_theme_stylebox("normal")
+    var left := int(ceil(style.get_margin(SIDE_LEFT))) + get_total_gutter_width()
+    var right := int(size.x - style.get_margin(SIDE_RIGHT))
+    if get_v_scroll_bar().visible:
+        right = mini(right, int(get_v_scroll_bar().position.x))
+    var top := float(style.get_margin(SIDE_TOP))
+    var bottom := size.y - style.get_margin(SIDE_BOTTOM)
+    if get_h_scroll_bar().visible:
+        bottom = minf(bottom, get_h_scroll_bar().position.y)
+    var line_height := get_line_height()
+    var visible := {}
+    # Native hit testing finds the visible columns of each wrapped row,
+    # including horizontal scroll. Drawing work scales with the screen.
+    for y in range(int(top) + line_height / 2, int(bottom) + line_height / 2, line_height):
+        var a := get_line_column_at_pos(Vector2i(left, y), false)
+        var b := get_line_column_at_pos(Vector2i(right, y), false)
+        if a.y < 0 or a.y != b.y:
+            continue
+        if not visible.has(a.y):
+            visible[a.y] = []
+        visible[a.y].append(Vector2i(mini(a.x, b.x), maxi(a.x, b.x)))
+    for row: int in gutter_layout:
+        var rect: Rect2 = gutter_layout[row]
+        var center := rect.get_center()
+        if center.y >= top and center.y < bottom and get_line_column_at_pos(Vector2i(center)).y == row:
+            paint_gutter(row, rect)
+    gutter_layout.clear()
+    var painted := {}
+    for mark in diagnostics:
+        for row: int in visible:
+            if row < mark.start.y or row > mark.end.y:
+                continue
+            var length := get_line(row).length()
+            var start: int = mark.start.x if row == mark.start.y else 0
+            var finish: int = mark.end.x if row == mark.end.y else length
+            var point: bool = mark.start == mark.end
+            if finish <= start and not point:
+                continue
+            if point:
+                var area := Rect2(get_rect_at_line_column(row, start))
+                if length == 0 and get_line_count() == 1:
+                    area = Rect2(left, top, 0, line_height)
+                if area.position.y >= 0.0:
+                    paint_mark(area, mark, left, right, top, bottom, painted, true)
+                continue
+            for columns: Vector2i in visible[row]:
+                var run := Rect2()
+                for col in range(maxi(start, columns.x - 1), mini(finish, columns.y + 1)):
+                    var glyph := Rect2(get_rect_at_line_column(row, col))
+                    if not glyph.has_area():
+                        continue
+                    if run.has_area() and (glyph.position.y != run.position.y or glyph.position.x > run.end.x + 1.0 or glyph.end.x < run.position.x - 1.0):
+                        paint_mark(run, mark, left, right, top, bottom, painted)
+                        run = Rect2()
+                    run = glyph if not run.has_area() else run.merge(glyph)
+                if run.has_area():
+                    paint_mark(run, mark, left, right, top, bottom, painted)
+
+func paint_mark(area: Rect2, mark: Dictionary, left: float, right: float, top: float, bottom: float,
+        painted: Dictionary, point: bool = false) -> void:
+    if point:
+        area.size.x = minf(6.0, maxf(area.size.x, 3.0))
+    var y := area.end.y - 2.0
+    if y - 1.0 < top or y + 1.0 >= bottom:
+        return
+    area = area.intersection(Rect2(left, top, maxf(0.0, right - left), bottom - top))
+    if not area.has_area():
+        return
+    underline_hits.append({"rect": area, "description": mark.description})
+    var key := Vector3i(int(area.position.x), int(area.end.x), int(y))
+    if painted.has(key):
+        return
+    painted[key] = true
+    var wave := PackedVector2Array()
+    var steps := maxi(1, int(ceil(area.size.x / 2.5)))
+    for i in range(steps + 1):
+        var x := area.position.x + area.size.x * i / steps
+        wave.append(Vector2(x, y - 1.0 if i % 2 == 0 else y + 0.4))
+    diagnostic_overlay.draw_polyline(wave, severity_colors.get(mark.severity, severity_colors.error), 1.4, true)

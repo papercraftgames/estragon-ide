@@ -219,6 +219,17 @@ func asset_icon(path: String, kind: String, grid: bool) -> Texture2D:
         tile_glyphs[glyph] = ImageTexture.create_from_image(tile)
     return tile_glyphs[glyph]
 
+func select_path(path: String) -> void:
+    refresh_assets()
+    asset_filter.text = ""
+    show_assets()
+    for index in asset_list.item_count:
+        if asset_list.get_item_metadata(index) == path:
+            select_index(index)
+            asset_list.ensure_current_is_visible()
+            return
+    picker_notice("The icon asset is no longer available.")
+
 func select_index(index: int) -> void:
     asset_list.select(index)
     selected = asset_list.get_item_metadata(index)

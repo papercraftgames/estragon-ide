@@ -32,6 +32,12 @@ func _initialize() -> void:
 	for path in request.assets:
 		if not ResourceLoader.exists("res://" + str(path)):
 			resources = false
+	for path in request.get("raw_icons", {}):
+		var uri := "res://" + str(path)
+		if not FileAccess.file_exists(uri) or FileAccess.get_sha256(uri) != request.raw_icons[path]:
+			push_error("Exported application icon is missing or changed: " + uri)
+			quit(1)
+			return
 	if not launched or not scripts or not absent or not resources or not runtime:
 		var detail := "Export inventory did not match (entry %s; scripts %s; assets %s; runtime-only %s; SDK runtime %s)."
 		push_error(detail % [launched, scripts, resources, absent, runtime])
