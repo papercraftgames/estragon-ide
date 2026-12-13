@@ -1,5 +1,7 @@
 extends Control
 
+signal toolchain_opened()
+
 signal back()
 signal save_settings(base: Dictionary, revised: Dictionary)
 signal save_input_map(config: Dictionary, updates: Dictionary)
@@ -142,7 +144,7 @@ func build_view() -> Element:
                             <Label id="pin_label" autowrap_mode={TextServer.AUTOWRAP_WORD_SMART} />
                             <HSeparator />
                             <Label text="Reviewed toolchain" theme_type_variation="SettingTitle" />
-                            <OptionButton id="candidate_list" accessibility_name="Reviewed toolchain" fit_to_longest_item={false}
+                            <OptionButton id="candidate_list" accessibility_name="Compatible toolchain" fit_to_longest_item={false}
                                 disabled={self.blocked} item_selected={choose_candidate} />
                             <Label text={self.candidate_detail} theme_type_variation="Detail" autowrap_mode={TextServer.AUTOWRAP_WORD_SMART} />
                             <CheckButton text="Advanced acquisition details" button_pressed={self.candidate_advanced} toggled={show_candidate_advanced} />
@@ -261,6 +263,8 @@ func settings_section(index: int) -> void:
     for button in buttons:
         button.set_pressed_no_signal(button == buttons[index])
     settings_scroll.scroll_vertical = 0
+    if index == 1:
+        toolchain_opened.emit()
 
 func set_toolchain_candidates(rows: Array, pinned: Dictionary) -> void:
     var previous := candidate
