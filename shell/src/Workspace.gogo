@@ -3195,7 +3195,7 @@ func setup_ready(pair: Dictionary, path: String, sdk: Dictionary, data: Dictiona
         if completed != "switch" and editor != null and editor.language != null and editor.documents != null:
             var active := Projects.manifest(editor.documents.root)
             if not active.is_empty() and active.engine == pair.pin:
-                editor.target_tools_changed(path, completed == "open" and not sdk.is_empty())
+                editor.target_tools_changed(path, false, completed == "open" and not sdk.is_empty())
         save_preferences()
     refresh_readiness(true)
     match completed:

@@ -2137,7 +2137,7 @@ func prepare_source_tools() -> void:
         if not diagnostic_requested:
             debounce.start()
 
-func target_tools_changed(engine: String, force: bool = false) -> void:
+func target_tools_changed(engine: String, force: bool = false, sdk_restored: bool = false) -> void:
     if force or language.binary != engine:
         language.close()
         language.binary = engine
@@ -2145,7 +2145,9 @@ func target_tools_changed(engine: String, force: bool = false) -> void:
         diagnostics_client.binary = engine
         code.cancel_code_completion()
         invalidate_target()
-    if force and editable_source and not engine.is_empty():
+    elif sdk_restored:
+        reset_diagnostics()
+    if (force or sdk_restored) and editable_source and not engine.is_empty():
         request_diagnostics()
         request_target("analyze", {"projection": designing})
     elif language.busy():
