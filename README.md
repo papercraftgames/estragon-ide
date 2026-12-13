@@ -14,7 +14,7 @@ tracks the remaining IDE work.
 
 Use a Linux x86-64 desktop, Node 24 with Corepack/Yarn for contributor setup,
 and `unzip`. Obtain the
-[beta.67 ZIP and matching checksum](https://github.com/papercraftgames/Estragon/releases/tag/v0.1.0-beta.67)
+[beta.68 ZIP and matching checksum](https://github.com/papercraftgames/Estragon/releases/tag/v0.1.0-beta.68)
 and extract the editor binary from the
 [official Godot 4.7 Linux x86-64 archive](https://github.com/godotengine/godot-builds/releases/tag/4.7-stable).
 Supply the executable and archives explicitly. Bootstrap verifies the published
@@ -23,8 +23,8 @@ checksum and the exact upstream engine pin.
 ```sh
 corepack yarn@1.22.22 node --experimental-strip-types tools/bootstrap.ts \
   /absolute/Godot_v4.7-stable_linux.x86_64 \
-  /absolute/estragon-0.1.0-beta.67.zip \
-  /absolute/estragon-0.1.0-beta.67.zip.sha256 \
+  /absolute/estragon-0.1.0-beta.68.zip \
+  /absolute/estragon-0.1.0-beta.68.zip.sha256 \
   /absolute/new-proof-directory
 ```
 
@@ -39,10 +39,9 @@ Create uses the recommended reviewed SDK and Godot pair. The resolver prefers
 the newest compatible stable SDK and falls back to the newest eligible beta
 when no stable SDK is available. For the same SDK, it prefers the newest
 compatible Godot version. Choose an exact pair in the project form to override
-the recommendation. Beta.67 adds observable GGX component IDs. A render
+the recommendation. Beta.67 and later support observable GGX component IDs. A render
 expression such as `target={self.cube}` can follow the native node after
-mount. The consumer must accept null while the node is absent. Existing
-projects adopt beta.67 through an explicit project toolchain change.
+mount. The consumer must accept null while the node is absent.
 [Observable component IDs](https://github.com/papercraftgames/Estragon/blob/v0.1.0-beta.67/docs/COMPONENT_IDS.md)
 
 The IDE verifies a located editor and downloads missing reviewed artifacts
@@ -146,8 +145,13 @@ releases its history. Workspace positions and recovery drafts can reopen
 in a later session.
 Inline squiggles and gutter markers show current diagnostics. Hover a
 marker or range for the producer’s message. Double-click a mapped problem
-to navigate to its authored position. Build,
-Run and Restart save open buffers and stop if drafts or conflicts remain
+to navigate to its authored position. Projects locked to beta.68 use
+the SDK’s compiler and, where the project and locked Godot qualify,
+native analysis on unsaved Gogo, including dirty dependencies. Problems
+shows whether analysis is pending, complete, limited or blocked. Older
+SDKs retain live syntax diagnostics. Use **Project → Project toolchain**
+to change an existing project’s version explicitly.
+Build, Run and Restart save open buffers and stop if drafts or conflicts remain
 unresolved. Each operation continues to ask for trust.
 
 The IDE remembers each project's tabs, active file, caret, selection,
@@ -329,8 +333,8 @@ bootstrap, plus the official matching template TPZ.
 ```sh
 corepack yarn@1.22.22 node --experimental-strip-types tools/package-linux.ts \
   /absolute/Godot_v4.7-stable_linux.x86_64 \
-  /absolute/estragon-0.1.0-beta.67.zip \
-  /absolute/estragon-0.1.0-beta.67.zip.sha256 \
+  /absolute/estragon-0.1.0-beta.68.zip \
+  /absolute/estragon-0.1.0-beta.68.zip.sha256 \
   /absolute/Godot_v4.7-stable_export_templates.tpz \
   /absolute/new-package-output
 ```

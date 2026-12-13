@@ -7,6 +7,7 @@ signal completion_checked(option: Dictionary, request: Dictionary, replace: bool
 const Files = preload("ProjectFiles.gd")
 const Snapshot = preload("LanguageSnapshot.gd")
 const Timing = preload("Timing.gd")
+const Documents = preload("Documents.gd")
 const IDLE_WORKER_MS := 90000
 const CAPABILITIES = ["completion", "imports", "definition", "diagnostics", "symbols", "format", "design", "design_edit"]
 
@@ -28,6 +29,7 @@ var active: Dictionary
 var phase := ""
 var started_us: int
 var submitted: Dictionary
+var diagnostic_cancelled := false
 
 func setup(project: String, bootstrap: String, sdk_cache: String, engine: String) -> void:
     if timer != null and workspace == project and payload == bootstrap and cache == sdk_cache and binary == engine:
@@ -48,7 +50,12 @@ func busy() -> bool:
 
 func stop_worker() -> void:
     if pid > 0 and OS.is_process_running(pid):
-        OS.kill(pid)
+        # The semantic worker owns the SDK's native child. Let its cancellation
+        # callback reap that process before the mirror disappears.
+        if phase == "reply" and request.get("operation") == "semantic_diagnostics" and snapshot != null:
+            signal_diagnostic_cancellation()
+        else:
+            OS.kill(pid)
     pid = -1
 
 func close() -> void:
@@ -75,6 +82,10 @@ func cancel() -> void:
     queued = {}
     submitted = {}
 
+func signal_diagnostic_cancellation() -> void:
+    if not diagnostic_cancelled:
+        diagnostic_cancelled = Files.write_bytes(snapshot.mirror.path_join("cancel-diagnostics"), PackedByteArray([1]))
+
 func analyze(job: Dictionary, documents: Dictionary) -> void:
     if job.operation == "completion" and busy() and job == submitted:
         return
@@ -87,7 +98,10 @@ func analyze(job: Dictionary, documents: Dictionary) -> void:
         if not preload("SourceTree.gd").valid(path):
             continue
         var entry: Dictionary = documents[path]
-        if entry.get("dirty", false) or path == job.source or job.operation in ["references", "prepare_rename"]:
+        if job.operation == "semantic_diagnostics":
+            if entry.get("dirty", false):
+                buffers[path] = {"text": Documents.authored_bytes(entry, entry.text).get_string_from_utf8()}
+        elif entry.get("dirty", false) or path == job.source or job.operation in ["references", "prepare_rename"]:
             buffers[path] = {"text": entry.text}
     queued = {"job": job, "buffers": buffers, "serial": serial, "revision": revision, "started": Time.get_ticks_usec()}
     start_queued()
@@ -210,12 +224,17 @@ func send_request(prepared: Dictionary) -> void:
     request.tool_identity = prepared.tool_identity
     request.disk_sources = prepared.sources
     request.application_context = prepared.application_context
+    request.diagnostic_context_receipt = prepared.diagnostic_context
     if active.job.has("overlay_revisions"):
         request.overlay_revisions = active.job.overlay_revisions
     var input := snapshot.mirror.path_join("request.json")
     var output := snapshot.mirror.path_join("reply.json")
     if FileAccess.file_exists(output):
         DirAccess.remove_absolute(output)
+    var cancellation := snapshot.mirror.path_join("cancel-diagnostics")
+    if wire.operation == "semantic_diagnostics" and FileAccess.file_exists(cancellation):
+        DirAccess.remove_absolute(cancellation)
+    diagnostic_cancelled = false
     if not Files.write_json(input, wire):
         stop_worker()
         reject("Could not write the language request.")
@@ -245,8 +264,12 @@ func poll_reply() -> void:
         return
     var output := snapshot.mirror.path_join("reply.json")
     if not FileAccess.file_exists(output):
+        if active.serial != serial and request.operation == "semantic_diagnostics":
+            signal_diagnostic_cancellation()
         if not OS.is_process_running(pid) or Time.get_ticks_msec() >= deadline:
             stop_worker()
+            if request.operation == "semantic_diagnostics":
+                discard_snapshot()
             reject("The locked language worker stopped without returning a reply.")
         return
     idle_deadline = Time.get_ticks_msec() + IDLE_WORKER_MS
@@ -267,9 +290,26 @@ func read_reply(tools: Snapshot, job: Dictionary, output: String) -> Dictionary:
         var semantic: Variant = reply.get("semantic")
         if not semantic is Dictionary or (semantic.get("status") != "capability_unavailable" and semantic.get("project") != tools.mirror):
             return {"error": "The semantic result does not identify the active SDK mirror.", "stop": true}
+    if job.operation == "semantic_diagnostics" and not current_diagnostics(reply.get("diagnostics_v1"), job):
+        return {"error": "The semantic diagnostics do not match the authored snapshot."}
     if not tools.current(job):
         return {"error": "Target source result discarded because the snapshot or toolchain changed."}
     return {"reply": reply}
+
+func current_diagnostics(report: Variant, job: Dictionary) -> bool:
+    if not report is Dictionary or not report.get("status") is String:
+        return false
+    if report.status != "ok":
+        return true
+    var revisions := {}
+    for inventory: Dictionary in [job.semantic_revisions, job.native_revisions]:
+        for path in inventory:
+            revisions["res://" + path] = inventory[path]
+    return report.get("version") == 1 and report.get("coordinates") == "utf32" \
+        and report.get("path") == "res://" + job.source and report.get("revision") == job.digest \
+        and report.get("snapshot") == job.semantic_snapshot and report.get("dependencies") == revisions \
+        and report.get("sdk_revision") == job.diagnostic_context.sdk_revision \
+        and report.get("project_revision") == job.diagnostic_context.project_revision
 
 func reject(message: String) -> void:
     phase = ""

@@ -141,6 +141,9 @@ var code: CodeEdit
 var read_only_code: CodeEdit
 var source_editors: Dictionary
 var language: LanguageClient
+var diagnostics_client: LanguageClient
+var semantic_report: Dictionary
+var diagnostic_requested := false
 var debounce: Timer
 var tabs: Array[String] = []
 var syntax: Array = []
@@ -475,6 +478,10 @@ func setup() -> void:
     language.result.connect(language_result)
     language.completion_checked.connect(apply_completion)
     language.failed.connect(target_failed)
+    diagnostics_client = LanguageClient.new()
+    add_child(diagnostics_client)
+    diagnostics_client.result.connect(diagnostics_result)
+    diagnostics_client.failed.connect(diagnostics_failed)
     for title in ["Problems", "Output", "Tasks", "Search", "Git", "Refactor", "Assets"]:
         bottom_tabs.add_tab(title)
     for inset in [explorer_header, explorer_tools, outline_header, outline_body, source_header, bottom_body]:
@@ -668,6 +675,7 @@ func configure(root: String, record: Dictionary, payload: String, cache: String,
     recent_locations.clear()
     last_edit.clear()
     language.setup(root, payload, cache, engine)
+    diagnostics_client.setup(root, payload, cache, engine)
     pending_inspector = {}
     invalidate_target()
     tabs.clear()
@@ -822,6 +830,10 @@ func restore_inactive_tabs(owner: Documents) -> void:
             restore_source_position(path, entry)
             if entry.dirty:
                 update_tabs()
+                if TreeFiles.valid(path) and editable_source:
+                    reset_diagnostics()
+                    show_problems()
+                    debounce.start()
 
 func load_restored_drafts() -> void:
     for path in pending_restoration.keys():
@@ -1407,6 +1419,7 @@ func select_document(path: String, sync_buffer: bool = true) -> void:
     editable_document = Documents.editable_path(path)
     editable_source = editable_document and TreeFiles.valid(path)
     presentation.authority = "Checking locked source tools…" if editable_source else ""
+    reset_diagnostics()
     infer_designer_mode = false
     syntax.clear()
     var position: Dictionary = read_positions.get(path, {})
@@ -1700,7 +1713,7 @@ func edited() -> void:
     if not proposal.is_empty():
         proposal = {}
         code.cancel_code_completion()
-    if editable_source and (not syntax.is_empty() or presentation.authority.is_empty() or design_current or before != documents.entries[active].dirty):
+    if editable_source and (not syntax.is_empty() or diagnostic_requested or presentation.authority.is_empty() or design_current or before != documents.entries[active].dirty):
         invalidate_target(false)
     var draft_start := Time.get_ticks_usec()
     var draft_ok := documents.persist(active)
@@ -1743,6 +1756,9 @@ func refresh(reuse_pending_listing: bool = false) -> void:
     refresh_documents()
     if not reuse_pending_listing or tree_worker == null:
         refresh_tree()
+    if editable_source:
+        reset_diagnostics()
+        debounce.start()
     show_problems()
 
 func refresh_documents() -> void:
@@ -1801,6 +1817,10 @@ func save(paths: Array) -> void:
         update_git_drafts()
         project_find.invalidate()
         if source_dirty:
+            if editable_source:
+                reset_diagnostics()
+                show_problems()
+                debounce.start()
             sources_saved.emit()
 
 func complete_transaction() -> void:
@@ -2038,27 +2058,98 @@ func format_current() -> void:
 func analyze_local() -> void:
     if not editable_source or not is_visible_in_tree():
         return
+    if not locked:
+        request_diagnostics()
     if language.busy() or locked:
         debounce.start()
         return
     request_target("analyze", {"projection": designing})
 
+func reset_diagnostics() -> void:
+    diagnostics_client.cancel()
+    diagnostic_requested = false
+    semantic_report = {}
+    problem_pane.fully_checked = false
+    problem_pane.analysis_status = "Live diagnostics pending…" if editable_source else ""
+
+func request_diagnostics() -> void:
+    sync_current_buffer()
+    if diagnostic_requested:
+        return
+    diagnostic_requested = true
+    var job := {"operation": "semantic_diagnostics", "source": active, "generation": generation,
+        "version": code.get_version(), "config_draft": documents.entries.get(TextPolicy.CONFIG, {}).get("dirty", false)}
+    diagnostics_client.analyze(job, documents.entries)
+
+func diagnostics_failed(reason: String) -> void:
+    problem_pane.analysis_status = "Live analysis blocked. " + reason
+    if reason == "Target source result discarded because the snapshot or toolchain changed." and editable_source:
+        diagnostic_requested = false
+        debounce.start()
+
+func diagnostics_result(reply: Dictionary, job: Dictionary) -> void:
+    if documents == null or not is_visible_in_tree() or job.source != active or job.generation != generation or job.version != code.get_version():
+        return
+    var analyzed: String = reply.get("buffer_digest", "")
+    if analyzed != documents.entries[active].content_digest:
+        refresh_documents()
+        if editable_source and analyzed != documents.entries[active].content_digest:
+            problem_pane.analysis_status = "Live analysis blocked. Refresh the source to reconcile the editor and disk revisions."
+        return
+    semantic_report = reply.diagnostics_v1
+    match semantic_report.status:
+        "ok":
+            problem_pane.analysis_status = describe_diagnostics(semantic_report)
+            problem_pane.fully_checked = semantic_report.coverage.frontend == "checked" and semantic_report.coverage.native == "checked"
+        "capability_unavailable":
+            problem_pane.analysis_status = "Syntax only. Live semantic diagnostics are unavailable with this project’s locked SDK."
+        _:
+            problem_pane.analysis_status = "Live analysis blocked. " + str(semantic_report.status).replace("_", " ").capitalize()
+            if not str(semantic_report.get("path", "")).is_empty():
+                problem_pane.analysis_status += " · " + str(semantic_report.path).trim_prefix("res://")
+    show_problems()
+
+func describe_diagnostics(report: Dictionary) -> String:
+    var frontend: String = report.coverage.frontend
+    var native: String = report.coverage.native
+    if frontend == "checked" and native == "checked":
+        return "Compiler and native analysis complete." if report.get("warnings") == "native" else "Compiler and native errors checked. Native warnings unavailable."
+    var detail: String = report.get("detail", "")
+    if detail.is_empty():
+        var reason: String = report.get("reason", "")
+        detail = {
+            "frontend_errors": "Resolve the reported syntax or compiler error to continue.",
+            "dependency_outside_snapshot": "A required dependency is missing from the authored snapshot.",
+            "dependency_frontend_errors": "A dependency has a syntax or compiler error.",
+            "dependency_native_errors": "A dependency has a native error.",
+            "native_capability_unavailable": "The locked engine does not support this native analysis.",
+            "inferred_component_contract": "An inferred component contract limits native coverage.",
+            "native_diagnostics_without_authored_location": "Godot reported an issue without an authored location."
+        }.get(reason, reason.capitalize() + ".")
+    var path: String = report.get("blocking_path", "")
+    return "Native analysis %s. %s%s" % [native.replace("_", " "), detail,
+        " · " + path.trim_prefix("res://") if not path.is_empty() else ""]
+
 func prepare_source_tools() -> void:
     if editable_source and not locked and not language.binary.is_empty() and not language.busy():
         debounce.stop()
         request_target("analyze", {"projection": designing})
+        if not diagnostic_requested:
+            debounce.start()
 
 func target_tools_changed(engine: String, force: bool = false) -> void:
     if force or language.binary != engine:
         language.close()
         language.binary = engine
+        diagnostics_client.close()
+        diagnostics_client.binary = engine
         invalidate_target()
     if language.busy():
         debounce.start()
     else:
         prepare_source_tools()
 
-func invalidate_target(clear_projection: bool = true) -> void:
+func invalidate_target(clear_projection: bool = true, clear_live: bool = true) -> void:
     if preview_has_frame:
         preview_action.emit("invalidate_handles")
     if clear_projection:
@@ -2067,6 +2158,8 @@ func invalidate_target(clear_projection: bool = true) -> void:
     previewable = false
     proposal = {}
     syntax.clear()
+    if clear_live:
+        reset_diagnostics()
     designer_syntax_text = ""
     target_symbols.clear()
     presentation.authority = "Checking locked source tools…" if editable_source else ""
@@ -2082,7 +2175,7 @@ func target_failed(reason: String) -> void:
         designer.show_components([], "Component discovery unavailable")
     if navigation_picker != null and navigation_picker.visible and navigation_picker.pending:
         navigation_picker.supply([], "Locked SDK declarations unavailable.")
-    invalidate_target()
+    invalidate_target(true, false)
     presentation.authority = reason
     if designing:
         refresh_design()
@@ -2091,6 +2184,8 @@ func target_failed(reason: String) -> void:
 func pause_analysis() -> void:
     debounce.stop()
     language.close()
+    diagnostics_client.close()
+    reset_diagnostics()
     code.cancel_code_completion()
 
 func focus_files() -> void:
@@ -2539,14 +2634,26 @@ func show_problems() -> void:
     var decorated := []
     var live_hashes := {}
     var seen := {}
-    for group in [["Syntax", syntax], ["Build", builds], ["Run", runtime_problems]]:
+    var checked_starts := {}
+    var live: Array = semantic_report.get("records", [])
+    var live_syntax := live.any(func(item: Dictionary) -> bool: return item.origin == "syntax" and item.path == "res://" + active)
+    var semantic := []
+    for record: Dictionary in live:
+        if semantic_report.dependencies.get(record.path) == record.revision:
+            var item := record.duplicate()
+            var span: Dictionary = record.range
+            item.merge({"source": record.path, "line": int(span.start.line) + 1, "column": int(span.start.column) + 1,
+                "end_line": int(span.end.line) + 1, "end_column": int(span.end.column) + 1}, true)
+            semantic.append(item)
+    var source_texts := {}
+    for group in [["Live", semantic], ["Syntax", [] if live_syntax else syntax], ["Build", builds], ["Run", runtime_problems]]:
         for item in group[1]:
             var path := str(item.source).trim_prefix("res://")
-            var level := str(item.get("severity", "error")).to_lower()
+            var level := str(item.get("severity", item.get("native", {}).get("severity", "error"))).to_lower()
             if group[0] == "Run" and path.is_empty():
                 problems.add_item("Run  Unmapped native diagnostic  " + str(item.message))
                 continue
-            if group[0] != "Syntax" and documents != null:
+            if group[0] in ["Build", "Run"] and documents != null:
                 var hashes := build_sources if group[0] == "Build" else runtime_sources
                 var current: Dictionary = documents.entries.get(path, {})
                 if current.get("dirty", false) or not hashes.has(path):
@@ -2555,25 +2662,51 @@ func show_problems() -> void:
                     live_hashes[path] = documents.disk_hash(path)
                 if live_hashes[path] != hashes[path]:
                     continue
-            var key := [path, item.line, item.column, item.get("end_line", 0), item.get("end_column", 0), level, item.message]
-            if seen.has(key):
+            var stored: Dictionary = item.duplicate()
+            if group[0] in ["Syntax", "Build"] and int(stored.get("line", 0)) > 0:
+                if not source_texts.has(path):
+                    source_texts[path] = code.text if path == active else documents.search_snapshot(path).get("text", "")
+                normalize_diagnostic_columns(stored, source_texts[path])
+            var origin: String = {"syntax": "Syntax", "frontend": "Compiler", "native": "Godot"}.get(item.get("origin", ""), "Live") if group[0] == "Live" else group[0]
+            stored.origin = origin
+            stored.severity = level
+            var location := [path, int(stored.line), int(stored.column), int(stored.get("end_line", 0)), int(stored.get("end_column", 0))]
+            var key := [location, level, item.message]
+            var message_text: String = str(item.message).trim_prefix("SCRIPT ").trim_prefix("WARNING: ").trim_prefix("ERROR: ")
+            var start_key := [path, int(stored.line), int(stored.column), level, message_text]
+            var native: Dictionary = item.get("native", {})
+            var native_key := [path, level, native.get("path", ""), int(native.get("line", 0)), native.get("message", ""), native.get("code", "")]
+            if seen.has(key) or (not native_key[2].is_empty() and seen.has(native_key)) \
+                    or (group[0] == "Run" and checked_starts.has(start_key)):
                 continue
             seen[key] = true
-            var stored: Dictionary = item.duplicate()
-            stored.origin = group[0]
-            stored.severity = level
-            problems.add_item("%s  %s  %s:%d:%d  %s" % [group[0], level.capitalize(), path, item.line, item.column, item.message])
+            if group[0] != "Run":
+                checked_starts[start_key] = true
+            if not native_key[2].is_empty():
+                seen[native_key] = true
+            problems.add_item("%s  %s  %s:%d:%d  %s" % [origin, level.capitalize(), path, stored.line, stored.column, item.message])
             problems.set_item_metadata(problems.item_count - 1, stored)
             var tone := "number" if level == "warning" else "danger"
             problems.set_item_custom_fg_color(problems.item_count - 1, Color(palette.get(tone, IdeTheme.LIGHT[tone])))
             if path == active and editable_source and level in ["error", "warning"]:
                 decorated.append(stored)
+    for detail: Dictionary in semantic_report.get("native_details", []):
+        problems.add_item("Godot  %s  %s" % [str(detail.severity).capitalize(), detail.message])
+        var index := problems.item_count - 1
+        problems.set_item_tooltip(index, "%s\n%s:%d" % [detail.message, detail.get("path", ""), detail.get("line", 0)])
+        var tone := "number" if detail.severity == "warning" else "danger"
+        problems.set_item_custom_fg_color(index, Color(palette.get(tone, IdeTheme.LIGHT[tone])))
     if code is DiagnosticEdit:
         decorated.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a.severity == "error" and b.severity != "error")
         code.call("display_diagnostics", decorated)
     problem_pane.count = problems.item_count
     if bottom_tabs.tab_count > 0:
         bottom_tabs.set_tab_title(0, "Problems" if problem_count == 0 else "Problems  " + str(problem_count))
+
+func normalize_diagnostic_columns(item: Dictionary, text: String) -> void:
+    item.column = DiagnosticEdit.code_column(text.get_slice("\n", int(item.line) - 1), int(item.column), true) + 1
+    if int(item.get("end_line", 0)) > 0:
+        item.end_column = DiagnosticEdit.code_column(text.get_slice("\n", int(item.end_line) - 1), int(item.end_column), true) + 1
 
 func update_designer_availability() -> void:
     if designing:
@@ -2592,15 +2725,14 @@ func navigate_problem(index: int) -> void:
 func navigate_diagnostic(item: Dictionary) -> void:
     var path := str(item.source).trim_prefix("res://")
     var row := int(item.line) - 1
-    var source := documents.search_snapshot(path)
-    var text: String = source.get("text", "")
-    var col := DiagnosticEdit.code_column(text.get_slice("\n", row), int(item.column), item.get("origin") != "Run")
-    navigate(path, row, col)
+    if row >= 0:
+        navigate(path, row, int(item.column) - 1)
 
 func navigate_designer_syntax() -> void:
     if syntax.is_empty():
         return
-    var item: Dictionary = syntax[0]
+    var item: Dictionary = syntax[0].duplicate()
+    normalize_diagnostic_columns(item, code.text)
     set_mode("code")
     navigate_diagnostic(item)
 

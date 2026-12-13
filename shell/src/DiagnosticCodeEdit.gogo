@@ -51,12 +51,11 @@ func display_diagnostics(items: Array) -> void:
         var row := int(item.get("line", 0)) - 1
         if row < 0 or row >= get_line_count():
             continue
-        var utf16: bool = item.get("origin") != "Run"
-        var start := Vector2i(code_column(get_line(row), int(item.get("column", 1)), utf16), row)
+        var start := Vector2i(code_column(get_line(row), int(item.get("column", 1)), false), row)
         var end_row := int(item.get("end_line", 0)) - 1
         var finish := start
         if end_row >= row and end_row < get_line_count():
-            finish = Vector2i(code_column(get_line(end_row), int(item.get("end_column", 1)), utf16), end_row)
+            finish = Vector2i(code_column(get_line(end_row), int(item.get("end_column", 1)), false), end_row)
             if end_row == row and finish.x < start.x:
                 finish = start
         var mark: Dictionary = {"start": start, "end": finish, "severity": item.severity,

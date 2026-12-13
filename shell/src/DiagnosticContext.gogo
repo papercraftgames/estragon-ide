@@ -1,0 +1,120 @@
+extends RefCounted
+
+const Files = preload("ProjectFiles.gd")
+const Config = preload("NativeProjectConfig.gd")
+const Tree = preload("SourceTree.gd")
+const Application = preload("ApplicationInventory.gd")
+const WARNING_PREFIX := "gdscript/warnings/"
+const CLASS_CACHE := ".godot/global_script_class_cache.cfg"
+
+static func capture(root: String, sdk: Dictionary, sources: Dictionary, scope_hash: String, draft: bool) -> Dictionary:
+    var config := Config.read(root)
+    var context := {"sdk_revision": sdk.sha256, "project_revision": "", "warning_settings": {},
+        "global_classes": {}, "native_profile": false}
+    var reason := ""
+    var scope := Files.read_bytes(root.path_join("gogo.config.json"), 4096)
+    if Files.sha(scope) != scope_hash:
+        return {"error": "The project compiler scope differs from the managed scope."}
+    if config.has("error"):
+        reason = config.error
+    elif draft:
+        reason = "Save the project settings draft to check the effective native configuration."
+    elif Config.value(config, "", "config_version") != "5" or Config.value(config, "application", "run/main_scene") != JSON.stringify("res://" + Application.LAUNCH):
+        reason = "The project uses a different native launch configuration."
+    elif not config.sections.get("autoload", {}).get("rows", {}).is_empty():
+        reason = "Project autoloads are outside the native analysis profile."
+    for path in ["override.cfg", "project.binary"]:
+        if exists(root.path_join(path)):
+            reason = "The project has an alternate native configuration."
+    if exists(root.path_join(".godot/extension_list.cfg")):
+        var extensions := Files.read_bytes(root.path_join(".godot/extension_list.cfg"), 1048576)
+        if not Files.safe_path(root.path_join(".godot/extension_list.cfg")) or FileAccess.get_size(root.path_join(".godot/extension_list.cfg")) != extensions.size() \
+                or not extensions.get_string_from_utf8().strip_edges().is_empty():
+            reason = "Native extensions are outside the analysis profile."
+    for key: String in config.get("sections", {}).get("debug", {}).get("rows", {}):
+        if not key.begins_with(WARNING_PREFIX):
+            continue
+        var name := key.trim_prefix(WARNING_PREFIX)
+        var value := Config.value(config, "debug", key)
+        if name.is_valid_identifier() and (value.is_valid_int() or value in ["true", "false"]):
+            context.warning_settings[name] = int(value) if value.is_valid_int() else value == "true"
+        else:
+            reason = "The project uses warning settings outside the native analysis profile."
+    var authored := {}
+    for path in sources:
+        authored["res://" + Tree.generated_path(path)] = "res://" + path
+    var external := {"files": {}, "remaining": 4096, "bytes": 0, "extension": false}
+    if not native_sources(root, "", external, 0) or sources.size() + external.files.size() > Tree.MAX_FILES:
+        return {"error": "The native dependency inventory could not be captured within the source limits."}
+    if external.extension:
+        reason = "Native extensions are outside the analysis profile."
+    var cache_path := root.path_join(CLASS_CACHE)
+    var cache_bytes := Files.read_bytes(cache_path, 1048576)
+    var registry: Variant = class_registry(cache_bytes) if not cache_bytes.is_empty() else ([] if not exists(cache_path) else null)
+    if registry == null:
+        reason = "The project global class registry could not be read."
+    else:
+        for item in registry:
+            if not item is Dictionary or not item.get("path") is String or not str(item.get("class", "")).is_valid_identifier():
+                reason = "The project global class registry contains unsupported entries."
+                continue
+            var path: String = item.path
+            if authored.has(path):
+                context.global_classes[str(item["class"])] = authored[path]
+            elif external.files.has(path.trim_prefix("res://")):
+                context.global_classes[str(item["class"])] = path
+            elif not path.begins_with("res://addons/estragon/") or not sdk.files.has(path.trim_prefix("res://addons/estragon/")):
+                reason = "A registered global script class is outside the authored snapshot (" + path + ")."
+    context.native_profile = reason.is_empty()
+    context.project_revision = JSON.stringify([config.get("sha", ""), scope_hash, Files.sha(cache_bytes),
+        context.native_profile, reason]).sha256_text()
+    return {"context": context, "reason": reason, "external": external.files, "bytes": external.bytes}
+
+static func exists(path: String) -> bool:
+    return not Files.safe_path(path) or FileAccess.file_exists(path) or DirAccess.dir_exists_absolute(path)
+
+static func class_registry(bytes: PackedByteArray) -> Variant:
+    var text := bytes.get_string_from_utf8()
+    # The class cache is ordinary literal data. Refuse resource and object
+    # constructors before sending its text to Godot's Variant parser.
+    var strings := RegEx.create_from_string(r'&?"(?:[^"\\]|\\.)*"')
+    var syntax := RegEx.create_from_string(r'\b(?:list|Array|Dictionary|true|false|null)\b|[\s\[\]{}=:,]+')
+    if text.to_utf8_buffer() != bytes or not syntax.sub(strings.sub(text, "", true), "", true).is_empty():
+        return null
+    var config := ConfigFile.new()
+    if config.parse(text) != OK:
+        return null
+    var list: Variant = config.get_value("", "list", [])
+    return list if list is Array else null
+
+static func native_sources(root: String, relative: String, state: Dictionary, depth: int) -> bool:
+    var folder := DirAccess.open(root.path_join(relative))
+    if folder == null or depth > 24:
+        return false
+    for name in folder.get_files():
+        state.remaining -= 1
+        if state.remaining < 0:
+            return false
+        if name.ends_with(".gdextension"):
+            state.extension = true
+        if not name.ends_with(".gd"):
+            continue
+        var path := relative.path_join(name)
+        var bytes := Files.read_bytes(root.path_join(path), Tree.MAX_SOURCE)
+        if not FileAccess.file_exists(root.path_join(path)) or bytes.get_string_from_utf8().to_utf8_buffer() != bytes \
+                or int(FileAccess.get_size(root.path_join(path))) != bytes.size() or not Files.safe_path(root.path_join(path)):
+            return false
+        state.bytes += bytes.size()
+        if state.bytes > Tree.MAX_BYTES or state.files.size() >= Tree.MAX_FILES or path.length() > 180 or path.contains("\\") or path.contains(":"):
+            return false
+        state.files[path] = Files.sha(bytes)
+    for name in folder.get_directories():
+        state.remaining -= 1
+        if state.remaining < 0:
+            return false
+        var path := relative.path_join(name)
+        if name in ["generated", "node_modules", "vendor"] or path == "addons/estragon" or folder.is_link(name):
+            continue
+        if not native_sources(root, path, state, depth + 1):
+            return false
+    return true

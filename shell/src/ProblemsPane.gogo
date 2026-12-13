@@ -7,12 +7,15 @@ const SourcePresentation = preload("SourcePresentation.gd")
 
 @bindable var presentation: SourcePresentation
 @bindable var count: int
+@bindable var analysis_status: String
+@bindable var fully_checked: bool
 
 func build_view() -> Element:
     var authority := self.presentation.authority if self.presentation != null else ""
     return <VBoxContainer size_flags_vertical={Control.SIZE_EXPAND_FILL}>
-        <Label visible={self.count == 0} text={"No problems" if authority.is_empty() else "Source diagnostics"} theme_type_variation="SettingTitle" />
-        <Label visible={self.count == 0} text={"Syntax and build diagnostics appear here with links to source." if authority.is_empty() else authority}
+        <Label visible={self.count == 0} text={"No problems" if self.fully_checked else "Source diagnostics"} theme_type_variation="SettingTitle" />
+        <Label visible={not self.analysis_status.is_empty() or self.count == 0}
+            text={self.analysis_status if not self.analysis_status.is_empty() else authority}
             theme_type_variation="Detail" autowrap_mode={TextServer.AUTOWRAP_WORD_SMART} />
         <ItemList id="entries" visible={self.count > 0} theme_type_variation="WorkbenchList"
             size_flags_vertical={Control.SIZE_EXPAND_FILL} item_activated={navigate_requested.emit} />
