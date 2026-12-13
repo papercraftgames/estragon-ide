@@ -1,0 +1,101 @@
+
+dark-reopen.log
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+OpenGL API 4.1 ATI-7.1.8 - Compatibility - Using Device: ATI Technologies Inc. - AMD Radeon Pro 5300M OpenGL Engine
+{"baseline":42.0,"delta":-0.384140061791967,"descent":3.0,"effective_inset":2.0,"elapsed_us":3190197,"event":"first","expected":42.384140061792,"font_size":13,"header":"[P: (24.0, 5.0), S: (912.0, 42.0)]","layout":"(960.0, 630.0)","left_gap":24.0,"mark":"[P: (24.0, 5.0), S: (122.0, 42.0)]","narrow":false,"pixels":"(3840.0, 2520.0)","right_gap":24.0,"scale":2.0,"suffix":"[P: (156.0, 29.0), S: (20.0, 16.0)]","theme":"Dark","title":"[P: (225.0, 17.0), S: (406.0, 17.0)]"}
+PASS first frame used the saved Dark appearance
+{"baseline":42.0,"delta":-0.384140061791967,"descent":3.0,"effective_inset":2.0,"elapsed_us":3328487,"event":"settled","expected":42.384140061792,"font_size":13,"header":"[P: (24.0, 5.0), S: (912.0, 42.0)]","layout":"(960.0, 630.0)","left_gap":24.0,"mark":"[P: (24.0, 5.0), S: (122.0, 42.0)]","narrow":false,"pixels":"(3840.0, 2520.0)","right_gap":24.0,"scale":2.0,"suffix":"[P: (156.0, 29.0), S: (20.0, 16.0)]","theme":"Dark","title":"[P: (225.0, 17.0), S: (406.0, 17.0)]"}
+PASS first and settled geometry match
+PASS first workspace baseline and local divider gaps
+PASS expected scale and narrow mode
+{"baseline":42.0,"delta":-0.384140061791967,"descent":3.0,"effective_inset":2.0,"elapsed_us":3413002,"event":"toggled","expected":42.384140061792,"font_size":13,"header":"[P: (24.0, 5.0), S: (912.0, 42.0)]","layout":"(960.0, 630.0)","left_gap":24.0,"mark":"[P: (24.0, 5.0), S: (122.0, 42.0)]","narrow":false,"pixels":"(3840.0, 2520.0)","right_gap":24.0,"scale":2.0,"suffix":"[P: (156.0, 29.0), S: (20.0, 16.0)]","theme":"System","title":"[P: (225.0, 17.0), S: (406.0, 17.0)]"}
+PASS palette change preserves geometry
+PASS profile saved for a new native process
+QA failures=0
+WARNING: A Thread object is being destroyed without its completion having been realized.
+WARNING: 1 ObjectDB instance was leaked at exit (run with `--verbose` for details).
+
+light-reopen.log
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+OpenGL API 4.1 ATI-7.1.8 - Compatibility - Using Device: ATI Technologies Inc. - AMD Radeon Pro 5300M OpenGL Engine
+{"baseline":42.0,"delta":-0.384140061791967,"descent":3.0,"effective_inset":2.0,"elapsed_us":3472871,"event":"first","expected":42.384140061792,"font_size":13,"header":"[P: (24.0, 5.0), S: (912.0, 42.0)]","layout":"(960.0, 630.0)","left_gap":24.0,"mark":"[P: (24.0, 5.0), S: (122.0, 42.0)]","narrow":false,"pixels":"(3840.0, 2520.0)","right_gap":24.0,"scale":2.0,"suffix":"[P: (156.0, 29.0), S: (20.0, 16.0)]","theme":"Light","title":"[P: (225.0, 17.0), S: (406.0, 17.0)]"}
+PASS first frame used the saved Light appearance
+{"baseline":42.0,"delta":-0.384140061791967,"descent":3.0,"effective_inset":2.0,"elapsed_us":3612322,"event":"settled","expected":42.384140061792,"font_size":13,"header":"[P: (24.0, 5.0), S: (912.0, 42.0)]","layout":"(960.0, 630.0)","left_gap":24.0,"mark":"[P: (24.0, 5.0), S: (122.0, 42.0)]","narrow":false,"pixels":"(3840.0, 2520.0)","right_gap":24.0,"scale":2.0,"suffix":"[P: (156.0, 29.0), S: (20.0, 16.0)]","theme":"Light","title":"[P: (225.0, 17.0), S: (406.0, 17.0)]"}
+PASS first and settled geometry match
+PASS first workspace baseline and local divider gaps
+PASS expected scale and narrow mode
+PASS profile saved for a new native process
+QA failures=0
+WARNING: A Thread object is being destroyed without its completion having been realized.
+WARNING: 1 ObjectDB instance was leaked at exit (run with `--verbose` for details).
+
+light.log
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+OpenGL API 4.1 ATI-7.1.8 - Compatibility - Using Device: ATI Technologies Inc. - AMD Radeon Pro 5300M OpenGL Engine
+{"baseline":42.0,"delta":-0.384140061791967,"descent":3.0,"effective_inset":2.0,"elapsed_us":3073961,"event":"first","expected":42.384140061792,"font_size":13,"header":"[P: (24.0, 5.0), S: (912.0, 42.0)]","layout":"(960.0, 630.0)","left_gap":24.0,"mark":"[P: (24.0, 5.0), S: (122.0, 42.0)]","narrow":false,"pixels":"(3840.0, 2520.0)","right_gap":24.0,"scale":2.0,"suffix":"[P: (156.0, 29.0), S: (20.0, 16.0)]","theme":"Light","title":"[P: (225.0, 17.0), S: (406.0, 17.0)]"}
+PASS first frame used the saved Light appearance
+{"baseline":42.0,"delta":-0.384140061791967,"descent":3.0,"effective_inset":2.0,"elapsed_us":3277428,"event":"settled","expected":42.384140061792,"font_size":13,"header":"[P: (24.0, 5.0), S: (912.0, 42.0)]","layout":"(960.0, 630.0)","left_gap":24.0,"mark":"[P: (24.0, 5.0), S: (122.0, 42.0)]","narrow":false,"pixels":"(3840.0, 2520.0)","right_gap":24.0,"scale":2.0,"suffix":"[P: (156.0, 29.0), S: (20.0, 16.0)]","theme":"Light","title":"[P: (225.0, 17.0), S: (406.0, 17.0)]"}
+PASS first and settled geometry match
+PASS first workspace baseline and local divider gaps
+PASS expected scale and narrow mode
+{"baseline":42.0,"delta":-0.384140061791967,"descent":3.0,"effective_inset":2.0,"elapsed_us":3424486,"event":"toggled","expected":42.384140061792,"font_size":13,"header":"[P: (24.0, 5.0), S: (912.0, 42.0)]","layout":"(960.0, 630.0)","left_gap":24.0,"mark":"[P: (24.0, 5.0), S: (122.0, 42.0)]","narrow":false,"pixels":"(3840.0, 2520.0)","right_gap":24.0,"scale":2.0,"suffix":"[P: (156.0, 29.0), S: (20.0, 16.0)]","theme":"Dark","title":"[P: (225.0, 17.0), S: (406.0, 17.0)]"}
+PASS palette change preserves geometry
+PASS profile saved for a new native process
+QA failures=0
+WARNING: A Thread object is being destroyed without its completion having been realized.
+WARNING: 1 ObjectDB instance was leaked at exit (run with `--verbose` for details).
+
+narrow-scaled.log
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+OpenGL API 4.1 ATI-7.1.8 - Compatibility - Using Device: ATI Technologies Inc. - AMD Radeon Pro 5300M OpenGL Engine
+{"baseline":35.0,"delta":-0.322722604409918,"descent":4.0,"effective_inset":2.0,"elapsed_us":3366615,"event":"first","expected":35.3227226044099,"font_size":17,"header":"[P: (12.0, 5.0), S: (516.0, 42.0)]","layout":"(540.0, 514.4)","left_gap":16.0,"mark":"[P: (12.0, 5.0), S: (90.0, 36.0)]","narrow":true,"pixels":"(3375.0, 3215.0)","right_gap":16.0,"scale":2.5,"suffix":"[P: (112.0, 18.0), S: (26.0, 21.0)]","theme":"Dark","title":"[P: (171.0, 12.0), S: (231.0, 22.0)]"}
+PASS first frame used the saved Dark appearance
+{"baseline":35.0,"delta":-0.322722604409918,"descent":4.0,"effective_inset":2.0,"elapsed_us":3560290,"event":"settled","expected":35.3227226044099,"font_size":17,"header":"[P: (12.0, 5.0), S: (516.0, 42.0)]","layout":"(540.0, 514.4)","left_gap":16.0,"mark":"[P: (12.0, 5.0), S: (90.0, 36.0)]","narrow":true,"pixels":"(3375.0, 3215.0)","right_gap":16.0,"scale":2.5,"suffix":"[P: (112.0, 18.0), S: (26.0, 21.0)]","theme":"Dark","title":"[P: (171.0, 12.0), S: (231.0, 22.0)]"}
+PASS first and settled geometry match
+PASS first workspace baseline and local divider gaps
+PASS expected scale and narrow mode
+PASS narrow title ellipsizes while all header buttons fit
+PASS profile saved for a new native process
+QA failures=0
+WARNING: A Thread object is being destroyed without its completion having been realized.
+WARNING: 1 ObjectDB instance was leaked at exit (run with `--verbose` for details).
+
+system-reopen.log
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+OpenGL API 4.1 ATI-7.1.8 - Compatibility - Using Device: ATI Technologies Inc. - AMD Radeon Pro 5300M OpenGL Engine
+{"baseline":42.0,"delta":-0.384140061791967,"descent":3.0,"effective_inset":2.0,"elapsed_us":3303586,"event":"first","expected":42.384140061792,"font_size":13,"header":"[P: (24.0, 5.0), S: (912.0, 42.0)]","layout":"(960.0, 630.0)","left_gap":24.0,"mark":"[P: (24.0, 5.0), S: (122.0, 42.0)]","narrow":false,"pixels":"(3840.0, 2520.0)","right_gap":24.0,"scale":2.0,"suffix":"[P: (156.0, 29.0), S: (20.0, 16.0)]","theme":"System","title":"[P: (225.0, 17.0), S: (406.0, 17.0)]"}
+PASS first frame used the saved System appearance
+{"baseline":42.0,"delta":-0.384140061791967,"descent":3.0,"effective_inset":2.0,"elapsed_us":3457876,"event":"settled","expected":42.384140061792,"font_size":13,"header":"[P: (24.0, 5.0), S: (912.0, 42.0)]","layout":"(960.0, 630.0)","left_gap":24.0,"mark":"[P: (24.0, 5.0), S: (122.0, 42.0)]","narrow":false,"pixels":"(3840.0, 2520.0)","right_gap":24.0,"scale":2.0,"suffix":"[P: (156.0, 29.0), S: (20.0, 16.0)]","theme":"System","title":"[P: (225.0, 17.0), S: (406.0, 17.0)]"}
+PASS first and settled geometry match
+PASS first workspace baseline and local divider gaps
+PASS expected scale and narrow mode
+{"baseline":42.0,"delta":-0.384140061791967,"descent":3.0,"effective_inset":2.0,"elapsed_us":3612944,"event":"toggled","expected":42.384140061792,"font_size":13,"header":"[P: (24.0, 5.0), S: (912.0, 42.0)]","layout":"(960.0, 630.0)","left_gap":24.0,"mark":"[P: (24.0, 5.0), S: (122.0, 42.0)]","narrow":false,"pixels":"(3840.0, 2520.0)","right_gap":24.0,"scale":2.0,"suffix":"[P: (156.0, 29.0), S: (20.0, 16.0)]","theme":"Light","title":"[P: (225.0, 17.0), S: (406.0, 17.0)]"}
+PASS palette change preserves geometry
+PASS profile saved for a new native process
+QA failures=0
+WARNING: A Thread object is being destroyed without its completion having been realized.
+WARNING: 1 ObjectDB instance was leaked at exit (run with `--verbose` for details).
+
+welcome-open.log
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+OpenGL API 4.1 ATI-7.1.8 - Compatibility - Using Device: ATI Technologies Inc. - AMD Radeon Pro 5300M OpenGL Engine
+PASS Welcome brand fallback and divider visibility
+{"baseline":42.0,"delta":-0.384140061791967,"descent":3.0,"effective_inset":2.0,"elapsed_us":3424588,"event":"first","expected":42.384140061792,"font_size":13,"header":"[P: (24.0, 5.0), S: (912.0, 42.0)]","layout":"(960.0, 630.0)","left_gap":24.0,"mark":"[P: (24.0, 5.0), S: (122.0, 42.0)]","narrow":false,"pixels":"(3840.0, 2520.0)","right_gap":24.0,"scale":2.0,"suffix":"[P: (156.0, 29.0), S: (20.0, 16.0)]","theme":"Light","title":"[P: (225.0, 17.0), S: (406.0, 17.0)]"}
+PASS first frame used the saved Light appearance
+{"baseline":42.0,"delta":-0.384140061791967,"descent":3.0,"effective_inset":2.0,"elapsed_us":3498989,"event":"settled","expected":42.384140061792,"font_size":13,"header":"[P: (24.0, 5.0), S: (912.0, 42.0)]","layout":"(960.0, 630.0)","left_gap":24.0,"mark":"[P: (24.0, 5.0), S: (122.0, 42.0)]","narrow":false,"pixels":"(3840.0, 2520.0)","right_gap":24.0,"scale":2.0,"suffix":"[P: (156.0, 29.0), S: (20.0, 16.0)]","theme":"Light","title":"[P: (225.0, 17.0), S: (406.0, 17.0)]"}
+PASS first and settled geometry match
+PASS first workspace baseline and local divider gaps
+PASS expected scale and narrow mode
+PASS window resize enters the narrow workspace
+{"baseline":35.0,"delta":-0.322722604409918,"descent":3.0,"effective_inset":3.0,"elapsed_us":3649116,"event":"resized","expected":35.3227226044099,"font_size":13,"header":"[P: (12.0, 5.0), S: (516.0, 42.0)]","layout":"(540.0, 630.0)","left_gap":16.0,"mark":"[P: (12.0, 5.0), S: (90.0, 36.0)]","narrow":true,"pixels":"(2160.0, 2520.0)","right_gap":16.0,"scale":2.0,"suffix":"[P: (112.0, 22.0), S: (20.0, 16.0)]","theme":"Light","title":"[P: (165.0, 14.0), S: (237.0, 17.0)]"}
+PASS native resize realigns the mark and adapts both gaps
+PASS window resize returns to the normal workspace
+{"baseline":42.0,"delta":-0.384140061791967,"descent":3.0,"effective_inset":2.0,"elapsed_us":3835235,"event":"restored_size","expected":42.384140061792,"font_size":13,"header":"[P: (24.0, 5.0), S: (912.0, 42.0)]","layout":"(960.0, 630.0)","left_gap":24.0,"mark":"[P: (24.0, 5.0), S: (122.0, 42.0)]","narrow":false,"pixels":"(3840.0, 2520.0)","right_gap":24.0,"scale":2.0,"suffix":"[P: (156.0, 29.0), S: (20.0, 16.0)]","theme":"Light","title":"[P: (225.0, 17.0), S: (406.0, 17.0)]"}
+PASS normal geometry returns after resizing
+PASS Preferences keeps brand and hides divider and title
+{"baseline":42.0,"delta":-0.384140061791967,"descent":3.0,"effective_inset":2.0,"elapsed_us":4161477,"event":"returned","expected":42.384140061792,"font_size":13,"header":"[P: (24.0, 5.0), S: (912.0, 42.0)]","layout":"(960.0, 630.0)","left_gap":24.0,"mark":"[P: (24.0, 5.0), S: (122.0, 42.0)]","narrow":false,"pixels":"(3840.0, 2520.0)","right_gap":24.0,"scale":2.0,"suffix":"[P: (156.0, 29.0), S: (20.0, 16.0)]","theme":"Light","title":"[P: (225.0, 17.0), S: (406.0, 17.0)]"}
+PASS return from Preferences restores header
+PASS return to Welcome restores text brand
+PASS profile saved for a new native process
+QA failures=0
+WARNING: 1 ObjectDB instance was leaked at exit (run with `--verbose` for details).

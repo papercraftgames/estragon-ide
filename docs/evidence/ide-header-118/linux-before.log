@@ -1,0 +1,58 @@
+
+dark.log
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+OpenGL API 4.5 (Core Profile) Mesa 25.2.8-0ubuntu0.24.04.5 - Compatibility - Using Device: Mesa - llvmpipe (LLVM 20.1.2, 256 bits)
+{"baseline":13.0,"delta":-24.384140061792,"descent":4.0,"effective_inset":25.0,"elapsed_us":1496432,"event":"mounted","expected":37.384140061792,"font_size":13,"header":"[P: (0.0, 0.0), S: (0.0, 0.0)]","layout":"(960.0, 650.0)","left_gap":0.0,"mark":"[P: (0.0, 0.0), S: (122.0, 42.0)]","narrow":false,"pixels":"(960.0, 650.0)","right_gap":-1.0,"scale":1.0,"suffix":"[P: (0.0, 0.0), S: (25.0, 17.0)]","theme":"Dark","title":"[P: (0.0, 0.0), S: (1.0, 17.0)]"}
+{"baseline":18.0,"delta":-24.384140061792,"descent":4.0,"effective_inset":25.0,"elapsed_us":2401679,"event":"visibility","expected":42.384140061792,"font_size":13,"header":"[P: (24.0, 5.0), S: (912.0, 42.0)]","layout":"(960.0, 630.0)","left_gap":-95.0,"mark":"[P: (24.0, 5.0), S: (122.0, 42.0)]","narrow":false,"pixels":"(960.0, 630.0)","right_gap":-1.0,"scale":1.0,"suffix":"[P: (24.0, 5.0), S: (25.0, 17.0)]","theme":"Dark","title":"[P: (24.0, 5.0), S: (1.0, 17.0)]"}
+{"baseline":43.0,"delta":0.615859938208033,"descent":4.0,"effective_inset":0.0,"elapsed_us":2693378,"event":"first","expected":42.384140061792,"font_size":13,"header":"[P: (24.0, 5.0), S: (912.0, 42.0)]","layout":"(960.0, 630.0)","left_gap":8.0,"mark":"[P: (24.0, 5.0), S: (122.0, 42.0)]","narrow":false,"pixels":"(960.0, 630.0)","right_gap":8.0,"scale":1.0,"suffix":"[P: (156.0, 30.0), S: (25.0, 17.0)]","theme":"Dark","title":"[P: (198.0, 17.0), S: (406.0, 17.0)]"}
+PASS first frame used the saved Dark appearance
+{"baseline":43.0,"delta":0.615859938208033,"descent":4.0,"effective_inset":0.0,"elapsed_us":2855738,"event":"settled","expected":42.384140061792,"font_size":13,"header":"[P: (24.0, 5.0), S: (912.0, 42.0)]","layout":"(960.0, 630.0)","left_gap":8.0,"mark":"[P: (24.0, 5.0), S: (122.0, 42.0)]","narrow":false,"pixels":"(960.0, 630.0)","right_gap":8.0,"scale":1.0,"suffix":"[P: (156.0, 30.0), S: (25.0, 17.0)]","theme":"Dark","title":"[P: (198.0, 17.0), S: (406.0, 17.0)]"}
+PASS first and settled geometry match
+{"baseline":43.0,"delta":0.615859938208033,"descent":4.0,"effective_inset":0.0,"elapsed_us":2896135,"event":"suffix_theme","expected":42.384140061792,"font_size":13,"header":"[P: (24.0, 5.0), S: (912.0, 42.0)]","layout":"(960.0, 630.0)","left_gap":8.0,"mark":"[P: (24.0, 5.0), S: (122.0, 42.0)]","narrow":false,"pixels":"(960.0, 630.0)","right_gap":8.0,"scale":1.0,"suffix":"[P: (156.0, 30.0), S: (25.0, 17.0)]","theme":"Light","title":"[P: (198.0, 17.0), S: (406.0, 17.0)]"}
+{"baseline":42.0,"delta":-0.384140061791967,"descent":4.0,"effective_inset":1.0,"elapsed_us":3144795,"event":"toggled","expected":42.384140061792,"font_size":13,"header":"[P: (24.0, 5.0), S: (912.0, 42.0)]","layout":"(960.0, 630.0)","left_gap":8.0,"mark":"[P: (24.0, 5.0), S: (122.0, 42.0)]","narrow":false,"pixels":"(960.0, 630.0)","right_gap":8.0,"scale":1.0,"suffix":"[P: (156.0, 29.0), S: (25.0, 17.0)]","theme":"Light","title":"[P: (198.0, 17.0), S: (406.0, 17.0)]"}
+PASS baseline divider measured
+BASELINE first_delta=0.61585993820803 toggled_delta=-0.38414006179197
+PASS profile saved for a new native process
+QA failures=0
+WARNING: Could not set V-Sync mode, as changing V-Sync mode is not supported by the graphics driver.
+WARNING: A Thread object is being destroyed without its completion having been realized.
+WARNING: 1 ObjectDB instance was leaked at exit (run with `--verbose` for details).
+
+light.log
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+OpenGL API 4.5 (Core Profile) Mesa 25.2.8-0ubuntu0.24.04.5 - Compatibility - Using Device: Mesa - llvmpipe (LLVM 20.1.2, 256 bits)
+{"baseline":13.0,"delta":-24.384140061792,"descent":4.0,"effective_inset":25.0,"elapsed_us":1775352,"event":"mounted","expected":37.384140061792,"font_size":13,"header":"[P: (0.0, 0.0), S: (0.0, 0.0)]","layout":"(960.0, 650.0)","left_gap":0.0,"mark":"[P: (0.0, 0.0), S: (122.0, 42.0)]","narrow":false,"pixels":"(960.0, 650.0)","right_gap":-1.0,"scale":1.0,"suffix":"[P: (0.0, 0.0), S: (25.0, 17.0)]","theme":"Light","title":"[P: (0.0, 0.0), S: (1.0, 17.0)]"}
+{"baseline":18.0,"delta":-24.384140061792,"descent":4.0,"effective_inset":25.0,"elapsed_us":2878597,"event":"visibility","expected":42.384140061792,"font_size":13,"header":"[P: (24.0, 5.0), S: (912.0, 42.0)]","layout":"(960.0, 630.0)","left_gap":-95.0,"mark":"[P: (24.0, 5.0), S: (122.0, 42.0)]","narrow":false,"pixels":"(960.0, 630.0)","right_gap":-1.0,"scale":1.0,"suffix":"[P: (24.0, 5.0), S: (25.0, 17.0)]","theme":"Light","title":"[P: (24.0, 5.0), S: (1.0, 17.0)]"}
+{"baseline":43.0,"delta":0.615859938208033,"descent":4.0,"effective_inset":0.0,"elapsed_us":3160636,"event":"first","expected":42.384140061792,"font_size":13,"header":"[P: (24.0, 5.0), S: (912.0, 42.0)]","layout":"(960.0, 630.0)","left_gap":8.0,"mark":"[P: (24.0, 5.0), S: (122.0, 42.0)]","narrow":false,"pixels":"(960.0, 630.0)","right_gap":8.0,"scale":1.0,"suffix":"[P: (156.0, 30.0), S: (25.0, 17.0)]","theme":"Light","title":"[P: (198.0, 17.0), S: (406.0, 17.0)]"}
+PASS first frame used the saved Light appearance
+{"baseline":43.0,"delta":0.615859938208033,"descent":4.0,"effective_inset":0.0,"elapsed_us":3326897,"event":"settled","expected":42.384140061792,"font_size":13,"header":"[P: (24.0, 5.0), S: (912.0, 42.0)]","layout":"(960.0, 630.0)","left_gap":8.0,"mark":"[P: (24.0, 5.0), S: (122.0, 42.0)]","narrow":false,"pixels":"(960.0, 630.0)","right_gap":8.0,"scale":1.0,"suffix":"[P: (156.0, 30.0), S: (25.0, 17.0)]","theme":"Light","title":"[P: (198.0, 17.0), S: (406.0, 17.0)]"}
+PASS first and settled geometry match
+{"baseline":43.0,"delta":0.615859938208033,"descent":4.0,"effective_inset":0.0,"elapsed_us":3366893,"event":"suffix_theme","expected":42.384140061792,"font_size":13,"header":"[P: (24.0, 5.0), S: (912.0, 42.0)]","layout":"(960.0, 630.0)","left_gap":8.0,"mark":"[P: (24.0, 5.0), S: (122.0, 42.0)]","narrow":false,"pixels":"(960.0, 630.0)","right_gap":8.0,"scale":1.0,"suffix":"[P: (156.0, 30.0), S: (25.0, 17.0)]","theme":"Dark","title":"[P: (198.0, 17.0), S: (406.0, 17.0)]"}
+{"baseline":42.0,"delta":-0.384140061791967,"descent":4.0,"effective_inset":1.0,"elapsed_us":3620680,"event":"toggled","expected":42.384140061792,"font_size":13,"header":"[P: (24.0, 5.0), S: (912.0, 42.0)]","layout":"(960.0, 630.0)","left_gap":8.0,"mark":"[P: (24.0, 5.0), S: (122.0, 42.0)]","narrow":false,"pixels":"(960.0, 630.0)","right_gap":8.0,"scale":1.0,"suffix":"[P: (156.0, 29.0), S: (25.0, 17.0)]","theme":"Dark","title":"[P: (198.0, 17.0), S: (406.0, 17.0)]"}
+PASS baseline divider measured
+BASELINE first_delta=0.61585993820803 toggled_delta=-0.38414006179197
+PASS profile saved for a new native process
+QA failures=0
+WARNING: Could not set V-Sync mode, as changing V-Sync mode is not supported by the graphics driver.
+WARNING: A Thread object is being destroyed without its completion having been realized.
+WARNING: 1 ObjectDB instance was leaked at exit (run with `--verbose` for details).
+
+narrow-scaled.log
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+OpenGL API 4.5 (Core Profile) Mesa 25.2.8-0ubuntu0.24.04.5 - Compatibility - Using Device: Mesa - llvmpipe (LLVM 20.1.2, 256 bits)
+{"baseline":16.0,"delta":-21.384140061792,"descent":5.0,"effective_inset":21.0,"elapsed_us":1623052,"event":"mounted","expected":37.384140061792,"font_size":17,"header":"[P: (0.0, 0.0), S: (0.0, 0.0)]","layout":"(960.0, 650.0)","left_gap":0.0,"mark":"[P: (0.0, 0.0), S: (122.0, 42.0)]","narrow":false,"pixels":"(960.0, 650.0)","right_gap":-1.0,"scale":1.0,"suffix":"[P: (0.0, 0.0), S: (33.0, 21.0)]","theme":"Dark","title":"[P: (0.0, 0.0), S: (1.0, 22.0)]"}
+{"baseline":21.0,"delta":-21.384140061792,"descent":5.0,"effective_inset":21.0,"elapsed_us":2603048,"event":"visibility","expected":42.384140061792,"font_size":17,"header":"[P: (12.0, 5.0), S: (516.0, 42.0)]","layout":"(540.0, 514.4)","left_gap":-124.0,"mark":"[P: (12.0, 5.0), S: (122.0, 42.0)]","narrow":true,"pixels":"(844.0, 804.0)","right_gap":-1.0,"scale":1.25,"suffix":"[P: (12.0, 5.0), S: (33.0, 21.0)]","theme":"Dark","title":"[P: (12.0, 5.0), S: (1.0, 22.0)]"}
+{"baseline":21.0,"delta":-14.3227226044099,"descent":5.0,"effective_inset":15.0,"elapsed_us":2670444,"event":"wordmark_resize","expected":35.3227226044099,"font_size":17,"header":"[P: (12.0, 5.0), S: (516.0, 42.0)]","layout":"(540.0, 514.4)","left_gap":-133.0,"mark":"[P: (12.0, 5.0), S: (90.0, 36.0)]","narrow":true,"pixels":"(844.0, 804.0)","right_gap":-1.0,"scale":1.25,"suffix":"[P: (12.0, 5.0), S: (33.0, 21.0)]","theme":"Dark","title":"[P: (12.0, 5.0), S: (1.0, 22.0)]"}
+{"baseline":35.0,"delta":-0.322722604409918,"descent":5.0,"effective_inset":1.0,"elapsed_us":2813522,"event":"first","expected":35.3227226044099,"font_size":17,"header":"[P: (12.0, 5.0), S: (516.0, 42.0)]","layout":"(540.0, 514.4)","left_gap":8.0,"mark":"[P: (12.0, 5.0), S: (90.0, 36.0)]","narrow":true,"pixels":"(844.0, 804.0)","right_gap":8.0,"scale":1.25,"suffix":"[P: (112.0, 19.0), S: (33.0, 21.0)]","theme":"Dark","title":"[P: (162.0, 12.0), S: (240.0, 22.0)]"}
+PASS first frame used the saved Dark appearance
+{"baseline":35.0,"delta":-0.322722604409918,"descent":5.0,"effective_inset":1.0,"elapsed_us":2947454,"event":"settled","expected":35.3227226044099,"font_size":17,"header":"[P: (12.0, 5.0), S: (516.0, 42.0)]","layout":"(540.0, 514.4)","left_gap":8.0,"mark":"[P: (12.0, 5.0), S: (90.0, 36.0)]","narrow":true,"pixels":"(844.0, 804.0)","right_gap":8.0,"scale":1.25,"suffix":"[P: (112.0, 19.0), S: (33.0, 21.0)]","theme":"Dark","title":"[P: (162.0, 12.0), S: (240.0, 22.0)]"}
+PASS first and settled geometry match
+{"baseline":35.0,"delta":-0.322722604409918,"descent":5.0,"effective_inset":1.0,"elapsed_us":2976841,"event":"suffix_theme","expected":35.3227226044099,"font_size":17,"header":"[P: (12.0, 5.0), S: (516.0, 42.0)]","layout":"(540.0, 514.4)","left_gap":8.0,"mark":"[P: (12.0, 5.0), S: (90.0, 36.0)]","narrow":true,"pixels":"(844.0, 804.0)","right_gap":8.0,"scale":1.25,"suffix":"[P: (112.0, 19.0), S: (33.0, 21.0)]","theme":"Light","title":"[P: (162.0, 12.0), S: (240.0, 22.0)]"}
+{"baseline":35.0,"delta":-0.322722604409918,"descent":5.0,"effective_inset":1.0,"elapsed_us":3140757,"event":"toggled","expected":35.3227226044099,"font_size":17,"header":"[P: (12.0, 5.0), S: (516.0, 42.0)]","layout":"(540.0, 514.4)","left_gap":8.0,"mark":"[P: (12.0, 5.0), S: (90.0, 36.0)]","narrow":true,"pixels":"(844.0, 804.0)","right_gap":8.0,"scale":1.25,"suffix":"[P: (112.0, 19.0), S: (33.0, 21.0)]","theme":"Light","title":"[P: (162.0, 12.0), S: (240.0, 22.0)]"}
+PASS baseline divider measured
+BASELINE first_delta=-0.32272260440992 toggled_delta=-0.32272260440992
+PASS profile saved for a new native process
+QA failures=0
+WARNING: Could not set V-Sync mode, as changing V-Sync mode is not supported by the graphics driver.
+WARNING: A Thread object is being destroyed without its completion having been realized.
+WARNING: 1 ObjectDB instance was leaked at exit (run with `--verbose` for details).
