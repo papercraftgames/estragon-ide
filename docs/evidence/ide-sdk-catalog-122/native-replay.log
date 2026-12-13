@@ -1,0 +1,94 @@
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+WARNING: Could not set V-Sync mode, as changing V-Sync mode is not supported by the graphics driver.
+     at: set_use_vsync (platform/linuxbsd/x11/gl_manager_x11.cpp:372)
+OpenGL API 4.5 (Core Profile) Mesa 25.2.8-0ubuntu0.24.04.5 - Compatibility - Using Device: Mesa - llvmpipe (LLVM 20.1.2, 256 bits)
+
+PASS published beta.12 application pack starts
+PASS original bundled seed is revision 9 and excludes beta.69
+PASS bad Git blob digest rejected
+PASS conflicting prior pin rejected
+PASS unsupported worker rejected
+PASS unsupported language rejected
+PASS unsupported live rejected
+PASS unsupported source_queries rejected
+PASS unsupported application_rename rejected
+PASS unsupported source_provenance rejected
+PASS unsupported semantic_diagnostics rejected
+PASS malformed catalog rejected
+PASS shipped catalog validator accepts verified local candidate
+PASS revision 9 rollback rejected
+PASS beta.69 recommended by the shipped application
+PASS existing project locks verified beta.68
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+
+PASS beta.68 worker still analyzes the old project with original generated warnings
+  beta.68 generated diagnostics [{ "allow_unknown": true, "code": "UNUSED_SIGNAL", "line": 57.0, "message": "The signal \"render_complete\" is declared but never explicitly used in the class.", "path": "res://src/generated/Counter.gd", "severity": "warning" }, { "allow_unknown": true, "code": "UNUSED_SIGNAL", "line": 59.0, "message": "The signal \"cube_changed\" is declared but never explicitly used in the class.", "path": "res://src/generated/Counter.gd", "severity": "warning" }]
+PASS invalid fixture begins as an exact beta.68 project
+  activation outcome=Activated SDK v0.1.0-beta.69 and Godot 4.7. Live source analysis will resume. phase_count=0 request_count=0 trust=false
+PASS invalid saved source activates beta.69 without Build
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+
+  worker sdk=v0.1.0-beta.69 digest=be7bd8493289cb7fa1e43294d9d6e0b6161d6e2930dcffbe538910cf4ce3d994 diagnostic=Unknown, read-only or reserved Node property/signal junk
+PASS beta.69 semantic worker identifies the authored junk attribute
+PASS explicit Build asks for execution trust
+PASS explicit Build rejects invalid source while beta.69 stays locked
+PASS clean fixture begins as an exact beta.68 project
+  activation outcome=ZIP does not match its SHA-256 checksum or exceeds the size limit. phase_count=0 request_count=0 trust=false
+PASS wrong ZIP is rejected before activation
+  activation outcome=The SDK checksum differs from the reviewed compatibility entry. phase_count=0 request_count=0 trust=false
+PASS wrong sidecar is rejected before activation
+  activation outcome=Activated SDK v0.1.0-beta.69 and Godot 4.7. Live source analysis will resume. phase_count=0 request_count=0 trust=false
+PASS clean source activates beta.69 without Build
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+
+
+PASS clean observable Counter has checked native coverage and zero warnings
+  clean report { "frontend": "checked", "native": "checked" } native details=[]
+PASS authored unused signal and variable remain mapped warnings
+  authored warning records [["res://src/Counter.gogo", { "column": 0.0, "line": 37.0, "offset": 1605.0 }, "UNUSED_SIGNAL"], ["res://src/Counter.gogo", { "column": 0.0, "line": 40.0, "offset": 1660.0 }, "UNUSED_VARIABLE"]]
+PASS locked Code completion offers auto_repeat for the explicit Button import
+PASS locked completion exposes the two Button hold signals
+PASS locked completion exposes both repeat timing properties
+PASS trusted Build produces native launcher and source map
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+
+PASS trusted Live View Run launches the real Counter and negotiates both peers
+  hold before release: ["REPEAT_DOWN", "REPEAT_PRESS 1", "REPEAT_PRESS 2", "REPEAT_PRESS 3"]
+  hold after release: ["REPEAT_DOWN", "REPEAT_PRESS 1", "REPEAT_PRESS 2", "REPEAT_PRESS 3", "REPEAT_PRESS 4", "REPEAT_UP 4"]
+PASS actual X11 sustained hold repeats before release with one down and one up
+PASS Live View applies a retained edit on beta.69
+  Live View status Live View revision 1 applied (1 views, 2 property writes).
+PASS real Preview negotiates source provenance and renders a frame
+PASS committed native Button occurrence resolves to its authored tag
+PASS rename fixture starts with verified beta.69
+PASS managed rename fixture builds with the same verified beta.69 worker
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+
+PASS source queries resolve the GGX handler and its declaration
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+
+PASS application rename qualifies the built source inventory and returns a guarded preview
+  rename summary Rename increment · 2 changes in 1 files · applies as unsaved drafts
+PASS existing beta.68 lock and SDK stay exact
+PASS new project uses beta.69 without manually choosing an exact row
+QA failures=0
+WARNING: 1 ObjectDB instance was leaked at exit (run with `--verbose` for details).
+   at: cleanup (core/object/object.cpp:2535)
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+WARNING: Could not set V-Sync mode, as changing V-Sync mode is not supported by the graphics driver.
+     at: set_use_vsync (platform/linuxbsd/x11/gl_manager_x11.cpp:372)
+OpenGL API 4.5 (Core Profile) Mesa 25.2.8-0ubuntu0.24.04.5 - Compatibility - Using Device: Mesa - llvmpipe (LLVM 20.1.2, 256 bits)
+
+PASS published beta.12 application pack starts
+PASS fresh process loads the authenticated revision 10 offline
+PASS offline exact lock reopens unchanged
+QA failures=0
+WARNING: 1 ObjectDB instance was leaked at exit (run with `--verbose` for details).
+   at: cleanup (core/object/object.cpp:2535)

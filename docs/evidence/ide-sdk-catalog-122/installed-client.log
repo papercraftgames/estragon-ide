@@ -1,0 +1,8 @@
+Installed Client Counter v0.1.0-beta.69 github be7bd8493289cb7fa1e43294d9d6e0b6161d6e2930dcffbe538910cf4ce3d994 4.7.stable.official.5b4e0cb0f 256
+Recommended Offline Counter v0.1.0-beta.69 cache be7bd8493289cb7fa1e43294d9d6e0b6161d6e2930dcffbe538910cf4ce3d994 4.7.stable.official.5b4e0cb0f 256
+catalog revision 9 Git blob a5b3f9fcdf74e8321b4154e5752fa881febea4ac
+catalog revision 10 Git blob 1d7a465c61b3d18df290ffb01225964edab8c021
+Offline preference true
+Standalone project Build receipt { ok: true, protocol: 2, outputs: [ 'src/generated/Counter.gd' ] }
+cf308ccdc4a35abf3e88c91d15f805ed337e2a79a9f1c42b98b85b8e71cec692  Estragon-IDE/Estragon-IDE.x86_64
+a588401d6e4a7fc80e7009db0d486e6523a18d0bed96edd1f62b1644c41a1d9f  Estragon-IDE/bootstrap/estragon.zip

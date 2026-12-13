@@ -1,0 +1,23 @@
+{
+  "tag": "v0.1.0-beta.69",
+  "commit": "ae1b9ff7ca158345ff6733693f68b51b664d0118",
+  "release": "https://github.com/papercraftgames/Estragon/releases/tag/v0.1.0-beta.69",
+  "published_at": "2026-12-13T18:05:46Z",
+  "reference": "v0.1.0-beta.68",
+  "revision": 10,
+  "assets": [
+    {
+      "name": "estragon-0.1.0-beta.69.zip",
+      "bytes": 1055405,
+      "sha256": "be7bd8493289cb7fa1e43294d9d6e0b6161d6e2930dcffbe538910cf4ce3d994"
+    },
+    {
+      "name": "estragon-0.1.0-beta.69.zip.sha256",
+      "bytes": 93,
+      "sha256": "dc891378558b2892656e3a9e2ee6e52c67de3c09e863b68d09fd093b2aadf55b"
+    }
+  ],
+  "members": 256,
+  "inventory_sha256": "31a12c283f1c8c9e00f5ec97e125b31c7e732d9c35e35e5e06c356989660796b",
+  "verification": "Published archive and tagged members verified. Pair capabilities and installed inventory require the native replay."
+}

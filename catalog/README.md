@@ -8,6 +8,63 @@ It validates the path, encoding, size, Git blob ID and schema before accepting
 any entry. The existing repository review and owner merge publish the data.
 The IDE host's SDK and engine remain governed by the separate distribution pins.
 
+## Register a compatible project SDK
+
+1. Start from current IDE main with the review slot clear. Wait until the
+   owner-published upstream release has both the official ZIP and its
+   SHA-256 sidecar in the uploaded state.
+2. Use Node 24, Corepack Yarn, GitHub CLI and Info-ZIP `unzip` from the IDE
+   repository. Supply an existing
+   SDK whose reviewed engine and protocol contracts the new release is
+   expected to preserve. Use a new output directory.
+
+   ```sh
+   corepack yarn@1.22.22 node --experimental-strip-types \
+     tools/prepare-project-sdk.ts NEW_TAG REFERENCE_TAG /absolute/new-candidate
+   ```
+
+   An optional fourth argument points to previously downloaded official
+   assets. The command verifies those bytes against the same release
+   metadata and sidecar. It resolves the tag to its source commit, compares
+   the ZIP inventory and bytes against that commit, and stages the
+   candidate catalog, release receipt and per-member SHA-256 inventory.
+   The catalog is a proposal until the checks below pass.
+3. With a verified published IDE and the exact reviewed Linux editor, test
+   the candidate in a disposable profile. Verify the installed inventory,
+   worker Build and source map, native language completion, semantic
+   diagnostics, source queries and guarded application rename, retained
+   Live View, and Preview source provenance for the capabilities the new
+   rows declare. Exercise the new SDK feature, an unchanged older lock,
+   an explicit version change, and offline reopen. Check that the new
+   pair is eligible for the intended recommendation policy. Use the
+   [beta.69 replay and evidence](../docs/evidence/ide-sdk-catalog-122/README.md)
+   as a worked example. Record host platforms as archive-only wherever
+   native verification was unrun. A changed or unrecognized protocol
+   requires a separate compatibility review.
+4. Copy the verified candidate into `catalog/toolchains.json` and review
+   the diff. Submit one review-ready PR containing the append-only catalog
+   change and the release and native evidence. The owner merge makes the
+   data available to installed clients. On that client, use **Toolchains →
+   Refresh catalog** online to check the canonical revision. New projects
+   follow the newest eligible reviewed pair. Existing projects can
+   explicitly activate a different pair through **Project → Project
+   toolchain → Change versions**.
+
+The maintainer command uses public upstream release and source reads.
+Existing IDE repository permissions cover the single review PR. Any
+future automation that opens a PR would need separately approved,
+IDE-repository-scoped branch and PR write access, serialized review-slot
+checks, and a trigger that waits for both uploaded SDK assets. The owner
+retains merge and release authority.
+
+Host SDK adoption is a separate task when the IDE itself needs SDK changes
+or an altered host-facing contract. That task reviews the host pins,
+application compatibility and release separately. Routine project SDK
+registration uses the currently published IDE, its bundled seed and its
+existing worker contracts.
+
+## Catalog contract
+
 For each proposed addition, record the official release tag, resolved source
 commit, exact archive name, official checksum and executable SHA-256. Run the
 released SDK's worker and language service with the exact editor on Linux and
@@ -97,3 +154,7 @@ Revision 9 adds the released beta.68 archive and the optional
 `semantic_diagnostics` capability. The target worker verifies API version 1
 and its coordinate contract before using it. Earlier rows retain syntax
 analysis and their existing exact pins.
+
+Revision 10 adds beta.69 with the already understood protocols and the
+existing Godot 4.7 editor and template pins. The published beta.12 IDE
+continues to use its independent beta.68 host SDK. [Release and native proof](../docs/evidence/ide-sdk-catalog-122/README.md)

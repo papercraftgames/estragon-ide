@@ -51,6 +51,10 @@ options. The IDE checks the reviewed catalog when an online session needs a
 refresh. While that check is pending or unavailable, **Create with local
 catalog** uses the reviewed data already available on the machine.
 **Work offline** uses that data and the installed tools.
+When a compatible SDK is added to the reviewed catalog, the installed IDE
+can pick it up through **Refresh catalog**. New projects use the eligible
+recommendation and existing projects keep their exact locks until you choose
+to change versions.
 You can also select an official SDK ZIP and its published SHA-256 file, or leave
 the checksum beside the ZIP as `<archive>.zip.sha256`. The IDE's own SDK and
 engine are pinned separately. [Compatibility catalog](catalog/README.md)
@@ -149,8 +153,9 @@ releases its history. Workspace positions and recovery drafts can reopen
 in a later session.
 Inline squiggles and gutter markers show current diagnostics. Hover a
 marker or range for the producer’s message. Double-click a mapped problem
-to navigate to its authored position. Projects locked to beta.68 use
-the SDK’s compiler and, where the project and locked Godot qualify,
+to navigate to its authored position. Reviewed SDKs with semantic
+diagnostics support, starting with beta.68, use the SDK’s compiler and,
+where the project and locked Godot qualify,
 native analysis on unsaved Gogo, including dirty dependencies. Problems
 shows whether analysis is pending, complete, limited or blocked. Older
 SDKs retain live syntax diagnostics. Use **Project → Project toolchain**

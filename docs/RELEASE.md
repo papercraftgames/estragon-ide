@@ -3,10 +3,15 @@
 The verified IDE host is Linux x86-64. Windows x86-64 and macOS Universal 2
 are experimental. Linux inspects both packages. The owner reported a
 window gap and missing Dock icon in beta.3 on an Intel Retina Mac.
-The IDE uses independent Estragon beta.68. Managed projects
-lock official Godot 4.7.0 (`4.7.stable.official.5b4e0cb0f`) and the selected
-beta.61 through beta.68 SDK. Retained Run requires project beta.62 or later and explicit
-Live View opt-in.
+The IDE uses independent Estragon beta.68. The compatibility catalog
+lists the exact SDK and engine pairs available for managed projects.
+Retained Run requires a project pair with Live View support and explicit
+opt-in. [Compatibility catalog](../catalog/README.md)
+
+Compatible project SDK releases use the [catalog registration
+procedure](../catalog/README.md#register-a-compatible-project-sdk).
+Refresh that catalog from **Toolchains** in the installed IDE. Adopting an
+SDK for the IDE host is a separate release operation.
 
 ## Install and update
 

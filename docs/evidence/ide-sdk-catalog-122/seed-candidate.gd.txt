@@ -1,0 +1,17 @@
+extends SceneTree
+func _initialize() -> void:
+    var published := load("res://src/generated/CatalogStore.gd")
+    var store = published.new(OS.get_cache_dir().path_join("estragon-ide"))
+    var bytes := FileAccess.get_file_as_bytes(OS.get_environment("ESTRAGON_CANDIDATE"))
+    var payload := ("blob %d" % bytes.size()).to_utf8_buffer()
+    payload.append(0)
+    payload.append_array(bytes)
+    var digest := HashingContext.new()
+    digest.start(HashingContext.HASH_SHA1)
+    digest.update(payload)
+    var response := {"path": "catalog/toolchains.json", "type": "file", "encoding": "base64",
+        "size": bytes.size(), "sha": digest.finish().hex_encode(), "content": Marshalls.raw_to_base64(bytes)}
+    var before: String = store.summary()
+    var error: String = store.accept_https(response)
+    print("Local verified fixture only. Prior state: ", before, " blob=", response.sha, " accepted=", store.accepted, " error=", error)
+    quit(0 if store.accepted and error.is_empty() else 1)

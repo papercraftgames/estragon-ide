@@ -1,0 +1,393 @@
+extends SceneTree
+
+const OLD := "v0.1.0-beta.68"
+const NEW := "v0.1.0-beta.69"
+const SOURCE := "src/Counter.gogo"
+const LOCK := "estragon.ide.json"
+const GENERATED := "src/generated/"
+const MARKER := "executed.txt"
+const JUNK := 'junk="why?"'
+
+var app
+var editor
+var projects
+var profile: String
+var engine: String
+var engine_hash: String
+var project: String
+var failures := 0
+var inventory: Dictionary
+var phases := {}
+var trust_seen := false
+
+func _initialize() -> void:
+    run.call_deferred()
+
+func until(predicate: Callable, seconds := 30.0) -> bool:
+    var deadline := Time.get_ticks_msec() + int(seconds * 1000)
+    while Time.get_ticks_msec() < deadline:
+        if predicate.call():
+            return true
+        await process_frame
+    return false
+
+func check(label: String, passed: bool) -> bool:
+    print("PASS " if passed else "FAIL ", label)
+    if not passed:
+        failures += 1
+        print("  status=", app.status, " phases=", phases, " source=", editor.active if editor != null else "")
+        if editor != null:
+            print("  analysis=", editor.problem_pane.analysis_status, " semantic=", editor.semantic_report.get("status", ""))
+    return passed
+
+func bytes(path: String) -> PackedByteArray:
+    return FileAccess.get_file_as_bytes(project.path_join(path))
+
+func manifest() -> Dictionary:
+    return projects.manifest(project)
+
+func verified(tag: String) -> bool:
+    var record := manifest()
+    return not record.is_empty() and (tag != NEW or record.sdk.files == inventory) and record.sdk.tag == tag and record.sdk.sha256 == app.Catalog.reviewed_digest(tag) \
+        and record.engine.sha256 == engine_hash and not projects.locked_contents(record.sdk, app.client.cache).has("error") \
+        and projects.Archive.audit(project.path_join(projects.LAYOUT), record.sdk.files)
+
+func create(name: String, tag: String, recommended := false) -> bool:
+    app.new_command()
+    if app.navigation_dialog.visible:
+        app.navigation_dialog.hide()
+        app.confirm_navigation()
+    if not await until(func(): return app.name_input != null and app.project_screen == "new"):
+        return false
+    app.name_input.text = name
+    app.parent_input.text = profile
+    app.choose_template(0)
+    var index: int = app.exact_rows.find_custom(func(row): return row.tag == tag)
+    if index < 0:
+        return false
+    if not recommended:
+        app.release_list.select(index + 1)
+        app.select_release(index + 1)
+    app.create_project()
+    project = profile.path_join(name)
+    if not await until(func(): return app.editing and not app.busy and app.project_path == project and not app.opening_editor, 90):
+        return false
+    editor = app.editor
+    await editor.set_mode("code")
+    editor.open_path(SOURCE)
+    return verified(tag)
+
+func fixture(attribute: String) -> String:
+    var template := FileAccess.get_file_as_string(app.payload.path_join("counter").path_join(SOURCE))
+    return template.replace('    get_window().title =', '    FileAccess.open("res://' + MARKER + '", FileAccess.WRITE).store_string("Counter ran")\n    get_window().title =') \
+        .replace('        <VBox', '        <MeshInstance3D mesh={BoxMesh.new()} ' + attribute + ' />\n        <VBox')
+
+func save_source(text: String) -> void:
+    editor.code.select_all()
+    editor.code.insert_text_at_caret(text)
+    editor.sync_current_buffer()
+    editor.save_current()
+
+func problem(fragment: String) -> Dictionary:
+    for index in editor.problems.item_count:
+        var item: Variant = editor.problems.get_item_metadata(index)
+        if item is Dictionary and item.severity == "error" and str(item.message).to_lower().contains(fragment.to_lower()):
+            return item
+    return {}
+
+func observe() -> void:
+    trust_seen = trust_seen or app.trust_dialog.visible
+    if app.worker != null:
+        phases[app.phase] = true
+    if app.game != null or app.live != null:
+        phases["Run"] = true
+    if app.build_preparation != null:
+        phases["Build preparation"] = true
+
+func request_set() -> PackedStringArray:
+    return DirAccess.get_directories_at("user://requests") if DirAccess.dir_exists_absolute("user://requests") else PackedStringArray()
+
+func choose(tag: String, archive := "", binary := "") -> bool:
+    app.show_project_toolchain()
+    if not await until(func(): return app.project_tools_open and not app.opening_project_tools):
+        return false
+    var tools = app.project_tools
+    var index: int = tools.candidates.find_custom(func(row): return row.tag == tag)
+    if index < 0:
+        return false
+    tools.candidate_list.select(index)
+    tools.choose_candidate(index)
+    tools.candidate_editor.text = binary
+    tools.candidate_zip.text = archive
+    tools.candidate_checksum.text = ""
+    tools.call("request_toolchain_change" if tools.has_method("request_toolchain_change") else "request_validation")
+    return true
+
+func confirm(dialog, method: String) -> void:
+    dialog.hide()
+    app.call(method)
+
+func change(tag: String, expected: String, archive := "", binary := "") -> bool:
+    var requests := request_set()
+    phases.clear()
+    trust_seen = false
+    process_frame.connect(observe)
+    var chosen := await choose(tag, archive, binary)
+    var dialog = app.toolchain_change_dialog
+    if chosen and dialog != null and dialog.visible:
+        confirm(dialog, "confirm_toolchain_change")
+    var settled := await until(func(): return not app.busy and app.status.contains(expected), 60)
+    process_frame.disconnect(observe)
+    print("  activation outcome=", app.status, " phase_count=", phases.size(), " request_count=", request_set().size() - requests.size(), " trust=", trust_seen)
+    return chosen and settled and phases.is_empty() and request_set() == requests and not trust_seen
+
+func audited_analysis(fragment: String, span: String) -> bool:
+    if not await until(func(): return editor.semantic_report.get("status") == "ok" and not problem(fragment).is_empty()):
+        return false
+    var item := problem(fragment)
+    var client = editor.diagnostics_client
+    var options: Dictionary = client.request
+    var record := manifest()
+    var line: String = editor.code.get_line(int(item.line) - 1)
+    var range_text := line.substr(int(item.column) - 1, int(item.get("end_column", item.column)) - int(item.column))
+    print("  worker sdk=", client.snapshot.mirror_tag, " digest=", options.diagnostic_context.sdk_revision, " diagnostic=", item.message)
+    return client.pid > 0 and OS.is_process_running(client.pid) and client.snapshot.mirror_tag == NEW \
+        and options.diagnostic_context.sdk_revision == record.sdk.sha256 \
+        and client.snapshot.mirror_lock.engine == record.engine \
+        and projects.Archive.audit(client.snapshot.mirror.path_join(projects.LAYOUT), record.sdk.files) \
+        and (span.is_empty() or span == range_text)
+
+func execute(action: String, settle: Callable) -> bool:
+    app.call(action)
+    if app.trust_dialog.visible:
+        confirm(app.trust_dialog, "confirm_action")
+    return await until(settle, 90)
+
+func guard_failure(tag: String, expected: String, archive := "", binary := "") -> bool:
+    var prior := bytes(LOCK)
+    var paths := [SOURCE, "project.godot", GENERATED + "Counter.gd", GENERATED + "Counter.gd.map.json",
+        GENERATED + "Counter.gd.uid", GENERATED + "launch.tscn", ".godot/global_script_class_cache.cfg", ".godot/uid_cache.bin"]
+    var previous := paths.map(bytes)
+    var settled := await change(tag, expected, archive, binary)
+    return settled and bytes(LOCK) == prior and paths.map(bytes) == previous \
+        and verified(str(JSON.parse_string(prior.get_string_from_utf8()).sdk.tag)) \
+        and not DirAccess.dir_exists_absolute(project.path_join(projects.LOCK))
+
+func envelope(data: PackedByteArray) -> Dictionary:
+    var header := ("blob %d" % data.size()).to_utf8_buffer()
+    header.append(0)
+    header.append_array(data)
+    var hash := HashingContext.new()
+    hash.start(HashingContext.HASH_SHA1)
+    hash.update(header)
+    return {"path": "catalog/toolchains.json", "type": "file", "encoding": "base64",
+        "size": data.size(), "sha": hash.finish().hex_encode(), "content": Marshalls.raw_to_base64(data)}
+
+func reply(row: Dictionary) -> Dictionary:
+    return envelope(JSON.stringify(row).to_utf8_buffer())
+
+func accept_catalog() -> bool:
+    var catalog = app.Catalog
+    var store = app.client.store
+    check("original bundled seed is revision 9 and excludes beta.69", catalog.revision() == 9 and catalog.sdk(NEW).is_empty())
+    var raw := FileAccess.get_file_as_bytes(profile.path_join("toolchains.json"))
+    var response := envelope(raw)
+    var malformed := response.duplicate()
+    malformed.sha = "0".repeat(40)
+    check("bad Git blob digest rejected", not store.accept_https(malformed).is_empty() and catalog.revision() == 9)
+    var candidate: Dictionary = JSON.parse_string(raw.get_string_from_utf8())
+    var altered := candidate.duplicate(true)
+    altered.sdks[0].sha256 = "1".repeat(64)
+    check("conflicting prior pin rejected", not store.accept_https(reply(altered)).is_empty() and catalog.revision() == 9)
+    for capability in ["worker", "language", "live", "source_queries", "application_rename", "source_provenance", "semantic_diagnostics"]:
+        altered = candidate.duplicate(true)
+        altered.pairs.back()[capability] = 2
+        check("unsupported " + capability + " rejected", not store.accept_https(reply(altered)).is_empty() and catalog.revision() == 9)
+    check("malformed catalog rejected", not store.accept_https(envelope("{".to_utf8_buffer())).is_empty() and catalog.revision() == 9)
+    if not check("shipped catalog validator accepts verified local candidate", store.accept_https(response).is_empty() and catalog.revision() == 10):
+        return false
+    check("revision 9 rollback rejected", not store.accept_https(envelope(FileAccess.get_file_as_bytes("res://toolchains.json"))).is_empty()
+        and catalog.revision() == 10)
+    app.client.add_reviewed_rows()
+    app.catalog_ready(app.client.catalog, "Local candidate fixture · revision 10")
+    return check("beta.69 recommended by the shipped application", catalog.recommend(app.Platform.key(), app.client.catalog, false).tag == NEW)
+
+func full_analysis() -> bool:
+    return editor.semantic_report.get("status") == "ok" and editor.semantic_report.get("coverage", {}).get("native") == "checked"
+
+func complete_button(text: String, prefix: String, labels: Array) -> bool:
+    var partial := text.replace("auto_repeat={true} button_down={on_down} button_up={on_up}", prefix)
+    editor.code.select_all()
+    editor.code.insert_text_at_caret(partial)
+    editor.sync_current_buffer()
+    var row: int = Array(partial.split("\n")).find_custom(func(line): return line.contains(prefix))
+    var column: int = editor.code.get_line(row).rfind(prefix) + prefix.length()
+    editor.code.set_caret_line(row)
+    editor.code.set_caret_column(column)
+    editor.complete()
+    var offered := await until(func():
+        var options: Array = editor.code.get_code_completion_options()
+        return labels.all(func(label): return options.any(func(option): return option.insert_text.contains(label))), 14)
+    save_source(text)
+    return offered
+
+func runtime_source() -> String:
+    return fixture('id="cube"').replace("pressed={increment} />", "pressed={increment} auto_repeat={true} button_down={on_down} button_up={on_up} />") \
+        .replace("    count += 1", '    count += 1\n    print("REPEAT_PRESS ", count)') + """
+func on_down() -> void:
+    print("REPEAT_DOWN")
+
+func on_up() -> void:
+    print("REPEAT_UP ", count)
+"""
+
+func exercise_hold() -> bool:
+    var window: Array = []
+    if OS.execute("xdotool", ["search", "--onlyvisible", "--name", "^Estragon Counter"], window) != 0:
+        return false
+    var xid := str(window[0]).strip_edges().split("\n")[0]
+    OS.execute("xdotool", ["windowactivate", "--sync", xid, "mousemove", "--window", xid, "153", "229", "mousedown", "1"])
+    await create_timer(0.86).timeout
+    var before: String = app.game.output()
+    OS.execute("import", ["-window", xid, profile.path_join("counter-held.png")])
+    OS.execute("xdotool", ["mouseup", "1"])
+    await create_timer(0.28).timeout
+    var after: String = app.game.output()
+    print("  hold before release: ", Array(before.split("\n")).filter(func(line): return line.begins_with("REPEAT_")))
+    print("  hold after release: ", Array(after.split("\n")).filter(func(line): return line.begins_with("REPEAT_")))
+    return before.count("REPEAT_PRESS") >= 3 and before.count("REPEAT_DOWN") == 1 and not before.contains("REPEAT_UP") \
+        and after.count("REPEAT_DOWN") == 1 and after.count("REPEAT_UP") == 1 and after.substr(after.find("REPEAT_UP")).count("REPEAT_PRESS") == 0
+
+func project_checks() -> void:
+    if not check("existing project locks verified beta.68", await create("Old Counter", OLD)):
+        return
+    var old_source := fixture('id="cube"')
+    save_source(old_source)
+    check("beta.68 worker still analyzes the old project with original generated warnings",
+        await until(func(): return full_analysis() and editor.semantic_report.get("native_details", []).size() >= 2)
+        and editor.diagnostics_client.snapshot.mirror_tag == OLD)
+    print("  beta.68 generated diagnostics ", editor.semantic_report.get("native_details", []))
+    var old_project := project
+    var old_lock := bytes(LOCK)
+    if not check("invalid fixture begins as an exact beta.68 project", await create("Invalid Counter", OLD)):
+        return
+    save_source(fixture('id="cube" ' + JUNK))
+    var invalid := bytes(SOURCE)
+    check("invalid saved source activates beta.69 without Build", await change(NEW, "Activated SDK") and verified(NEW) and bytes(SOURCE) == invalid
+        and bytes(GENERATED + "Counter.gd").is_empty())
+    check("beta.69 semantic worker identifies the authored junk attribute", await audited_analysis("junk", "junk"))
+    app.leave_project_tools()
+    var invalid_lock := bytes(LOCK)
+    app.build_project()
+    check("explicit Build asks for execution trust", app.trust_dialog.visible and app.worker == null)
+    confirm(app.trust_dialog, "confirm_action")
+    check("explicit Build rejects invalid source while beta.69 stays locked", await until(func(): return not app.busy and app.status.contains("Build rejected"), 90)
+        and bytes(LOCK) == invalid_lock and not FileAccess.file_exists(project.path_join(MARKER)))
+
+    if not check("clean fixture begins as an exact beta.68 project", await create("Clean Counter", OLD)):
+        return
+    save_source(old_source)
+    var cleaned := bytes(SOURCE)
+    check("wrong ZIP is rejected before activation", await guard_failure(NEW, "checksum", profile.path_join("corrupt.zip")))
+    check("wrong sidecar is rejected before activation", await guard_failure(NEW, "checksum", profile.path_join("wrong.zip")))
+    check("clean source activates beta.69 without Build", await change(NEW, "Activated SDK") and verified(NEW) and bytes(SOURCE) == cleaned)
+    app.leave_project_tools()
+    check("clean observable Counter has checked native coverage and zero warnings", await until(func(): return full_analysis() and editor.diagnostics_client.snapshot.mirror_tag == NEW) and editor.semantic_report.records.is_empty() and editor.semantic_report.native_details.is_empty())
+    print("  clean report ", editor.semantic_report.get("coverage", {}), " native details=", editor.semantic_report.get("native_details", []))
+    save_source(old_source + "\nsignal authored_warning\n\nfunc warning_probe() -> void:\n    var live_unused := 1\n")
+    check("authored unused signal and variable remain mapped warnings", await until(func(): return full_analysis() and editor.semantic_report.get("records", []).any(func(item): return item.get("native", {}).get("code") == "UNUSED_SIGNAL" and item.get("path") == "res://src/Counter.gogo") and editor.semantic_report.get("records", []).any(func(item): return item.get("native", {}).get("code") == "UNUSED_VARIABLE" and item.get("path") == "res://src/Counter.gogo")))
+    print("  authored warning records ", editor.semantic_report.get("records", []).map(func(item): return [item.get("path"), item.get("range", {}).get("start"), item.get("native", {}).get("code")]))
+    var repeat := runtime_source()
+    check("locked Code completion offers auto_repeat for the explicit Button import", await complete_button(repeat, "auto_rep", ["auto_repeat"]))
+    check("locked completion exposes the two Button hold signals", await complete_button(repeat, "button_", ["button_down", "button_up"]))
+    check("locked completion exposes both repeat timing properties", await complete_button(repeat, "repeat_", ["repeat_delay", "repeat_interval"]))
+    check("trusted Build produces native launcher and source map", await execute("build_project", func(): return not app.busy and app.status == "Build passed.")
+        and not bytes(GENERATED + "Counter.gd.map.json").is_empty() and verified(NEW))
+    app.choose_live(true)
+    check("trusted Live View Run launches the real Counter and negotiates both peers", await execute("run_project", func():
+        return not app.busy and app.running and app.live != null and app.live_phase == "idle" and FileAccess.file_exists(project.path_join(MARKER))))
+    if app.running and app.game != null:
+        check("actual X11 sustained hold repeats before release with one down and one up", await exercise_hold())
+        app.return_from_run()
+        save_source(repeat.replace("ESTRAGON / PLAY", "ESTRAGON / LIVE"))
+        check("Live View applies a retained edit on beta.69", await until(func(): return app.live_status.contains("applied") or app.live_status.contains("Applied"), 40))
+        print("  Live View status ", app.live_status)
+        app.stop_project()
+        await until(func(): return not app.running and not app.busy)
+        app.return_from_run()
+    app.choose_live(false)
+    save_source(repeat.replace('        <MeshInstance3D mesh={BoxMesh.new()} id="cube" />\n', "")
+        .replace('<Button text="Increment"', '<Button id="hold_button" text="Increment"'))
+    await editor.set_mode("2d")
+    var previewable := await until(func(): return editor.designing and editor.previewable)
+    check("real Preview negotiates source provenance and renders a frame", previewable and await execute("preview_project",
+        func(): return app.preview != null and app.preview.ready and app.preview_connected) and app.preview.provenance_supported)
+    if app.preview != null and app.preview.ready:
+        app.preview_pick(SOURCE, "hold_button")
+        check("committed native Button occurrence resolves to its authored tag", await until(func(): return app.status == "Preview selected the authored element."))
+        app.stop_project()
+        await until(func(): return not app.running and not app.busy)
+    if not check("rename fixture starts with verified beta.69", await create("Rename Counter", NEW)):
+        return
+    var rename_source := """
+extends Node2D
+const Element = preload("../../addons/estragon/runtime/composition/element.gd")
+@bindable var count: int = 0
+func build_view() -> Element:
+    return <VBoxContainer>
+        <Label text={str(self.count)} />
+        <Button pressed={increment} />
+    </VBoxContainer>
+func increment() -> void:
+    count += 1
+""".strip_edges() + "\n"
+    save_source(rename_source)
+    check("managed rename fixture builds with the same verified beta.69 worker", await execute("build_project",
+        func(): return not app.busy and app.status == "Build passed."))
+    var declaration: int = Array(rename_source.split("\n")).find_custom(func(line): return line.begins_with("func increment"))
+    editor.code.set_caret_line(declaration)
+    editor.code.set_caret_column(8)
+    editor.open_refactor("references")
+    check("source queries resolve the GGX handler and its declaration", await until(func(): return editor.refactor.has_results) and editor.refactor.summary.contains("reference"))
+    editor.open_refactor("prepare_rename")
+    if not await until(func(): return editor.refactor.anchor.get("row", -1) == declaration):
+        check("rename anchors the source handler", false)
+    editor.refactor.name_input.text = "add_one"
+    editor.refactor.request_preview()
+    check("application rename qualifies the built source inventory and returns a guarded preview",
+        await until(func(): return editor.refactor.can_apply) and editor.refactor.preview.guard.has("application"))
+    print("  rename summary ", editor.refactor.summary)
+    check("existing beta.68 lock and SDK stay exact", FileAccess.get_file_as_bytes(old_project.path_join(LOCK)) == old_lock
+        and projects.Archive.audit(old_project.path_join(projects.LAYOUT), JSON.parse_string(old_lock.get_string_from_utf8()).sdk.files))
+    check("new project uses beta.69 without manually choosing an exact row", await create("Recommended Counter", NEW, true))
+
+func run() -> void:
+    var args := OS.get_cmdline_user_args()
+    profile = OS.get_environment("ESTRAGON_CATALOG_PROOF")
+    inventory = JSON.parse_string(FileAccess.get_file_as_string(profile.path_join("sdk-inventory.json")))
+    engine = args[1]
+    engine_hash = FileAccess.get_sha256(engine)
+    projects = load("res://src/generated/Projects.gd")
+    app = load("res://src/generated/launch.tscn").instantiate()
+    root.size = Vector2i(1360, 920)
+    root.add_child(app)
+    if check("published beta.12 application pack starts", await until(func(): return not app.startup and app.client != null, 90)):
+        app.known_editors[engine_hash] = engine
+        app.session.values.reopen_project = false
+        match OS.get_environment("ESTRAGON_CATALOG_PHASE"):
+            "restart":
+                check("fresh process loads the authenticated revision 10 offline", app.offline and app.client.store.summary().contains("Cached reviewed catalog · revision 10"))
+                project = profile.path_join("Invalid Counter")
+                app.request_open(project)
+                check("offline exact lock reopens unchanged", await until(func(): return app.editing and not app.busy and app.project_path == project, 90) and verified(NEW))
+            _:
+                if accept_catalog():
+                    await project_checks()
+                    app.offline = true
+                    app.client.offline = true
+                    app.session.commit({"offline": true, "reopen_project": false})
+    if editor != null:
+        editor.pause_analysis()
+    print("QA failures=", failures)
+    await create_timer(0.25).timeout
+    quit(mini(failures, 1))

@@ -1,6 +1,16 @@
 # Work status
 
-**IDE-TOOLCHAIN-01 · Owner review.** Branch `ide-toolchain-120` begins at
+**IDE-SDK-CATALOG-01 · Ready for owner review.** Branch `ide-sdk-catalog-122`
+starts at `2254af25f1b5b834d17ccf37eb9a3b49bc05a444`.
+Commit `63f462a7f7fe3c6e32122dd4eb3410b705594cb5` registers the verified
+beta.69 project SDK in catalog revision 10 using the existing contracts.
+The published beta.12 client was exercised with a verified local candidate.
+Canonical revision 10 refresh follows the owner merge.
+[Issue #122](https://github.com/papercraftgames/estragon-ide/issues/122) ·
+[Evidence and replay](evidence/ide-sdk-catalog-122/README.md) ·
+[ADR 0043](DECISIONS.md#adr-0043--project-sdk-catalog-registration)
+
+**IDE-TOOLCHAIN-01 · Owner-merged PR #121.** Branch `ide-toolchain-120` begins at
 `a8750a945c903187c58e63089fea38ad3e87b00c`. Production commit
 `8e5f5e422ef9aa4149ea1ebdbf38b7c4972d3cb6` makes Change versions a verified
 installation transaction. Live diagnostics follow the committed lock.
