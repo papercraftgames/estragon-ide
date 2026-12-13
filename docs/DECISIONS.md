@@ -1090,3 +1090,20 @@ Only verified replies for the current project, SDK and authored revision
 reach Code and Problems. The SDK's coverage and source precision are
 part of the result, including native details without an authored position.
 [Released contract](https://github.com/papercraftgames/Estragon/blob/v0.1.0-beta.68/docs/SEMANTIC_DIAGNOSTICS.md)
+
+## ADR 0041 · Workspace brand layout
+
+**Status:** Proposed for owner review in [#118](https://github.com/papercraftgames/estragon-ide/issues/118).
+
+The workspace brand lays out the authentic SVG and its suffix together in
+Godot's native container sort pass. The suffix uses the fitted lettering
+baseline and the live theme font descent. Native resize, visibility and
+child minimum-size changes queue the sort. A theme notification requests
+the same sort for appearance changes. The calculation fits child rectangles
+without changing their minimum sizes.
+
+The workspace divider uses two local margin variations based on the
+existing narrow-workbench breakpoint. Its GGX visibility follows the
+workspace title. The [native replay](evidence/ide-header-118/README.md)
+records the first drawn frame, geometry, theme transitions and divider
+measurements. [Godot Container](https://docs.godotengine.org/en/stable/classes/class_container.html)

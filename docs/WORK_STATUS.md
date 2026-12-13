@@ -362,3 +362,13 @@ Problems. Existing locks use the explicit Change versions workflow. Branch
 The [evidence ledger](evidence/ide-diagnostics-116/README.md) records exact
 pins, native proofs, timings, captures and coverage limits. ADR 0040 is
 proposed for owner review.
+
+## Workspace header startup and spacing
+
+[#118](https://github.com/papercraftgames/estragon-ide/issues/118) uses
+`ide-header-118` from owner-merged main
+`b59e3d724da045a785b00a864e7cc1d6b2a5f6c1`. The native container places
+the `IDE` suffix on the wordmark baseline on the first visible workspace
+frame. Local divider margins expand both gaps and adapt to narrow layouts.
+The [first-frame evidence](evidence/ide-header-118/README.md) records the
+pinned native checks, matched captures and pending platform coverage.
