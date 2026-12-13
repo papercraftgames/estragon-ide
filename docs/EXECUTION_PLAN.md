@@ -42,6 +42,7 @@
 | Observable component IDs | [#108](https://github.com/papercraftgames/estragon-ide/issues/108) | Adopt beta.67 and exercise the released behavior with the locked worker, native Run and explicit toolchain change. [Evidence](evidence/ide-sdk-108/README.md) |
 | Live semantic diagnostics | [#116](https://github.com/papercraftgames/estragon-ide/issues/116) | Adopt beta.68 and integrate its revisioned compiler and native diagnostics in the standalone workbench. [Evidence](evidence/ide-diagnostics-116/README.md) |
 | Workspace header startup and spacing | [#118](https://github.com/papercraftgames/estragon-ide/issues/118) | Align the wordmark and suffix in native layout and widen both sides of the workspace divider. [Evidence](evidence/ide-header-118/README.md) |
+| IDE-TOOLCHAIN-01 | [#120](https://github.com/papercraftgames/estragon-ide/issues/120) | Activate a verified exact toolchain independently of application Build. [Native evidence](evidence/ide-toolchain-120/README.md) |
 
 The [approved redesign (#31)](https://github.com/papercraftgames/estragon-ide/issues/31)
 is sequential. Start each phase only after the owner accepts its predecessor
@@ -98,7 +99,7 @@ IDE-DIST-01 packages the three desktop hosts from the exact owner-published
 tag. Routine Linux smoke and Linux release work share a verified cache.
 Windows and macOS acceptance for this slice is package inspection, with
 manual runtime verification deferred to the owner. The managed project
-engine pin changes only after a trusted toolchain validation.
+engine pin changes through explicit activation of a verified pair.
 [Distribution evidence](evidence/ide-dist-01/README.md)
 
 IDE-UX-01 reuses native window and scale APIs on the pinned engine.

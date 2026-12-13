@@ -1,0 +1,55 @@
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+OpenGL API 4.5 (Core Profile) Mesa 25.2.8-0ubuntu0.24.04.5 - Compatibility - Using Device: Mesa - llvmpipe (LLVM 20.1.2, 256 bits)
+PASS standalone IDE draws Welcome
+PASS recommended Counter locks beta.68
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+PASS unknown name maps only junk after supplementary Unicode in a CRLF buffer
+PASS unknown-light native squiggle and hover
+PASS unknown-light native gutter hover
+PASS engine selects exactly {32} and reports Material/int
+PASS material-dark native squiggle and hover
+PASS material-dark native gutter hover
+PASS Problems navigates to the same Unicode codepoint
+PASS folded authored row does not retain a visible gutter hit
+PASS incomplete assignment preserves parser point
+PASS syntax-dark native squiggle and hover
+PASS syntax-dark native gutter hover
+PASS valid replacement clears all markers while dirty
+PASS unmappable native warnings are listed without authored locations
+PASS legal Variant expression retains native coverage
+PASS native expression island error has the SDK's authored line precision
+PASS unmappable native expression error remains visible without a squiggle
+PASS native warning severity and code
+PASS warning-dark native squiggle and hover
+PASS warning-dark native gutter hover
+PASS independent live warnings coexist
+PASS repair clears both current warnings
+PASS undo rechecks the restored revision
+PASS redo clears the restored warnings
+PASS SDK refuses static initialization before native analysis
+PASS no execution, source save or generated publication during live editing
+PASS effective project warning settings enter the snapshot revision
+PASS an autoload configuration receives explicit partial coverage
+PASS custom component inherits a valid Gogo property
+PASS dirty inactive dependency invalidates the inherited contract
+PASS repairing the dependency clears the consumer
+PASS ordinary native dependency is checked via the authored text snapshot
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+PASS native analysis resolves the registered authored global class
+PASS incorrect named signal handler is reported
+PASS missing dependency has explicit blocked coverage
+PASS foreground worker completes a native ID while semantic work is superseded
+PASS late native reply cannot restore a stale error
+PASS real Build agrees with the live native mismatch
+PASS matching live and Build messages collapse
+PASS explicit old Counter stays on beta.67
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+PASS older locked SDK says syntax only and preserves parser
+PASS beta.67 still renders a real parser diagnostic
+PASS Change versions shows the reviewed beta.68 pair
+PASS explicit upgrade activates beta.68
+PASS engine, settings and unrelated project lock survive upgrade
+QA failures=0
+WARNING: 1 ObjectDB instance was leaked at exit (run with `--verbose` for details).

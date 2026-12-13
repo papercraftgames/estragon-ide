@@ -269,27 +269,8 @@ async function runInstallProof(shell: string, first: string, pinned: string) {
   await openProject(shell, first);
   await waitStatus(shell, /existing lock/i);
   const source = join(first, "src/Counter.gogo");
-  const valid = readFileSync(source, "utf8");
-  writeFileSync(source, valid.replace("count += 1", 'count = "invalid"'));
-  enter(shell, 620, 333, pinned);
-  click(shell, 228, 382);
-  await confirmDialog(shell, "Validate", /Validate toolchain change/i, "toolchain-warning");
-  await waitStatus(shell, /previous toolchain retained/i, "toolchain-rollback");
-  assert.deepEqual(readFileSync(lock(first)), firstBytes);
-  assert.deepEqual(inventory(first), generated);
-  auditSDK(first);
-  assert(!existsSync(join(first, ".estragon-ide-lock")));
-  writeFileSync(source, valid);
-  click(shell, 228, 382);
-  await confirmDialog(shell, "Validate", /Validate toolchain change/i);
-  await waitStatus(shell, /Toolchain validated and installed/i);
-  assert.equal(sdk(first).source, "local");
-  assert.deepEqual(inventory(first), generated);
-  auditSDK(first);
-  auditSDK(host);
-  assert.equal(sdk(second).source, "cache");
-  console.log("PASS failed candidate recompilation restores addon, lock and generated output; repaired switch commits");
-
+  // Cross-version activation and installation recovery are exercised by
+  // prove-toolchain-change.ts with two distinct reviewed SDK archives.
   const reopened = join(work, "Source Only");
   mkdirSync(join(reopened, "src"), { recursive: true });
   writeFileSync(lock(reopened), readFileSync(lock(first)));

@@ -1,5 +1,15 @@
 # Work status
 
+**IDE-TOOLCHAIN-01 · Owner review.** Branch `ide-toolchain-120` begins at
+`a8750a945c903187c58e63089fea38ad3e87b00c`. Production commit
+`8e5f5e422ef9aa4149ea1ebdbf38b7c4972d3cb6` makes Change versions a verified
+installation transaction. Live diagnostics follow the committed lock.
+`125b26e84acd1331f9287a26d9c4c9eb15666658` keeps analysis scheduled after
+a focus refresh while Project Settings is open.
+[Issue #120](https://github.com/papercraftgames/estragon-ide/issues/120) ·
+[Native evidence](evidence/ide-toolchain-120/README.md) ·
+[ADR 0042](DECISIONS.md#adr-0042--exact-toolchain-activation)
+
 **Native startup and restore · In owner review.** Branch `ide-startup-58`
 starts from owner-merged PR #104 at
 `96c81070ae30c0ca1ee92c6bbbad931312bc07d0`. Launch mounts the initial surface,

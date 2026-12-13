@@ -100,9 +100,10 @@ rejected. Opening reads the manifest without running the engine or changing
 the project. The IDE-01 proof manifest is reported as legacy. Preferences and
 recent projects live in user data outside the project.
 
-An explicit toolchain change shows the old and candidate toolchains and requires
-trust to compile. The manager refuses to start a change while it owns a running
-worker or game. During a change it retains the old addon, Godot cache, lockfile
+The original IDE-02 toolchain change showed the old and candidate toolchains
+and required execution trust. [ADR 0042](#adr-0042--exact-toolchain-activation)
+supersedes that policy. The manager refused the change while it owned a
+running worker or game. During a change it retains the old addon, Godot cache, lockfile
 and generated outputs. It validates the candidate in the real project using
 the unchanged worker protocol before replacing the manifest. Failure restores
 the previous managed files. If recovery fails or the host is killed during
@@ -735,8 +736,8 @@ disabled until owner platform verification.
 Project Settings commit the managed fields in one atomic lock revision
 after checking the original lock and authored entry. The next trusted
 operation materializes settings in `project.godot` through the existing
-generator and preserves other settings. Change versions uses the existing
-confirmed validation and rollback path.
+generator and preserves other settings. Change versions uses the
+installation transaction described in [ADR 0042](#adr-0042--exact-toolchain-activation).
 
 Export resolves the exact locked Linux editor and profile template, then
 uses native import, build, pack verification and staged publication. The
@@ -1026,7 +1027,7 @@ override receives native Code and document-tab double-clicks.
 
 **Proposed in #108.** The independent IDE host and the reviewed
 recommendation for new projects use the published beta.67 SDK. Existing
-locks keep their exact SDK and engine until a validated Change versions
+locks keep their exact SDK and engine until an explicit Change versions
 operation. Keep compiler, reconciliation and source-only completion
 authority in the released SDK selected by the project's lock.
 
@@ -1077,7 +1078,7 @@ keeps originals intact and checks configured artwork before publication.
 
 The host, bootstrap, packaging and recommended new-project pair use
 the published beta.68 archive with Godot 4.7. Existing project locks
-keep their recorded pair until the validated Change versions flow.
+keep their recorded pair until the user activates another verified pair.
 
 Live analysis keeps one SDK diagnostics service in a dedicated instance
 of the exact project language worker. Completion, syntax, formatting and
@@ -1107,3 +1108,27 @@ existing narrow-workbench breakpoint. Its GGX visibility follows the
 workspace title. The [native replay](evidence/ide-header-118/README.md)
 records the first drawn frame, geometry, theme transitions and divider
 measurements. [Godot Container](https://docs.godotengine.org/en/stable/classes/class_container.html)
+
+## ADR 0042 · Exact toolchain activation
+
+**Status:** Proposed for owner review in [#120](https://github.com/papercraftgames/estragon-ide/issues/120).
+
+Change versions verifies the selected archive, member inventory and
+native engine. The installation uses the same project transaction lock
+and Run lease checks as explicit execution. A staged SDK replaces the
+old addon, and the transaction retires the old Godot cache, compiled
+scripts, source maps and launch scene. It keeps UID sidecars for current
+sources. The exact manifest is published last. Installation failure
+restores staged moves in reverse order. The private stage keeps the
+original manifest and stores backups under their project-relative paths.
+A failed recovery leaves the transaction directory for inspection and
+blocks another managed operation.
+
+Activation requires resolved drafts and managed ownership. It runs
+without application trust. The workbench discards old diagnostics and
+restarts source analysis from the committed lock. Explicit Build, Run,
+Preview and Export continue through the existing trusted project worker
+and its generated-file transaction. Each explicit operation validates
+the current source independently of the selected toolchain's installation.
+
+[Native activation evidence](evidence/ide-toolchain-120/README.md)
