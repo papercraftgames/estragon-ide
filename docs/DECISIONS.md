@@ -1132,3 +1132,20 @@ and its generated-file transaction. Each explicit operation validates
 the current source independently of the selected toolchain's installation.
 
 [Native activation evidence](evidence/ide-toolchain-120/README.md)
+
+## ADR 0043 · Project SDK catalog registration
+
+**Status:** Proposed for owner review in [#122](https://github.com/papercraftgames/estragon-ide/issues/122).
+
+A compatible project SDK release is an append-only catalog change backed by
+its published archive, checksum, tagged source inventory and native protocol
+evidence. The owner merge publishes the data to the existing canonical HTTPS
+endpoint. The installed client validates the catalog and keeps its
+authenticated offline cache. New projects follow the eligible recommendation.
+Existing project locks change through explicit activation.
+
+Host SDK adoption requires its own review when the IDE needs host-side
+features or changes to its worker contracts. The beta.69 project registration
+uses the independent beta.68 host and original seed in the published beta.12
+client. [Maintainer procedure](../catalog/README.md#register-a-compatible-project-sdk) ·
+[Native evidence](evidence/ide-sdk-catalog-122/README.md)
