@@ -172,14 +172,11 @@ static func prepare(root: String, record: Dictionary, payload: String, cache: St
         return inventory.error
     if not inventory.sources.has(record.entry):
         return "The selected entry is missing from the source tree."
-    var addons := DirAccess.open(root.path_join("addons"))
+    var ownership := addon_location(root)
+    if ownership.has("error"):
+        return ownership.error
     var installed := root.path_join(LAYOUT)
-    var has_addon := DirAccess.dir_exists_absolute(installed)
-    if addons != null:
-        addons.include_hidden = true
-        var expected := ["estragon"] if has_addon else []
-        if Array(addons.get_directories()) != expected or not addons.get_files().is_empty():
-            return "A conflicting addon or file is already present."
+    var has_addon: bool = ownership.installed
     var verified := locked_contents(record.sdk, cache)
     if verified.has("error"):
         return verified.error
@@ -366,37 +363,17 @@ static func write_initial_config(stage: String, payload: String, name: String) -
     var text := SettingsFile.Config.patch(config, {"application": {"config/name": JSON.stringify(name)}})
     return Files.write_bytes(stage.path_join("project.godot"), text.to_utf8_buffer())
 
-static func stage_switch(root: String, data: Dictionary, hashes: Dictionary, state: Dictionary) -> bool:
-    var stage := root.path_join(LOCK)
-    var incoming := stage.path_join("incoming")
+static func addon_location(root: String) -> Dictionary:
+    for name in ["addons", LAYOUT]:
+        var path := root.path_join(name)
+        if not Files.safe_path(path) or FileAccess.file_exists(path):
+            return {"error": "A conflicting addon path is already present."}
+    var addons := DirAccess.open(root.path_join("addons"))
     var installed := root.path_join(LAYOUT)
-    var engine_cache := root.path_join(".godot")
-    if not Archive.extract(data, incoming) or not Archive.audit(incoming, hashes):
-        return false
-    if Files.rename(installed, stage.path_join("previous-addon")) != OK:
-        return false
-    state.old_addon = true
-    if DirAccess.dir_exists_absolute(engine_cache):
-        if Files.rename(engine_cache, stage.path_join("previous-godot")) != OK:
-            return false
-        state.old_cache = true
-    if Files.rename(incoming, installed) != OK:
-        return false
-    state.new_addon = true
-    return true
-
-static func restore_switch(root: String, state: Dictionary) -> bool:
-    var stage := root.path_join(LOCK)
-    var installed := root.path_join(LAYOUT)
-    var engine_cache := root.path_join(".godot")
-    var ok := true
-    if state.get("new_addon", false):
-        if Files.rename(installed, stage.path_join("rejected-addon")) != OK:
-            ok = false
-        if DirAccess.dir_exists_absolute(engine_cache) and Files.rename(engine_cache, stage.path_join("rejected-godot")) != OK:
-            ok = false
-    if state.get("old_addon", false) and Files.rename(stage.path_join("previous-addon"), installed) != OK:
-        ok = false
-    if state.get("old_cache", false) and Files.rename(stage.path_join("previous-godot"), engine_cache) != OK:
-        ok = false
-    return ok
+    var has_addon := DirAccess.dir_exists_absolute(installed)
+    if addons != null:
+        addons.include_hidden = true
+        var expected := ["estragon"] if has_addon else []
+        if Array(addons.get_directories()) != expected or not addons.get_files().is_empty():
+            return {"error": "A conflicting addon or file is already present."}
+    return {"installed": has_addon}

@@ -194,8 +194,7 @@ var pending_preview_site: Dictionary
 var toolchain: NativeTools
 var setup: Setup
 var setup_kind: String
-var transfer_pair: Dictionary
-var transfer_paths: Dictionary
+var toolchain_change: Dictionary
 var transfer_source: Dictionary
 var supplied_engine: String
 var located_editor: String
@@ -253,11 +252,10 @@ var catalog: Array
 var recent: Array
 var selection: Dictionary
 var new_project: Dictionary
-var replacement: Dictionary
-var switch_state: Dictionary
 var pending_action: String
 var preview_mode: String
 const Trust = preload("ProjectTrust.gd")
+const ToolchainChange = preload("ProjectToolchainChange.gd")
 var pending_identity: String
 var execution_identity: String
 var session_trust: Dictionary
@@ -442,6 +440,7 @@ func build_view() -> Element:
         <LineEdit id="open_path_input" placeholder_text="Absolute managed project folder" accessibility_name="Project folder" />
       </ConfirmationDialog>
       <ConfirmationDialog id="trust_dialog" dialog_autowrap={true} />
+      <ConfirmationDialog id="toolchain_change_dialog" title="Change project toolchain?" ok_button_text="Install and activate" dialog_autowrap={true} />
     </Control>
 
 func project_flow_description() -> Element:
@@ -606,6 +605,8 @@ func connect_controls() -> void:
     open_path_input.text_submitted.connect(submit_open_path)
     trust_dialog.confirmed.connect(confirm_action)
     trust_dialog.canceled.connect(cancel_confirmation)
+    toolchain_change_dialog.confirmed.connect(confirm_toolchain_change)
+    toolchain_change_dialog.canceled.connect(cancel_toolchain_change)
 
 func startup_controls_ready() -> void:
     connect_controls()
@@ -857,11 +858,8 @@ func close_workspace() -> void:
         worker = null
     timer.stop()
     cleanup_export()
-    if owns_lock:
-        var artifacts_ok := rollback()
-        var toolchain_ok := restore_toolchain()
-        if artifacts_ok and toolchain_ok:
-            release_lock()
+    if owns_lock and rollback():
+        release_lock()
     if desktop != null:
         desktop.observe()
         save_preferences()
@@ -1959,7 +1957,7 @@ func _input(event: InputEvent) -> void:
         return
     if not event is InputEventKey or not event.pressed or event.echo or client == null or startup:
         return
-    if trust_dialog.visible or navigation_dialog.visible or open_dialog.visible or editor_dialog_visible() \
+    if trust_dialog.visible or toolchain_change_dialog.visible or navigation_dialog.visible or open_dialog.visible or editor_dialog_visible() \
             or (toolchains_view != null and toolchains_view.details.visible) or project_tool_dialog_visible():
         return
     if preferences_open and preferences.capture_key(event):
@@ -2004,7 +2002,7 @@ func project_tool_dialog_visible() -> bool:
 func _unhandled_key_input(event: InputEvent) -> void:
     if not event is InputEventKey or not event.pressed or event.echo or event.keycode != KEY_ESCAPE or (busy and not opening_tools) or startup:
         return
-    if trust_dialog.visible or navigation_dialog.visible or open_dialog.visible or picker.active or editor_dialog_visible() \
+    if trust_dialog.visible or toolchain_change_dialog.visible or navigation_dialog.visible or open_dialog.visible or picker.active or editor_dialog_visible() \
             or (toolchains_view != null and toolchains_view.details.visible) or project_tool_dialog_visible():
         return
     if not secondary_surface().is_empty():
@@ -2315,7 +2313,7 @@ func show_project(path: String, repair: bool = true) -> void:
     project_name = SettingsFile.effective_name(NativeConfig.read(location), opened.name)
     project_label = "%s  ·  Godot %s" % [opened.sdk.tag, Catalog.engine_display(opened.engine)]
     status = "Project opened with its existing lock. Build or Run requires trust." if opened.engine.platform == Platform.key() \
-        else "Project opened with a %s lock. Use Change toolchain to validate on this host." % opened.engine.platform
+        else "Project opened with a %s lock. Use Change versions to activate a reviewed pair for this host." % opened.engine.platform
     output = ""
     remember(location, opened)
     update_project_notice()
@@ -2405,7 +2403,7 @@ func mount_project_tools() -> bool:
     project_tools.save_settings.connect(save_project_settings)
     project_tools.save_input_map.connect(save_input_map)
     project_tools.change_library.connect(change_runtime_library)
-    project_tools.validate_toolchain.connect(change_toolchain)
+    project_tools.apply_toolchain.connect(change_toolchain)
     project_tools.inspect_toolchain.connect(inspect_candidate)
     project_tools.manage_toolchains.connect(show_engine_tools)
     project_tools.export_project.connect(request_export)
@@ -3020,40 +3018,104 @@ func create_project() -> void:
     begin_setup("create", pair, paths)
 
 func change_toolchain(pair: Dictionary, paths: Dictionary) -> void:
-    if client == null or busy or running or project_tools.dirty or project_tools.input_map.dirty:
+    if client == null or busy or project_tools.dirty or project_tools.input_map.dirty:
+        return
+    if running or live_publishing:
+        status = "Stop the active project session before changing versions."
         return
     if unsaved(project_path):
-        status = "Save or resolve all recovery drafts before changing toolchain."
+        status = "Save or resolve all recovery drafts before changing versions."
         return
-    var selected := Projects.manifest(project_path)
-    if selected.is_empty() or pair.is_empty():
-        status = "Open a managed project and select an available reviewed pair."
+    var locked := Projects.manifest(project_path)
+    if locked.is_empty() or pair.is_empty():
+        status = "Open a managed project and select a reviewed pair."
         return
-    if pair.pin.platform != Platform.key():
-        status = "Select a reviewed candidate for this host."
+    if pair.pin.platform != Platform.key() or Catalog.exact(pair.tag, pair.pin).is_empty():
+        status = "Select a reviewed toolchain for this host."
         return
-    var library: Dictionary = selected.get("runtime_library", {})
-    if not library.is_empty() and (library.package.sdk != pair.tag or library.package.godot != pair.pin.version):
+    if not ToolchainChange.library_compatible(locked, pair.tag, pair.pin):
         status = "Remove the current runtime library before changing to a different SDK or Godot release."
         return
     paths.preferred = locked_paths(pair).preferred
-    if pair.tag == selected.sdk.tag and pair.pin == selected.engine:
+    if pair.tag == locked.sdk.tag and pair.pin == locked.engine:
         begin_setup("open", pair, paths)
         return
-    transfer_pair = pair
-    transfer_paths = paths
-    transfer_source = selected
-    pending_root = project_path
-    pending_identity = Trust.identity(pending_root)
-    if pending_identity.is_empty():
+    var identity := Trust.identity(project_path)
+    if identity.is_empty():
         status = "The managed project directory could not be identified."
         return
-    pending_action = "switch"
-    trust_dialog.title = "Validate toolchain change?"
-    trust_dialog.dialog_text = "SDK: %s → %s. Godot: %s → %s. The candidate is compiled against your project. Building executes trusted project code with your user permissions." \
-            % [selected.sdk.tag, pair.tag, Catalog.engine_display(selected.engine), Catalog.engine_display(pair.pin)]
-    trust_dialog.ok_button_text = "Validate change"
-    DesktopWindow.popup(trust_dialog, Vector2i(520, 200))
+    toolchain_change = {"root": project_path, "identity": identity, "previous": locked,
+        "digest": FileAccess.get_sha256(project_path.path_join(Projects.MANIFEST)), "pair": pair, "paths": paths}
+    toolchain_change_dialog.dialog_text = "SDK: %s → %s. Godot: %s → %s. Install and activate the verified versions, then resume live source analysis. Build remains a separate action." \
+        % [locked.sdk.tag, pair.tag, Catalog.engine_display(locked.engine), Catalog.engine_display(pair.pin)]
+    DesktopWindow.popup(toolchain_change_dialog, Vector2i(520, 200))
+
+func cancel_toolchain_change() -> void:
+    toolchain_change = {}
+    status = "Toolchain change cancelled."
+
+func confirm_toolchain_change() -> void:
+    if busy or running or toolchain_change.is_empty():
+        return
+    if not Files.same_location(toolchain_change.root, project_path) or not ToolchainChange.current(toolchain_change):
+        toolchain_change = {}
+        status = "The project directory or lock changed. Review the current project before changing versions."
+        return
+    if unsaved(project_path):
+        toolchain_change = {}
+        status = "Save or resolve all recovery drafts before changing versions."
+        return
+    var previous: Dictionary = toolchain_change.previous
+    if DirAccess.dir_exists_absolute(project_path.path_join(Projects.LAYOUT)) and not client.cached(previous.sdk.tag):
+        begin_setup("switch_source", Catalog.exact(previous.sdk.tag, previous.engine), {}, false, true)
+    else:
+        begin_setup("switch", toolchain_change.pair, toolchain_change.paths)
+
+func activate_toolchain(path: String, sdk: Dictionary, pin: Dictionary) -> void:
+    status = "Installing verified SDK " + sdk.tag + "…"
+    await get_tree().process_frame
+    await get_tree().process_frame
+    var change := toolchain_change
+    toolchain_change = {}
+    var result := {"error": "Save or resolve all recovery drafts before changing versions."} if unsaved(change.root) \
+        else ToolchainChange.activate(change, sdk, pin, path, client.cache, payload)
+    become_idle()
+    if result.has("error"):
+        status = result.error + (" " + result.warning if result.has("warning") else "")
+        return
+    var locked: Dictionary = result.record
+    live_supported = Catalog.exact(locked.sdk.tag, locked.engine).get("live", 0) == 1
+    live_opt_in = false
+    live_status = ""
+    project_label = "%s  ·  Godot %s" % [locked.sdk.tag, Catalog.engine_display(locked.engine)]
+    run_sdk = locked.sdk.tag
+    run_sdk_digest = locked.sdk.sha256
+    run_engine = Catalog.engine_display(locked.engine)
+    run_engine_digest = locked.engine.sha256
+    run_state = "Stopped"
+    run_detail = ""
+    accepted_sources = {}
+    accepted_artifacts = {}
+    output = ""
+    editor.build_report({}, {})
+    editor.run_report([], {})
+    editor.clear_preview()
+    preview_failure = ""
+    preview_detail = ""
+    preview_failure_path = ""
+    editor.set_preview_problem(false)
+    if editor.assets_pane != null:
+        editor.assets_pane.refresh_assets()
+    if project_tools_open and project_tools.page == 1:
+        project_tools.update_settings(locked)
+        update_project_candidates()
+        project_tools.reset_candidate()
+    editor.target_tools_changed(path, true)
+    update_project_notice()
+    status = "Activated SDK %s and Godot %s. Live source analysis will resume." % [locked.sdk.tag, Catalog.engine_display(locked.engine)]
+    if result.has("warning"):
+        status += " " + result.warning
+    editor.record_task("Change versions", status)
 
 func begin_setup(kind: String, pair: Dictionary, paths: Dictionary, skip_sdk: bool = false, sdk_only: bool = false, explicit: bool = false) -> void:
     if catalog_refreshing:
@@ -3082,7 +3144,7 @@ func setup_ready(pair: Dictionary, path: String, sdk: Dictionary, data: Dictiona
         if engine_input != null:
             engine_input.text = path
         engine_status = "Reviewed Godot " + Catalog.engine_display(pair.pin) + " editor ready."
-        if editor != null and editor.language != null and editor.documents != null:
+        if completed != "switch" and editor != null and editor.language != null and editor.documents != null:
             var active := Projects.manifest(editor.documents.root)
             if not active.is_empty() and active.engine == pair.pin:
                 editor.target_tools_changed(path)
@@ -3106,14 +3168,10 @@ func setup_ready(pair: Dictionary, path: String, sdk: Dictionary, data: Dictiona
         "build":
             engine = path
             start_build()
-        "switch_baseline":
-            begin_setup("switch", transfer_pair, transfer_paths)
+        "switch_source":
+            begin_setup("switch", toolchain_change.pair, toolchain_change.paths)
         "switch":
-            replacement = {"sdk": sdk, "data": data, "engine": pair.pin}
-            engine = path
-            play_after_build = false
-            preview_after_build = false
-            start_build()
+            activate_toolchain(path, sdk, pair.pin)
         "create":
             publish_project(sdk, data)
 
@@ -3165,6 +3223,7 @@ func install_failed(message: String) -> void:
             return_from_run()
     finish_operation_feedback(message)
     new_project = {}
+    toolchain_change = {}
     pending_action = ""
     setup_kind = ""
     transfer_source = {}
@@ -3381,8 +3440,7 @@ func project_trusted(project: String, identity: String) -> bool:
 
 func execution_allowed(project: String) -> bool:
     var identity := Trust.identity(project)
-    return not identity.is_empty() and identity == execution_identity and \
-        (pending_action == "switch" or project_trusted(project, identity))
+    return not identity.is_empty() and identity == execution_identity and project_trusted(project, identity)
 
 func set_project_trust(project: String, identity: String) -> bool:
     var grants: Dictionary = session.values.project_trust.grants.duplicate()
@@ -3460,7 +3518,7 @@ func confirm_action() -> void:
         else:
             reset_operation("Could not remove the stored trust grant. Check IDE preferences permissions.")
         return
-    if pending_action != "switch" and not project_trusted(pending_root, identity):
+    if not project_trusted(pending_root, identity):
         var persisted := set_project_trust(pending_root, identity)
         if pending_action == "grant":
             reset_operation("Project trusted." if persisted else "Project trusted for this IDE session only.")
@@ -3471,12 +3529,7 @@ func confirm_action() -> void:
         reset_operation("Project trusted.")
         return
     execution_identity = identity
-    if pending_action == "switch":
-        if client.cached(transfer_source.sdk.tag):
-            begin_setup("switch", transfer_pair, transfer_paths)
-        else:
-            begin_setup("switch_baseline", Catalog.exact(transfer_source.sdk.tag, transfer_source.engine), {}, false, true)
-    elif (pending_action in RUN_ACTIONS or pending_action in ["build", "preview", "refresh preview", "export", "import assets"]) and not busy:
+    if (pending_action in RUN_ACTIONS or pending_action in ["build", "preview", "refresh preview", "export", "import assets"]) and not busy:
         if pending_action in RUN_ACTIONS:
             if not run_session_open:
                 var prior := get_window().gui_get_focus_owner()
@@ -3552,7 +3605,7 @@ func confirm_action() -> void:
 func setup_locked_build() -> void:
     var locked := Projects.manifest(pending_root)
     if locked.is_empty() or locked.engine.platform != Platform.key():
-        reset_operation("The project requires its exact locked editor platform. Use Change toolchain to validate a different pair.")
+        reset_operation("The project requires its exact locked editor platform. Use Change versions to activate a reviewed pair.")
         return
     transfer_source = locked
     var pair := Catalog.exact(locked.sdk.tag, locked.engine)
@@ -3622,9 +3675,6 @@ func check_build_preparation() -> void:
     if not result.capture.is_empty():
         set_snapshot(result.capture)
         has_snapshot = true
-    if not replacement.is_empty() and not Projects.stage_switch(root, replacement.data, replacement.sdk.files, switch_state):
-        finish_build(false, "Could not stage the toolchain. Restoring the previous installation.")
-        return
     if result["import"]:
         start_child("Import", ["--headless", "--import", "--recovery-mode"])
     else:
@@ -3643,8 +3693,6 @@ func reset_operation(message: String, ok: bool = false) -> void:
         run_state = "Cancelled"
         return_from_run()
     finish_operation_feedback(message)
-    replacement = {}
-    switch_state = {}
     pending_action = ""
     transfer_source = {}
     become_idle()
@@ -3659,9 +3707,6 @@ func finish_operation_feedback(message: String) -> void:
     operation_cancelable = false
     canceling_execution = false
     operation_label = "%s · %.2f s" % [message, (Time.get_ticks_usec() - operation_requested_at) / 1000000.0]
-
-func restore_toolchain() -> bool:
-    return switch_state.is_empty() or Projects.restore_switch(root, switch_state)
 
 func save_snapshot() -> bool:
     var captured := BuildPrep.capture(root)
@@ -3693,7 +3738,7 @@ func start_worker() -> void:
     var pair := Catalog.exact(record.sdk.tag, record.engine)
     var live_preview: bool = preview_after_build and preview_source == record.entry and pair.get("source_provenance", 0) == 1
     if play_after_build and not debug_after_build and live_opt_in and pair.get("live", 0) == 1 \
-            and replacement.is_empty() and (not preview_after_build or live_preview):
+            and (not preview_after_build or live_preview):
         live = Live.new()
         if not live.open(engine, root, payload, request_dir, record.entry):
             fail_live("Could not start the Live View worker.", true)
@@ -3867,38 +3912,10 @@ func finish_build(ok: bool, message: String) -> void:
     timer.stop()
     collect_worker()
     cleanup_export()
-    if ok and not replacement.is_empty():
-        var revised := record.duplicate(true)
-        revised.sdk = replacement.sdk
-        revised.engine = replacement.engine
-        if Files.write_json(root.path_join(Projects.MANIFEST), revised):
-            record = revised
-            live_supported = Catalog.exact(record.sdk.tag, record.engine).get("live", 0) == 1
-            if editor.language != null:
-                editor.target_tools_changed(engine, true)
-            live_opt_in = false
-            live_status = ""
-            project_label = "%s  ·  Godot %s" % [record.sdk.tag, Catalog.engine_display(record.engine)]
-            run_sdk = record.sdk.tag
-            run_sdk_digest = record.sdk.sha256
-            run_engine = Catalog.engine_display(record.engine)
-            run_engine_digest = record.engine.sha256
-            if project_tools_open and project_tools.page == 1:
-                project_tools.update_settings(record)
-                update_project_candidates()
-                project_tools.reset_candidate()
-            message = "Toolchain validated and installed."
-        else:
-            ok = false
-            message = "Could not publish the toolchain lock."
     var recovered := true
     if not ok:
-        var artifacts_ok := rollback()
-        var toolchain_ok := restore_toolchain()
-        recovered = artifacts_ok and toolchain_ok
-        if not replacement.is_empty():
-            message += " Previous toolchain retained." if recovered else " Recovery needs inspection. Project lock retained."
-        elif not recovered:
+        recovered = rollback()
+        if not recovered:
             message += " Generated artifact recovery failed. Project lock retained."
     has_snapshot = false
     output = transcript

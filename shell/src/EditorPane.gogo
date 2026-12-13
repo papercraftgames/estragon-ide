@@ -2088,7 +2088,7 @@ func diagnostics_failed(reason: String) -> void:
         debounce.start()
 
 func diagnostics_result(reply: Dictionary, job: Dictionary) -> void:
-    if documents == null or not is_visible_in_tree() or job.source != active or job.generation != generation or job.version != code.get_version():
+    if documents == null or job.source != active or job.generation != generation or job.version != code.get_version():
         return
     var analyzed: String = reply.get("buffer_digest", "")
     if analyzed != documents.entries[active].content_digest:
@@ -2143,8 +2143,12 @@ func target_tools_changed(engine: String, force: bool = false) -> void:
         language.binary = engine
         diagnostics_client.close()
         diagnostics_client.binary = engine
+        code.cancel_code_completion()
         invalidate_target()
-    if language.busy():
+    if force and editable_source and not engine.is_empty():
+        request_diagnostics()
+        request_target("analyze", {"projection": designing})
+    elif language.busy():
         debounce.start()
     else:
         prepare_source_tools()
@@ -3326,7 +3330,8 @@ func request_target(kind: String, options: Dictionary = {}) -> void:
     language.analyze(job, documents.entries)
 
 func language_result(reply: Dictionary, job: Dictionary) -> void:
-    if not is_visible_in_tree() or locked or job.source != active or job.generation != generation or job.version != code.get_version() or job.digest != documents.entries[active].content_digest:
+    if (not is_visible_in_tree() and job.operation != "analyze") or locked or job.source != active \
+            or job.generation != generation or job.version != code.get_version() or job.digest != documents.entries[active].content_digest:
         return
     if reply.has("error"):
         if job.operation == "analyze":
