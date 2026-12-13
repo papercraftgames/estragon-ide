@@ -1,0 +1,35 @@
+extends Container
+
+const MARK_VIEWBOX := Vector2(348.578, 122.346)
+const MARK_BASELINE := 108.9
+const SUFFIX_GAP := 10.0
+
+func _get_minimum_size() -> Vector2:
+    var mark := get_node_or_null("Mark") as TextureRect
+    var suffix := get_node_or_null("Suffix") as Label
+    if mark == null or suffix == null:
+        return Vector2.ZERO
+    var mark_size := mark.get_combined_minimum_size()
+    var suffix_size := suffix.get_combined_minimum_size()
+    return Vector2(mark_size.x + SUFFIX_GAP + suffix_size.x, maxf(mark_size.y, suffix_size.y))
+
+func _notification(what: int) -> void:
+    if what == NOTIFICATION_THEME_CHANGED:
+        queue_sort()
+    elif what == NOTIFICATION_SORT_CHILDREN:
+        layout_brand()
+
+func layout_brand() -> void:
+    var mark := get_node_or_null("Mark") as TextureRect
+    var suffix := get_node_or_null("Suffix") as Label
+    if mark == null or suffix == null:
+        return
+    var mark_size := Vector2(mark.get_combined_minimum_size().x, size.y)
+    var suffix_size := suffix.get_combined_minimum_size()
+    fit_child_in_rect(mark, Rect2(Vector2.ZERO, mark_size))
+    # The SVG lettering sits on MARK_BASELINE above the wordmark descender.
+    var scale := minf(mark_size.x / MARK_VIEWBOX.x, mark_size.y / MARK_VIEWBOX.y)
+    var baseline := (mark_size.y - MARK_VIEWBOX.y * scale) / 2.0 + MARK_BASELINE * scale
+    var descent := suffix.get_theme_font("font").get_descent(suffix.get_theme_font_size("font_size"))
+    var y := clampf(roundf(baseline + descent - suffix_size.y), 0.0, maxf(0.0, size.y - suffix_size.y))
+    fit_child_in_rect(suffix, Rect2(Vector2(mark_size.x + SUFFIX_GAP, y), suffix_size))

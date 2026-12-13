@@ -36,6 +36,7 @@ const Session = preload("SessionState.gd")
 const NativePicker = preload("NativePicker.gd")
 const WelcomePane = preload("WelcomePane.gd")
 const ProjectSetupPane = preload("ProjectSetupPane.gd")
+const HeaderBrandLayout = preload("HeaderBrandLayout.gd")
 const BrandLight = preload("res://assets/estragon-black.svg")
 const BrandDark = preload("res://assets/estragon-white.svg")
 const OUTPUT_LIMIT = Process.OUTPUT_LIMIT
@@ -270,16 +271,22 @@ func build_view() -> Element:
           <MarginContainer id="header_inset" custom_minimum_size={Vector2(0, 52)}>
             <HFlowContainer id="header">
               <HBoxContainer id="header_brand">
-                <TextureRect id="header_wordmark" visible={self.editing or self.project_screen != "welcome" or self.preferences_open or self.toolchains_open} texture={self.brand} custom_minimum_size={Vector2(90, 36) if self.editing and self.workbench_narrow else Vector2(122, 42)} expand_mode={TextureRect.EXPAND_IGNORE_SIZE}
-                  stretch_mode={TextureRect.STRETCH_KEEP_ASPECT_CENTERED} mouse_filter={Control.MOUSE_FILTER_IGNORE} />
-                <MarginContainer id="header_suffix_inset" visible={self.editing or self.project_screen != "welcome" or self.preferences_open or self.toolchains_open}
-                  size_flags_vertical={Control.SIZE_SHRINK_END} mouse_filter={Control.MOUSE_FILTER_IGNORE}>
-                  <Label id="header_suffix" text="IDE" theme_type_variation="SettingTitle" />
-                </MarginContainer>
+                <HeaderBrandLayout visible={self.editing or self.project_screen != "welcome" or self.preferences_open or self.toolchains_open}
+                  mouse_filter={Control.MOUSE_FILTER_IGNORE}>
+                  <TextureRect id="header_wordmark" name="Mark" texture={self.brand}
+                    custom_minimum_size={Vector2(90, 36) if self.editing and self.workbench_narrow else Vector2(122, 42)}
+                    expand_mode={TextureRect.EXPAND_IGNORE_SIZE} stretch_mode={TextureRect.STRETCH_KEEP_ASPECT_CENTERED}
+                    mouse_filter={Control.MOUSE_FILTER_IGNORE} />
+                  <Label id="header_suffix" name="Suffix" text="IDE" theme_type_variation="SettingTitle" />
+                </HeaderBrandLayout>
                 <Label visible={not self.editing and self.project_screen == "welcome" and not self.preferences_open and not self.toolchains_open}
                   text="Estragon IDE" theme_type_variation="SettingTitle" vertical_alignment={VERTICAL_ALIGNMENT_CENTER} />
               </HBoxContainer>
-              <VSeparator visible={self.editing and not self.preferences_open and not self.toolchains_open} />
+              <MarginContainer visible={self.editing and not self.preferences_open and not self.toolchains_open}
+                theme_type_variation={"CompactWorkspaceDivider" if self.workbench_narrow else "WorkspaceDivider"}
+                mouse_filter={Control.MOUSE_FILTER_IGNORE}>
+                <VSeparator mouse_filter={Control.MOUSE_FILTER_IGNORE} />
+              </MarginContainer>
               <Label text={self.project_name if self.workbench_narrow else self.project_name + "  ·  " + self.project_tools_title} visible={self.editing and not self.preferences_open and not self.toolchains_open}
                 theme_type_variation="Muted" mouse_filter={Control.MOUSE_FILTER_IGNORE}
                 size_flags_horizontal={Control.SIZE_EXPAND_FILL} text_overrun_behavior={TextServer.OVERRUN_TRIM_ELLIPSIS} />
@@ -732,9 +739,6 @@ func setup_manager() -> void:
     var modes := ButtonGroup.new()
     for choice in [mode_code, mode_2d, mode_3d]:
         choice.button_group = modes
-    header_brand.add_theme_constant_override("separation", 10)
-    header_wordmark.resized.connect(align_header_suffix)
-    header_suffix.theme_changed.connect(align_header_suffix)
     header.alignment = FlowContainer.ALIGNMENT_BEGIN
     workbench_modes.add_theme_constant_override("separation", 1)
     apply_glyphs()
@@ -1098,20 +1102,6 @@ func apply_glyphs() -> void:
     if toolchains_view != null and toolchains_view.back_button != null:
         toolchains_view.back_button.icon = get_theme_icon("back", "ActionGlyph")
     welcome.refresh_glyphs()
-
-func align_header_suffix() -> void:
-    # The authentic mark's viewBox is 348.578 × 122.346. The flat
-    # lettering sits on y=108.9, above the descender and below the tree.
-    const VIEWBOX := Vector2(348.578, 122.346)
-    const LETTER_BASELINE := 108.9
-    var box: Vector2 = header_wordmark.size
-    var scale := minf(box.x / VIEWBOX.x, box.y / VIEWBOX.y)
-    var below_baseline := (box.y - VIEWBOX.y * scale) / 2.0 + (VIEWBOX.y - LETTER_BASELINE) * scale
-    var font: Font = header_suffix.get_theme_font("font")
-    var font_size: int = header_suffix.get_theme_font_size("font_size")
-    var margin := maxi(0, roundi(below_baseline - font.get_descent(font_size)))
-    if margin != header_suffix_inset.get_theme_constant("margin_bottom"):
-        header_suffix_inset.add_theme_constant_override("margin_bottom", margin)
 
 func system_appearance_changed() -> void:
     if session.values.theme == "System":

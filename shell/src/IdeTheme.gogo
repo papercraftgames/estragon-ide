@@ -100,6 +100,11 @@ static func make(colors: Dictionary, ui_size: int, code_size: int) -> Theme:
     for type in ["VBoxContainer", "HBoxContainer", "HFlowContainer", "VFlowContainer"]:
         theme.set_constant("separation", type, 8)
     theme.set_constant("h_separation", "HFlowContainer", 8)
+    theme.set_type_variation("WorkspaceDivider", "MarginContainer")
+    theme.set_type_variation("CompactWorkspaceDivider", "MarginContainer")
+    for edge in ["margin_left", "margin_right"]:
+        theme.set_constant(edge, "WorkspaceDivider", 16)
+        theme.set_constant(edge, "CompactWorkspaceDivider", 8)
     theme.set_constant("v_separation", "HFlowContainer", 8)
     for type in ["Label", "RichTextLabel", "Button", "MenuButton", "OptionButton", "CheckButton", "CheckBox",
             "LineEdit", "TextEdit", "CodeEdit", "Tree", "ItemList", "PopupMenu", "TooltipLabel"]:
