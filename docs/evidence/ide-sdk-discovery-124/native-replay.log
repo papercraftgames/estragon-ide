@@ -1,0 +1,134 @@
+=== live ===
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+WARNING: Could not set V-Sync mode, as changing V-Sync mode is not supported by the graphics driver.
+     at: set_use_vsync (platform/linuxbsd/x11/gl_manager_x11.cpp:372)
+OpenGL API 4.5 (Core Profile) Mesa 25.2.8-0ubuntu0.24.04.5 - Compatibility - Using Device: Mesa - llvmpipe (LLVM 20.1.2, 256 bits)
+
+PASS corrected native IDE pack starts
+PASS host seed has no per-version beta.70 row
+PASS startup discovers beta.70 from the canonical publisher
+PASS canonical descriptor is recommended
+PASS existing Counter locks verified legacy beta.69
+PASS beta.70 ZIP is absent before project activation
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+
+
+  activation outcome=Activated SDK v0.1.0-beta.70 and Godot 4.7. Live source analysis will resume. phase_count=0 request_count=0 trust=false
+PASS live beta.70 activates without Build or trust on an invalid project
+PASS canonical acquisition installs the beta.70 member inventory
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+
+  worker sdk=v0.1.0-beta.70 digest=696705f07923cc82b26f296ffd3738b1dad7c7a501d7ca29186c0d075f82123f diagnostic=Unknown, read-only or reserved Node property/signal junk
+PASS exact beta.70 worker diagnoses invalid attribute
+PASS locked completion exposes the Button hold contract
+PASS explicit native Build succeeds with a source map
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+
+PASS trusted Run negotiates Live View with the actual SDK
+  hold before release: ["REPEAT_DOWN", "REPEAT_PRESS 1", "REPEAT_PRESS 2", "REPEAT_PRESS 3"]
+  hold after release: ["REPEAT_DOWN", "REPEAT_PRESS 1", "REPEAT_PRESS 2", "REPEAT_PRESS 3", "REPEAT_PRESS 4", "REPEAT_PRESS 5", "REPEAT_UP 5"]
+PASS project Run uses real X11 hold-repeat
+PASS Live View applies a retained edit
+  Live View revision 1 applied (1 views, 2 property writes).
+PASS native Preview renders with negotiated source provenance
+PASS Preview maps the native Button to its authored source
+PASS automatic selection creates a new exact beta.70 lock
+QA failures=0
+WARNING: 1 ObjectDB instance was leaked at exit (run with `--verbose` for details).
+   at: cleanup (core/object/object.cpp:2535)
+
+=== offline ===
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+WARNING: Could not set V-Sync mode, as changing V-Sync mode is not supported by the graphics driver.
+     at: set_use_vsync (platform/linuxbsd/x11/gl_manager_x11.cpp:372)
+OpenGL API 4.5 (Core Profile) Mesa 25.2.8-0ubuntu0.24.04.5 - Compatibility - Using Device: Mesa - llvmpipe (LLVM 20.1.2, 256 bits)
+
+PASS corrected native IDE pack starts
+PASS the fixture starts with an exact saved lock
+PASS a fresh IDE process starts offline with authenticated release data
+PASS opening resolves the exact tag and retains byte-identical lock
+  exact lock outcome Exact locked toolchain ready. Build or Run requires trust. · cached ZIP true
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+
+PASS locked language analysis resumes without application execution
+QA failures=0
+WARNING: 1 ObjectDB instance was leaked at exit (run with `--verbose` for details).
+   at: cleanup (core/object/object.cpp:2535)
+
+=== exact ===
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+WARNING: Could not set V-Sync mode, as changing V-Sync mode is not supported by the graphics driver.
+     at: set_use_vsync (platform/linuxbsd/x11/gl_manager_x11.cpp:372)
+OpenGL API 4.5 (Core Profile) Mesa 25.2.8-0ubuntu0.24.04.5 - Compatibility - Using Device: Mesa - llvmpipe (LLVM 20.1.2, 256 bits)
+
+PASS corrected native IDE pack starts
+PASS the fixture starts with an exact saved lock
+PASS fresh profile has the old lock but no verified publisher receipt
+PASS opening resolves the exact tag and retains byte-identical lock
+  exact lock outcome Exact locked toolchain ready. Build or Run requires trust. · cached ZIP true
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+
+PASS locked language analysis resumes without application execution
+QA failures=0
+WARNING: 1 ObjectDB instance was leaked at exit (run with `--verbose` for details).
+   at: cleanup (core/object/object.cpp:2535)
+
+=== catalog ===
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+
+PASS incomplete publications stay pending
+PASS real beta.70 descriptor and producer beta.69 preview both pass unchanged
+PASS beta.69 retains its legacy identity and beta.70 derives trusted pairs
+PASS wrong descriptor bytes retain prior verified identity
+PASS moved tag cannot replace authenticated provenance
+PASS replaced archive metadata cannot change an accepted tag
+PASS release discovery follows pagination and filters incompatible and malformed metadata
+PASS only ten distinct compatible versions appear, in numeric SemVer order
+PASS beta.70 aged out but its exact lock still resolves
+PASS the real beta.70 project stays valid outside the picker
+PASS SDK asset redirects reject foreign hosts and cleartext
+PASS stable-first prefers an eligible stable release; opt-in compares both channels
+PASS cancelling an in-flight refresh keeps the verified index
+PASS rate limiting preserves the recent index and observes retry timing
+PASS offline refresh uses cached rows without sending requests
+PASS older exact tag lookup verifies the descriptor without promoting it
+PASS exact tag lookup rejects a lock digest mismatch
+PASS wrong sidecar bytes are refused before asking for ZIP
+PASS wrong ZIP bytes cannot populate the cache
+PASS authenticated index and aged-out exact receipt survive reload
+PASS changed offline receipt fails its seal
+PASS restored receipt resolves the original exact digest
+PASS catalog transitions preserved the real project lock byte for byte
+QA failures=0
+
+=== rename ===
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+WARNING: Could not set V-Sync mode, as changing V-Sync mode is not supported by the graphics driver.
+     at: set_use_vsync (platform/linuxbsd/x11/gl_manager_x11.cpp:372)
+OpenGL API 4.5 (Core Profile) Mesa 25.2.8-0ubuntu0.24.04.5 - Compatibility - Using Device: Mesa - llvmpipe (LLVM 20.1.2, 256 bits)
+
+PASS corrected native IDE pack starts
+PASS beta.70 discovery settles before the rename test
+PASS rename fixture starts with verified beta.70
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+
+PASS managed rename fixture builds with the same verified beta.70 worker
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+
+PASS source queries resolve the GGX handler and its declaration
+Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org
+
+PASS application rename qualifies the built source inventory and returns a guarded preview
+  rename summary Rename increment · 2 changes in 1 files · applies as unsaved drafts
+QA failures=0
+WARNING: 1 ObjectDB instance was leaked at exit (run with `--verbose` for details).
+   at: cleanup (core/object/object.cpp:2535)

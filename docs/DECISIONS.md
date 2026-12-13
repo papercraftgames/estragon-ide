@@ -1135,7 +1135,7 @@ the current source independently of the selected toolchain's installation.
 
 ## ADR 0043 · Project SDK catalog registration
 
-**Status:** Proposed for owner review in [#122](https://github.com/papercraftgames/estragon-ide/issues/122).
+**Status:** Merged in #123. The recurring registration procedure is superseded by ADR 0044.
 
 A compatible project SDK release is an append-only catalog change backed by
 its published archive, checksum, tagged source inventory and native protocol
@@ -1147,5 +1147,21 @@ Existing project locks change through explicit activation.
 Host SDK adoption requires its own review when the IDE needs host-side
 features or changes to its worker contracts. The beta.69 project registration
 uses the independent beta.68 host and original seed in the published beta.12
-client. [Maintainer procedure](../catalog/README.md#register-a-compatible-project-sdk) ·
-[Native evidence](evidence/ide-sdk-catalog-122/README.md)
+client. [Legacy procedure and native evidence](evidence/ide-sdk-catalog-122/README.md)
+
+## ADR 0044 · Publisher-owned project SDK discovery
+
+**Status:** Proposed in [#124](https://github.com/papercraftgames/estragon-ide/issues/124).
+
+SDK publication attaches a versioned descriptor after the ZIP and
+checksum. The IDE authenticates the GitHub release metadata and resolves
+the exact tag before caching the descriptor identity. It derives native
+pairs by matching the declared protocols and exact engine version against
+existing adapters and reviewed Godot pins. The publisher does not control
+the IDE host SDK or engine and template hashes.
+
+The ten-version index controls the normal picker. Individually authenticated
+exact receipts are retained for historical locks and the exact-tag endpoint
+recovers a missing receipt online. A normal refresh preserves earlier
+verified identities and setup continues to require exact ZIP validation
+and explicit project activation. [Evidence](evidence/ide-sdk-discovery-124/README.md)

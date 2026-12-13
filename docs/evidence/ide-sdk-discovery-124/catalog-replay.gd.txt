@@ -1,0 +1,238 @@
+extends SceneTree
+
+const Catalog = preload("res://src/generated/ReleaseCatalog.gd")
+const Files = preload("res://src/generated/ProjectFiles.gd")
+const Store = preload("res://src/generated/CatalogStore.gd")
+const Platform = preload("res://src/generated/HostPlatform.gd")
+const Projects = preload("res://src/generated/Projects.gd")
+const LIVE = "v0.1.0-beta.70"
+const PREVIEW = "v0.1.0-beta.69"
+
+class FixtureClient extends "res://src/generated/ReleaseClient.gd":
+    var routes := {}
+    var calls: Array[String] = []
+    var result := ""
+    var exact_result := ""
+    var failures: Array[String] = []
+
+    func start(kind: String, url: String, _limit: int, _headers: PackedStringArray = [], _redirected: bool = false) -> void:
+        phase = kind
+        calls.append(url)
+        request = HTTPRequest.new()
+        add_child(request)
+        var entry: Array = routes.get(url, [404, PackedByteArray(), PackedStringArray()])
+        completed.call_deferred(HTTPRequest.RESULT_SUCCESS, entry[0], entry[2], entry[1], request)
+
+    func reply(url: String, data: Variant) -> void:
+        routes[url] = [200, data if data is PackedByteArray else JSON.stringify(data).to_utf8_buffer(), PackedStringArray()]
+
+    func done(note: String) -> void:
+        result = note
+
+    func exact_done(_tag: String, note: String) -> void:
+        exact_result = note
+
+var client: FixtureClient
+var fixture_dir: String
+var failures := 0
+
+func _initialize() -> void:
+    run.call_deferred()
+
+func check(label: String, passed: bool) -> void:
+    print("PASS " if passed else "FAIL ", label)
+    if not passed:
+        failures += 1
+
+func until(predicate: Callable) -> bool:
+    var deadline := Time.get_ticks_msec() + 4000
+    while Time.get_ticks_msec() < deadline:
+        if predicate.call():
+            return true
+        await process_frame
+    return false
+
+func asset(tag: String, value: Dictionary) -> Dictionary:
+    return {"name": value.name, "size": value.bytes, "digest": "sha256:" + value.sha256, "state": "uploaded",
+        "browser_download_url": Catalog.ASSETS + tag + "/" + value.name}
+
+func offer(body: PackedByteArray, incomplete := false, wrong_commit := false, annotated := false) -> Dictionary:
+    var value: Dictionary = JSON.parse_string(body.get_string_from_utf8())
+    var tag: String = value.tag
+    var ref := {"ref": "refs/tags/" + tag, "object": {"type": "commit", "sha": value.commit if not wrong_commit else "0".repeat(40)}}
+    var descriptor_url := Catalog.ASSETS + tag + "/" + Catalog.DESCRIPTOR
+    var descriptor := {"name": Catalog.DESCRIPTOR, "bytes": body.size(), "sha256": Files.sha(body)}
+    var row := {"tag_name": tag, "draft": false, "prerelease": true, "published_at": "fixture",
+        "assets": [asset(tag, value.archive), asset(tag, value.checksum)]}
+    if not incomplete:
+        row.assets.append(asset(tag, descriptor))
+    if annotated:
+        var tag_sha := "a".repeat(40)
+        client.reply(Catalog.REPO_API + "/git/tags/" + tag_sha, {"sha": tag_sha, "object": ref.object})
+        ref.object = {"type": "tag", "sha": tag_sha}
+    client.reply(Catalog.REPO_API + "/git/ref/tags/" + tag, ref)
+    client.reply(descriptor_url, body)
+    client.reply(Catalog.API + "/tags/" + tag, row)
+    return row
+
+func synthetic(source: Dictionary, version: int) -> Dictionary:
+    var value := source.duplicate(true)
+    value.version = "0.1.0-beta.%d" % version
+    value.tag = "v" + value.version
+    value.archive.name = Catalog.asset_name(value.tag)
+    value.checksum.name = value.archive.name + ".sha256"
+    return value
+
+func listing(page: int, rows: Array) -> void:
+    client.reply("%s?per_page=%d&page=%d" % [Catalog.API, Catalog.PAGE_SIZE, page], rows)
+
+func refresh_and_wait() -> bool:
+    client.result = ""
+    client.store.fetched_at = int(Time.get_unix_time_from_system())
+    client.refresh(true)
+    return await until(func(): return not client.result.is_empty())
+
+func run() -> void:
+    fixture_dir = OS.get_environment("ESTRAGON_DISCOVERY_FIXTURES")
+    client = FixtureClient.new()
+    root.add_child(client)
+    client.initialize(false)
+    client.catalog_ready.connect(client.done)
+    client.exact_ready.connect(client.exact_done)
+    client.failed.connect(func(message): client.failures.append(message))
+
+    var live_bytes := FileAccess.get_file_as_bytes(fixture_dir.path_join("beta70.json"))
+    var preview_bytes := FileAccess.get_file_as_bytes(fixture_dir.path_join("beta69-preview.json"))
+    var source: Dictionary = JSON.parse_string(live_bytes.get_string_from_utf8())
+    var live := offer(live_bytes)
+    listing(1, [offer(preview_bytes, true), offer(live_bytes, true)])
+    check("incomplete publications stay pending", await refresh_and_wait() and Catalog.publisher_pin(LIVE).is_empty())
+
+    listing(1, [offer(preview_bytes, false, false, true), live])
+    check("real beta.70 descriptor and producer beta.69 preview both pass unchanged", await refresh_and_wait()
+        and Catalog.publisher_pin(LIVE).commit == source.commit and not Catalog.publisher_pin(PREVIEW).is_empty())
+    check("beta.69 retains its legacy identity and beta.70 derives trusted pairs", Catalog.sdk(PREVIEW).size() == 3
+        and Catalog.exact(LIVE, Platform.pin()).get("verification") == "publisher"
+        and Catalog.recommend(Platform.key(), false).tag == LIVE)
+
+    var wrong_body := live_bytes.duplicate()
+    wrong_body[0] = 0
+    client.reply(Catalog.ASSETS + LIVE + "/" + Catalog.DESCRIPTOR, wrong_body)
+    check("wrong descriptor bytes retain prior verified identity", await refresh_and_wait()
+        and client.result.contains("could not be verified") and Catalog.publisher_pin(LIVE).commit == source.commit)
+    var wrong_tag := offer(live_bytes, false, true)
+    listing(1, [wrong_tag])
+    check("moved tag cannot replace authenticated provenance", await refresh_and_wait()
+        and client.result.contains("could not be verified") and Catalog.publisher_pin(LIVE).commit == source.commit)
+    var replaced := source.duplicate(true)
+    replaced.archive.sha256 = "b".repeat(64)
+    listing(1, [offer(JSON.stringify(replaced).to_utf8_buffer())])
+    check("replaced archive metadata cannot change an accepted tag", await refresh_and_wait()
+        and client.result.contains("could not be verified") and Catalog.publisher_pin(LIVE).sha256 == source.archive.sha256)
+
+    var page := [offer(live_bytes)]
+    for version in range(71, 84):
+        page.append(offer(JSON.stringify(synthetic(source, version)).to_utf8_buffer()))
+    var unsupported := synthetic(source, 199)
+    unsupported.compatibility.protocols.live = 2
+    page.append(offer(JSON.stringify(unsupported).to_utf8_buffer()))
+    var foreign := synthetic(source, 198)
+    foreign.compatibility.engines = ["9.0.stable.official.000000000"]
+    page.append(offer(JSON.stringify(foreign).to_utf8_buffer()))
+    var malformed := synthetic(source, 197)
+    malformed.schema = 2
+    page.append(offer(JSON.stringify(malformed).to_utf8_buffer()))
+    var redirected := offer(JSON.stringify(synthetic(source, 196)).to_utf8_buffer())
+    redirected.assets[0].browser_download_url = "https://example.invalid/archive.zip"
+    page.append(redirected)
+    while page.size() < Catalog.PAGE_SIZE:
+        page.append({"tag_name": "draft-or-incomplete", "draft": true})
+    listing(1, page)
+    listing(2, [offer(JSON.stringify(synthetic(source, 101)).to_utf8_buffer())])
+    check("release discovery follows pagination and filters incompatible and malformed metadata", await refresh_and_wait()
+        and client.calls.has(Catalog.API + "?per_page=25&page=2")
+        and not client.calls.has(Catalog.ASSETS + "v0.1.0-beta.196/" + Catalog.DESCRIPTOR)
+        and Catalog.publisher_pin("v0.1.0-beta.199").is_empty() and Catalog.publisher_pin("v0.1.0-beta.198").is_empty()
+        and Catalog.publisher_pin("v0.1.0-beta.197").is_empty())
+    var recent := Catalog.normal_pairs(Platform.key(), true)
+    check("only ten distinct compatible versions appear, in numeric SemVer order", recent.size() == 10
+        and recent.front().tag == "v0.1.0-beta.101" and recent.back().tag == "v0.1.0-beta.75"
+        and Catalog.publisher_recent.size() == 10)
+    check("beta.70 aged out but its exact lock still resolves", not recent.any(func(pair): return pair.tag == LIVE)
+        and Catalog.exact(LIVE, Platform.pin()).sdk.sha256 == source.archive.sha256)
+    var older_project := OS.get_environment("ESTRAGON_DISCOVERY_PROJECTS").path_join("Upgrade Counter")
+    var lock_path := older_project.path_join(Projects.MANIFEST)
+    var original_lock := FileAccess.get_file_as_bytes(lock_path)
+    var older := Projects.manifest(older_project)
+    check("the real beta.70 project stays valid outside the picker", not older.is_empty() and older.sdk.tag == LIVE
+        and Projects.Archive.audit(older_project.path_join(Projects.LAYOUT), older.sdk.files))
+    check("SDK asset redirects reject foreign hosts and cleartext", client.asset_redirect(
+        PackedStringArray(["Location: https://example.invalid/asset"])).is_empty()
+        and client.asset_redirect(PackedStringArray(["Location: http://release-assets.githubusercontent.com/asset"])).is_empty())
+
+    var legacy := Catalog.current().duplicate(true)
+    var sample: Dictionary = legacy.sdks[PREVIEW].duplicate()
+    sample.tag = "v0.0.1"
+    legacy.sdks[sample.tag] = sample
+    var pinned: Dictionary = legacy.pairs[Catalog.pair_key(PREVIEW, Platform.key(), Platform.pin().version)].duplicate()
+    pinned.sdk = sample.tag
+    legacy.pairs[Catalog.pair_key(sample.tag, Platform.key(), Platform.pin().version)] = pinned
+    var prior := Catalog.reviewed
+    Catalog.reviewed = legacy
+    check("stable-first prefers an eligible stable release; opt-in compares both channels", Catalog.recommend(Platform.key(), false).tag == sample.tag
+        and Catalog.recommend(Platform.key(), true).tag == "v0.1.0-beta.101")
+    Catalog.reviewed = prior
+
+    var first_page := Catalog.API + "?per_page=25&page=1"
+    client.result = ""
+    client.refresh(true)
+    client.cancel()
+    await process_frame
+    check("cancelling an in-flight refresh keeps the verified index", client.result.is_empty()
+        and Catalog.publisher_recent.size() == 10 and client.phase.is_empty())
+    client.routes[first_page] = [429, PackedByteArray(), PackedStringArray(["Retry-After: 77"])]
+    check("rate limiting preserves the recent index and observes retry timing", await refresh_and_wait()
+        and client.retry_after >= 77 and client.catalog_failure and Catalog.publisher_recent.size() == 10)
+    var requests := client.calls.size()
+    client.offline = true
+    client.refresh()
+    check("offline refresh uses cached rows without sending requests", requests == client.calls.size()
+        and not Catalog.exact(LIVE, Platform.pin()).is_empty())
+    client.offline = false
+    client.resolve_exact({"sdk": {"tag": LIVE, "sha256": source.archive.sha256}, "engine": Platform.pin()})
+    check("older exact tag lookup verifies the descriptor without promoting it", await until(func(): return client.phase.is_empty())
+        and client.exact_result.is_empty() and client.calls.has(Catalog.API + "/tags/" + LIVE)
+        and Catalog.publisher_recent.size() == 10 and not Catalog.publisher_recent.has(LIVE))
+    client.exact_result = ""
+    client.resolve_exact({"sdk": {"tag": LIVE, "sha256": "b".repeat(64)}, "engine": Platform.pin()})
+    check("exact tag lookup rejects a lock digest mismatch", await until(func(): return not client.exact_result.is_empty())
+        and Catalog.exact(LIVE, Platform.pin()).sdk.sha256 == source.archive.sha256)
+
+    var tag_url := Catalog.zip_url(LIVE)
+    var sidecar := FileAccess.get_file_as_bytes(fixture_dir.path_join(source.checksum.name))
+    var zip := FileAccess.get_file_as_bytes(fixture_dir.path_join(source.archive.name))
+    client.reply(tag_url + ".sha256", "bad sidecar".to_utf8_buffer())
+    client.acquire({"tag": LIVE, "available": true}, "")
+    check("wrong sidecar bytes are refused before asking for ZIP", await until(func(): return client.failures.size() == 1)
+        and not client.calls.has(tag_url))
+    client.reply(tag_url + ".sha256", sidecar)
+    zip[120] ^= 1
+    client.reply(tag_url, zip)
+    client.acquire({"tag": LIVE, "available": true}, "")
+    check("wrong ZIP bytes cannot populate the cache", await until(func(): return client.failures.size() == 2)
+        and not client.cached(LIVE))
+
+    var restored := Store.new(client.cache)
+    check("authenticated index and aged-out exact receipt survive reload", restored.publisher_fetched_at > 0
+        and Catalog.publisher_recent.size() == 10 and Catalog.publisher_pin(LIVE).sha256 == source.archive.sha256)
+    var receipt := restored.publisher_file(LIVE)
+    var original := FileAccess.get_file_as_bytes(receipt)
+    var modified := original.get_string_from_utf8().replace(source.archive.sha256, "c".repeat(64))
+    check("changed offline receipt fails its seal", Files.write_atomic(receipt, modified.to_utf8_buffer())
+        and Catalog.publisher_pin(LIVE).is_empty())
+    check("restored receipt resolves the original exact digest", Files.write_atomic(receipt, original)
+        and Catalog.publisher_pin(LIVE).sha256 == source.archive.sha256)
+    check("catalog transitions preserved the real project lock byte for byte", not original_lock.is_empty()
+        and FileAccess.get_file_as_bytes(lock_path) == original_lock)
+    print("QA failures=", failures)
+    quit(mini(failures, 1))
