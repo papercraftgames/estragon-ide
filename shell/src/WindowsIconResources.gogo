@@ -1,0 +1,60 @@
+extends RefCounted
+
+const Icons = preload("IconArtwork.gd")
+
+static func directory(bytes: PackedByteArray, offset: int) -> Dictionary:
+    var entries := {}
+    if offset < 0 or offset + 16 > bytes.size():
+        return entries
+    var count := bytes.decode_u16(offset + 12) + bytes.decode_u16(offset + 14)
+    if count > 256 or offset + 16 + count * 8 > bytes.size():
+        return entries
+    for index in count:
+        var row := offset + 16 + index * 8
+        entries[bytes.decode_u32(row)] = bytes.decode_u32(row + 4)
+    return entries
+
+static func children(bytes: PackedByteArray, target: int) -> Dictionary:
+    return directory(bytes, target & 0x7fffffff) if target & 0x80000000 else {}
+
+static func payload(bytes: PackedByteArray, target: int, rva: int) -> PackedByteArray:
+    var languages := children(bytes, target)
+    if languages.size() != 1:
+        return PackedByteArray()
+    var offset: int = languages.values()[0]
+    if offset + 16 > bytes.size():
+        return PackedByteArray()
+    var start := bytes.decode_u32(offset) - rva
+    var finish := start + bytes.decode_u32(offset + 4)
+    return bytes.slice(start, finish) if start >= 0 and finish <= bytes.size() else PackedByteArray()
+
+static func frames(bytes: PackedByteArray, rva: int) -> Dictionary:
+    var top := directory(bytes, 0)
+    var groups := children(bytes, top.get(14, 0))
+    var images := children(bytes, top.get(3, 0))
+    if groups.size() != 1:
+        return {}
+    var group := payload(bytes, groups.values()[0], rva)
+    if group.size() != 6 + 14 * Icons.WINDOWS_SIZES.size() or group.decode_u32(0) != 0x10000 \
+            or group.decode_u16(4) != Icons.WINDOWS_SIZES.size():
+        return {}
+    var result := {}
+    for index in Icons.WINDOWS_SIZES.size():
+        var offset := 6 + index * 14
+        var width := 256 if group[offset] == 0 else int(group[offset])
+        if width not in Icons.WINDOWS_SIZES or group[offset] != group[offset + 1] or result.has(width):
+            return {}
+        var data := payload(bytes, images.get(group.decode_u16(offset + 12), 0), rva)
+        if data.is_empty() or data.size() != group.decode_u32(offset + 8):
+            return {}
+        var image := Image.new()
+        if Icons.png_size(data) == Vector2i(width, width):
+            if image.load_png_from_buffer(data) != OK:
+                return {}
+        else:
+            image = Icons.dib(data, width)
+            if image == null:
+                return {}
+        image.convert(Image.FORMAT_RGBA8)
+        result[width] = image
+    return result

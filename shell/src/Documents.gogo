@@ -1,6 +1,8 @@
 extends RefCounted
 
 const Files = preload("ProjectFiles.gd")
+const Policy = preload("DocumentPolicy.gd")
+const Settings = preload("ProjectSettingsFile.gd")
 const Tree = preload("SourceTree.gd")
 const Projects = preload("Projects.gd")
 const Application = preload("ApplicationInventory.gd")
@@ -58,7 +60,7 @@ func read_draft(file: String, path: String = "") -> Dictionary:
     if bytes.is_empty() or value.to_utf8_buffer() != bytes or json.parse(value) != OK:
         return {}
     var draft: Variant = json.data
-    if not draft is Dictionary or not Tree.valid(draft.get("path")) or (not path.is_empty() and path != draft.path) \
+    if not draft is Dictionary or not editable_path(draft.get("path")) or (not path.is_empty() and path != draft.path) \
             or not draft.get("disk") is String or not draft.get("text") is String:
         return {}
     var key: String = draft.path.sha256_text()
@@ -101,7 +103,8 @@ func recoverable(path: String) -> Dictionary:
 
 func disk_hash(path: String) -> String:
     var absolute := root.path_join(path)
-    if not Tree.valid(path) or not Files.safe_path(absolute) or not FileAccess.file_exists(absolute):
+    if not editable_path(path) or not Files.safe_path(absolute) or not FileAccess.file_exists(absolute) \
+            or FileAccess.get_size(absolute) > Tree.MAX_SOURCE:
         return ""
     return FileAccess.get_sha256(absolute)
 
@@ -110,7 +113,7 @@ func read_source(path: String, digest: String) -> Dictionary:
         return {}
     var bytes := Files.read_bytes(root.path_join(path), Tree.MAX_SOURCE)
     var text := bytes.get_string_from_utf8()
-    if Files.sha(bytes) != digest or text.to_utf8_buffer() != bytes:
+    if Files.sha(bytes) != digest or not Policy.valid_text(bytes, text):
         return {}
     var visible := editor_text(text)
     var content_digest := visible.sha256_text()
@@ -119,7 +122,7 @@ func read_source(path: String, digest: String) -> Dictionary:
 func open_file(path: String) -> Dictionary:
     if entries.has(path):
         return entries[path]
-    if not Tree.valid(path) or not Files.safe_path(root.path_join(path)):
+    if not editable_path(path) or not Files.safe_path(root.path_join(path)):
         return {}
     var digest := disk_hash(path)
     var source := read_source(path, digest)
@@ -270,7 +273,7 @@ func flush() -> bool:
 
 func search_snapshot(path: String) -> Dictionary:
     var absolute := root.path_join(path)
-    if not Tree.valid(path) or not Files.safe_path(absolute):
+    if not editable_path(path) or not Files.safe_path(absolute):
         return {}
     var current: Dictionary = entries.get(path, {})
     if current.is_empty():
@@ -284,7 +287,7 @@ func search_snapshot(path: String) -> Dictionary:
         return {}
     var bytes := file.get_buffer(file.get_length())
     var source := bytes.get_string_from_utf8()
-    if source.to_utf8_buffer() != bytes or bytes.has(0):
+    if not Policy.valid_text(bytes, source):
         return {}
     var visible := editor_text(source)
     return {"text": visible, "digest": visible.sha256_text(), "disk": Files.sha(bytes)}
@@ -309,7 +312,7 @@ static func authored_bytes(entry: Dictionary, value: String) -> PackedByteArray:
 
 func apply_workspace_edit(edits: Dictionary, guard: Dictionary = {}) -> String:
     if edits.is_empty() or edits.size() > 32:
-        return "A workspace edit must affect 1 to 32 Gogo files."
+        return "A workspace edit must affect 1 to 32 project text files."
     if not acquire():
         return "The project is busy. Refresh the preview and try again."
     var error := publish_workspace_drafts(edits, guard)
@@ -320,6 +323,8 @@ func publish_workspace_drafts(edits: Dictionary, guard: Dictionary) -> String:
     var candidates := {}
     var total := 0
     for path in edits:
+        if not bulk_path(path):
+            return "This document is outside bulk replacement scope: " + path
         var entry := open_file(path)
         var edit: Dictionary = edits[path]
         if entry.is_empty() or entry.conflict or entry.get("orphan", false) or entry.disk != edit.disk \
@@ -477,7 +482,15 @@ func save_locked(paths: Array) -> String:
             persist(path)
             failure = "External change at " + path + ". The disk version and your draft were kept."
             break
+        var original := Files.read_bytes(root.path_join(path), Tree.MAX_SOURCE).get_string_from_utf8()
+        if original.replace("\r\n", "").contains("\r") or (not entry.crlf and original.contains("\r")):
+            failure = "Mixed or unsupported line endings at " + path + ". Your draft was kept."
+            break
         var bytes := authored_bytes(entry, entry.text)
+        if path == Policy.CONFIG:
+            failure = Settings.validate_edit(root, entry.text)
+            if not failure.is_empty():
+                break
         if bytes.size() > Tree.MAX_SOURCE or not persist(path):
             failure = "Save refused at " + path + ". The draft or source size could not be verified."
             break
@@ -534,8 +547,8 @@ func release() -> void:
 func new_file(path: String, text: String) -> String:
     if Projects.library_path(root, path):
         return "The library source path is reserved for dependency management."
-    if not Tree.valid(path) or not Files.safe_path(root.path_join(path)):
-        return "Choose a Gogo path under src, such as src/ui/Panel.gogo."
+    if not bulk_path(path) or not Files.safe_path(root.path_join(path)):
+        return "Choose an authored Gogo or project text path, such as src/ui/Panel.gogo or notes/Plan.md."
     var target := root.path_join(path)
     if FileAccess.file_exists(target) or DirAccess.dir_exists_absolute(target):
         return "That path already exists."
@@ -547,7 +560,7 @@ func new_file(path: String, text: String) -> String:
     if FileAccess.file_exists(temporary):
         DirAccess.remove_absolute(temporary)
     release()
-    return "" if ok else "Could not create the Gogo file."
+    return "" if ok else "Could not create the document."
 
 func change_folder(path: String, destination: String, operation: String) -> String:
     var creating := operation == "new_folder"
@@ -577,8 +590,8 @@ func valid_folder(path: String) -> bool:
 func mutate(path: String, destination: String, entry_path: String, expected: String = "") -> String:
     if Projects.library_path(root, path) or Projects.library_path(root, destination):
         return "Installed library sources are read-only."
-    if not Tree.valid(path) or not destination.is_empty() and not Tree.valid(destination):
-        return "Choose a valid authored Gogo path."
+    if not bulk_path(path) or (not destination.is_empty() and (not bulk_path(destination) or Tree.valid(path) != Tree.valid(destination))):
+        return "Choose a project text path of the same document kind."
     if path == entry_path:
         return "Choose another entry before moving or deleting this file."
     if not acquire():
@@ -594,9 +607,11 @@ func mutate_locked(path: String, destination: String, expected: String) -> Strin
     if project.is_empty() or project.entry == path:
         return "The managed entry changed. Choose another entry before moving or deleting this file."
     var inventory := Tree.inventory(root)
-    if inventory.has("error") or not inventory.sources.has(path):
-        return "The source inventory changed."
-    var digest: String = inventory.sources[path]
+    if inventory.has("error"):
+        return inventory.error
+    var digest := disk_hash(path)
+    if digest.is_empty() or (Tree.valid(path) and inventory.sources.get(path) != digest):
+        return "The document inventory changed."
     var shown: Dictionary = entries.get(path, {})
     if (not expected.is_empty() and digest != expected) or shown.get("disk", digest) != digest:
         return "The source changed since it was opened or selected. Refresh before continuing."
@@ -604,13 +619,15 @@ func mutate_locked(path: String, destination: String, expected: String) -> Strin
     if Files.sha(bytes) != digest:
         return "The source changed while checking the operation."
     var authored := bytes.get_string_from_utf8()
-    if RegEx.create_from_string("(?m)^class_name[ \\t]+").search(authored) != null:
+    if not Policy.valid_text(bytes, authored):
+        return "Only verified UTF-8 project documents can be moved or removed here."
+    if Tree.valid(path) and RegEx.create_from_string("(?m)^class_name[ \\t]+").search(authored) != null:
         return "Files declaring a global class require a coordinated project change."
-    var name := path.get_file().get_basename()
+    var name := path.get_file().get_basename() if Tree.valid(path) else path
     for other in inventory.sources:
         if other != path and FileAccess.get_file_as_string(root.path_join(other)).contains(name):
             return "Possible dependency in " + other + ". Update it before changing this path."
-    if not destination.is_empty() and path.get_base_dir() != destination.get_base_dir():
+    if Tree.valid(path) and not destination.is_empty() and path.get_base_dir() != destination.get_base_dir():
         if authored.contains("load(") or authored.contains('extends "') or authored.contains("extends '"):
             return "Cross-folder move refused because this file may use relative resource paths."
     var target := root.path_join(destination) if not destination.is_empty() else draft_dir.path_join("removed-" + Files.nonce())
@@ -644,3 +661,9 @@ func mutate_locked(path: String, destination: String, expected: String) -> Strin
         return "Source published. The staged copy remains at " + held + "."
     entries.erase(path)
     return ""
+
+static func editable_path(path: Variant) -> bool:
+    return (Tree.valid(path) and not Projects.Library.owns(path)) or path == Policy.CONFIG or Policy.ordinary(path)
+
+static func bulk_path(path: Variant) -> bool:
+    return editable_path(path) and path != Policy.CONFIG

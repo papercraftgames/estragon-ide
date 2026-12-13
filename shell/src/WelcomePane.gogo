@@ -185,9 +185,12 @@ func add_project(item: Dictionary) -> void:
     tile.mouse_filter = Control.MOUSE_FILTER_IGNORE
     line.add_child(tile)
     var icon := TextureRect.new()
-    icon.texture = get_theme_icon("folder", "IdeGlyph")
+    icon.texture = item.get("icon")
+    if icon.texture == null:
+        icon.texture = get_theme_icon("folder", "IdeGlyph")
+    icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
     icon.custom_minimum_size.x = 28
-    icon.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
+    icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
     icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
     tile.add_child(icon)
     var identity := VBoxContainer.new()

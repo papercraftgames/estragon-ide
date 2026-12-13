@@ -1,0 +1,237 @@
+extends RefCounted
+
+const Files = preload("ProjectFiles.gd")
+const Config = preload("NativeProjectConfig.gd")
+const FORMATS := ["png", "webp", "svg"]
+const NATIVE := {"windows.x86_64": "ico", "macos.universal": "icns"}
+const NATIVE_KEYS := {"windows.x86_64": "config/windows_native_icon", "macos.universal": "config/macos_native_icon"}
+const MASTER := "config/icon"
+const MAX_BYTES := 4 * 1024 * 1024
+const MAX_EDGE := 2048
+const WINDOWS_SIZES := [16, 32, 48, 64, 128, 256]
+
+static func configured(config: Dictionary, key: String) -> Dictionary:
+    if config.has("error"):
+        return {"error": config.error}
+    var raw := Config.value(config, "application", key)
+    if raw.is_empty() or raw == '""':
+        return {"path": ""}
+    var value: Variant = JSON.parse_string(raw)
+    if not value is String or not value.begins_with("res://"):
+        return {"error": "Set " + key + " to a project image path beginning with res://."}
+    return {"path": value.trim_prefix("res://")}
+
+static func project_path(relative: String) -> bool:
+    if not relative.begins_with("assets/") or relative != relative.simplify_path() or relative.contains("\\") or relative.contains(":"):
+        return false
+    for part in relative.split("/"):
+        if part.is_empty() or part.begins_with(".") or part != part.strip_edges():
+            return false
+    return true
+
+static func resolve(root: String, config: Dictionary, target: String, override: String = "") -> Dictionary:
+    if not override.is_empty():
+        return read_project(root, override, NATIVE.get(target, ""), "Preset override")
+    if NATIVE_KEYS.has(target):
+        var platform := configured(config, NATIVE_KEYS[target])
+        if platform.has("error"):
+            return platform
+        if not platform.path.is_empty():
+            return read_project(root, platform.path, NATIVE[target], "Platform icon")
+    var master := configured(config, MASTER)
+    if master.has("error"):
+        return master
+    return {"path": "", "origin": "Engine default"} if master.path.is_empty() else read_project(root, master.path, "", "Project icon")
+
+static func read_project(root: String, relative: String, native: String = "", origin: String = "") -> Dictionary:
+    if not project_path(relative):
+        return {"error": "Choose an icon in the project’s assets folder: " + relative}
+    var result := read_image(root.path_join(relative), native)
+    if result.has("error"):
+        result.error = relative + " · " + result.error
+    result.path = relative
+    result.origin = origin
+    return result
+
+static func read_image(path: String, native: String = "") -> Dictionary:
+    var bytes := Files.read_bytes(path, MAX_BYTES)
+    if bytes.is_empty():
+        return {"error": "The icon is missing, a symlink, empty or over 4 MiB."}
+    var format := path.get_extension().to_lower()
+    if not native.is_empty() and format == native:
+        var record := ico(bytes) if native == "ico" else icns(bytes)
+        if record.has("error"):
+            return record
+        return {"image": record.image, "format": format, "sha": Files.sha(bytes), "sizes": record.sizes}
+    if format not in FORMATS:
+        return {"error": "Choose PNG, WebP or SVG artwork." if native.is_empty() else "Choose raster or SVG artwork, or a validated " + native.to_upper() + " icon."}
+    var image := Image.new()
+    var status := ERR_INVALID_DATA
+    match format:
+        "png":
+            if bounded(png_size(bytes)):
+                status = image.load_png_from_buffer(bytes)
+        "webp":
+            if bounded(webp_size(bytes)):
+                status = image.load_webp_from_buffer(bytes)
+        "svg":
+            if safe_svg(bytes):
+                status = image.load_svg_from_buffer(bytes)
+    if status != OK or image.is_empty() or not bounded(image.get_size()):
+        return {"error": "Use a decodable static image up to 2048 × 2048. SVG artwork must be self-contained."}
+    return {"image": image, "format": format, "sha": Files.sha(bytes)}
+
+static func bounded(size: Vector2i) -> bool:
+    return size.x >= 1 and size.y >= 1 and size.x <= MAX_EDGE and size.y <= MAX_EDGE
+
+static func be32(bytes: PackedByteArray, offset: int) -> int:
+    return (bytes[offset] << 24) | (bytes[offset + 1] << 16) | (bytes[offset + 2] << 8) | bytes[offset + 3]
+
+static func png_size(bytes: PackedByteArray) -> Vector2i:
+    if bytes.size() < 33 or bytes.slice(0, 8).hex_encode() != "89504e470d0a1a0a" or bytes.slice(12, 16).get_string_from_ascii() != "IHDR":
+        return Vector2i.ZERO
+    return Vector2i(be32(bytes, 16), be32(bytes, 20))
+
+static func webp_size(bytes: PackedByteArray) -> Vector2i:
+    if bytes.size() < 30 or bytes.slice(0, 4).get_string_from_ascii() != "RIFF" \
+            or bytes.slice(8, 12).get_string_from_ascii() != "WEBP":
+        return Vector2i.ZERO
+    match bytes.slice(12, 16).get_string_from_ascii():
+        "VP8X":
+            if bytes[20] & 2:
+                return Vector2i.ZERO
+            return Vector2i(1 + (bytes.decode_u32(24) & 0xffffff), 1 + (bytes.decode_u32(26) >> 8))
+        "VP8L":
+            if bytes[20] == 0x2f:
+                var dimensions := bytes.decode_u32(21)
+                return Vector2i((dimensions & 0x3fff) + 1, ((dimensions >> 14) & 0x3fff) + 1)
+        "VP8 ":
+            if bytes.slice(23, 26).hex_encode() == "9d012a":
+                return Vector2i(bytes.decode_u16(26) & 0x3fff, bytes.decode_u16(28) & 0x3fff)
+    return Vector2i.ZERO
+
+static func safe_svg(bytes: PackedByteArray) -> bool:
+    if bytes.size() > 256 * 1024:
+        return false
+    var text := bytes.get_string_from_utf8()
+    if text.to_utf8_buffer() != bytes or RegEx.create_from_string("(?i)<!|<\\?[^x]|<\\?xml[^ ]|@import").search(text) != null:
+        return false
+    var parser := XMLParser.new()
+    if parser.open_buffer(bytes) != OK:
+        return false
+    var root_seen := false
+    var count := 0
+    var local_url := RegEx.create_from_string(r'(?i)url\(\s*["\x27]?(#[A-Za-z_][\w:.-]*)["\x27]?\s*\)')
+    while parser.read() == OK:
+        if parser.get_node_type() != XMLParser.NODE_ELEMENT:
+            continue
+        count += 1
+        var tag := parser.get_node_name().to_lower()
+        if count > 2048 or tag in ["script", "image", "foreignobject", "style", "iframe", "filter"]:
+            return false
+        for i in parser.get_attribute_count():
+            var name := parser.get_attribute_name(i).to_lower()
+            var value := parser.get_attribute_value(i).strip_edges()
+            if name.begins_with("on") or name == "xml:base" or (name.get_slice(":", name.get_slice_count(":") - 1) == "href" and not value.begins_with("#")):
+                return false
+            if value.contains("\\") or local_url.sub(value, "", true).to_lower().contains("url"):
+                return false
+        if not root_seen:
+            if tag != "svg":
+                return false
+            var width := parser.get_named_attribute_value_safe("width").trim_suffix("px")
+            var height := parser.get_named_attribute_value_safe("height").trim_suffix("px")
+            var viewbox := parser.get_named_attribute_value_safe("viewBox").replace(",", " ").split(" ", false)
+            if width.is_empty() and viewbox.size() == 4:
+                width = viewbox[2]
+            if height.is_empty() and viewbox.size() == 4:
+                height = viewbox[3]
+            if not width.is_valid_float() or not height.is_valid_float() or not bounded(Vector2i(ceilf(width.to_float()), ceilf(height.to_float()))):
+                return false
+            root_seen = true
+    return root_seen
+
+static func ico(bytes: PackedByteArray) -> Dictionary:
+    var issue := {"error": "ICO needs valid 16, 32, 48, 64, 128 and 256 px frames."}
+    if bytes.size() < 6 or bytes.decode_u32(0) != 0x10000:
+        return issue
+    var count := bytes.decode_u16(4)
+    if count < 1 or count > 32 or 6 + 16 * count > bytes.size():
+        return issue
+    var images := {}
+    for i in count:
+        var slot := 6 + i * 16
+        var width := 256 if bytes[slot] == 0 else int(bytes[slot])
+        var height := 256 if bytes[slot + 1] == 0 else int(bytes[slot + 1])
+        var size := bytes.decode_u32(slot + 8)
+        var offset := bytes.decode_u32(slot + 12)
+        if offset < 6 + 16 * count or size < 33 or offset + size > bytes.size() or width != height:
+            return issue
+        var frame := bytes.slice(offset, offset + size)
+        var image := Image.new()
+        if png_size(frame) == Vector2i(width, width):
+            if image.load_png_from_buffer(frame) != OK:
+                return issue
+        else:
+            image = dib(frame, width)
+            if image == null:
+                return issue
+        images[width] = image
+    for size in WINDOWS_SIZES:
+        if not images.has(size):
+            return issue
+    return {"image": images[256], "sizes": WINDOWS_SIZES, "frames": images}
+
+static func dib(bytes: PackedByteArray, edge: int) -> Image:
+    var pixels := edge * edge * 4
+    if bytes.size() < 40 + pixels or bytes.decode_u32(0) != 40 or bytes.decode_u32(4) != edge \
+            or bytes.decode_u32(8) != edge * 2 or bytes.decode_u16(12) != 1 \
+            or bytes.decode_u16(14) != 32 or bytes.decode_u32(16) != 0:
+        return null
+    var rgba := PackedByteArray()
+    rgba.resize(pixels)
+    for y in edge:
+        for x in edge:
+            var start := 40 + ((edge - y - 1) * edge + x) * 4
+            var end := (edge * y + x) * 4
+            rgba[end] = bytes[start + 2]
+            rgba[end + 1] = bytes[start + 1]
+            rgba[end + 2] = bytes[start]
+            rgba[end + 3] = bytes[start + 3]
+    return Image.create_from_data(edge, edge, false, Image.FORMAT_RGBA8, rgba)
+
+static func icns(bytes: PackedByteArray) -> Dictionary:
+    var issue := {"error": "ICNS needs a complete container with at least one valid PNG icon frame."}
+    if bytes.size() < 16 or bytes.slice(0, 4).get_string_from_ascii() != "icns" or be32(bytes, 4) != bytes.size():
+        return issue
+    var sizes := []
+    var largest: Image
+    var offset := 8
+    while offset + 8 <= bytes.size():
+        var length := be32(bytes, offset + 4)
+        if length < 8 or offset + length > bytes.size():
+            return issue
+        var block := bytes.slice(offset + 8, offset + length)
+        var dims := png_size(block)
+        if bounded(dims) and dims.x == dims.y and dims.x in [16, 32, 64, 128, 256, 512, 1024]:
+            var image := Image.new()
+            if image.load_png_from_buffer(block) != OK:
+                return issue
+            sizes.append(dims.x)
+            if largest == null or largest.get_width() < dims.x:
+                largest = image
+        offset += length
+    return issue if offset != bytes.size() or largest == null else {"image": largest, "sizes": sizes}
+
+static func square(image: Image, edge: int) -> Image:
+    var size := image.get_size()
+    var scale := float(edge) / maxi(size.x, size.y)
+    var fitted := Vector2i((Vector2(size) * scale).round()).max(Vector2i.ONE)
+    var copy := image.duplicate() as Image
+    copy.convert(Image.FORMAT_RGBA8)
+    copy.resize(fitted.x, fitted.y, Image.INTERPOLATE_LANCZOS)
+    if fitted.x == fitted.y:
+        return copy
+    var result := Image.create_empty(edge, edge, false, Image.FORMAT_RGBA8)
+    result.blit_rect(copy, Rect2i(Vector2i.ZERO, fitted), (Vector2i(edge, edge) - fitted) / 2)
+    return result

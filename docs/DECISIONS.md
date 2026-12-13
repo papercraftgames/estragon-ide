@@ -1037,3 +1037,36 @@ transform animation does not change ID identity. Changes to ID
 declarations or generated signals follow the existing Live View contract
 and require a normal Build and Restart.
 [Release and native evidence](evidence/ide-sdk-108/README.md)
+
+## ADR 0039 · Authored native settings and project text
+
+**Proposed in #114.** In a managed project, the saved `project.godot` is
+the authority for the effective native settings. The manifest remains
+the authority for the Gogo entry, toolchain and dependency locks.
+Existing portable manifest settings seed recovery when the native file
+is absent. Ordinary draft and disk revision checks apply to the native
+file. Graphical settings patch the captured native revision, preserve
+unrelated records and comments, and stop on a raw draft or external
+edit. The managed launcher, configuration version, autoloads, editor
+plugins and alternate native settings files remain protected.
+Project-wide replacement excludes `project.godot`. Compile, language
+and Designer eligibility still follow the managed Gogo source scope.
+
+## ADR 0040 · Native Preview geometry and application identity
+
+**Proposed in #114.** For 2D Preview, use the project process’s native
+Window geometry, stretch transform and logical viewport. Stream a
+bounded image of that viewport and map input back to its native layout
+coordinates. Fit resets the entry’s canvas transform. 3D keeps the
+existing Designer camera. Custom system windows and XR are outside the
+single-viewport preview.
+
+The project master is `application/config/icon`. A native platform icon
+takes precedence for its target, and a preset’s explicit selection
+takes precedence for that export. Blank presets inherit. The isolated
+export snapshot carries the original effective asset and bounded raster
+artwork for native startup. Godot embeds the Windows and macOS icon
+resources. Linux artifacts carry the portable PNG. The export stage
+keeps originals intact and checks configured artwork before publication.
+
+[Evidence and remaining checks](evidence/ide-batch-05/README.md)

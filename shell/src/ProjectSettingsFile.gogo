@@ -1,5 +1,7 @@
 extends RefCounted
 
+const Icons = preload("IconArtwork.gd")
+const Files = preload("ProjectFiles.gd")
 const Config = preload("NativeProjectConfig.gd")
 const Actions = preload("ProjectInputMap.gd")
 const DEFAULTS := {"width": 960, "height": 650, "renderer": "gl_compatibility", "action_key": 0}
@@ -72,13 +74,93 @@ static func runtime_value(field: Dictionary, config: Dictionary) -> Variant:
     var parsed: Variant = JSON.parse_string(raw)
     return parsed if runtime_valid(field, parsed) else null
 
-static func generate(root: String, record: Dictionary, restore_input: bool = false) -> String:
-    var config := Config.read(root)
+static func validate_edit(root: String, text: String) -> String:
+    if text.to_utf8_buffer().size() > Config.MAX_BYTES:
+        return "Project configuration exceeds the supported size."
+    for file in ["override.cfg", "project.binary"]:
+        var path := root.path_join(file)
+        if not Files.safe_path(path) or FileAccess.file_exists(path) or DirAccess.dir_exists_absolute(path):
+            return "Remove the configuration override " + file + " before using managed project settings."
+    var config := Config.index(text)
     if config.has("error"):
         return config.error
-    if Config.value(config, "", "config_version") != "5" or Config.value(config, "application", "run/main_scene") != JSON.stringify(SCENE) \
-            or config.sections.has("editor_plugins") or config.sections.has("autoload"):
-        return "The project configuration changed its managed launch or enabled unsupported plugins or autoloads."
+    if Config.value(config, "", "config_version") != "5" or Config.value(config, "application", "run/main_scene") != JSON.stringify(SCENE):
+        return "The managed launcher and native configuration version must stay unchanged."
+    if config.sections[""].rows.size() != 1:
+        return "Native settings must belong to a named section."
+    var literals := RegEx.create_from_string(r'"(?:\\.|[^"\\])*"|;[^\n]*')
+    var constructors := RegEx.create_from_string("([A-Za-z_][A-Za-z_0-9]*)\\s*[(\\[]")
+    var input_object := RegEx.create_from_string(r"\GObject\s*\(\s*([A-Za-z_][A-Za-z_0-9]*)")
+    var input_script := RegEx.create_from_string(r'"script"\s*:\s*(?!null\b)')
+    for section in config.sections:
+        for key in config.sections[section].rows:
+            var qualified: String = section.path_join(key)
+            if section == "application" and key == "run/main_scene":
+                continue
+            if qualified.begins_with("autoload/") or qualified.begins_with("editor_plugins/") \
+                    or qualified.begins_with("application/run/main_scene") or qualified.begins_with("application/run/main_loop_type"):
+                return "This setting would change the managed launch or enable unsupported plugins or autoloads: " + qualified
+            for icon_key in [Icons.MASTER, Icons.NATIVE_KEYS["windows.x86_64"], Icons.NATIVE_KEYS["macos.universal"]]:
+                if qualified.begins_with("application/" + icon_key + "."):
+                    return "Use the project icon or an explicit platform or export icon instead of a feature-tagged icon."
+            var raw := Config.value(config, section, key)
+            if raw.is_empty():
+                return "Missing value for " + qualified + "."
+            var safe := literals.sub(raw, '""', true)
+            for match_value in constructors.search_all(safe):
+                var kind := match_value.get_string(1)
+                if kind == "Object" and section == "input":
+                    var native_event := input_object.search(safe, match_value.get_start())
+                    if native_event != null and ClassDB.is_parent_class(native_event.get_string(1), "InputEvent") and input_script.search(raw) == null:
+                        continue
+                if kind not in ["Vector2", "Vector2i", "Vector3", "Vector3i", "Vector4", "Vector4i",
+                        "Rect2", "Rect2i", "Color", "Transform2D", "Transform3D", "Projection", "AABB",
+                        "Quaternion", "Basis", "Plane", "NodePath", "Dictionary", "Array", "String",
+                        "StringName", "int", "float", "bool", "Variant", "PackedByteArray",
+                        "PackedInt32Array", "PackedInt64Array", "PackedFloat32Array", "PackedFloat64Array",
+                        "PackedStringArray", "PackedVector2Array", "PackedVector3Array", "PackedVector4Array", "PackedColorArray"]:
+                    return "Unsupported native value in " + qualified + "."
+    var native := ConfigFile.new()
+    if native.parse(text) != OK:
+        return "Godot could not parse the configuration. Correct the draft before saving or running."
+    for key in ["viewport_width", "viewport_height", "window_width_override", "window_height_override"]:
+        var value: Variant = native.get_value("display", "window/size/" + key, 0)
+        if not value is int or value < 0 or value > 8192:
+            return "Use a whole number from 0 to 8192 for " + key + "."
+    var renderer: Variant = native.get_value("rendering", "renderer/rendering_method", "forward_plus")
+    if renderer not in RENDERERS:
+        return "Choose a supported native renderer in rendering/renderer/rendering_method."
+    for key in ["window/stretch/mode", "window/stretch/aspect"]:
+        for field in RUNTIME:
+            if field.key == key and native.has_section_key(field.section, key) and not runtime_valid(field, native.get_value(field.section, key)):
+                return "Use a supported native value for " + key + "."
+    var ticks: Variant = native.get_value("physics", "common/physics_ticks_per_second", 60)
+    if not ticks is int or ticks < 1 or ticks > 1000:
+        return "Physics ticks per second must be a whole number from 1 to 1000."
+    var title: Variant = native.get_value("application", "config/name", "")
+    if not title is String:
+        return "The application display name must be a string."
+    return ""
+
+static func effective(config: Dictionary) -> Dictionary:
+    var values := DEFAULTS.duplicate(true)
+    if config.has("error"):
+        return values
+    for dimension in ["width", "height"]:
+        var raw := Config.value(config, "display", "window/size/viewport_" + dimension)
+        values[dimension] = raw.to_int() if raw.is_valid_int() else (1152 if dimension == "width" else 648)
+    var renderer := Config.value(config, "rendering", "renderer/rendering_method")
+    values.renderer = JSON.parse_string(renderer) if not renderer.is_empty() else "forward_plus"
+    return values
+
+static func effective_name(config: Dictionary, fallback: String) -> String:
+    if config.has("error"):
+        return fallback
+    var raw := Config.value(config, "application", "config/name")
+    var value: Variant = JSON.parse_string(raw) if not raw.is_empty() else null
+    return value if value is String and not value.is_empty() else fallback
+
+static func changes(record: Dictionary) -> Dictionary:
     var edited: Dictionary = record.get("settings", DEFAULTS)
     var updates := {
         "application": {"config/name": JSON.stringify(record.name)},
@@ -95,9 +177,19 @@ static func generate(root: String, record: Dictionary, restore_input: bool = fal
             if not updates.has(field.section):
                 updates[field.section] = {}
             updates[field.section][field.key] = encoded
-    if not record.has("settings"):
-        updates.clear()
-    if restore_input and record.has("input_map"):
+    return updates
+
+static func generate(root: String, record: Dictionary, restore: bool = false) -> String:
+    var config := Config.read(root)
+    if config.has("error"):
+        return config.error
+    if not restore:
+        return ""
+    var issue := validate_edit(root, config.text)
+    if not issue.is_empty():
+        return issue
+    var updates := changes(record) if record.has("settings") else {"application": {"config/name": JSON.stringify(record.name)}}
+    if record.has("input_map"):
         var restored := {}
         for name in record.input_map.actions:
             var action := Actions.parse(record.input_map.actions[name])
@@ -105,6 +197,22 @@ static func generate(root: String, record: Dictionary, restore_input: bool = fal
                 return "A stored input action could not be safely restored: " + name
             restored[name] = Actions.action_text(action)
         updates.input = restored
-    elif not record.has("input_map") and int(edited.action_key) != 0 and not config.sections.has("input"):
-        updates.input = {"ide_action": Actions.action_text(Actions.actions(config, int(edited.action_key)).ide_action)}
+    elif int(record.get("settings", DEFAULTS).action_key) != 0 and not config.sections.has("input"):
+        updates.input = {"ide_action": Actions.action_text(Actions.actions(config, int(record.settings.action_key)).ide_action)}
     return Config.publish(root, config, Config.patch(config, updates))
+
+static func validate_icons(root: String, config: Dictionary) -> String:
+    var master := Icons.resolve(root, config, "")
+    if master.has("error"):
+        return master.error
+    for target in Icons.NATIVE_KEYS:
+        var spec := Icons.configured(config, Icons.NATIVE_KEYS[target])
+        if spec.has("error"):
+            return spec.error
+        if not spec.path.is_empty():
+            var info := Icons.read_project(root, spec.path, Icons.NATIVE[target])
+            if info.has("error"):
+                return info.error
+            if info.format != Icons.NATIVE[target]:
+                return "The platform icon must be an " + str(Icons.NATIVE[target]).to_upper() + " file."
+    return ""

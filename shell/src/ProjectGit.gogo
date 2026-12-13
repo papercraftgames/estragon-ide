@@ -1,10 +1,10 @@
 extends RefCounted
 
 const Files = preload("ProjectFiles.gd")
-const Sources = preload("SourceTree.gd")
+const Documents = preload("Documents.gd")
 const Projects = preload("Projects.gd")
 const LIMIT = 262144
-const IGNORE = "/.godot/\n/.estragon-ide-lock/\n/addons/estragon/\n/project.godot\n/gogo.config.json\n/export_presets.cfg\n/src/**/generated/\n*.import\n*.uid\n"
+const IGNORE = "/.godot/\n/.estragon-ide-lock/\n/addons/estragon/\n/gogo.config.json\n/export_presets.cfg\n/src/**/generated/\n*.import\n*.uid\n"
 
 var root: String
 
@@ -124,7 +124,7 @@ func managed(path: String) -> bool:
         return false
     if Projects.library_path(root, path):
         return false
-    if path in [".gitignore", "estragon.ide.json"] or Sources.valid(path):
+    if path == "estragon.ide.json" or Documents.editable_path(path):
         return true
     if not path.begins_with("assets/") or path.ends_with(".uid") or path.ends_with(".import"):
         return false

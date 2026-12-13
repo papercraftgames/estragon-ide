@@ -12,6 +12,11 @@ signal export_checked(presets: Array)
 signal template_archive_requested(path: String)
 signal cancel()
 
+signal reveal_icon(path: String)
+signal open_icon_settings
+
+const Icons = preload("IconArtwork.gd")
+const ProjectIconPane = preload("ProjectIconPane.gd")
 const Element = preload("../../addons/estragon/runtime/composition/element.gd")
 const Settings = preload("ProjectSettingsFile.gd")
 const InputMapPane = preload("InputMapPane.gd")
@@ -48,12 +53,13 @@ var candidates: Array
 var candidate: Dictionary
 var settings_config: Dictionary
 var remove_library: bool
+var icon_draft: Dictionary
 
 func build_view() -> Element:
     return <Control anchor_right={1.0} anchor_bottom={1.0}>
         <ExportPane id="export_view" anchor_right={1.0} anchor_bottom={1.0} visible={self.page == 2} blocked={self.blocked}
             back={back.emit} export_selected={export_project.emit} preflight_requested={export_checked.emit}
-            template_archive_requested={template_archive_requested.emit} cancel={cancel.emit} />
+            template_archive_requested={template_archive_requested.emit} cancel={cancel.emit} open_icon_settings={open_icon_settings.emit} reveal_icon={reveal_icon.emit} />
         <HBoxContainer id="settings_columns" visible={self.page == 1} anchor_right={1.0} anchor_bottom={1.0}>
             <PanelContainer id="settings_rail" theme_type_variation="Rail" custom_minimum_size={Vector2(223, 0)}>
                 <ScrollContainer horizontal_scroll_mode={ScrollContainer.SCROLL_MODE_DISABLED} follow_focus={true}>
@@ -90,6 +96,8 @@ func build_view() -> Element:
                                 </VBoxContainer>
                                 <LineEdit id="name_input" accessibility_name="Project display name" custom_minimum_size={Vector2(210, 0)} text_changed={settings_changed} />
                             </HFlowContainer>
+                            <HSeparator />
+                            <ProjectIconPane id="application_icon" master={true} blocked={self.blocked} chosen={icon_changed} reveal={reveal_icon.emit} />
                             <HSeparator />
                             <HFlowContainer>
                                 <Label text="Project root" theme_type_variation="SettingTitle" size_flags_horizontal={Control.SIZE_EXPAND_FILL} />
@@ -338,11 +346,14 @@ func restore_library() -> void:
 func update_settings(record: Dictionary) -> void:
     loading = true
     identity = record.duplicate(true)
-    settings_project = record.name
-    var values: Dictionary = record.get("settings", Settings.DEFAULTS)
     settings_config = NativeConfig.read(project)
-    runtime_settings.load_settings(settings_config, values.get("runtime", {}))
-    name_input.text = record.name
+    settings_project = Settings.effective_name(settings_config, record.name)
+    var art := Icons.resolve(project, settings_config, "")
+    application_icon.configure(project, picker, art, not str(art.get("path", "")).is_empty() or art.has("error"))
+    icon_draft.clear()
+    var defaults := Settings.effective(settings_config)
+    runtime_settings.load_settings(settings_config, {})
+    name_input.text = settings_project
     root_path.text = project
     entry_paths = Sources.inventory(project).get("sources", {}).keys().filter(func(path): return not record.has("runtime_library") or not Library.owns(path))
     entry_paths.sort()
@@ -350,16 +361,6 @@ func update_settings(record: Dictionary) -> void:
     for path in entry_paths:
         entry_input.add_item(path)
     entry_input.select(entry_paths.find(record.entry))
-    var defaults: Dictionary = values
-    if not record.has("settings") and not settings_config.has("error"):
-        defaults = values.duplicate()
-        for key in ["width", "height"]:
-            var dimension := NativeConfig.value(settings_config, "display", "window/size/viewport_" + key)
-            if dimension.is_valid_int():
-                defaults[key] = dimension.to_int()
-        var renderer = JSON.parse_string(NativeConfig.value(settings_config, "rendering", "renderer/rendering_method"))
-        if renderer in Settings.RENDERERS:
-            defaults.renderer = renderer
     width_input.text = str(int(defaults.width))
     height_input.text = str(int(defaults.height))
     renderer_input.select(Settings.RENDERERS.find(defaults.renderer))
@@ -369,6 +370,10 @@ func update_settings(record: Dictionary) -> void:
     dirty = false
     update_library(record)
 
+func icon_changed(draft: Dictionary) -> void:
+    icon_draft = draft
+    dirty = true
+
 func settings_changed(_value: Variant) -> void:
     if not loading:
         dirty = true
@@ -376,7 +381,7 @@ func settings_changed(_value: Variant) -> void:
 func apply_settings() -> void:
     if blocked or not dirty:
         return
-    if not width_input.text.is_valid_int() or not height_input.text.is_valid_int() or entry_input.selected < 0:
+    if renderer_input.selected < 0 or not width_input.text.is_valid_int() or not height_input.text.is_valid_int() or entry_input.selected < 0:
         picker_notice("Choose an authored entry and enter whole-number viewport dimensions.")
         return
     var data := identity.duplicate(true)
@@ -385,6 +390,8 @@ func apply_settings() -> void:
     data.settings = {"width": width_input.text.to_int(), "height": height_input.text.to_int(),
         "renderer": Settings.RENDERERS[renderer_input.selected], "action_key": int(identity.get("settings", {}).get("action_key", 0)),
         "version": 1, "runtime": runtime_settings.draft.duplicate()}
+    if not icon_draft.is_empty():
+        data.icon = icon_draft.duplicate()
     save_settings.emit(identity, data)
 
 func picker_notice(value: String) -> void:

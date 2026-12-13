@@ -1,0 +1,133 @@
+extends VBoxContainer
+
+signal chosen(value: Dictionary)
+signal reveal(path: String)
+
+const Element = preload("../../addons/estragon/runtime/composition/element.gd")
+const Icons = preload("IconArtwork.gd")
+const Picker = preload("NativePicker.gd")
+const Files = preload("ProjectFiles.gd")
+
+@bindable var blocked: bool
+@bindable var master: bool
+@bindable var explicit: bool
+@bindable var can_reveal: bool
+@bindable var description: String = "Engine default"
+@bindable var notice: String
+@bindable var previews: Dictionary
+
+var picker: Picker
+var root: String
+var native: String
+var selection: Dictionary
+
+func build_view() -> Element:
+    return <VBoxContainer>
+        <Label text={"Application Icon" if self.master else "Export icon"} theme_type_variation="SettingTitle" />
+        <Label text={self.description} theme_type_variation="Detail" autowrap_mode={TextServer.AUTOWRAP_WORD_SMART} />
+        <HFlowContainer id="swatches" visible={not self.previews.is_empty()}>
+            {self.swatch(16, self.previews.get(16))}
+            {self.swatch(32, self.previews.get(32))}
+            {self.swatch(64, self.previews.get(64))}
+            {self.swatch(128, self.previews.get(128))}
+        </HFlowContainer>
+        <HFlowContainer>
+            <Button text={"Replace…" if self.explicit else "Choose artwork…"} disabled={self.blocked} pressed={choose_artwork} />
+            <Button text={"Reset to default" if self.master else "Inherit project icon"} disabled={self.blocked or not self.explicit} pressed={clear_selection} />
+            <Button visible={self.can_reveal} text="Show in Assets" disabled={self.blocked} pressed={reveal_artwork} />
+        </HFlowContainer>
+        <Label visible={not self.notice.is_empty()} text={self.notice} theme_type_variation="Detail" autowrap_mode={TextServer.AUTOWRAP_WORD_SMART} />
+    </VBoxContainer>
+
+func configure(project: String, next_picker: Picker, info: Dictionary, has_override: bool, platform_format: String = "") -> void:
+    root = project
+    picker = next_picker
+    native = platform_format
+    explicit = has_override
+    selection = {"path": info.get("path", "")}
+    show_artwork(info)
+
+func show_artwork(info: Dictionary) -> void:
+    notice = str(info.get("error", ""))
+    var path: String = info.get("path", "")
+    can_reveal = not path.is_empty() and FileAccess.file_exists(root.path_join(path))
+    description = str(info.get("origin", "Project icon"))
+    if not path.is_empty():
+        description += " · res://" + path
+    var image: Image = info.get("image")
+    if image == null:
+        previews = {}
+        return
+    description += " · %s · %d × %d" % [str(info.format).to_upper(), image.get_width(), image.get_height()]
+    if image.get_width() != image.get_height():
+        notice = "The original dimensions are used for Run. Desktop exports center the artwork in a transparent square."
+    elif image.get_width() < 128:
+        notice = "Small source image. Larger desktop icons will be scaled up."
+    var textures := {}
+    for edge in [16, 32, 64, 128]:
+        textures[edge] = ImageTexture.create_from_image(Icons.square(image, edge))
+    previews = textures
+
+func swatch(edge: int, texture: Texture2D) -> Element:
+    return <VBoxContainer size_flags_vertical={Control.SIZE_SHRINK_END}>
+        <ColorRect color={Color("#eeeeee")} custom_minimum_size={Vector2(edge + 12, edge + 12)} mouse_filter={Control.MOUSE_FILTER_IGNORE}>
+            <ColorRect color={Color("#252525")} anchor_left={0.5} anchor_right={1.0} anchor_bottom={1.0}
+                mouse_filter={Control.MOUSE_FILTER_IGNORE} />
+            <TextureRect texture={texture} position={Vector2(6, 6)} mouse_filter={Control.MOUSE_FILTER_IGNORE} />
+        </ColorRect>
+        <Label text={"%d px" % edge} horizontal_alignment={HORIZONTAL_ALIGNMENT_CENTER} theme_type_variation="Detail" />
+    </VBoxContainer>
+
+func choose_artwork() -> void:
+    if picker == null or blocked:
+        return
+    var filters := PackedStringArray(["*.png,*.webp,*.svg ; Application artwork"])
+    if not native.is_empty():
+        filters.append("*." + native + " ; Native application icon")
+    picker.choose("Choose application artwork", root.path_join("assets") if selection.path.is_empty() else root.path_join(selection.path),
+        FileDialog.FILE_MODE_OPEN_FILE, filters, self, select_artwork, picker_error)
+
+func picker_error(reason: String) -> void:
+    notice = reason
+
+func select_artwork(paths: PackedStringArray) -> void:
+    if paths.is_empty() or blocked:
+        return
+    var source := Files.location(paths[0])
+    var relative := source.trim_prefix(root + "/")
+    var external := not Icons.project_path(relative)
+    if external and not master:
+        notice = "Choose an existing project asset. Import artwork in Assets or Application Icon first."
+        return
+    if external and source.begins_with(root + "/"):
+        notice = "Move the artwork into assets or choose a file outside the project to import."
+        return
+    if external:
+        relative = "assets/" + source.get_file()
+    var info := Icons.read_image(source, native)
+    if info.has("error"):
+        notice = info.error
+        return
+    if external:
+        var target := root.path_join(relative)
+        if not Files.safe_path(target) or FileAccess.file_exists(target) or DirAccess.dir_exists_absolute(target):
+            notice = "An asset with this name exists. Choose the existing asset or use a different filename."
+            return
+    info.path = relative
+    info.origin = "Project icon" if master else "Preset override"
+    selection = {"path": relative, "sha": info.sha, "source": source if external else ""}
+    explicit = true
+    show_artwork(info)
+    if external:
+        notice = ("Apply changes to import this artwork. " + notice).strip_edges()
+    chosen.emit(selection.duplicate())
+
+func clear_selection() -> void:
+    selection = {"path": "", "source": ""}
+    explicit = false
+    show_artwork({"origin": "Engine default" if master else "Inherit project icon"})
+    chosen.emit(selection.duplicate())
+
+func reveal_artwork() -> void:
+    if can_reveal:
+        reveal.emit(selection.path)

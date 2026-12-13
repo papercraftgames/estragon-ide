@@ -1,5 +1,6 @@
 extends RefCounted
 
+const Text = preload("DocumentPolicy.gd")
 const Files = preload("ProjectFiles.gd")
 const Scope = preload("../../addons/estragon/compiler/project_sources.gd")
 const GENERATED = "src/generated"
@@ -51,6 +52,8 @@ static func walk(root: String, relative: String, state: Dictionary, read_content
             state.skipped += 1
     for name in directory.get_files():
         var path := relative.path_join(name)
+        if not name.ends_with(".gogo") and not directory.is_link(name) and Text.ordinary(path):
+            continue
         if not valid(path) or directory.is_link(name) or state.sources.size() >= MAX_FILES:
             if not listing:
                 return false

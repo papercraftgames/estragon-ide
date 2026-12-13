@@ -164,7 +164,7 @@ func read_frame(event: Array) -> Image:
             or not event[3] is PackedByteArray or not event[4] is bool:
         return null
     var size: Vector2i = event[2]
-    if size.x < 96 or size.x > 1024 or size.y < 64 or size.y > 768:
+    if size.x < 2 or size.x > 1024 or size.y < 2 or size.y > 768:
         return null
     var required := size.x * size.y * 3
     var pixels: PackedByteArray = event[3].decompress(required, FileAccess.COMPRESSION_FASTLZ) if event[4] else event[3]

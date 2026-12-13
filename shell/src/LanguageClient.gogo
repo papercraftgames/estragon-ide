@@ -84,6 +84,8 @@ func analyze(job: Dictionary, documents: Dictionary) -> void:
     submitted = job.duplicate(true) if job.operation == "completion" else {}
     var buffers := {}
     for path in documents:
+        if not preload("SourceTree.gd").valid(path):
+            continue
         var entry: Dictionary = documents[path]
         if entry.get("dirty", false) or path == job.source or job.operation in ["references", "prepare_rename"]:
             buffers[path] = {"text": entry.text}

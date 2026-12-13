@@ -42,6 +42,7 @@ func from_output(lines: String) -> Array:
         var message: RegExMatch = messages[index]
         var end: int = messages[index + 1].get_start() if index + 1 < messages.size() else lines.length()
         var item := {"message": message.get_string().left(500), "source": "", "line": 0, "column": 0}
+        item.severity = "warning" if str(item.message).begins_with("WARNING:") or str(item.message).begins_with("SCRIPT WARNING:") else "error"
         item.merge(position(lines.substr(message.get_end(), end - message.get_end()), maps), true)
         var key := str(item)
         if not seen.has(key):

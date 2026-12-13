@@ -137,3 +137,11 @@ Native editing, Build, Run and Preview passed the owner's smoke
 check on that copy.
 [Evidence](evidence/ide-mac-01/README.md) ·
 [Window isolation](evidence/ide-mac-01/window-isolation/README.md)
+
+## Post-beta.9 editor, Designer and icons
+
+[IDE-BATCH-05 #114](https://github.com/papercraftgames/estragon-ide/issues/114)
+covers editable project text and native configuration (#112), 2D entry
+viewport parity (#110), source diagnostics (#111), and project icons (#113)
+in one owner review. See the [scenario ledger](evidence/ide-batch-05/README.md)
+for the exact pins, captures and desktop artifact verification.

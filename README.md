@@ -121,10 +121,11 @@ muted and **Listen** enables audio for that owned Preview session.
 
 ## Edit a project
 
-Double-click a Gogo file in the tree to open a tab. Create nested files
-under `src/`, select the launch entry, and use the Explorer filter or the
-Outline to navigate. The lockfile, generated settings and supported text
-assets open read only. The project tree excludes generated scripts and
+Double-click a file in the tree to open a tab. Use **New Gogo file** for
+source under `src/` and **File → New text file** for project notes, JSON,
+configuration, shaders and other supported UTF-8 documents. Select the Gogo
+launch entry in Explorer. The toolchain lock, `gogo.config.json` and native
+export presets are read-only. The tree excludes generated scripts and
 dependencies. Drag the split dividers or use **View → Resize panels**.
 Double-click **Code** or a document tab to toggle the editor-only view.
 Double-click again to restore pane visibility and dimensions.
@@ -143,7 +144,9 @@ to return to the configured Code font size. Each tab keeps its native undo
 and redo history while you switch tabs, change modes or save. Closing a tab
 releases its history. Workspace positions and recovery drafts can reopen
 in a later session.
-Double-click a mapped problem to navigate to its authored position. Build,
+Inline squiggles and gutter markers show current diagnostics. Hover a
+marker or range for the producer’s message. Double-click a mapped problem
+to navigate to its authored position. Build,
 Run and Restart save open buffers and stop if drafts or conflicts remain
 unresolved. Each operation continues to ask for trust.
 
@@ -172,9 +175,10 @@ also has case and whole-word options and document replacement. Replace All
 is a single undo action. The default for **Find in Files** is
 Cmd/Ctrl+Shift+F. Existing keyboard overrides are kept.
 
-The Search tab checks managed Gogo source under `src/`, including unsaved
-buffers and recovery drafts, with an optional path filter. Generated files,
-dependencies, links and binary assets are outside its scope. **Replace in
+The Search tab checks editable Gogo and ordinary project text, including
+unsaved buffers and recovery drafts. You can filter by path. Native
+configuration, protected files, dependencies, symlinks and binary assets
+are outside bulk replacement scope. **Replace in
 Files** previews old and new text by match. Uncheck matches to exclude them,
 then apply the checked changes. The IDE publishes one recoverable group of
 drafts and leaves Save to you. **Revert last replacement** requires the
@@ -183,7 +187,7 @@ preview after a file changes. Queries and replacements are single line.
 Project search shows up to 400 matches and a workspace replacement can affect
 up to 32 files and 4 MiB of draft source.
 
-Use **Quick Open** (Cmd/Ctrl+P) to find Gogo files by name or path. **Go to
+Use **Quick Open** (Cmd/Ctrl+P) to find project documents by name or path. **Go to
 Line** (Cmd/Ctrl+L) accepts a one-based line or `line:column`. The Navigate
 menu also includes document and project declarations, Back and Forward,
 and the last edit location. Declarations use the locked source tools.
@@ -216,11 +220,11 @@ Git identity before an explicit local commit. Repositories with configuration
 includes, filters, redirected storage, or commit hooks may require your Git
 client. Setup and ordinary editing work without Git.
 
-Version the authored Gogo, assets, and `estragon.ide.json`. Use **Create
-.gitignore** explicitly for a repository that has no ignore file. It excludes
-generated project settings, the installed SDK, generated scripts and maps,
-local locks and import metadata. Use the managed project settings in the
-lock to persist settings through a clean checkout. Reopen a source-only
+Version the authored Gogo, assets, `project.godot`, and `estragon.ide.json`.
+Use **Create .gitignore** for a repository with no ignore file. It excludes
+the installed SDK, generated scripts and maps, local locks and import
+metadata. If an existing ignore file lists `/project.godot`, remove that
+entry explicitly to track native settings. Reopen a source-only
 checkout with the same reviewed toolchain available and trigger a trusted
 Build to regenerate the native artifacts. Drafts live in IDE user data.
 
@@ -240,7 +244,10 @@ occurrences to their authored tags, including tags without IDs. If several
 occurrences share a tag, click the instance in the canvas. Editing still
 requires supported source and property metadata. Older SDKs retain their
 existing literal-ID and supported native primitive selection. Choose **Select** to pick nodes, **Pan** or **Orbit** to drag the view,
-and **Interact** to send input to the running preview. Scroll to zoom.
+and **Interact** to send input to the running preview. For a 2D entry,
+**Fit** shows the complete application viewport at the native window’s
+aspect ratio. Panel resizing fits the existing frame. Scroll to zoom
+without changing the project’s layout reference.
 In 3D, use **Move**, **Rotate** or **Scale**, then drag an axis endpoint
 or rotation ring on the selected node. The Preview shows the change while
 you drag. Releasing the handle adds an undoable source edit for a supported
@@ -266,8 +273,11 @@ destination, then requests a trusted Godot import. **Import copied
 resources** also imports files added through the file manager.
 
 **Project settings** covers the entry, display, renderer, frame limit
-and physics timing. **Apply changes** saves values to the project lock.
-The next trusted operation updates native settings. The **Input** page
+and physics timing. `project.godot` holds the effective native settings.
+Edit it in Code or use **Apply changes** to patch it in Project Settings.
+An invalid configuration stays in its recovery draft until corrected.
+Build and Run require a valid configuration and a resolved disk revision.
+The managed entry and toolchain pins remain in the lock. The **Input** page
 manages named actions, deadzones and alternate bindings. **Capture
 binding** records a key, mouse button or controller control. **Cancel
 capture** leaves the action intact. Supported actions applied through
@@ -282,9 +292,16 @@ library installs under `src/estragon_library/` out of source-only commits.
 An existing ignore file may need that entry. See the
 [archive format](docs/evidence/ide-batch-04/README.md).
 
+**Application Icon** in Project Settings accepts PNG, WebP or
+self-contained SVG artwork. Select from Assets or import a copy, preview it
+at several sizes, then Apply. **Export** inherits the project icon unless
+the target has a native ICO or ICNS setting or the preset selects a
+different image. Desktop exports center nonsquare art on transparent
+padding. Linux icon exports include a portable `application-icon.png`.
+
 In **Export**, configure and select named Debug or Release presets with
 unused output directories outside the project. Set the display name,
-artifact name, version, icon and macOS bundle identifier where applicable.
+artifact name, version and macOS bundle identifier where applicable.
 The reviewed Godot 4.7 templates support Linux x86-64 and Windows x86-64
 packages on supported Linux and macOS hosts, and macOS Universal app ZIPs
 on macOS. Windows artifacts are unsigned and macOS bundles use built-in

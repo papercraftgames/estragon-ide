@@ -163,7 +163,7 @@ static func lock_shape(location: String) -> Dictionary:
     var source := location.path_join(record.entry)
     return record if Files.safe_path(source) and FileAccess.file_exists(source) else {}
 
-static func prepare(root: String, record: Dictionary, payload: String, cache: String) -> String:
+static func prepare(root: String, record: Dictionary, payload: String, cache: String, revision: Dictionary = {}) -> String:
     for name in [".godot", "addons", LAYOUT]:
         if not Files.safe_path(root.path_join(name)):
             return "Project paths contain a symlink."
@@ -216,7 +216,20 @@ static func prepare(root: String, record: Dictionary, payload: String, cache: St
                 or Files.rename(stage, target) != OK:
             return "Could not update the previous generated project configuration."
     var library := Library.restore(root, record, cache, root.path_join(LOCK).path_join("library-restore"))
-    return SettingsFile.generate(root, record, missing.has("project.godot")) if library.is_empty() else library
+    if not library.is_empty():
+        return library
+    var settings := SettingsFile.generate(root, record, missing.has("project.godot") or not previous_config.is_empty())
+    if not settings.is_empty():
+        return settings
+    var config := SettingsFile.Config.read(root)
+    if config.has("error"):
+        return config.error
+    var error := SettingsFile.validate_edit(root, config.text)
+    if error.is_empty():
+        error = SettingsFile.validate_icons(root, config)
+    if error.is_empty():
+        revision.config_sha = config.sha
+    return error
 
 static func locked_contents(sdk: Dictionary, cache: String) -> Dictionary:
     var zip := cache.path_join(sdk.sha256 + ".zip")
@@ -321,7 +334,7 @@ static func create(request: Dictionary, sdk: Dictionary, data: Dictionary, paylo
     var ready: bool = compatible(sdk.tag, record.engine) and sdk.sha256 == Catalog.reviewed_digest(sdk.tag) and Files.private_directory(stage) \
             and DirAccess.make_dir_absolute(stage.path_join("src")) == OK \
                     and DirAccess.copy_absolute(payload.path_join(template).path_join(entry), stage.path_join(entry)) == OK \
-                    and DirAccess.copy_absolute(payload.path_join("project.godot.in"), stage.path_join("project.godot")) == OK \
+                    and write_initial_config(stage, payload, name) \
                     and DirAccess.copy_absolute(payload.path_join("gogo.config.json"), stage.path_join("gogo.config.json")) == OK \
                     and Archive.extract(data, stage.path_join(LAYOUT)) and Archive.audit(stage.path_join(LAYOUT), sdk.files) \
                     and Files.write_json(stage.path_join(MANIFEST), record)
@@ -345,6 +358,13 @@ static func create(request: Dictionary, sdk: Dictionary, data: Dictionary, paylo
                 DirAccess.remove_absolute(target)
     Files.remove_tree(stage)
     return "Project staging or publication failed. Check that the target is still empty and writable."
+
+static func write_initial_config(stage: String, payload: String, name: String) -> bool:
+    var config := SettingsFile.Config.index(FileAccess.get_file_as_string(payload.path_join("project.godot.in")))
+    if config.has("error"):
+        return false
+    var text := SettingsFile.Config.patch(config, {"application": {"config/name": JSON.stringify(name)}})
+    return Files.write_bytes(stage.path_join("project.godot"), text.to_utf8_buffer())
 
 static func stage_switch(root: String, data: Dictionary, hashes: Dictionary, state: Dictionary) -> bool:
     var stage := root.path_join(LOCK)

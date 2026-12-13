@@ -132,7 +132,8 @@ func analyze(request: Dictionary, reply: Dictionary, scope, text: String) -> voi
 	reply.diagnostics = []
 	for diagnostic in source.diagnostics.slice(0, 256):
 		reply.diagnostics.append({"source": request.source, "line": diagnostic.span.start.line,
-			"column": diagnostic.span.start.column, "message": diagnostic.message.left(1000)})
+			"column": diagnostic.span.start.column, "end_line": diagnostic.span.end.line,
+			"end_column": diagnostic.span.end.column, "message": diagnostic.message.left(1000)})
 	reply.symbols = symbols(text)
 
 func project_symbols(reply: Dictionary, scope) -> void:

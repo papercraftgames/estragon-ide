@@ -5,7 +5,12 @@ signal export_selected(presets: Array)
 signal preflight_requested(presets: Array)
 signal template_archive_requested(path: String)
 signal cancel
+signal open_icon_settings
+signal reveal_icon(path: String)
 
+const Icons = preload("IconArtwork.gd")
+const Config = preload("NativeProjectConfig.gd")
+const ProjectIconPane = preload("ProjectIconPane.gd")
 const Element = preload("../../addons/estragon/runtime/composition/element.gd")
 const Presets = preload("ExportPresets.gd")
 const Templates = preload("ExportTemplates.gd")
@@ -75,8 +80,9 @@ func build_view() -> Element:
                     </HFlowContainer>
                     <LineEdit id="identifier" visible={self.is_mac} accessibility_name="macOS bundle identifier" placeholder_text="games.example.myproject"
                         editable={not self.blocked} text_changed={edit_value.bind("identifier")} />
-                    <LineEdit id="icon" accessibility_name="Project app icon" placeholder_text="Icon path under assets/ (optional PNG, WebP or SVG)"
-                        editable={not self.blocked} text_changed={edit_value.bind("icon")} />
+                    <ProjectIconPane id="preset_icon" blocked={self.blocked} chosen={change_preset_icon} reveal={reveal_icon.emit} />
+                    <Button text="Project Application Icon…" theme_type_variation="GhostButton" size_flags_horizontal={Control.SIZE_SHRINK_BEGIN}
+                        disabled={self.blocked} pressed={open_icon_settings.emit} />
                     <CheckButton text="Advanced export settings" button_pressed={self.advanced} toggled={toggle_advanced} />
                     <VBoxContainer visible={self.advanced}>
                         <CheckButton id="all_assets" text="Include all project assets" disabled={self.blocked} toggled={edit_value.bind("all_assets")} />
@@ -170,20 +176,19 @@ func choose_preset(index: int) -> void:
     target.select(Presets.PLATFORMS.keys().find(preset.target))
     profile.select(int(preset.debug))
     for pair in [[destination, "destination"], [filename, "filename"], [product, "product"], [version, "version"],
-            [build, "build"], [identifier, "identifier"], [icon, "icon"]]:
+            [build, "build"], [identifier, "identifier"]]:
         pair[0].text = preset[pair[1]]
     all_assets.button_pressed = preset.all_assets
     include_all_assets = preset.all_assets
     resources.text = ", ".join(preset.resources)
     is_mac = preset.target == Templates.MACOS
+    update_icon()
     loading = false
 
 func edit_value(value: Variant, key: String) -> void:
     if loading or active < 0:
         return
-    if key == "icon":
-        value = str(value).strip_edges().trim_prefix("res://")
-    elif key == "all_assets":
+    if key == "all_assets":
         include_all_assets = value
     rows[active][key] = value
     var preset: Dictionary = rows[active]
@@ -195,6 +200,18 @@ func edit_target(index: int) -> void:
     var value: String = Presets.PLATFORMS.keys()[index]
     is_mac = value == Templates.MACOS
     edit_value(value, "target")
+    update_icon()
+
+func update_icon() -> void:
+    if active < 0:
+        return
+    var preset: Dictionary = rows[active]
+    var art := Icons.resolve(root, Config.read(root), preset.target, preset.icon)
+    preset_icon.configure(root, picker, art, not preset.icon.is_empty(), Icons.NATIVE.get(preset.target, ""))
+
+func change_preset_icon(draft: Dictionary) -> void:
+    edit_value(draft.path, "icon")
+    update_icon()
 
 func edit_profile(index: int) -> void:
     edit_value(index == 1, "debug")

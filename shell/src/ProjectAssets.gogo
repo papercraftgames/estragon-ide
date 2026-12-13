@@ -7,11 +7,11 @@ const MAX_SCAN := 4096
 const MAX_EXPORT_ASSETS := 1024 * 1024 * 1024
 const CAP := 16000
 const TYPES := {
-    "png": "Image", "jpg": "Image", "jpeg": "Image", "webp": "Image", "svg": "Image", "exr": "Image",
+    "png": "Image", "ico": "Native icon", "icns": "Native icon", "jpg": "Image", "jpeg": "Image", "webp": "Image", "svg": "Image", "exr": "Image",
     "ogg": "Audio", "wav": "Audio", "mp3": "Audio",
     "ttf": "Font", "otf": "Font", "woff": "Font", "woff2": "Font",
     "gltf": "Model", "glb": "Model", "obj": "Model",
-    "tres": "Resource", "res": "Resource", "material": "Resource",
+    "tres": "Resource", "res": "Resource", "material": "Resource", "gdshader": "Resource", "gdshaderinc": "Resource",
 }
 
 static func scan(root: String) -> Dictionary:
@@ -134,7 +134,7 @@ static func thumbnail(root: String, relative: String) -> Texture2D:
     image.resize(maxi(1, roundi(image.get_width() * ratio)), maxi(1, roundi(image.get_height() * ratio)), Image.INTERPOLATE_BILINEAR)
     return ImageTexture.create_from_image(image)
 
-static func copy_file(root: String, source: String, relative: String = "assets") -> String:
+static func copy_file(root: String, source: String, relative: String = "assets", expected_sha: String = "") -> String:
     var name := source.get_file()
     if not Files.safe_path(source) or not FileAccess.file_exists(source) or not TYPES.has(name.get_extension().to_lower()) \
             or RegEx.create_from_string("^[A-Za-z0-9][A-Za-z0-9 _.-]{0,119}$").search(name) == null:
@@ -143,6 +143,8 @@ static func copy_file(root: String, source: String, relative: String = "assets")
     if size <= 0 or size > MAX_FILE_BYTES:
         return "Asset is empty or exceeds the 128 MiB copy limit."
     var original := FileAccess.get_sha256(source)
+    if not expected_sha.is_empty() and expected_sha != original:
+        return "The asset changed after it was selected."
     var folder := managed_folder(root, relative)
     var target := folder.path_join(name)
     if folder.is_empty() or not Files.safe_path(target) \

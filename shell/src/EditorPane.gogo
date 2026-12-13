@@ -1,6 +1,7 @@
 extends Control
 
 signal message(text: String)
+signal project_config_saved
 signal sources_saved()
 signal preview_requested()
 signal preview_picked(path: String, id: String)
@@ -28,10 +29,11 @@ const DocumentFind = preload("DocumentFind.gd")
 const TextMatches = preload("TextMatches.gd")
 const EditingActions = preload("EditingActions.gd")
 const FormatEdit = preload("../../addons/estragon/editor/format_edit.gd")
-const Acceptance = preload("../../addons/estragon/editor/completion_edit.gd")
+const DiagnosticEdit = preload("DiagnosticCodeEdit.gd")
 const Documents = preload("Documents.gd")
 const Session = preload("SessionState.gd")
 const Files = preload("ProjectFiles.gd")
+const TextPolicy = preload("DocumentPolicy.gd")
 const TreeFiles = preload("SourceTree.gd")
 const Projects = preload("Projects.gd")
 const LanguageClient = preload("LanguageClient.gd")
@@ -51,6 +53,7 @@ const MAX_TABS = 50
 
 @bindable var active: String = ""
 @bindable var editable_source: bool = false
+@bindable var editable_document: bool = false
 @bindable var has_conflict: bool = false
 @bindable var transaction: bool = false
 @bindable var locked: bool = false
@@ -233,7 +236,7 @@ func build_view() -> Element:
                                 <Button id="new_tab" visible={not self.designing} theme_type_variation="GhostButton" tooltip_text="New Gogo file" accessibility_name="New tab"
                                     disabled={self.locked or self.transaction} pressed={request_command.bind("new_file")} />
                                 <Button id="save_tab" visible={not self.designing} theme_type_variation="GhostButton" tooltip_text="Save current file" accessibility_name="Save file"
-                                    disabled={self.locked or not self.editable_source} pressed={request_command.bind("save")} />
+                                    disabled={self.locked or not self.editable_document} pressed={request_command.bind("save")} />
                             </HBoxContainer>
                         </PanelContainer>
                         <HSeparator />
@@ -499,8 +502,8 @@ func setup() -> void:
     refresh_workbench_icons()
     ready_for_workspace.emit()
 
-func make_code(source: bool) -> CodeEdit:
-    var control := CodeEdit.new()
+func make_code(source: bool, writable: bool = false) -> CodeEdit:
+    var control: CodeEdit = DiagnosticEdit.new() if source else CodeEdit.new()
     control.hide()
     control.theme_type_variation = &"WorkbenchCode"
     control.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -520,18 +523,20 @@ func make_code(source: bool) -> CodeEdit:
         control.add_string_delimiter("\"\"\"", "\"\"\"")
         control.add_string_delimiter("'''", "'''")
     control.deselect_on_focus_loss_enabled = false
-    if source:
+    if source or writable:
         control.add_theme_font_size_override("font_size", source_font_size())
-    control.editable = source
+    control.editable = source or writable
     control.code_completion_enabled = source
-    control.syntax_highlighter = Highlight.new()
-    if not palette.is_empty():
-        control.syntax_highlighter.apply_palette(palette)
     if source:
-        control.set_script(Acceptance)
+        control.syntax_highlighter = Highlight.new()
+        if not palette.is_empty():
+            control.syntax_highlighter.apply_palette(palette)
+            control.call("set_diagnostic_colors", palette)
+    if source or writable:
+        control.text_changed.connect(edited_from.bind(control))
+    if source:
         control.set("estragon_accept", accept_from.bind(control))
         control.set_code_completion_prefixes(["."])
-        control.text_changed.connect(edited_from.bind(control))
         control.code_completion_requested.connect(complete_from.bind(control))
         control.symbol_lookup_on_click = true
         control.symbol_lookup.connect(lookup)
@@ -607,9 +612,17 @@ func designer_action(action: String) -> void:
 func apply_palette(colors: Dictionary) -> void:
     palette = colors
     if read_only_code != null:
-        read_only_code.syntax_highlighter.apply_palette(colors)
-        for control in source_editors.values():
-            control.syntax_highlighter.apply_palette(colors)
+        if code == read_only_code and TreeFiles.valid(active):
+            read_only_code.syntax_highlighter.apply_palette(colors)
+        elif code == read_only_code:
+            configure_text_highlight(read_only_code, active)
+        for path in source_editors:
+            var control: CodeEdit = source_editors[path]
+            if TreeFiles.valid(path):
+                control.syntax_highlighter.apply_palette(colors)
+                control.call("set_diagnostic_colors", colors)
+            else:
+                configure_text_highlight(control, path)
         refresh_workbench_icons()
 
 func refresh_workbench_icons() -> void:
@@ -785,7 +798,7 @@ func restore_documents_state(saved: Dictionary, recover_drafts: bool) -> void:
         if not path is String or path in tabs or not can_open(path):
             continue
         var position: Variant = saved.documents.get(path, {})
-        if TreeFiles.valid(path):
+        if Documents.editable_path(path):
             if not recover_drafts and documents.has_draft(path):
                 continue
             pending_restoration[path] = position
@@ -1116,12 +1129,9 @@ func refresh_tree() -> void:
 func scan_tree(root: String) -> Dictionary:
     var started := Time.get_ticks_usec()
     var inventory := TreeFiles.inventory(root, false, true)
-    var asset_rows := {}
-    var assets := root.path_join("assets")
-    if Files.safe_path(assets) and DirAccess.dir_exists_absolute(assets):
-        asset_rows["assets"] = "folder"
-        collect_asset_rows(root, "assets", 0, asset_rows, 2048 - inventory.get("sources", {}).size() - inventory.get("directories", []).size())
-    return {"inventory": inventory, "assets": asset_rows, "scan_us": Time.get_ticks_usec() - started}
+    var text_rows := {}
+    collect_text_rows(root, "", 0, text_rows, [4096])
+    return {"inventory": inventory, "text": text_rows, "scan_us": Time.get_ticks_usec() - started}
 
 func apply_tree(listing: Dictionary, staged: bool = false) -> void:
     var started := Time.get_ticks_usec()
@@ -1135,7 +1145,7 @@ func apply_tree(listing: Dictionary, staged: bool = false) -> void:
     else:
         message.emit(inventory.error)
     for recovered in documents.recovery_paths():
-        tree_paths[recovered] = "source"
+        tree_paths[recovered] = "source" if TreeFiles.valid(recovered) else "text"
     authored_paths.clear()
     for path in tree_paths:
         if tree_paths[path] == "source":
@@ -1145,52 +1155,60 @@ func apply_tree(listing: Dictionary, staged: bool = false) -> void:
         navigation_picker.supply(quick_file_choices())
     var skipped: int = inventory.get("skipped", 0)
     var warning := str(inventory.get("error", "")) if skipped == 0 else "%d paths skipped" % skipped
-    project_find.inventory(authored_paths.duplicate(), warning)
-    for relative in ["estragon.ide.json", "project.godot", "gogo.config.json"]:
+    for relative in [TextPolicy.CONFIG] + TextPolicy.PROTECTED:
         if checked_read_path(relative):
-            tree_paths[relative] = "metadata"
-    tree_paths.merge(listing.assets)
+            tree_paths[relative] = "text" if relative == TextPolicy.CONFIG else "metadata"
+    tree_paths.merge(listing.text)
+    var searchable := PackedStringArray()
+    for path in tree_paths:
+        if Documents.bulk_path(path):
+            searchable.append(path)
+    searchable.sort()
+    project_find.inventory(searchable, warning)
     if not tree_paths.has(tree_selection):
         tree_selection = active if tree_paths.has(active) else ""
     Timing.record("explorer_inventory", Time.get_ticks_usec() - int(listing.scan_us), tree_paths.size())
     await rebuild_tree(staged)
     Timing.record("explorer_publish", started, tree_paths.size())
 
-func collect_asset_rows(root: String, folder: String, depth: int, rows: Dictionary, limit: int) -> void:
-    if depth >= 12 or rows.size() >= limit:
+func collect_text_rows(root: String, folder: String, depth: int, rows: Dictionary, budget: Array) -> void:
+    if depth >= 12 or budget[0] <= 0 or rows.size() >= 1536:
         return
     var directory := DirAccess.open(root.path_join(folder))
     if directory == null:
         return
-    for child in directory.get_directories():
-        if not directory.is_link(child):
-            var nested := folder.path_join(child)
-            rows[nested] = "folder"
-            collect_asset_rows(root, nested, depth + 1, rows, limit)
-            if rows.size() >= limit:
-                return
+    directory.include_hidden = true
     for file in directory.get_files():
-        var relative := folder.path_join(file)
-        if checked_read_file(root, relative):
-            rows[relative] = "asset"
-        if rows.size() >= limit:
+        budget[0] -= 1
+        if budget[0] <= 0 or rows.size() >= 1536:
             return
+        var relative := folder.path_join(file)
+        if not directory.is_link(file) and TextPolicy.ordinary(relative) and checked_read_file(root, relative):
+            rows[relative] = "text"
+    for child in directory.get_directories():
+        budget[0] -= 1
+        if budget[0] <= 0 or rows.size() >= 1536:
+            return
+        if child.begins_with(".") or child.to_lower() in TextPolicy.EXCLUDED or directory.is_link(child):
+            continue
+        var nested := folder.path_join(child)
+        var before := rows.size()
+        collect_text_rows(root, nested, depth + 1, rows, budget)
+        if rows.size() != before:
+            rows[nested] = "folder"
 
 func checked_read_path(path: String) -> bool:
     return checked_read_file(documents.root, path)
 
 func checked_read_file(root: String, path: String) -> bool:
-    var expected := path in ["estragon.ide.json", "project.godot", "gogo.config.json"]
-    expected = expected or (path.begins_with("assets/") and path.get_extension().to_lower() in ["txt", "md", "json", "csv", "cfg"])
-    if not expected or path != path.simplify_path():
+    if not (Documents.editable_path(path) or path in TextPolicy.PROTECTED or TreeFiles.valid(path)):
         return false
     var absolute := root.path_join(path)
     return Files.safe_path(absolute) and FileAccess.file_exists(absolute) and FileAccess.get_size(absolute) <= TreeFiles.MAX_SOURCE
 
 func can_open(path: String) -> bool:
-    if TreeFiles.valid(path):
-        var absolute := documents.root.path_join(path)
-        return Files.safe_path(absolute) and (FileAccess.file_exists(absolute) or documents.has_draft(path))
+    if Documents.editable_path(path) and documents.has_draft(path):
+        return Files.safe_path(documents.root.path_join(path))
     return checked_read_path(path)
 
 func filter_files(_value: String) -> void:
@@ -1238,7 +1256,7 @@ func add_row(path: String) -> void:
     var item := files.create_item(file_rows[parent])
     item.set_text(0, path.get_file() + ("   · Entry" if path == entry_path else ""))
     item.set_metadata(0, path)
-    item.set_tooltip_text(0, path + (" · Read only" if kind in ["metadata", "asset"] else ""))
+    item.set_tooltip_text(0, path + (" · Managed file · Read only" if kind == "metadata" else ""))
     item.set_icon(0, get_theme_icon("folder" if kind == "folder" else "file", "IdeGlyph"))
     file_rows[path] = item
 
@@ -1278,8 +1296,9 @@ func show_explorer_menu(anchor: Vector2) -> void:
         return
     var kind: String = tree_paths.get(tree_selection, "")
     explorer_menu.clear()
-    var actions := [["Open", "open_file", kind in ["source", "metadata", "asset"]],
+    var actions := [["Open", "open_file", kind in ["source", "metadata", "text"]],
         ["New Gogo file…", "new_file", not locked and not transaction],
+        ["New text file…", "new_text", not locked and not transaction],
         ["New folder…", "new_folder", not locked and not transaction],
         ["Move / rename…", "rename_file", can_mutate_selection()],
         ["Delete…", "delete_file", can_mutate_selection()],
@@ -1312,8 +1331,8 @@ func open_path(path: String) -> void:
     if not path in tabs and tabs.size() >= MAX_TABS:
         message.emit("Close a tab before opening another file. The workspace holds up to %d tabs." % MAX_TABS)
         return
-    if TreeFiles.valid(path) and documents.open_file(path).is_empty():
-        message.emit("Source could not be opened.")
+    if Documents.editable_path(path) and documents.open_file(path).is_empty():
+        message.emit("Could not read the document as bounded UTF-8 text.")
         return
     if not path in tabs:
         tabs.append(path)
@@ -1357,7 +1376,7 @@ func document_tab_clicked(index: int) -> void:
         tab_toggle_on_release = index
 
 func select_document(path: String, sync_buffer: bool = true) -> void:
-    if TreeFiles.valid(path):
+    if Documents.editable_path(path):
         var restored := documents.open_file(path)
         if restored.is_empty():
             tabs.erase(path)
@@ -1385,22 +1404,32 @@ func select_document(path: String, sync_buffer: bool = true) -> void:
     code.set_code_hint("")
     code.hide()
     active = path
-    editable_source = TreeFiles.valid(path) and not Projects.library_path(documents.root, path)
+    editable_document = Documents.editable_path(path)
+    editable_source = editable_document and TreeFiles.valid(path)
     presentation.authority = "Checking locked source tools…" if editable_source else ""
     infer_designer_mode = false
     syntax.clear()
     var position: Dictionary = read_positions.get(path, {})
-    if editable_source:
+    if editable_document:
         position = documents.entries[path]
         code = source_editors.get(path)
         if code == null:
-            code = make_code(true)
+            code = make_code(editable_source, true)
+            if not editable_source:
+                configure_text_highlight(code, path)
             source_editors[path] = code
             load_code(position.text, position)
         elif code.text != Documents.editor_text(position.text):
             load_code(position.text, position)
     else:
         code = read_only_code
+        code.syntax_highlighter = null
+        if TreeFiles.valid(path):
+            code.syntax_highlighter = Highlight.new()
+            if not palette.is_empty():
+                code.syntax_highlighter.apply_palette(palette)
+        else:
+            configure_text_highlight(code, path)
         var text := "" if path.is_empty() else Files.read_bytes(documents.root.path_join(path), TreeFiles.MAX_SOURCE).get_string_from_utf8()
         load_code(text, position)
     code.show()
@@ -1416,9 +1445,13 @@ func select_document(path: String, sync_buffer: bool = true) -> void:
         file_rows[path].select(0)
         rebuilding_tree = false
         tree_selection = path
-    if designing:
+    if designing and not editable_source:
+        set_mode("code")
+    elif designing:
         refresh_design()
-    debounce.start()
+    if editable_source:
+        debounce.start()
+    show_problems()
     queue_workspace_save()
 
 func load_code(text: String, position: Dictionary) -> void:
@@ -1468,7 +1501,7 @@ func remember_caret() -> void:
         if anchor == Vector2i(entry.row, entry.column):
             anchor = Vector2i(code.get_selection_to_line(), code.get_selection_to_column())
         entry.selection = anchor
-    if not editable_source:
+    if not editable_document:
         read_positions[active] = entry
 
 func update_tabs() -> void:
@@ -1492,31 +1525,31 @@ func update_tabs() -> void:
     has_conflict = current.get("conflict", false)
     var document_state := ""
     if not active.is_empty():
-        document_state = "Conflict" if has_conflict else ("Unsaved" if current.get("dirty", false) else ("Saved" if editable_source else "Read only"))
+        document_state = "Conflict" if has_conflict else ("Unsaved" if current.get("dirty", false) else ("Saved" if editable_document else "Read only"))
     presentation.document_state = document_state
-    source_header.label = "Open a Gogo source" if active.is_empty() else active.replace("/", "  ›  ")
+    source_header.label = "Open a project document" if active.is_empty() else active.replace("/", "  ›  ")
     document_name = active.get_file() if not active.is_empty() else "No document"
     source_outline.path = active
     source_outline.editable_source = editable_source
     source_outline.document_name = document_name
-    source_outline.document_detail = ("Gogo source · " + active.get_base_dir()) if editable_source else ("Read-only project file" if not active.is_empty() else "")
-    source_outline.document_language = "Gogo" if editable_source else active.get_extension().to_upper()
-    source_outline.document_indentation = ("%d spaces" % code.indent_size if code.indent_use_spaces else "Tabs") if editable_source else ""
+    source_outline.document_detail = active.get_base_dir() if editable_document else ("Managed project file · Read only" if not active.is_empty() else "")
+    source_outline.document_language = TextPolicy.label(active) if not active.is_empty() else ""
+    source_outline.document_indentation = ("%d spaces" % code.indent_size if code.indent_use_spaces else "Tabs") if editable_document else ""
     update_editable()
     replacing = false
 
 func update_editable() -> void:
     if code != null:
-        code.editable = editable_source and not locked
+        code.editable = editable_document and not locked
         document_find.writable = code.editable and not transaction
         refresh_source_history()
 
 func refresh_source_history() -> void:
-    can_undo = editable_source and code.has_undo()
-    can_redo = editable_source and code.has_redo()
+    can_undo = editable_document and code.has_undo()
+    can_redo = editable_document and code.has_redo()
 
 func source_history_available(action: String) -> bool:
-    return editable_source and not locked and not transaction and (code.has_undo() if action == "undo" else code.has_redo())
+    return editable_document and not locked and not transaction and (code.has_undo() if action == "undo" else code.has_redo())
 
 func update_cursor_status() -> void:
     var cursor_status := ""
@@ -1535,7 +1568,7 @@ func _input(event: InputEvent) -> void:
         return
     if designing and (event is InputEventKey or event is InputEventMouseButton):
         sync_designer_caret.call_deferred()
-    if not designing and event is InputEventKey and event.pressed and not event.ctrl_pressed and not event.meta_pressed and not event.alt_pressed:
+    if editable_source and not designing and event is InputEventKey and event.pressed and not event.ctrl_pressed and not event.meta_pressed and not event.alt_pressed:
         if code_pairs and code.editable and (event.keycode in [KEY_ENTER, KEY_KP_ENTER, KEY_BACKSPACE] or event.unicode > 0 and "()[]{}".contains(String.chr(event.unicode))):
             code.auto_brace_completion_enabled = pairing_context()
         if event.unicode > 0 and (String.chr(event.unicode).is_valid_identifier() or String.chr(event.unicode) == "."):
@@ -1606,7 +1639,7 @@ func pairing_context() -> bool:
     return context.mode == "gd" and not context.suppressed and context.frames.is_empty()
 
 func editing_command(operation: String) -> void:
-    if not editable_source or not code.editable or transaction or designing:
+    if not editable_document or not code.editable or transaction or designing:
         return
     match operation:
         "duplicate": code.duplicate_lines()
@@ -1614,6 +1647,8 @@ func editing_command(operation: String) -> void:
         "down": code.move_lines_down()
         "delete": code.delete_lines()
         "comment":
+            if not editable_source:
+                return
             var highlight = code.syntax_highlighter
             highlight.update_document(code.text, code.get_version())
             var error := EditingActions.toggle_comment(code, highlight.lexical)
@@ -1647,7 +1682,7 @@ func sync_designer_caret() -> void:
         caret_design()
 
 func edited() -> void:
-    if replacing or documents == null or not TreeFiles.valid(active) or not documents.entries.has(active):
+    if replacing or documents == null or not editable_document or not documents.entries.has(active):
         return
     var text := code.text
     if documents.entries[active].text == text:
@@ -1660,16 +1695,17 @@ func edited() -> void:
     remember_caret()
     last_edit = current_location()
     generation += 1
-    language.cancel()
+    if editable_source:
+        language.cancel()
     if not proposal.is_empty():
         proposal = {}
         code.cancel_code_completion()
-    if presentation.authority.is_empty() or design_current:
+    if editable_source and (not syntax.is_empty() or presentation.authority.is_empty() or design_current or before != documents.entries[active].dirty):
         invalidate_target(false)
     var draft_start := Time.get_ticks_usec()
     var draft_ok := documents.persist(active)
     Timing.record("editor_draft", draft_start, code.get_line_count())
-    if typed_at > 0 and started - typed_at < 150000:
+    if editable_source and typed_at > 0 and started - typed_at < 150000:
         Timing.record("completion_text_changed", typed_at)
         completion_due_us = started + COMPLETION_DELAY_US
         completion_trigger.start(COMPLETION_DELAY_US / 1000000.0)
@@ -1677,7 +1713,8 @@ func edited() -> void:
         message.emit("Could not write the recovery draft.")
     if before != documents.entries[active].dirty:
         update_tabs()
-    debounce.start()
+    if editable_source:
+        debounce.start()
     queue_workspace_save()
     document_find.refresh(false)
     project_find.invalidate()
@@ -1685,7 +1722,7 @@ func edited() -> void:
     Timing.record("editor_edit", started, code.get_line_count())
 
 func sync_current_buffer() -> void:
-    if not replacing and documents != null and TreeFiles.valid(active) and documents.entries.has(active) \
+    if not replacing and documents != null and editable_document and documents.entries.has(active) \
             and documents.entries[active].text != code.text:
         edited()
 
@@ -1719,7 +1756,7 @@ func refresh_documents() -> void:
         update_tabs()
 
 func save_current() -> void:
-    if TreeFiles.valid(active):
+    if editable_document:
         save([active])
 
 func save_all() -> void:
@@ -1735,8 +1772,11 @@ func save_for_build(root: String) -> String:
     for entry in documents.entries.values():
         if entry.conflict:
             return "Resolve external source conflicts before Build or Run."
+    var config_dirty: bool = documents.entries.get(TextPolicy.CONFIG, {}).get("dirty", false)
     var error := documents.save(documents.entries.keys())
     update_tabs()
+    if config_dirty and not documents.entries[TextPolicy.CONFIG].dirty:
+        project_config_saved.emit()
     if error.is_empty() and documents.has_unsaved():
         return "Open and resolve the remaining recovery drafts before Build or Run."
     return error
@@ -1750,13 +1790,18 @@ func save(paths: Array) -> void:
             pending_saves[path] = true
         message.emit("Save queued until Live View finishes publishing.")
         return
+    var config_dirty: bool = TextPolicy.CONFIG in paths and documents.entries.get(TextPolicy.CONFIG, {}).get("dirty", false)
+    var source_dirty := paths.any(func(path): return TreeFiles.valid(path) and documents.entries.get(path, {}).get("dirty", false))
     var error := documents.save(paths)
     update_tabs()
-    message.emit("Saved Gogo sources." if error.is_empty() else error)
+    if config_dirty and not documents.entries[TextPolicy.CONFIG].dirty:
+        project_config_saved.emit()
+    message.emit("Saved project documents." if error.is_empty() else error)
     if error.is_empty() and not paths.is_empty():
         update_git_drafts()
         project_find.invalidate()
-        sources_saved.emit()
+        if source_dirty:
+            sources_saved.emit()
 
 func complete_transaction() -> void:
     transaction = false
@@ -1778,7 +1823,15 @@ func close_tab() -> void:
 func close_tab_at(index: int) -> void:
     if index < 0 or index >= tab_bar.tab_count:
         return
+    sync_current_buffer()
     var path: String = tab_bar.get_tab_metadata(index)
+    if not TreeFiles.valid(path) and documents.entries.get(path, {}).get("dirty", false):
+        ask("close_text", "Close unsaved document?", "The IDE will keep a recovery draft of " + path + ".", "")
+        operation_path = path
+        return
+    close_document_tab(path, index)
+
+func close_document_tab(path: String, index: int) -> void:
     if not flush():
         message.emit("Could not preserve the recovery draft.")
         return
@@ -1799,10 +1852,14 @@ func selected_folder() -> String:
 
 func can_mutate_selection() -> bool:
     return documents != null and not locked and not transaction and not Projects.library_path(documents.root, tree_selection) \
-        and (TreeFiles.valid(tree_selection) or tree_selection.begins_with("src/") and tree_paths.get(tree_selection) == "folder")
+        and (Documents.bulk_path(tree_selection) or tree_selection.begins_with("src/") and tree_paths.get(tree_selection) == "folder")
 
 func new_file() -> void:
     ask("new", "New Gogo file", "Enter a path under src.", selected_folder().path_join("NewFile.gogo"))
+
+func new_text() -> void:
+    var folder := tree_selection if tree_paths.get(tree_selection) == "folder" else tree_selection.get_base_dir()
+    ask("new_text", "New text file", "Enter a project text path, such as notes/Plan.md or .gitignore.", folder.path_join("Notes.txt"))
 
 func starter_source(kind: int) -> String:
     if kind == 2:
@@ -1849,10 +1906,10 @@ func ask(kind: String, title: String, description: String, value: String) -> voi
     operation_path = active if kind in ["recover", "reload"] else tree_selection
     operation_digest = documents.disk_hash(operation_path) if kind in ["reload", "move", "delete"] else ""
     dialog.title = title
-    path_form.visible = kind not in ["delete", "delete_folder", "reload"]
+    path_form.visible = kind not in ["delete", "delete_folder", "reload", "close_text"]
     dialog.dialog_text = "" if path_form.visible else description
     dialog.ok_button_text = {"delete": "Delete", "delete_folder": "Delete", "reload": "Reload disk",
-        "move": "Move", "move_folder": "Move", "recover": "Recover"}.get(kind, "Create")
+        "move": "Move", "move_folder": "Move", "recover": "Recover", "close_text": "Keep draft and close"}.get(kind, "Create")
     source_template.visible = kind == "new"
     source_template.select(0)
     path_label.text = "Folder path" if kind in ["new_folder", "move_folder"] else "File path"
@@ -1884,8 +1941,19 @@ func confirm_action() -> void:
     var path := path_input.text.strip_edges()
     var error := ""
     match requested:
+        "close_text":
+            dialog.hide()
+            cancel_source_dialog()
+            if operation_path in tabs:
+                close_document_tab(operation_path, tabs.find(operation_path))
+            return
         "new":
-            error = documents.new_file(path, starter_source(source_template.selected))
+            if TreeFiles.valid(path):
+                error = documents.new_file(path, starter_source(source_template.selected))
+            else:
+                error = "Choose a Gogo path under src."
+        "new_text":
+            error = documents.new_file(path, "") if TextPolicy.ordinary(path) else "Choose an ordinary project text path."
         "new_folder", "move_folder", "delete_folder":
             error = documents.change_folder(operation_path, path, requested)
         "reload":
@@ -1936,7 +2004,7 @@ func confirm_action() -> void:
             tree_selection = path
             expanded[path.get_base_dir()] = true
         refresh_tree()
-        if requested in ["new", "recover", "move"]:
+        if requested in ["new", "new_text", "recover", "move"]:
             open_path(path)
         queue_workspace_save()
     message.emit("Source updated." if error.is_empty() else error)
@@ -1953,7 +2021,11 @@ func remove_path_tab(path: String) -> void:
 
 func recover_conflict() -> void:
     if has_conflict:
-        ask("recover", "Save draft as a new source", "This preserves the externally changed file and saves your draft under a new path.", active.trim_suffix(".gogo") + "Recovered.gogo")
+        var extension := active.get_extension()
+        var recovery_path := "Recovered-project.godot.txt" if active == TextPolicy.CONFIG else active.get_basename() + "-Recovered." + extension
+        if extension.is_empty():
+            recovery_path = active.get_file().trim_prefix(".") + "-Recovered.txt"
+        ask("recover", "Save draft as a new document", "This preserves the external file and saves your draft under a new path.", recovery_path)
 
 func ask_reload() -> void:
     if has_conflict:
@@ -2158,10 +2230,7 @@ func save_preview_view(path: String, view: Variant, dimension: String) -> void:
         queue_workspace_save()
 
 func canvas_size() -> Vector2i:
-    var minimum := Vector2i(480, 320) if mode == "2d" else Vector2i(400, 240)
-    var maximum := Vector2i(600, 420) if mode == "2d" else Vector2i(1024, 768)
-    var available := preview_canvas.size - Vector2(22, 32) if mode == "2d" else preview_canvas.size
-    return Vector2i(available).clamp(minimum, maximum)
+    return Vector2i(preview_canvas.size).clamp(Vector2i(400, 240), Vector2i(1024, 768))
 
 func preview_scale(frame: Vector2, box: Vector2) -> float:
     return clampf(minf(box.x / frame.x, box.y / frame.y), 0.001, 1.0)
@@ -2178,7 +2247,7 @@ func draw_preview_grid() -> void:
         preview_canvas.draw_line(Vector2(x, 0), Vector2(x, preview_canvas.size.y), color)
     for y in range(0, int(preview_canvas.size.y), 32):
         preview_canvas.draw_line(Vector2(0, y), Vector2(preview_canvas.size.x, y), color)
-    if mode == "2d" and preview_has_frame and active == preview_document:
+    if mode == "2d" and preview_has_frame and active == preview_document and preview_logical_size == Vector2i.ZERO:
         var saved_view := preview_view(active, "2D")
         var view: Array = saved_view if not saved_view.is_empty() else [1.0, 0.0, 0.0]
         var zoom: float = view[0]
@@ -2192,12 +2261,21 @@ func draw_preview_grid() -> void:
             if x >= origin.x and x <= origin.x + size.x * scale:
                 preview_canvas.draw_string(ThemeDB.fallback_font, Vector2(x + 2.0, maxf(12.0, origin.y - 3.0)), str(unit), HORIZONTAL_ALIGNMENT_LEFT, -1, 11, ink)
 
+var preview_logical_size := Vector2i.ZERO
+
+func preview_geometry(logical: Vector2i, frame: Vector2i) -> void:
+    if logical.x >= 2 and logical.y >= 2 and frame.x in range(2, 1025) and frame.y in range(2, 769):
+        preview_logical_size = logical
+        preview_size = "%d × %d viewport · %d × %d frame" % [logical.x, logical.y, frame.x, frame.y]
+        preview_canvas.queue_redraw()
+
 func present_preview(image: Image) -> void:
     if preview_texture == null or preview_texture.get_size() != Vector2(image.get_size()):
         preview_texture = ImageTexture.create_from_image(image)
         canvas_texture.texture = preview_texture
         fit_preview_texture()
-        preview_size = "%d × %d" % [image.get_width(), image.get_height()]
+        if preview_logical_size == Vector2i.ZERO:
+            preview_size = "%d × %d" % [image.get_width(), image.get_height()]
     else:
         preview_texture.update(image)
     if not preview_has_frame:
@@ -2205,6 +2283,7 @@ func present_preview(image: Image) -> void:
         preview_canvas.queue_redraw()
 
 func clear_preview() -> void:
+    preview_logical_size = Vector2i.ZERO
     preview_texture = null
     if canvas_texture != null:
         canvas_texture.texture = null
@@ -2457,23 +2536,41 @@ func run_report(items: Array, source_hashes: Dictionary) -> void:
 
 func show_problems() -> void:
     problems.clear()
+    var decorated := []
+    var live_hashes := {}
+    var seen := {}
     for group in [["Syntax", syntax], ["Build", builds], ["Run", runtime_problems]]:
         for item in group[1]:
             var path := str(item.source).trim_prefix("res://")
+            var level := str(item.get("severity", "error")).to_lower()
             if group[0] == "Run" and path.is_empty():
-                if not str(item.message).begins_with("WARNING:"):
-                    problems.add_item("Run  Unmapped native diagnostic  " + str(item.message))
+                problems.add_item("Run  Unmapped native diagnostic  " + str(item.message))
                 continue
             if group[0] != "Syntax" and documents != null:
                 var hashes := build_sources if group[0] == "Build" else runtime_sources
                 var current: Dictionary = documents.entries.get(path, {})
-                if current.get("dirty", false) or documents.disk_hash(path) != hashes.get(path, ""):
+                if current.get("dirty", false) or not hashes.has(path):
                     continue
-            var level := str(item.get("severity", "error")).to_lower()
+                if not live_hashes.has(path):
+                    live_hashes[path] = documents.disk_hash(path)
+                if live_hashes[path] != hashes[path]:
+                    continue
+            var key := [path, item.line, item.column, item.get("end_line", 0), item.get("end_column", 0), level, item.message]
+            if seen.has(key):
+                continue
+            seen[key] = true
+            var stored: Dictionary = item.duplicate()
+            stored.origin = group[0]
+            stored.severity = level
             problems.add_item("%s  %s  %s:%d:%d  %s" % [group[0], level.capitalize(), path, item.line, item.column, item.message])
-            problems.set_item_metadata(problems.item_count - 1, item)
-            var tone := "danger" if level == "error" else "number"
+            problems.set_item_metadata(problems.item_count - 1, stored)
+            var tone := "number" if level == "warning" else "danger"
             problems.set_item_custom_fg_color(problems.item_count - 1, Color(palette.get(tone, IdeTheme.LIGHT[tone])))
+            if path == active and editable_source and level in ["error", "warning"]:
+                decorated.append(stored)
+    if code is DiagnosticEdit:
+        decorated.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a.severity == "error" and b.severity != "error")
+        code.call("display_diagnostics", decorated)
     problem_pane.count = problems.item_count
     if bottom_tabs.tab_count > 0:
         bottom_tabs.set_tab_title(0, "Problems" if problem_count == 0 else "Problems  " + str(problem_count))
@@ -2490,17 +2587,25 @@ func navigate_problem(index: int) -> void:
         return
     if designing:
         set_mode("code")
-    navigate(str(item.source).trim_prefix("res://"), int(item.line) - 1, int(item.column) - 1)
+    navigate_diagnostic(item)
+
+func navigate_diagnostic(item: Dictionary) -> void:
+    var path := str(item.source).trim_prefix("res://")
+    var row := int(item.line) - 1
+    var source := documents.search_snapshot(path)
+    var text: String = source.get("text", "")
+    var col := DiagnosticEdit.code_column(text.get_slice("\n", row), int(item.column), item.get("origin") != "Run")
+    navigate(path, row, col)
 
 func navigate_designer_syntax() -> void:
     if syntax.is_empty():
         return
     var item: Dictionary = syntax[0]
     set_mode("code")
-    navigate(str(item.source).trim_prefix("res://"), int(item.line) - 1, int(item.column) - 1)
+    navigate_diagnostic(item)
 
 func navigate(path: String, row: int, column: int) -> void:
-    if not TreeFiles.valid(path) or not can_open(path):
+    if not can_open(path):
         return
     record_jump()
     navigating = true
@@ -2516,7 +2621,7 @@ func navigate(path: String, row: int, column: int) -> void:
         code.grab_focus()
 
 func current_location() -> Dictionary:
-    if not TreeFiles.valid(active):
+    if not editable_document:
         return {}
     var target := capture_code_position(code)
     if target.has("selection"):
@@ -2526,7 +2631,7 @@ func current_location() -> Dictionary:
     return target
 
 func restore_location(value: Variant) -> Dictionary:
-    if not value is Dictionary or not TreeFiles.valid(value.get("path")):
+    if not value is Dictionary or not Documents.editable_path(value.get("path")):
         return {}
     var result := {"path": value.path}
     for key in ["row", "column", "vertical", "horizontal"]:
@@ -2631,8 +2736,10 @@ func quick_file_choices() -> Array:
         if path in authored_paths and not seen.has(path):
             choices.append({"path": path, "label": path.get_file() + "  ·  " + path})
             seen[path] = true
-    for path in authored_paths:
-        if not seen.has(path):
+    var paths := tree_paths.keys()
+    paths.sort()
+    for path in paths:
+        if not seen.has(path) and tree_paths[path] != "folder":
             choices.append({"path": path, "label": path.get_file() + "  ·  " + path})
     return choices
 
@@ -2701,7 +2808,7 @@ func close_find() -> void:
     queue_workspace_save()
 
 func replace_document(all: bool) -> void:
-    if not code.editable or transaction or not TreeFiles.valid(active):
+    if not code.editable or transaction or not editable_document:
         return
     sync_current_buffer()
     var entry: Dictionary = documents.entries[active]
@@ -2822,9 +2929,11 @@ func semantic_origin_current(origin: Dictionary) -> bool:
 func semantic_buffers() -> Dictionary:
     var buffers := {}
     for path in documents.entries:
-        if documents.entries[path].dirty:
+        if TreeFiles.valid(path) and documents.entries[path].dirty:
             buffers[path] = {"text": documents.entries[path].text, "digest": documents.entries[path].content_digest}
     for path in documents.recovery_paths():
+        if not TreeFiles.valid(path):
+            continue
         var source := documents.search_snapshot(path)
         if not source.is_empty() and not buffers.has(path):
             buffers[path] = {"text": source.text, "digest": source.digest}
@@ -2894,7 +3003,7 @@ func apply_rename() -> void:
         return
     if apply_workspace_buffers(prepared.edits, prepared.guard):
         remember_workspace_revert(prepared.edits, prepared.guard if prepared.guard.has("application") else {}, prepared.overlay_revisions)
-        refactor.fail("Rename applied to %d unsaved Gogo files." % prepared.edits.size())
+        refactor.fail("Rename applied to %d unsaved project files." % prepared.edits.size())
         refactor.results.clear()
     else:
         refactor.stale()
@@ -2928,7 +3037,7 @@ func apply_search_edits(edits: Dictionary) -> void:
     if not apply_workspace_buffers(edits):
         return
     remember_workspace_revert(edits)
-    message.emit("Replacement applied to %d unsaved Gogo files." % edits.size())
+    message.emit("Replacement applied to %d unsaved project files." % edits.size())
 
 func remember_workspace_revert(edits: Dictionary, guard: Dictionary = {}, overlays: Dictionary = {}) -> void:
     workspace_revert.clear()
@@ -3282,3 +3391,19 @@ func apply_completion(option: Dictionary, approved: Dictionary, replace: bool) -
         code.select(caret_row, from, caret_row, from + int(option.select_length))
     code.end_complex_operation()
     edited()
+
+func configure_text_highlight(control: CodeEdit, path: String) -> void:
+    var extension := path.get_extension().to_lower()
+    if extension not in ["json", "godot", "cfg", "ini", "toml", "gdshader", "gdshaderinc"]:
+        return
+    var highlight := CodeHighlighter.new()
+    highlight.number_color = Color(palette.get("number", Color("#c69261")))
+    highlight.add_color_region('"', '"', Color(palette.get("string", Color("#60a88a"))))
+    if extension in ["godot", "cfg", "ini"]:
+        highlight.add_color_region(";", "", Color(palette.get("muted", Color.GRAY)), true)
+    elif extension == "toml":
+        highlight.add_color_region("#", "", Color(palette.get("muted", Color.GRAY)), true)
+    elif extension in ["gdshader", "gdshaderinc"]:
+        highlight.add_color_region("//", "", Color(palette.get("muted", Color.GRAY)), true)
+        highlight.add_color_region("/*", "*/", Color(palette.get("muted", Color.GRAY)))
+    control.syntax_highlighter = highlight

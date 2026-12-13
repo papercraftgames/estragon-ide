@@ -1,5 +1,6 @@
 extends RefCounted
 
+const Icons = preload("IconArtwork.gd")
 const Files = preload("ProjectFiles.gd")
 const Templates = preload("ExportTemplates.gd")
 const LIMIT := 16
@@ -66,8 +67,8 @@ static func validate(preset: Dictionary, root: String, assets: Dictionary) -> St
             return "Each version component must be at most 65535."
     if preset.target == Templates.MACOS and not matches(preset.identifier, "^[A-Za-z0-9][A-Za-z0-9-]*(?:\\.[A-Za-z0-9][A-Za-z0-9-]*){1,8}$"):
         return "Enter a macOS bundle identifier, such as games.example.myproject."
-    if not preset.icon.is_empty() and (not assets.has(preset.icon) or preset.icon.get_extension().to_lower() not in ["png", "webp", "svg"]):
-        return "Choose an existing PNG, WebP or SVG project asset for the icon."
+    if not preset.icon.is_empty() and (not assets.has(preset.icon) or preset.icon.get_extension().to_lower() not in Icons.FORMATS + [Icons.NATIVE.get(preset.target, "")]):
+        return "Choose an existing artwork asset supported by the export target."
     if not preset.all_assets:
         for path in preset.resources:
             if not assets.has(path):
@@ -84,7 +85,8 @@ static func file(preset: Dictionary) -> String:
 
 static func resources(preset: Dictionary, assets: Dictionary) -> Array:
     var selected: Array = assets.keys() if preset.all_assets else preset.resources.duplicate()
-    if not preset.icon.is_empty() and not selected.has(preset.icon):
+    selected = selected.filter(func(path): return str(path).get_extension().to_lower() not in ["ico", "icns"])
+    if not preset.icon.is_empty() and preset.icon.get_extension().to_lower() in Icons.FORMATS and not selected.has(preset.icon):
         selected.append(preset.icon)
     selected.sort()
     return selected
