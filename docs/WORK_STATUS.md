@@ -343,3 +343,10 @@ observable native component IDs through the standalone release and reviewed
 catalog. The [evidence ledger](evidence/ide-sdk-108/README.md) tracks the
 host, new project and explicit toolchain change, locked completion, and
 native Run replay. Owner review controls merge and publication.
+
+## IDE-BATCH-05 · Editor, Designer and application icons
+
+[#114](https://github.com/papercraftgames/estragon-ide/issues/114) uses
+`ide-batch-05-editor-designer-icons` from `1e22be663133f644ae6699981bddc4f725949d93`.
+The [evidence ledger](evidence/ide-batch-05/README.md) records the four
+constituent requirements and distinguishes verification from owner review.
