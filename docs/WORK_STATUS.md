@@ -350,3 +350,15 @@ native Run replay. Owner review controls merge and publication.
 `ide-batch-05-editor-designer-icons` from `1e22be663133f644ae6699981bddc4f725949d93`.
 The [evidence ledger](evidence/ide-batch-05/README.md) records the four
 constituent requirements and distinguishes verification from owner review.
+
+## IDE-DIAGNOSTICS-02 · Released beta.68 and live semantic diagnostics
+
+[#116](https://github.com/papercraftgames/estragon-ide/issues/116) adopts the
+reviewed beta.68 archive for the host and new projects. The locked project
+worker negotiates the SDK diagnostics API, checks authored snapshots off the
+editor thread and publishes current findings and coverage through Code and
+Problems. Existing locks use the explicit Change versions workflow. Branch
+`ide-diagnostics-116` starts at `76d90912f23e1405d62afd27a98dd4236197547d`.
+The [evidence ledger](evidence/ide-diagnostics-116/README.md) records exact
+pins, native proofs, timings, captures and coverage limits. ADR 0040 is
+proposed for owner review.

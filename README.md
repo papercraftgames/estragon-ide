@@ -39,10 +39,9 @@ Create uses the recommended reviewed SDK and Godot pair. The resolver prefers
 the newest compatible stable SDK and falls back to the newest eligible beta
 when no stable SDK is available. For the same SDK, it prefers the newest
 compatible Godot version. Choose an exact pair in the project form to override
-the recommendation. Beta.67 adds observable GGX component IDs. A render
+the recommendation. Beta.67 and later support observable GGX component IDs. A render
 expression such as `target={self.cube}` can follow the native node after
-mount. The consumer must accept null while the node is absent. Existing
-projects adopt beta.67 through an explicit project toolchain change.
+mount. The consumer must accept null while the node is absent.
 [Observable component IDs](https://github.com/papercraftgames/Estragon/blob/v0.1.0-beta.67/docs/COMPONENT_IDS.md)
 
 The IDE verifies a located editor and downloads missing reviewed artifacts
@@ -152,8 +151,7 @@ native analysis on unsaved Gogo, including dirty dependencies. Problems
 shows whether analysis is pending, complete, limited or blocked. Older
 SDKs retain live syntax diagnostics. Use **Project → Project toolchain**
 to change an existing project’s version explicitly.
-Build,
-Run and Restart save open buffers and stop if drafts or conflicts remain
+Build, Run and Restart save open buffers and stop if drafts or conflicts remain
 unresolved. Each operation continues to ask for trust.
 
 The IDE remembers each project's tabs, active file, caret, selection,

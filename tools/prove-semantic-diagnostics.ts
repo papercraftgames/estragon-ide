@@ -254,8 +254,8 @@ func run() -> void:
         not island.is_empty() and island.get("origin") == "Godot" and island.get("precision") == "line")
     replace(HEADER.replace("BoxMesh.new()", "missing_identifier"))
     check("unmappable native expression error remains visible without a squiggle", await until(func():
-        return ready() and pane.semantic_report.coverage.native == "incomplete" and pane.problem_count == 1
-            and pane.problems.get_item_text(0).contains("missing_identifier") and pane.code.diagnostics.is_empty()))
+        return (ready() and pane.semantic_report.coverage.native == "incomplete" and pane.problem_count == 1
+            and pane.problems.get_item_text(0).contains("missing_identifier") and pane.code.diagnostics.is_empty())))
     var warning := await wait_report(HEADER + "\nfunc warning_probe() -> void:\n    var live_unused := 1\n", "live_unused", "warning")
     check("native warning severity and code", warning.get("native", {}).get("code") == "UNUSED_VARIABLE")
     await capture("warning-dark", warning)

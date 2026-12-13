@@ -1,0 +1,55 @@
+PASS standalone IDE draws Welcome
+PASS recommended Counter locks beta.68
+TIMING junk edit_us=126466 visible_us=4090459 frame_gap_us=180786 sdk={ "frontend_usec": 4638.0 } cached=false
+PASS unknown name maps only junk after supplementary Unicode in a CRLF buffer
+PASS unknown-light native squiggle and hover
+PASS unknown-light native gutter hover
+TIMING material_overlay edit_us=5920 visible_us=1310348 frame_gap_us=23878 sdk={ "closure_usec": 11243.0, "frontend_usec": 23289.0, "mirror_usec": 54395.0, "worker_usec": 926835.0 } cached=false
+PASS engine selects exactly {32} and reports Material/int
+PASS material-dark native squiggle and hover
+PASS material-dark native gutter hover
+PASS Problems navigates to the same Unicode codepoint
+PASS folded authored row does not retain a visible gutter hit
+TIMING Expected a quoted string edit_us=4621 visible_us=400659 frame_gap_us=20116 sdk={ "frontend_usec": 2928.0 } cached=false
+PASS incomplete assignment preserves parser point
+PASS syntax-dark native squiggle and hover
+PASS syntax-dark native gutter hover
+PASS valid replacement clears all markers while dirty
+PASS unmappable native warnings are listed without authored locations
+PASS legal Variant expression retains native coverage
+TIMING missing_identifier edit_us=4427 visible_us=1419403 frame_gap_us=18870 sdk={ "closure_usec": 11827.0, "frontend_usec": 16166.0, "mirror_usec": 52137.0, "worker_usec": 909815.0 } cached=false
+PASS native expression island error has the SDK's authored line precision
+PASS unmappable native expression error remains visible without a squiggle
+TIMING live_unused edit_us=4150 visible_us=1451624 frame_gap_us=19545 sdk={ "closure_usec": 12660.0, "frontend_usec": 24456.0, "mirror_usec": 62543.0, "worker_usec": 929437.0 } cached=false
+PASS native warning severity and code
+PASS warning-dark native squiggle and hover
+PASS warning-dark native gutter hover
+PASS independent live warnings coexist
+PASS repair clears both current warnings
+PASS undo rechecks the restored revision
+PASS redo clears the restored warnings
+PASS SDK refuses static initialization before native analysis
+PASS no execution, source save or generated publication during live editing
+PASS effective project warning settings enter the snapshot revision
+PASS an autoload configuration receives explicit partial coverage
+PASS custom component inherits a valid Gogo property
+PASS dirty inactive dependency invalidates the inherited contract
+PASS repairing the dependency clears the consumer
+PASS ordinary native dependency is checked via the authored text snapshot
+PASS native analysis resolves the registered authored global class
+TIMING Callable arity edit_us=3795 visible_us=417457 frame_gap_us=21160 sdk={ "frontend_usec": 7891.0 } cached=false
+PASS incorrect named signal handler is reported
+PASS missing dependency has explicit blocked coverage
+PASS foreground worker completes a native ID while semantic work is superseded
+TIMING foreground_completion visible_us=1013238
+PASS late native reply cannot restore a stale error
+TIMING material_overlay edit_us=4813 visible_us=1399343 frame_gap_us=20294 sdk={ "closure_usec": 11199.0, "frontend_usec": 19245.0, "mirror_usec": 49545.0, "worker_usec": 914091.0 } cached=false
+PASS real Build agrees with the live native mismatch
+PASS matching live and Build messages collapse
+PASS explicit old Counter stays on beta.67
+PASS older locked SDK says syntax only and preserves parser
+PASS beta.67 still renders a real parser diagnostic
+PASS Change versions shows the reviewed beta.68 pair
+PASS explicit upgrade validates and publishes beta.68
+PASS engine, settings and unrelated project lock survive upgrade
+QA failures=0
